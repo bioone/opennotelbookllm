@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { startCore, mockProvider, root, binary } from './fixtures.mjs'
+import { pdfFixture } from './pdf-fixture.mjs'
 
 const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
@@ -68,6 +69,24 @@ try {
     await page.getByRole('checkbox',{name:'选择资料 模型评估记录.md',exact:true}).waitFor()
     await dialog.waitFor({state:'hidden'})
   })
+  await step('Electron utility process imports a real PDF and preserves the second page', async () => {
+    const name = '双页研究资料.pdf'
+    const filename = path.join(dataDir, name)
+    await writeFile(filename, pdfFixture())
+    await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, filename)
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: /选择要添加的文件/ }).click()
+    try {
+      await page.locator('.source-open').filter({ hasText: name }).click({ timeout: 4_000 })
+    } catch (error) {
+      throw new Error(await dialog.innerText({ timeout: 1_000 }).catch(() => error.message), { cause: error })
+    }
+    await dialog.getByText('第 2 页', { exact: true }).waitFor()
+    await dialog.getByText(/研究备忘/).waitFor()
+    await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
+
   await step('Answers via a configured provider, displays citations and opens their source text',async()=>{
     await page.getByRole('textbox',{name:'向资料提问'}).fill('抗体设计后，如何通过实验确认是否结合？')
     await page.getByRole('textbox',{name:'向资料提问'}).press('Enter')
@@ -106,7 +125,7 @@ try {
       await writeFile(path.join(output,'notebook-workspace.png'),Buffer.from(bytes,'base64'))
     }
   })
-  await writeFile(path.join(output,'ui-validation.json'),JSON.stringify({environment:'Linux headless Electron 45.6.1; actual Rust core; local deterministic model fixture; no real provider credentials; OS single-instance lock stubbed because the managed runner disallows Unix-domain sockets',tests:records},null,2))
+  await writeFile(path.join(output,'ui-validation.json'),JSON.stringify({platform:process.platform,architecture:process.arch,headless:process.platform==='linux'&&!process.env.DISPLAY,provider:'local deterministic HTTP fixture',stubs:['OS single-instance lock','native file picker'],tests:records},null,2))
 } catch(error) {
   if(page) {
     console.log('FAILED_URL',page.url());

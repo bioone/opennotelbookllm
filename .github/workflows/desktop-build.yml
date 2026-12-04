@@ -2,6 +2,17 @@ name: Windows desktop build
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/desktop-build.yml'
+      - 'Cargo.*'
+      - 'package*.json'
+      - 'crates/**'
+      - 'migration/text-utils/**'
+      - 'apps/desktop/**'
+      - 'scripts/**'
+      - 'tests/**'
   pull_request:
     paths:
       - '.github/workflows/desktop-build.yml'
@@ -56,8 +67,14 @@ jobs:
         run: |
           $env:ON_CORE_BIN = (Resolve-Path 'target/release/open-notebook-core.exe').Path
           npm run test:migration
+      - name: Run Electron UI workflow against the release executable
+        run: |
+          $env:ON_CORE_BIN = (Resolve-Path 'target/release/open-notebook-core.exe').Path
+          npm run test:ui
       - name: Build the Windows x64 installer
         run: npx --no-install electron-builder --config scripts/builder-config.cjs --win nsis --x64 --publish never
+      - name: Launch the packaged app and verify PDF persistence
+        run: npm run test:packaged
       - name: Verify the distributable and bundled Rust executable
         run: |
           $ErrorActionPreference = 'Stop'

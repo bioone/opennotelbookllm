@@ -184,6 +184,8 @@ Rust Anything 的有界迁移复现说明在 [`migration/text-utils/README.md`](
 
 ## 下一步
 
+[功能对齐路线与 REST 合同清单](docs/parity/README.md) 记录本项目与固定上游的差距、验收标准和实施顺序。
+
 后续按三个阶段补足能力，具体产物和验收要求见[架构与迁移说明](docs/architecture-and-migration.md#后续三个阶段)：
 
 1. 补齐研究核心语义与桌面稳定性：笔记进入检索和上下文、资料洞见对象、完整任务生命周期、原生系统验收。

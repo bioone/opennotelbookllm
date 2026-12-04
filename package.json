@@ -20,6 +20,7 @@
     "test:desktop": "node --test tests/desktop.test.mjs",
     "test:integration": "node --test tests/core-integration.test.mjs",
     "test:ui": "node tests/ui-smoke.mjs",
+    "test:packaged": "node --test tests/packaged-smoke.test.mjs",
     "import:upstream": "node scripts/import-upstream.mjs",
     "test:migration": "node --test tests/upstream-import.test.mjs"
   },

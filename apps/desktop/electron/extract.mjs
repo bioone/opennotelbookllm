@@ -1,11 +1,27 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const MAX_BYTES = 50 * 1024 * 1024
 const MAX_CHARS = 5_000_000
+
+// PDF.js otherwise chooses browser asset fetching in Electron utility processes.
+class LocalPdfAssets {
+  constructor({ cMapUrl, standardFontDataUrl, wasmUrl }) {
+    this.directories = new Map([
+      ['cMapUrl', cMapUrl], ['standardFontDataUrl', standardFontDataUrl], ['wasmUrl', wasmUrl],
+    ])
+  }
+
+  async fetch({ kind, filename }) {
+    const directory = this.directories.get(kind)
+    if (!directory || typeof filename !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(filename)) {
+      throw new Error('无效的 PDF 资源文件名')
+    }
+    return new Uint8Array(await readFile(path.join(directory, filename)))
+  }
+}
 
 export async function extractFile(filename) {
   const info = await stat(filename)
@@ -22,16 +38,22 @@ export async function extractFile(filename) {
     return { title, kind: extension === '.txt' ? 'text' : 'markdown', content }
   }
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  // Register PDF.js's inline worker; extraction is already isolated in the utility process.
+  await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
   const pdfRoot = path.dirname(require.resolve('pdfjs-dist/package.json'))
   const task = pdfjs.getDocument({
     data: new Uint8Array(bytes),
     isEvalSupported: false,
     useSystemFonts: false,
     disableFontFace: true,
+    disableWorkerRendering: true,
+    useWorkerFetch: false,
+    BinaryDataFactory: LocalPdfAssets,
     // PDF.js requires a literal trailing slash, even for local Windows paths.
     cMapUrl: path.join(pdfRoot, 'cmaps') + '/',
     cMapPacked: true,
     standardFontDataUrl: path.join(pdfRoot, 'standard_fonts') + '/',
+    wasmUrl: path.join(pdfRoot, 'wasm') + '/',
     verbosity: 0,
   })
   try {

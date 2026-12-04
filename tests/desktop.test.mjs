@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { extractFile } from '../apps/desktop/electron/extract.mjs'
+import { pdfFixture } from './pdf-fixture.mjs'
 const require = createRequire(import.meta.url)
 const { validateRequest, trustedRenderer } = require('../apps/desktop/electron/policy.cjs')
 const { KeyVault } = require('../apps/desktop/electron/key-vault.cjs')
@@ -65,30 +66,6 @@ test('unavailable OS encryption never writes plaintext API keys', async () => {
   } finally {await rm(dir,{recursive:true,force:true})}
 })
 
-function pdfFixture() {
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R >>',
-    null,
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>',
-    null,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ]
-  for (const [index, text] of [[3,'Antibody binding evidence on page one.'],[5,'Experimental validation on page two.']]) {
-    const stream=`BT /F1 12 Tf 72 720 Td (${text}) Tj ET`
-    objects[index]=`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`
-  }
-  let document='%PDF-1.4\n'
-  const offsets=[0]
-  objects.forEach((object,index)=>{offsets.push(Buffer.byteLength(document));document+=`${index+1} 0 obj\n${object}\nendobj\n`})
-  const xref=Buffer.byteLength(document)
-  document+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`
-  document+=offsets.slice(1).map(offset=>`${String(offset).padStart(10,'0')} 00000 n \n`).join('')
-  document+=`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
-  return Buffer.from(document)
-}
-
 test('document importer preserves UTF-8 text and actual one-based PDF pages', async () => {
   const dir=await mkdtemp(path.join(tmpdir(),'on-import-'))
   try {
@@ -97,7 +74,7 @@ test('document importer preserves UTF-8 text and actual one-based PDF pages', as
     const markdown=await extractFile(filename)
     assert.equal(markdown.kind,'markdown')
     assert.match(markdown.content,/抗体设计/)
-    const pdf=path.join(dir,'evidence.pdf')
+    const pdf=path.join(dir,'双页研究资料.pdf')
     await writeFile(pdf,pdfFixture())
     const document=await extractFile(pdf)
     assert.equal(document.kind,'pdf')
@@ -105,6 +82,7 @@ test('document importer preserves UTF-8 text and actual one-based PDF pages', as
     assert.equal(document.pages[0].page,1)
     assert.match(document.pages[0].text,/page one/)
     assert.match(document.pages[1].text,/page two/)
+    assert.match(document.pages[1].text,/研究备忘/)
     const invalid=path.join(dir,'bad.txt')
     await writeFile(invalid,Buffer.from([0xff,0xfe,0xfd]))
     await assert.rejects(extractFile(invalid),/UTF-8/)

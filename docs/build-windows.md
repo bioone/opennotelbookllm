@@ -38,16 +38,17 @@ npm start
 ```powershell
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 npx --no-install electron-builder --config scripts/builder-config.cjs --win nsis --x64 --publish never
+npm run test:packaged
 Get-ChildItem 'release/*.exe'
 Get-FileHash -Path 'release/*.exe' -Algorithm SHA256
 ```
 
-安装程序位于 `release/` 目录。`release/win-unpacked/resources/core/open-notebook-core.exe` 是同包分发的 Rust 服务。安装并打开应用后，新建笔记本，导入文本，搜索一个原文关键词并打开命中的片段。然后关闭并重启应用，验证刚创建的资料仍然存在。配置可访问的模型服务后，可以进一步验证带引用的问答。
+安装程序位于 `release/` 目录。`npm run test:packaged` 使用临时用户目录启动 `release/win-unpacked/Open Notebook Rust.exe`，核对内置 Rust 核心的哈希，通过 Electron 导入一份有中文文件名和 GBK 字符映射的双页 PDF，检查页码、原件副本和重启后数据。文件选择结果由测试提供。此测试不安装或卸载 NSIS 程序，也不验证代码签名。
 
 ## GitHub Actions 构建
 
-将源码与 `.github/workflows/desktop-build.yml` 放入自己的 GitHub 仓库后，在 **Actions → Windows desktop build → Run workflow** 手动运行。相关代码的拉取请求也会触发流程。工作流在 `windows-2025` 的 x64 MSVC 环境运行 Rust、桌面、HTTP 集成和上游导入测试，然后构建 NSIS 安装程序，并核对打包后的 Rust 二进制与参与集成测试的发布版哈希相同。
+将源码放入自己的 GitHub 仓库后，可以在 **Actions → Windows desktop build → Run workflow** 手动运行。修改相关源码的 `main` 推送、拉取请求也会触发流程。工作流在 `windows-2025` 上运行 Rust、桌面、HTTP 集成、原版导入和 Electron 界面测试，再生成 NSIS 安装程序并启动未安装的打包版验收。
 
-任务成功后，在该次运行的 **Artifacts** 下载 `open-notebook-rust-windows-x64`。压缩包里有 `.exe` 安装程序与 `SHA256SUMS.txt`。工作流使用仓库只读权限，产物保留 14 天，默认生成未签名的安装程序。当前随源码提供的是工作流定义，这次交付未在 GitHub 托管的 Windows runner 上执行。
+任务成功后，在该次运行的 **Artifacts** 下载 `open-notebook-rust-windows-x64`。压缩包里有 `.exe` 安装程序与 `SHA256SUMS.txt`。工作流使用仓库只读权限，产物保留 14 天，默认生成未签名的安装程序。以对应提交的 Actions 记录为准，不把本地通过当成远端 CI 通过。
 
 工作流依赖说明见 [Windows runner 工具清单](https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md)、[electron-builder 26 的 NSIS 配置](https://www.electron.build/v26/docs/nsis/) 和 [GitHub Actions 构建产物](https://github.com/actions/upload-artifact)。
