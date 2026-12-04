@@ -1,4 +1,4 @@
-use crate::{ApiError, Result, id, now, optional_text, required, store};
+use crate::{ApiError, Result, id, now, optional_text, required, retrieval, store};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -43,7 +43,7 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         };
         sources.push(detail);
     }
-    let result = json!({"format":"open-notebook-rs","version":1,"notebook":notebook,"sources":sources,"notes":store::list_notes(db,notebook_id)?,"sessions":sessions});
+    let result = json!({"format":"open-notebook-rs","version":2,"notebook":notebook,"sources":sources,"notes":store::list_notes(db,notebook_id)?,"sessions":sessions});
     if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
         return Err(ApiError::validation(
             "备份超过本版 240 MB 导出上限，请将笔记本资料分组导出",
@@ -63,11 +63,12 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
     Ok(result)
 }
 /// Import is one transaction. New IDs avoid collisions; exact source duplicates are safely relinked.
-/// Citation IDs are rewritten only after matching the actual chunk text/hash/location.
+/// Source citations match a real chunk. Note citations retain their immutable excerpt even after edits or deletion.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
-    if bundle["format"] != "open-notebook-rs" || bundle["version"] != 1 {
+    let version = bundle["version"].as_u64();
+    if bundle["format"] != "open-notebook-rs" || !matches!(version, Some(1 | 2)) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1/v2 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -164,6 +165,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             }
         }
     }
+    let mut note_map = HashMap::new();
     for note in notes {
         let title = required(note, "title", 500)?;
         let content = optional_text(note, "content", 2_000_000)?.unwrap_or_default();
@@ -171,7 +173,14 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         if !matches!(kind.as_str(), "manual" | "answer" | "transformation") {
             return Err(ApiError::validation("导入笔记类型无效"));
         }
-        store::create_note(&tx, notebook_id, &title, &content, &kind)?;
+        let created = store::create_note(&tx, notebook_id, &title, &content, &kind)?;
+        if version == Some(2) {
+            let old_id = required(note, "id", 100)?;
+            let new_id = required(&created, "id", 100)?;
+            if note_map.insert(old_id, new_id).is_some() {
+                return Err(ApiError::validation("导入文件包含重复笔记 ID"));
+            }
+        }
     }
     for item in sessions {
         let title = required(&item["session"], "title", 500)?;
@@ -188,9 +197,20 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 return Err(ApiError::validation("导入会话的消息顺序无效"));
             }
             let content = required(message, "content", 1_000_000)?;
-            let citations = array(message, "citations", 200)?;
+            let citations = array(message, "citations", retrieval::MAX_CITATIONS_PER_TURN)?;
             let mut rewritten = vec![];
             for citation in citations {
+                let label = citation["label"]
+                    .as_u64()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| ApiError::validation("引用编号无效"))?;
+                if citation["kind"] == "note" {
+                    if version != Some(2) {
+                        return Err(ApiError::validation("v1 备份不支持笔记引用"));
+                    }
+                    rewritten.push(restore_note_citation(citation, label, &note_map)?);
+                    continue;
+                }
                 let old_id = required(citation, "chunk_id", 100)?;
                 let chunk = chunk_map
                     .get(&old_id)
@@ -200,10 +220,6 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 {
                     return Err(ApiError::validation("引用原文校验失败，导入已回滚"));
                 }
-                let label = citation["label"]
-                    .as_u64()
-                    .filter(|n| *n > 0)
-                    .ok_or_else(|| ApiError::validation("引用编号无效"))?;
                 rewritten.push(json!({"label":label,"chunk_id":chunk.id,"source_id":chunk.source_id,"source_title":chunk.source_title,"page":chunk.page,"content":chunk.content,"content_hash":chunk.content_hash}));
             }
             tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![id(),new_session,role,content,serde_json::to_string(&rewritten)?,now()])?;
@@ -218,4 +234,30 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let result = store::notebook(&tx, notebook_id)?;
     tx.commit()?;
     Ok(result)
+}
+
+fn restore_note_citation(
+    citation: &Value,
+    label: u64,
+    notes: &HashMap<String, String>,
+) -> Result<Value> {
+    let title = required(citation, "note_title", 500)?;
+    let text = required(citation, "content", 1400)?;
+    let digest = required(citation, "content_hash", 64)?;
+    let revision = required(citation, "note_revision", 64)?;
+    if digest != retrieval::hash(&text)
+        || revision.len() != 64
+        || !revision.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err(ApiError::validation("笔记引用快照校验失败，导入已回滚"));
+    }
+    let note_id = if citation["note_id"].is_null() {
+        None
+    } else {
+        notes.get(&required(citation, "note_id", 100)?)
+    };
+    Ok(
+        json!({"label":label,"kind":"note","note_id":note_id,"note_title":title,
+        "note_revision":revision,"page":null,"content":text,"content_hash":digest}),
+    )
 }

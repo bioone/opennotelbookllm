@@ -16,7 +16,7 @@ export async function startCore(existingDirectory) {
   return {core,dataDir,cleanup:async()=>{await core.stop();if(!existingDirectory)await rm(dataDir,{recursive:true,force:true})}}
 }
 
-export async function mockProvider() {
+export async function mockProvider({ reply, beforeEmbed } = {}) {
   const calls=[]
   const server=createServer(async(req,res)=>{
     try {
@@ -29,10 +29,11 @@ export async function mockProvider() {
       if(String(latest).includes('FAIL_PROVIDER')){res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:'fixture unauthorized'}}));return}
       res.setHeader('content-type','application/json')
       if(req.url.endsWith('/embeddings')) {
+        if (beforeEmbed) await beforeEmbed(body)
         const embedding = text => [text.includes('抗体')||text.includes('binding')?1:0.1, text.includes('实验')?1:0.2,0.4]
         res.end(JSON.stringify({data:body.input.map((text,index)=>({index,embedding:embedding(text)}))}))
       } else {
-        const content=String(latest).includes('BAD_CITATION')?'This citation is invalid [999].':'资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
+        const content = reply ? await reply(body) : String(latest).includes('BAD_CITATION') ? 'This citation is invalid [999].' : '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
         res.end(JSON.stringify({choices:[{message:{role:'assistant',content}}],usage:{prompt_tokens:100,completion_tokens:30}}))
       }
     } catch {res.writeHead(400);res.end('{}')}

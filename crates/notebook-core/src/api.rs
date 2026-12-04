@@ -1,5 +1,5 @@
 use crate::{
-    ApiError, AppState, Result, id, now, optional_text, providers, required, retrieval,
+    ApiError, AppState, Result, evidence, id, now, optional_text, providers, required, retrieval,
     source_selection, store, transfer,
 };
 use axum::{
@@ -259,18 +259,14 @@ async fn unlink_source(
     Ok(Json(json!({"ok":true})))
 }
 
-async fn search_chunks(
+async fn rank_chunks(
     state: &AppState,
-    notebook_id: String,
+    chunks: Vec<retrieval::Chunk>,
     query: &str,
-    selection: Option<Vec<String>>,
     mode: &str,
     limit: usize,
     provider_id: Option<String>,
 ) -> Result<(Vec<retrieval::Chunk>, String)> {
-    let chunks = state
-        .db(move |db| store::scoped_chunks(db, &notebook_id, selection.as_deref()))
-        .await?;
     let sparse = retrieval::bm25(&chunks, query, limit.max(100));
     if mode != "hybrid" {
         return Ok((sparse.into_iter().take(limit).collect(), "text".into()));
@@ -345,11 +341,11 @@ async fn search_chunks(
                 dimension_mismatch = true;
                 continue;
             }
-            if let Some(similarity) = retrieval::cosine(vector, &query_embedding) {
-                if similarity > 0.0 {
-                    chunk.score = Some(similarity);
-                    dense.push(chunk);
-                }
+            if let Some(similarity) =
+                retrieval::cosine(vector, &query_embedding).filter(|score| *score > 0.0)
+            {
+                chunk.score = Some(similarity);
+                dense.push(chunk);
             }
         }
     }
@@ -365,6 +361,19 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
     let notebook = required(&body, "notebook_id", 100)?;
     let query = required(&body, "query", 4000)?;
     let selection = source_selection(&body)?;
+    let include_notes = body
+        .get("include_notes")
+        .map(|value| {
+            value
+                .as_bool()
+                .ok_or_else(|| ApiError::validation("include_notes 必须是布尔值"))
+        })
+        .transpose()?
+        .unwrap_or(false);
+    let notes = evidence::note_selection(&body)?;
+    if !include_notes && notes.is_some() {
+        return Err(ApiError::validation("搜索指定笔记时需启用 include_notes"));
+    }
     let mode = optional_text(&body, "mode", 20)?.unwrap_or_else(|| "text".into());
     if !matches!(mode.as_str(), "text" | "hybrid") {
         return Err(ApiError::validation("检索模式必须是 text 或 hybrid"));
@@ -378,8 +387,20 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
         })
         .transpose()?
         .unwrap_or(10) as usize;
-    let (results, mode) =
-        search_chunks(&state, notebook, &query, selection, &mode, limit, None).await?;
+    let chunks = state
+        .db(move |db| {
+            let mut chunks = store::scoped_chunks(db, &notebook, selection.as_deref())?;
+            if include_notes {
+                evidence::append_notes(
+                    &mut chunks,
+                    store::scoped_notes(db, &notebook, notes.as_deref())?,
+                );
+            }
+            Ok(chunks)
+        })
+        .await?;
+    let (results, mode) = rank_chunks(&state, chunks, &query, &mode, limit, None).await?;
+    let results = results.iter().map(evidence::search_hit).collect::<Vec<_>>();
     Ok(Json(json!({"results":results,"mode":mode})))
 }
 async fn create_note(
@@ -467,6 +488,7 @@ async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Result<
     let session_id = required(&body, "session_id", 100)?;
     let question = required(&body, "message", 20_000)?;
     let selection = source_selection(&body)?;
+    let note_ids = evidence::note_selection(&body)?.unwrap_or_default();
     let provider_id = optional_text(&body, "provider_id", 100)?;
     let mode = optional_text(&body, "mode", 20)?.unwrap_or_else(|| "retrieval".into());
     if !matches!(mode.as_str(), "retrieval" | "context") {
@@ -477,28 +499,30 @@ async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Result<
         .try_lock()
         .map_err(|_| ApiError::validation("此会话正在生成回答，请等待完成后再发送"))?;
     let sid = session_id.clone();
-    let (session, history) = state
-        .db(move |db| Ok((store::session(db, &sid)?, store::messages(db, &sid)?)))
+    let selected_sources = selection.clone();
+    let selected_notes = note_ids.clone();
+    let (notebook_id, history, mut candidates, notes) = state
+        .db(move |db| {
+            let session = store::session(db, &sid)?;
+            let notebook = session["notebook_id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            let history = store::recent_prompt_history(db, &sid)?;
+            let chunks = store::scoped_chunks(db, &notebook, selected_sources.as_deref())?;
+            let notes = store::scoped_notes(db, &notebook, Some(&selected_notes))?;
+            Ok((notebook, history, chunks, notes))
+        })
         .await?;
-    let notebook_id = session["notebook_id"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
+    let scope = evidence::ScopeStamp::capture(&candidates, &notes);
+    evidence::append_notes(&mut candidates, notes);
     let (chunks, retrieval_mode) = if mode == "context" {
-        let nb = notebook_id.clone();
-        let selected = selection.clone();
-        (
-            state
-                .db(move |db| store::scoped_chunks(db, &nb, selected.as_deref()))
-                .await?,
-            "context".into(),
-        )
+        (candidates, "context".into())
     } else {
-        search_chunks(
+        rank_chunks(
             &state,
-            notebook_id.clone(),
+            candidates,
             &question,
-            selection.clone(),
             "hybrid",
             12,
             provider_id.clone(),
@@ -506,44 +530,29 @@ async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Result<
         .await?
     };
     let context = retrieval::context(&chunks)?;
-    let pid = provider_id.clone();
-    let provider = providers::snapshot(&state, pid).await?;
-    let nb_for_history = notebook_id.clone();
-    let selected_for_history = selection.clone();
-    let allowed_sources = state
-        .db(move |db| {
-            Ok(
-                store::scoped_chunks(db, &nb_for_history, selected_for_history.as_deref())?
-                    .into_iter()
-                    .map(|c| c.source_id)
-                    .collect::<HashSet<_>>(),
-            )
-        })
-        .await?;
+    let provider = providers::snapshot(&state, provider_id).await?;
     let mut turns = vec![];
     let mut budget = 0usize;
     let old_citations = regex::Regex::new(r"\[\d+\]").expect("static regex");
-    for pair in history.chunks_exact(2).rev().take(6) {
-        let assistant = &pair[1];
-        if assistant["citations"].as_array().is_some_and(|refs| {
-            refs.iter().any(|c| {
-                c["source_id"]
-                    .as_str()
-                    .is_none_or(|id| !allowed_sources.contains(id))
-            })
-        }) {
+    for pair in history.as_chunks::<2>().0.iter().rev() {
+        let (user, assistant) = (&pair[0], &pair[1]);
+        if user.role != "user"
+            || assistant.role != "assistant"
+            || !assistant
+                .scope
+                .as_ref()
+                .is_some_and(|earlier| scope.allows(earlier))
+        {
             continue;
         }
-        let user = pair[0]["content"].as_str().unwrap_or_default();
-        let answer =
-            old_citations.replace_all(assistant["content"].as_str().unwrap_or_default(), "");
-        let size = user.chars().count() + answer.chars().count();
+        let answer = old_citations.replace_all(&assistant.content, "");
+        let size = user.content.chars().count() + answer.chars().count();
         if budget + size > 20_000 {
             break;
         }
         budget += size;
         turns.push(vec![
-            json!({"role":"user","content":user}),
+            json!({"role":"user","content":user.content}),
             json!({"role":"assistant","content":answer}),
         ]);
     }
@@ -552,25 +561,35 @@ async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Result<
     conversation.push(
         json!({"role":"user","content":format!("本次证据：\n{context}\n\n我的问题：{question}")}),
     );
+    // Hybrid ranking can await a remote embedding. Recheck the scoped evidence after that wait,
+    // before dispatching any note excerpts or history to the chat model.
+    let (nb, sid, sources, notes, expected) = (
+        notebook_id.clone(),
+        session_id.clone(),
+        selection.clone(),
+        note_ids.clone(),
+        scope.clone(),
+    );
+    state
+        .db(move |db| {
+            store::session(db, &sid)?;
+            store::verify_chat_scope(db, &nb, sources.as_deref(), &notes, &expected)
+        })
+        .await?;
     let (answer, usage) = providers::chat(&state, &provider, SYSTEM, &conversation).await?;
-    let citations = retrieval::citations(&answer, &chunks)?;
-    let question_copy = question.clone();
-    let answer_copy = answer.clone();
-    let notebook_copy = notebook_id.clone();
+    let citations = evidence::citations(&answer, &chunks, &scope)?;
     let message = state
         .db(move |db| {
-            // Membership can change during a remote request. Do not commit stale evidence into a new scope.
-            let current = store::scoped_chunks(db, &notebook_copy, selection.as_deref())?;
-            let allowed = current
-                .iter()
-                .map(|c| c.id.as_str())
-                .collect::<HashSet<_>>();
-            if chunks.iter().any(|c| !allowed.contains(c.id.as_str())) {
-                return Err(ApiError::validation(
-                    "回答生成期间资料范围发生变化，未保存本次回答，请重试",
-                ));
-            }
-            store::save_turn(db, &session_id, &question_copy, &answer_copy, &citations)
+            // Membership and note revisions may change while the provider is generating.
+            store::verify_chat_scope(db, &notebook_id, selection.as_deref(), &note_ids, &scope)?;
+            store::save_scoped_turn(
+                db,
+                &session_id,
+                &question,
+                &answer,
+                &citations,
+                Some(&scope),
+            )
         })
         .await?;
     Ok(Json(
@@ -668,7 +687,7 @@ async fn embed_source(
     let source = source_id.clone();
     let notebook = notebook_id.clone();
     let (job,chunks)=state.db(move|db|{
-        let chunks=store::scoped_chunks(db,&notebook,Some(&[source.clone()]))?;
+        let chunks=store::scoped_chunks(db,&notebook,Some(std::slice::from_ref(&source)))?;
         let active:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE source_id=?1 AND kind='embed' AND status IN ('queued','running'))",[&source],|r|r.get(0))?;
         if active{return Err(ApiError::validation("该资料已有进行中的索引任务"));}
         let job_id=id();let timestamp=now();db.execute("INSERT INTO jobs(id,kind,status,source_id,notebook_id,created_at,updated_at) VALUES(?1,'embed','queued',?2,?3,?4,?4)",params![job_id,source,notebook,timestamp])?;Ok((store::job(db,&job_id)?,chunks))

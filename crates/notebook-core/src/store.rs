@@ -1,13 +1,12 @@
-use crate::{ApiError, Result, id, now, retrieval};
+use crate::{ApiError, Result, evidence::ScopeStamp, id, now, retrieval};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
 pub fn initialize(db: &Connection) -> Result<()> {
-    db.execute_batch(r#"
-PRAGMA journal_mode=WAL;
-PRAGMA foreign_keys=ON;
-PRAGMA synchronous=FULL;
+    db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
+    let tx = db.unchecked_transaction()?;
+    tx.execute_batch(r#"
 CREATE TABLE IF NOT EXISTS schema_meta(version INTEGER NOT NULL);
 INSERT INTO schema_meta(version) SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM schema_meta);
 CREATE TABLE IF NOT EXISTS notebooks(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL,archived INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
@@ -26,13 +25,21 @@ CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,kind TEXT NOT NULL,status TE
 CREATE TABLE IF NOT EXISTS embeddings(chunk_id TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,fingerprint TEXT NOT NULL,dimensions INTEGER NOT NULL,vector TEXT NOT NULL,PRIMARY KEY(chunk_id,fingerprint));
 CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint);
 "#)?;
-    let version: i64 = db.query_row("SELECT version FROM schema_meta", [], |r| r.get(0))?;
-    if version != 1 {
-        return Err(ApiError::validation(
-            "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
-        ));
+    let version: i64 = tx.query_row("SELECT version FROM schema_meta", [], |r| r.get(0))?;
+    match version {
+        1 => tx.execute_batch(
+            "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
+            CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);
+            UPDATE schema_meta SET version=2;",
+        )?,
+        2 => {}
+        _ => {
+            return Err(ApiError::validation(
+                "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
+            ));
+        }
     }
-    db.execute("UPDATE jobs SET status='failed',error='应用上次退出时任务尚未完成；请手动重新建立索引',updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
+    tx.execute("UPDATE jobs SET status='failed',error='应用上次退出时任务尚未完成；请手动重新建立索引',updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     for (name, prompt) in [
         (
             "摘要",
@@ -47,11 +54,12 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             "比较所选资料的研究问题、方法、结论、证据强度和局限，用清晰的 Markdown 表格展示。对每条比较标注 [n] 引用；只有一份资料时如实说明，不能编造另一份。",
         ),
     ] {
-        db.execute(
+        tx.execute(
             "INSERT OR IGNORE INTO transformations(id,name,prompt) VALUES(?1,?2,?3)",
             params![id(), name, prompt],
         )?;
     }
+    tx.commit()?;
     Ok(())
 }
 
@@ -258,6 +266,64 @@ pub fn scoped_chunks(
         .filter(|c| selection.is_none_or(|ids| ids.contains(&c.source_id)))
         .collect())
 }
+pub(crate) struct NoteDocument {
+    pub id: String,
+    pub title: String,
+    pub content: String,
+}
+
+pub(crate) fn scoped_notes(
+    db: &Connection,
+    notebook_id: &str,
+    selection: Option<&[String]>,
+) -> Result<Vec<NoteDocument>> {
+    fn row(r: &Row<'_>) -> rusqlite::Result<NoteDocument> {
+        Ok(NoteDocument {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            content: r.get(2)?,
+        })
+    }
+    if let Some(ids) = selection {
+        let mut query =
+            db.prepare("SELECT id,title,content FROM notes WHERE notebook_id=?1 AND id=?2")?;
+        let mut seen = HashSet::new();
+        let mut notes = Vec::new();
+        for id in ids.iter().filter(|id| seen.insert(*id)) {
+            let note = query
+                .query_row(params![notebook_id, id], row)
+                .optional()?
+                .ok_or_else(|| {
+                    ApiError::validation("所选笔记不属于当前笔记本或已删除，请刷新列表")
+                })?;
+            notes.push(note);
+        }
+        return Ok(notes);
+    }
+    let mut query =
+        db.prepare("SELECT id,title,content FROM notes WHERE notebook_id=?1 ORDER BY id")?;
+    Ok(query
+        .query_map([notebook_id], row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+
+pub(crate) fn verify_chat_scope(
+    db: &Connection,
+    notebook_id: &str,
+    source_ids: Option<&[String]>,
+    note_ids: &[String],
+    expected: &ScopeStamp,
+) -> Result<()> {
+    let sources = scoped_chunks(db, notebook_id, source_ids)?;
+    let notes = scoped_notes(db, notebook_id, Some(note_ids))?;
+    if ScopeStamp::capture(&sources, &notes) != *expected {
+        return Err(ApiError::validation(
+            "资料范围或笔记内容已改变，未保存本次回答，请重试",
+        ));
+    }
+    Ok(())
+}
+
 fn note_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
         json!({"id":row.get::<_,String>(0)?,"notebook_id":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?,"content":row.get::<_,String>(3)?,"kind":row.get::<_,String>(4)?,"created_at":row.get::<_,String>(5)?,"updated_at":row.get::<_,String>(6)?}),
@@ -326,6 +392,31 @@ pub fn messages(db: &Connection, session_id: &str) -> Result<Vec<Value>> {
     let mut stmt=db.prepare("SELECT id,session_id,role,content,citations,created_at FROM messages WHERE session_id=?1 ORDER BY seq")?;
     Ok(stmt.query_map([session_id],|r|{let citations:String=r.get(4)?;Ok(json!({"id":r.get::<_,String>(0)?,"session_id":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,"content":r.get::<_,String>(3)?,"citations":serde_json::from_str::<Value>(&citations).unwrap_or(json!([])),"created_at":r.get::<_,String>(5)?}))})?.collect::<std::result::Result<_,_>>()?)
 }
+pub(crate) struct PromptMessage {
+    pub role: String,
+    pub content: String,
+    pub scope: Option<ScopeStamp>,
+}
+
+pub(crate) fn recent_prompt_history(
+    db: &Connection,
+    session_id: &str,
+) -> Result<Vec<PromptMessage>> {
+    let mut stmt = db.prepare("SELECT role,content,evidence_scope FROM messages WHERE session_id=?1 ORDER BY seq DESC LIMIT 12")?;
+    let mut result = stmt
+        .query_map([session_id], |r| {
+            let raw: Option<String> = r.get(2)?;
+            Ok(PromptMessage {
+                role: r.get(0)?,
+                content: r.get(1)?,
+                scope: raw.as_deref().and_then(|v| serde_json::from_str(v).ok()),
+            })
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    result.reverse();
+    Ok(result)
+}
+
 pub fn save_turn(
     db: &mut Connection,
     session_id: &str,
@@ -333,13 +424,25 @@ pub fn save_turn(
     answer: &str,
     citations: &Value,
 ) -> Result<Value> {
+    save_scoped_turn(db, session_id, question, answer, citations, None)
+}
+
+pub(crate) fn save_scoped_turn(
+    db: &mut Connection,
+    session_id: &str,
+    question: &str,
+    answer: &str,
+    citations: &Value,
+    scope: Option<&ScopeStamp>,
+) -> Result<Value> {
     let chat = session(db, session_id)?;
     let timestamp = now();
     let answer_id = id();
     let question_id = id();
     let tx = db.transaction()?;
     tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,'user',?3,'[]',?4)",params![question_id,session_id,question,timestamp])?;
-    tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,'assistant',?3,?4,?5)",params![answer_id,session_id,answer,serde_json::to_string(citations)?,timestamp])?;
+    let scope = scope.map(serde_json::to_string).transpose()?;
+    tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at,evidence_scope) VALUES(?1,?2,'assistant',?3,?4,?5,?6)",params![answer_id,session_id,answer,serde_json::to_string(citations)?,timestamp,scope])?;
     let new_title = if chat["title"] == "新对话" {
         question.chars().take(40).collect::<String>()
     } else {

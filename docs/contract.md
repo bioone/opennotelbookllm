@@ -1,4 +1,4 @@
-# Desktop native contract — 0.1.0
+# Desktop native contract — current development branch
 
 Upstream reference: lfnovo/open-notebook @ ef2ef536f0a22af363c03429333af699f0e643ca (1.16.0).
 This is a new native desktop implementation. Its API is deliberately not wire compatible with all upstream APIs.
@@ -19,9 +19,12 @@ All timestamps UTC RFC3339. IDs are opaque strings; user-owned entities usually 
 type Notebook = { id:string; name:string; description:string; archived:boolean; created_at:string; updated_at:string; source_count:number; note_count:number };
 type Source = { id:string; title:string; kind:'text'|'pdf'|'markdown'|'web'; url:string|null; status:'ready'|'failed'; chunk_count:number; content_hash:string; created_at:string; notebook_ids:string[] };
 type Chunk = { id:string; source_id:string; source_title:string; content:string; page:number|null; ordinal:number; start_char:number; end_char:number; content_hash:string; score?:number };
+type NoteHit = { kind:'note'; id:string; note_id:string; note_title:string; content:string; content_hash:string; start_char:number; end_char:number; score:number };
 type Note = { id:string; notebook_id:string; title:string; content:string; kind:'manual'|'answer'|'transformation'; created_at:string; updated_at:string };
 type Session = { id:string; notebook_id:string; title:string; created_at:string; updated_at:string };
-type Citation = { label:number; chunk_id:string; source_id:string; source_title:string; page:number|null; content:string; content_hash:string };
+type SourceCitation = { label:number; chunk_id:string; source_id:string; source_title:string; page:number|null; content:string; content_hash:string };
+type NoteCitation = { label:number; kind:'note'; note_id:string|null; note_title:string; note_revision:string; page:null; content:string; content_hash:string };
+type Citation = SourceCitation | NoteCitation;
 type Message = { id:string; session_id:string; role:'user'|'assistant'; content:string; citations:Citation[]; created_at:string };
 type Provider = { id:string; name:string; kind:'openai'|'anthropic'|'ollama'; base_url:string; chat_model:string; embedding_model:string; has_key:boolean; is_default:boolean };
 type Job = { id:string; kind:string; status:'queued'|'running'|'completed'|'failed'|'cancelled'; error:string|null; source_id:string|null; notebook_id:string|null; created_at:string; updated_at:string };
@@ -40,7 +43,7 @@ type Transformation = { id:string; name:string; prompt:string };
 - GET /api/sources/:id → `{source:Source,content:string,chunks:Chunk[]}`
 - DELETE /api/notebooks/:notebook_id/sources/:source_id → `{ok:true}`; removes this association only.
 - POST /api/notebooks/:notebook_id/sources/:source_id → `Source`; links existing source.
-- POST /api/search `{notebook_id,query,source_ids?:string[],mode?:'text'|'hybrid',limit?:number}` → `{results:Chunk[],mode:string}`; omitted source_ids = all notebook sources; empty list = none; never cross notebook scope. Hybrid may explicitly fall back to text when no embedding provider/index.
+- POST /api/search `{notebook_id,query,source_ids?:string[],include_notes?:boolean,note_ids?:string[],mode?:'text'|'hybrid',limit?:number}` → `{results:(Chunk|NoteHit)[],mode:string}`. Omitted source IDs = all notebook sources; `[]` = no sources. Notes are off unless `include_notes:true`; with it, omitted `note_ids` = all notes in this notebook, `[]` = no notes. IDs from other notebooks are rejected. Notes use text ranking even in hybrid mode; existing source DTOs and vector search are unchanged.
 - POST /api/sources/:id/embed `{notebook_id,provider_id?}` → `Job`; background indexing persists model fingerprint and dimensions. GET /api/jobs/:id → Job. Cancel POST /api/jobs/:id/cancel.
 - POST /api/notes `{notebook_id,title,content,kind?}` → `Note`
 - PATCH /api/notes/:id `{title?,content?}` → `Note`
@@ -48,15 +51,15 @@ type Transformation = { id:string; name:string; prompt:string };
 - POST /api/sessions `{notebook_id,title?}` → `Session`
 - GET /api/sessions/:id → `{session:Session,messages:Message[]}`
 - DELETE /api/sessions/:id → `{ok:true}`
-- POST /api/chat `{session_id,message,source_ids?:string[],provider_id?,mode?:'retrieval'|'context'}` → `{message:Message,usage?:object}`. Retrieval mode uses relevant chunks; context mode includes selected sources under explicit character budget. No evidence returns an actionable refusal without hallucinating. Save user+assistant atomically only after success. Only citations actually referenced as [n] by model are included; unrecognized references must be flagged/rejected, not silently treated as validated.
+- POST /api/chat `{session_id,message,source_ids?:string[],note_ids?:string[],provider_id?,mode?:'retrieval'|'context'}` → `{message:Message,usage?:object}`. Omitted/empty `note_ids` = no notes. Retrieval mode ranks eligible source chunks and note excerpts, context mode uses selected text under the existing character budget. Historical turns only participate when every source and note version made available to that turn is still allowed; old/imported turns without provenance are displayed but not automatically sent. Source membership and selected note versions are rechecked after ranking, before dispatching evidence to the chat model and again before the atomic save. Changes during ranking prevent the chat call; changes after dispatch prevent a save. Only valid referenced `[n]` entries are included. A note citation stores a snapshot with no PDF page; deleted notes may have `note_id:null` after import.
 - GET /api/providers → `Provider[]`; never expose API keys.
 - POST /api/providers `{id?,name,kind,base_url,chat_model,embedding_model?,is_default?,api_key?}` → `Provider`; supplied key held in Rust memory only. Electron intercepts key, stores encrypted via safeStorage if available, strips from renderer replies, rehydrates on launch. Without safeStorage key remains memory-only.
 - DELETE /api/providers/:id → `{ok:true}`
 - GET /api/transformations → `Transformation[]` (summary, study guide, compare + custom).
 - POST /api/transformations `{name,prompt}` → `Transformation`
 - POST /api/transformations/:id/run `{notebook_id,source_ids?:string[],provider_id?}` → `Note` (persist only on success; budgeted selected context).
-- GET /api/notebooks/:id/export → JSON `{format:'open-notebook-rs',version:1,notebook,sources:[{source,content,chunks}],notes,sessions:[{session,messages}]}`; exclude credentials and vectors; restore creates new notebook/note/session/message IDs and rewrites citations; identical sources may be reused, and linked:false historical evidence does not broaden retrieval scope. The exporter uses a 240 MiB cap; /api/import accepts up to 256 MiB.
-- POST /api/import `{bundle:object}` → `Notebook`; only accept documented native bundle, not claim upstream backup compatibility.
+- GET /api/notebooks/:id/export → JSON `{format:'open-notebook-rs',version:2,notebook,sources:[{source,content,chunks}],notes,sessions:[{session,messages}]}`; exclude credentials, vectors and private prompt-scope metadata. Restore rewrites existing IDs; if a cited note is absent, its excerpt is retained without a live link. Identical sources may be reused, and `linked:false` historical evidence does not broaden retrieval scope. Export cap 240 MiB, import cap 256 MiB.
+- POST /api/import `{bundle:object}` → `Notebook`; accepts native v1 and v2 bundles, not the upstream backup format. Restored history remains readable, but is not reused automatically in prompts.
 
 ## Desktop bridge
 

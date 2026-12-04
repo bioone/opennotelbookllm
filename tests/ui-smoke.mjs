@@ -112,6 +112,43 @@ try {
     await dialog.locator('.search-result').first().waitFor()
     await dialog.getByRole('button',{name:'关闭窗口',exact:true}).click()
   })
+  await step('Finds a note, opts it into chat, and opens its unchanged citation snapshot after editing', async () => {
+    const title = '潮位预算笔记'
+    const original = 'UI_NOTE_ONLY_38 潮位预算使用连续三天的读数。'
+    await page.getByRole('region', { name: '工作室' }).getByRole('button', { name: '新建', exact: true }).click()
+    await page.getByPlaceholder('笔记标题').fill(title)
+    await page.getByRole('textbox', { name: '笔记正文' }).fill(original)
+    await page.getByRole('button', { name: '保存笔记', exact: true }).click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+
+    await page.getByRole('button', { name: '搜索资料', exact: true }).last().click()
+    await page.getByRole('textbox', { name: '搜索关键词' }).fill('UI_NOTE_ONLY_38')
+    await page.getByRole('dialog').getByRole('button', { name: '搜索', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /潮位预算笔记/ }).click({ timeout: 5_000 })
+    assert.equal(await page.getByRole('textbox', { name: '笔记正文' }).inputValue(), original)
+    await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
+
+    await page.getByRole('checkbox', { name: '选择全部', exact: true }).uncheck()
+    const selection = page.getByRole('checkbox', { name: `将笔记 ${title} 加入对话`, exact: true })
+    assert.equal(await selection.isChecked(), false, 'notes must be excluded by default')
+    await selection.check()
+    await page.getByRole('button', { name: '新建对话', exact: true }).click()
+    await page.getByRole('textbox', { name: '向资料提问' }).fill('潮位预算如何记录？')
+    await page.getByRole('button', { name: '发送问题', exact: true }).click()
+    const reference = page.getByRole('button', { name: `查看引用 1：${title}`, exact: true })
+    await reference.click()
+    const snapshot = page.getByRole('dialog').locator('.citation-context blockquote')
+    assert.equal(await snapshot.innerText(), original)
+    assert(provider.calls.some(call => call.body.messages?.some(message => message.content.includes(original))))
+    await page.getByRole('button', { name: '打开当前笔记', exact: true }).click()
+    await page.getByRole('textbox', { name: '笔记正文' }).fill('当前笔记使用七天的读数。')
+    await page.getByRole('button', { name: '保存笔记', exact: true }).click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await reference.click()
+    assert.equal(await snapshot.innerText(), original)
+    await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
+
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{
     assert.deepEqual(errors,[])
     const dimensions=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}))

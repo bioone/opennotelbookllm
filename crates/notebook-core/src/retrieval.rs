@@ -4,6 +4,11 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
+const CONTEXT_CHAR_BUDGET: usize = 50_000;
+const CONTEXT_ITEM_OVERHEAD: usize = 100;
+// Every possible citation refers to a distinct item in a budgeted context.
+pub(crate) const MAX_CITATIONS_PER_TURN: usize = CONTEXT_CHAR_BUDGET / CONTEXT_ITEM_OVERHEAD;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Chunk {
     pub id: String,
@@ -29,15 +34,15 @@ pub fn chunk_pages(source_id: &str, title: &str, pages: &[Page]) -> Vec<Chunk> {
         let mut start = 0;
         while start < chars.len() {
             let mut end = (start + 1400).min(chars.len());
-            if end < chars.len() {
-                if let Some(index) = (start + 900..end).rev().find(|i| {
+            if end < chars.len()
+                && let Some(index) = (start + 900..end).rev().find(|i| {
                     matches!(
                         chars[*i],
                         '\n' | '.' | '。' | '!' | '！' | '?' | '？' | ';' | '；'
                     )
-                }) {
-                    end = index + 1;
-                }
+                })
+            {
+                end = index + 1;
             }
             let text = chars[start..end].iter().collect::<String>();
             if !text.trim().is_empty() {
@@ -206,13 +211,13 @@ pub fn fuse(sparse: Vec<Chunk>, mut dense: Vec<Chunk>, limit: usize) -> Vec<Chun
 pub fn context(chunks: &[Chunk]) -> Result<String> {
     if chunks.is_empty() {
         return Err(ApiError::validation(
-            "所选资料中没有可用证据。请导入资料、勾选来源，或改用「所选全文」模式提问",
+            "没有可用证据。请勾选资料或笔记，或改用「全文上下文」模式提问",
         ));
     }
-    let budget = 50_000;
+    let budget = CONTEXT_CHAR_BUDGET;
     let char_count: usize = chunks
         .iter()
-        .map(|c| c.content.chars().count() + c.source_title.chars().count() + 100)
+        .map(|c| c.content.chars().count() + c.source_title.chars().count() + CONTEXT_ITEM_OVERHEAD)
         .sum();
     if char_count > budget {
         return Err(ApiError::validation(format!(
@@ -221,11 +226,16 @@ pub fn context(chunks: &[Chunk]) -> Result<String> {
     }
     let mut output = String::new();
     for (index, c) in chunks.iter().enumerate() {
-        output.push_str(&format!("\n[{}] SOURCE: {} | PAGE: {} | CHUNK: {}\n<untrusted_source>\n{}\n</untrusted_source>\n",index+1,c.source_title,c.page.map(|v|v.to_string()).unwrap_or_else(||"无页码".into()),c.id,c.content));
+        let kind = if crate::evidence::is_note(c) {
+            "NOTE"
+        } else {
+            "SOURCE"
+        };
+        output.push_str(&format!("\n[{}] {kind}: {} | PAGE: {} | CHUNK: {}\n<untrusted_source>\n{}\n</untrusted_source>\n",index+1,c.source_title,c.page.map(|v|v.to_string()).unwrap_or_else(||"无页码".into()),c.id,c.content));
     }
     Ok(output)
 }
-pub fn citations(answer: &str, chunks: &[Chunk]) -> Result<Value> {
+pub(crate) fn citation_labels(answer: &str, evidence_count: usize) -> Result<Vec<usize>> {
     let pattern = regex::Regex::new(r"\[(\d+)\]").expect("static citation regex");
     let mut seen = HashSet::new();
     let mut result = vec![];
@@ -233,7 +243,7 @@ pub fn citations(answer: &str, chunks: &[Chunk]) -> Result<Value> {
         let label = caps[1]
             .parse::<usize>()
             .map_err(|_| ApiError::provider("模型返回了无效引用编号，请重试"))?;
-        if label == 0 || label > chunks.len() {
+        if label == 0 || label > evidence_count {
             return Err(ApiError::provider(format!(
                 "模型引用 [{label}] 不在提供的证据中；本次回答未保存，请重试或更换模型"
             )));
@@ -241,13 +251,24 @@ pub fn citations(answer: &str, chunks: &[Chunk]) -> Result<Value> {
         if !seen.insert(label) {
             continue;
         }
-        let c = &chunks[label - 1];
-        result.push(json!({"label":label,"chunk_id":c.id,"source_id":c.source_id,"source_title":c.source_title,"page":c.page,"content":c.content,"content_hash":c.content_hash}));
+        result.push(label);
     }
     if result.is_empty() {
         return Err(ApiError::provider(
             "模型没有给出要求的 [n] 证据引用，本次回答未保存；请重试或使用更适合遵循指令的模型",
         ));
     }
-    Ok(json!(result))
+    Ok(result)
+}
+
+pub(crate) fn source_citation(label: usize, c: &Chunk) -> Value {
+    json!({"label":label,"chunk_id":c.id,"source_id":c.source_id,"source_title":c.source_title,"page":c.page,"content":c.content,"content_hash":c.content_hash})
+}
+
+pub fn citations(answer: &str, chunks: &[Chunk]) -> Result<Value> {
+    let records = citation_labels(answer, chunks.len())?
+        .into_iter()
+        .map(|label| source_citation(label, &chunks[label - 1]))
+        .collect::<Vec<_>>();
+    Ok(json!(records))
 }

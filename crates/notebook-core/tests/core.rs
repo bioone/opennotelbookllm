@@ -198,11 +198,49 @@ fn export_import_rewrites_citations_and_rolls_back_invalid_bundle() {
     assert_ne!(citation["chunk_id"], citations[0]["chunk_id"]);
     assert_eq!(citation["content_hash"], citations[0]["content_hash"]);
     assert_eq!(citation["page"], 7);
+    let mut legacy = bundle.clone();
+    legacy["version"] = json!(1);
+    let mut legacy_db = db();
+    assert!(
+        transfer::import(&mut legacy_db, &legacy).is_ok(),
+        "v1 source-only backups still restore"
+    );
     let mut broken = bundle;
     broken["sessions"][0]["messages"][1]["citations"][0]["content"] = json!("tampered");
     assert!(transfer::import(&mut restored, &broken).is_err());
     assert_eq!(store::list_notebooks(&restored).unwrap().len(), 1);
 }
+#[test]
+fn version_one_workspace_upgrades_without_rewriting_displayed_history() {
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE schema_meta(version INTEGER NOT NULL);
+        INSERT INTO schema_meta VALUES(1);
+        CREATE TABLE notebooks(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL,archived INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+        INSERT INTO notebooks VALUES('nb','历史工作区','',0,'t','t');
+        CREATE TABLE sessions(id TEXT PRIMARY KEY,notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,title TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+        INSERT INTO sessions VALUES('s','nb','旧会话','t','t');
+        CREATE TABLE messages(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,role TEXT NOT NULL,content TEXT NOT NULL,citations TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
+        INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES('legacy','s','assistant','既有回答 [1]', '[{\"label\":1}]','2026-01-01T00:00:00Z');")
+        .unwrap();
+    store::initialize(&db).unwrap();
+    store::initialize(&db).unwrap();
+    let version: i64 = db
+        .query_row("SELECT version FROM schema_meta", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 2);
+    let original = &store::messages(&db, "s").unwrap()[0];
+    assert_eq!(original["content"], "既有回答 [1]");
+    assert_eq!(original["citations"][0]["label"], 1);
+    let scope: Option<String> = db
+        .query_row(
+            "SELECT evidence_scope FROM messages WHERE id='legacy'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(scope.is_none(), "do not fabricate scope on older messages");
+}
+
 #[test]
 fn incomplete_jobs_fail_explicitly_on_restart() {
     let db = db();
