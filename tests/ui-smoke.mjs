@@ -1,0 +1,119 @@
+import { _electron as electron } from 'playwright'
+import { createRequire } from 'node:module'
+import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import assert from 'node:assert/strict'
+import { startCore, mockProvider, root, binary } from './fixtures.mjs'
+
+const require=createRequire(import.meta.url)
+const output=path.join(root,'test-output')
+await mkdir(output,{recursive:true})
+const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
+const provider=await mockProvider()
+const records=[]
+let app,page
+async function step(name,work){await work();records.push({name,status:'passed'});console.log(`PASS ${name}`)}
+try {
+  const seed=await startCore(dataDir)
+  await seed.core.request('POST','/api/providers',{name:'验收模型（本地测试服务）',kind:'openai',base_url:provider.base_url,chat_model:'fixture-chat',embedding_model:'fixture-embed',is_default:true})
+  await seed.core.stop()
+  const args=[path.join(root,'tests/electron-harness.cjs')]
+  if(process.platform==='linux'&&!process.env.DISPLAY)args.unshift('--headless')
+  if(process.getuid?.()===0)args.unshift('--no-sandbox')
+  app=await electron.launch({executablePath:require('electron'),args,env:{...process.env,ON_DATA_DIR:dataDir,ON_CORE_BIN:binary},timeout:30000})
+  page=await app.firstWindow({timeout:30000})
+  page.setDefaultTimeout(15000)
+  const errors=[]
+  page.on('pageerror',error=>{errors.push(error.message);console.log('PAGEERROR',error.message)})
+  page.on('console',message=>{if(message.type()==='error')console.log('CONSOLE',message.text())})
+  console.log('PAGE_URL',page.url())
+
+  await step('Electron starts the actual Rust core and loads the sandboxed React application',async()=>{
+    await page.getByRole('button',{name:'创建第一本笔记本'}).waitFor({timeout:10000})
+    const runtime=await page.evaluate(()=>window.notebook.runtime())
+    assert.equal(runtime.state,'ready')
+    const preferences=await app.browserWindow(page).then(handle=>handle.evaluate(window=>window.webContents.getLastWebPreferences()))
+    assert.equal(preferences.contextIsolation,true)
+    assert.equal(preferences.nodeIntegration,false)
+    assert.equal(preferences.sandbox,true)
+  })
+  await step('Creates a notebook through the desktop UI',async()=>{
+    await page.getByRole('button',{name:'创建第一本笔记本'}).click()
+    const dialog=page.getByRole('dialog')
+    await dialog.getByLabel('笔记本名称').fill('抗体设计 · 文献研究')
+    await dialog.getByPlaceholder('你想探索什么？记录这次研究的目标。').fill('验收示例数据：整理设计方法与实验验证证据')
+    await dialog.getByRole('button',{name:'创建笔记本',exact:true}).click()
+    await page.getByRole('heading',{name:'抗体设计 · 文献研究',exact:true}).waitFor()
+  })
+  await step('Imports a text source and scopes the chat to selected evidence',async()=>{
+    await page.getByRole('button',{name:'添加资料',exact:true}).click()
+    const dialog=page.getByRole('dialog')
+    await dialog.getByRole('tab',{name:'粘贴文字'}).click()
+    await dialog.getByPlaceholder('给资料取一个便于查找的名字').fill('抗体设计：实验验证与筛选')
+    await dialog.locator('textarea').fill('验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。')
+    await dialog.getByRole('button',{name:'添加资料',exact:true}).click()
+    await dialog.waitFor({state:'hidden'})
+    await page.getByRole('checkbox',{name:'选择资料 抗体设计：实验验证与筛选',exact:true}).waitFor()
+    assert.equal(await page.getByRole('checkbox',{name:'选择资料 抗体设计：实验验证与筛选',exact:true}).isChecked(),true)
+  })
+  await step('Native file picker routes a real Markdown file through extraction and Rust persistence',async()=>{
+    const filename=path.join(dataDir,'模型评估记录.md')
+    await writeFile(filename,'# 模型评估记录\n\n验收示例：抗体设计应分别评价结构准确性、实验结合率和可开发性。BLI / SPR 用于实验验证。不同来源的证据不能混用。')
+    await app.evaluate(({dialog},file)=>{dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]})},filename)
+    await page.getByRole('button',{name:'添加资料',exact:true}).click()
+    const dialog=page.getByRole('dialog')
+    await dialog.getByRole('tab',{name:'上传文件'}).click()
+    await dialog.getByRole('button',{name:/选择要添加的文件/}).click()
+    await page.getByRole('checkbox',{name:'选择资料 模型评估记录.md',exact:true}).waitFor()
+    await dialog.waitFor({state:'hidden'})
+  })
+  await step('Answers via a configured provider, displays citations and opens their source text',async()=>{
+    await page.getByRole('textbox',{name:'向资料提问'}).fill('抗体设计后，如何通过实验确认是否结合？')
+    await page.getByRole('textbox',{name:'向资料提问'}).press('Enter')
+    await page.getByRole('button',{name:/查看引用 1：/}).first().waitFor()
+    await page.getByRole('button',{name:/查看引用 1：/}).first().click()
+    await page.getByRole('dialog').waitFor()
+    await page.getByRole('dialog').locator('.citation-context blockquote').waitFor()
+    assert.match(await page.getByRole('dialog').locator('.citation-context blockquote').innerText(),/BLI|SPR/)
+    await page.getByRole('button',{name:'关闭窗口',exact:true}).click()
+  })
+  await step('Saves an answer as an editable, persisted research note',async()=>{
+    await page.getByRole('button',{name:'保存为笔记',exact:true}).first().click()
+    const dialog=page.getByRole('dialog')
+    await dialog.getByPlaceholder('笔记标题').fill('实验验证是设计闭环的关键')
+    await dialog.getByRole('button',{name:'保存笔记',exact:true}).click()
+    await page.getByRole('button',{name:/实验验证是设计闭环的关键/}).waitFor()
+  })
+  await step('Searches actual notebook content and returns a source fragment',async()=>{
+    await page.getByRole('button',{name:'搜索资料',exact:true}).last().click()
+    const dialog=page.getByRole('dialog')
+    await dialog.getByRole('textbox',{name:'搜索关键词'}).fill('抗体 实验')
+    await dialog.getByRole('button',{name:'搜索',exact:true}).click()
+    await dialog.locator('.search-result').first().waitFor()
+    await dialog.getByRole('button',{name:'关闭窗口',exact:true}).click()
+  })
+  await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{
+    assert.deepEqual(errors,[])
+    const dimensions=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}))
+    assert(dimensions.scroll<=dimensions.width)
+    if(process.env.ON_UI_SCREENSHOT === '1') {
+      const bytes=await app.evaluate(async ({BrowserWindow})=>{
+        const wc=BrowserWindow.getAllWindows()[0].webContents
+        const image=await wc.capturePage(undefined,{stayHidden:true,stayAwake:true})
+        return image.toPNG().toString('base64')
+      })
+      await writeFile(path.join(output,'notebook-workspace.png'),Buffer.from(bytes,'base64'))
+    }
+  })
+  await writeFile(path.join(output,'ui-validation.json'),JSON.stringify({environment:'Linux headless Electron 45.6.1; actual Rust core; local deterministic model fixture; no real provider credentials; OS single-instance lock stubbed because the managed runner disallows Unix-domain sockets',tests:records},null,2))
+} catch(error) {
+  if(page) {
+    console.log('FAILED_URL',page.url());
+    console.log('FAILED_BODY',await page.locator('body').innerText({timeout:2000}).catch(()=>'(unavailable)'));
+    await page.screenshot({path:path.join(output,'ui-failure.png'),fullPage:true,timeout:5000}).catch(()=>{});
+  }
+  await writeFile(path.join(output,'ui-validation.json'),JSON.stringify({tests:records,error:error.message},null,2))
+  console.error(error)
+  process.exitCode=1
+} finally {if(app){const timer=setTimeout(()=>app.process().kill('SIGKILL'),4000);try{await app.close()}catch{}finally{clearTimeout(timer)}}await provider.close();await rm(dataDir,{recursive:true,force:true})}

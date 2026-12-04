@@ -1,0 +1,9 @@
+# 来源与许可
+
+本项目是非官方的独立桌面实现。上游是 [lfnovo/open-notebook](https://github.com/lfnovo/open-notebook/tree/ef2ef536f0a22af363c03429333af699f0e643ca)，提交 `ef2ef536f0a22af363c03429333af699f0e643ca`，版本 1.16.0。上游版权为 Copyright (c) 2024 Luis Novo，使用 MIT 许可，完整许可保存在 `LICENSE` 和 `migration/text-utils/LICENSE-UPSTREAM`。项目没有宣称与 Google 或上游维护者存在官方合作或背书。
+
+`migration/text-utils/text_utils.py` 是上游 `open_notebook/utils/text_utils.py` 的固定版本，用于行为对照；源文件路径和 SHA-256 见 `migration/text-utils/upstream.json`。已迁移 Rust 逻辑、生成的回放工程和验证范围见该目录 `README.md`。生产核心只编译其中的纯 Rust crate。
+
+迁移工具为 [erkamyaman/rust-anything](https://github.com/erkamyaman/rust-anything)，本次使用 5.1.1，工具按 MIT 或 Apache-2.0 授权。源码包包含项目的迁移证据和生成的 harness，不包含 CLI 自身的可执行文件。
+
+Electron、React、PDF.js、Lucide、Rust crates 与 npm 依赖各自保留自己的许可。完整版本见 `Cargo.lock` 与 `package-lock.json`。本文是项目来源说明，不替代第三方依赖自带的许可和 notices。桌面分发的 Electron/Chromium notices 应随所用平台的打包结果一并保留。

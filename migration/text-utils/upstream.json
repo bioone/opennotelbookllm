@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/lfnovo/open-notebook",
+  "commit": "ef2ef536f0a22af363c03429333af699f0e643ca",
+  "path": "open_notebook/utils/text_utils.py",
+  "sha256": "d79dab560c9575cd8e98797cf24b9a7742892fd337892a87e4a0cd3fe629ec59",
+  "rust_anything_version": "5.1.1",
+  "origin": "Unmodified source copy; local generated migration harness, not upstream changes"
+}

@@ -1,0 +1,15 @@
+'use strict'
+
+const { contextBridge, ipcRenderer } = require('electron')
+async function invoke(channel, ...args) {
+  const result = await ipcRenderer.invoke(channel, ...args)
+  if (!result || !result.ok) throw new Error(result?.error || '应用请求失败。')
+  return result.data
+}
+contextBridge.exposeInMainWorld('notebook', Object.freeze({
+  request: (method, path, body) => invoke('notebook:request', method, path, body),
+  importFiles: (notebookId) => invoke('notebook:import-files', notebookId),
+  exportNotebook: (notebookId) => invoke('notebook:export', notebookId),
+  importNotebook: () => invoke('notebook:import'),
+  runtime: () => invoke('notebook:runtime'),
+}))

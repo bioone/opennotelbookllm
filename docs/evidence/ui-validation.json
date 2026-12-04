@@ -1,0 +1,37 @@
+{
+  "environment": "Linux headless Electron 45.6.1; actual Rust core; local deterministic model fixture; no real provider credentials; OS single-instance lock stubbed because the managed runner disallows Unix-domain sockets; hidden test window; GPU disabled for display-less runner; native file picker stub returns a real Markdown fixture",
+  "tests": [
+    {
+      "name": "Electron starts the actual Rust core and loads the sandboxed React application",
+      "status": "passed"
+    },
+    {
+      "name": "Creates a notebook through the desktop UI",
+      "status": "passed"
+    },
+    {
+      "name": "Imports a text source and scopes the chat to selected evidence",
+      "status": "passed"
+    },
+    {
+      "name": "Native file picker routes a real Markdown file through extraction and Rust persistence",
+      "status": "passed"
+    },
+    {
+      "name": "Answers via a configured provider, displays citations and opens their source text",
+      "status": "passed"
+    },
+    {
+      "name": "Saves an answer as an editable, persisted research note",
+      "status": "passed"
+    },
+    {
+      "name": "Searches actual notebook content and returns a source fragment",
+      "status": "passed"
+    },
+    {
+      "name": "Renders the workspace without runtime errors or horizontal overflow",
+      "status": "passed"
+    }
+  ]
+}

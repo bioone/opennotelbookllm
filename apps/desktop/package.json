@@ -1,0 +1,31 @@
+{
+  "name": "open-notebook-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "description": "Research notebooks powered by a local Rust core",
+  "author": "Open Notebook Rust contributors",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "1.87.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/node": "26.6.11",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}

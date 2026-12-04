@@ -1,0 +1,211 @@
+# 架构与迁移说明
+
+## 目标与迁移基线
+
+目标是重建一个由 Rust 核心驱动的 Open Notebook 桌面产品：用户在 Electron / React 界面中管理资料、检索、对话和写笔记，业务状态由本地 Rust 服务统一管理。
+
+参考项目是 [lfnovo/open-notebook](https://github.com/lfnovo/open-notebook)，基线固定到 **1.16.0 / `ef2ef536f0a22af363c03429333af699f0e643ca`**。选择固定提交，是为了让功能、源码和迁移证据有明确边界；不能将本项目状态与持续变化的上游 `main` 自动视为相同。
+
+上游以 Next.js / React、Python FastAPI、LangGraph、SurrealDB 和后台 worker 组成服务；聊天消息还使用独立的 SQLite checkpoint。依据见[固定版本的上游架构说明](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/7-DEVELOPMENT/architecture.md)。本实现重新定义了本地数据与接口，不保持全部上游 HTTP API、数据库模式或运行依赖。
+
+## 1. 运行时职责
+
+```mermaid
+flowchart TD
+  UI["React 研究工作台"] --> IPC["受限桌面桥"]
+  IPC --> MAIN["Electron 主进程"]
+  MAIN --> CORE["Rust 本地核心"]
+  MAIN --> PDF["PDF.js 提取进程"]
+  MAIN --> VAULT["系统加密密钥库"]
+  PDF --> MAIN
+  CORE --> DB["SQLite 工作区"]
+  CORE --> MODEL["已配置的模型服务"]
+```
+
+| 层 | 当前职责 | 不承担的职责 |
+| --- | --- | --- |
+| React | 资料选择、对话、笔记、引用阅读、模型配置表单、任务状态展示 | 直接访问业务数据库、任意 IPC、持久化 API key |
+| Electron 主进程 | 窗口、文件对话框、受限 IPC、Rust 进程生命周期、原件副本、密钥加密 | 检索排序、业务数据库、回答生成编排 |
+| Electron 文档进程 | PDF.js 文本层提取、UTF-8 文本读取、文件边界校验 | OCR、视觉版面模型、聊天 |
+| Rust | 数据持久化、资料去重与切块、范围校验、检索、上下文、模型调用、引用校验、任务与备份 | 浏览器 UI、原生系统文件选择 |
+| SQLite | 业务记录和向量数据持久化 | 对外独立数据库服务 |
+
+生产运行不启动 Python、PyO3、SurrealDB、Next.js 或 Docker。使用 PDF.js 是明确的文档适配器选择；Rust 核心仍独占业务状态和模型编排。
+
+## 2. 启动、通信与桌面边界
+
+Electron 启动 Rust 二进制，传入数据目录，并为这一运行实例生成随机 `ON_SESSION_TOKEN`。Rust 在 `127.0.0.1:0` 绑定系统分配端口，输出一个包含就绪端口的 JSON 消息。Electron 确认健康状态后开放类型化桥接。
+
+生产 React 页面使用本地 `notebook://app/` 协议。预加载脚本只暴露允许的 API 方法和原生文件动作；Electron 校验调用页面、HTTP 方法、接口路径和数据边界。渲染层没有任意文件访问入口，生产 CSP 不允许直接网络连接。文件链接和外部网页由明确的系统动作处理，不允许任意新窗口协议进入系统。
+
+相关代码：[`main.cjs`](../apps/desktop/electron/main.cjs)、[`preload.cjs`](../apps/desktop/electron/preload.cjs)、[`policy.cjs`](../apps/desktop/electron/policy.cjs)、[`core-process.cjs`](../apps/desktop/electron/core-process.cjs)。
+
+模型 API key 在 Rust 中仅保存于内存。Electron 使用可用的系统加密能力保存持久化密钥，并在启动时重新交给 Rust。系统加密不可用时只保留内存 key；Linux 的明文后端不被接受为加密存储。业务 SQLite 不包含 API key 字段。
+
+这些边界是当前实现的设计和检查范围，不表示应用已经通过外部安全审计。
+
+## 3. 领域模型和数据生命周期
+
+| 数据对象 | 作用与关系 |
+| --- | --- |
+| `notebooks` | 研究主题、说明、归档状态 |
+| `sources` | 原始资料的提取内容、页面数据、来源类型和内容哈希 |
+| `notebook_sources` | 资料与笔记本的多对多关联 |
+| `chunks` | 可检索片段、资料 ID、真实页码或空页码、序号、字符范围和内容哈希 |
+| `notes` | 归属于一本笔记本的手写笔记、回答摘录、分析产物 |
+| `sessions` / `messages` | 对话会话、消息、每个回答实际使用的引用快照 |
+| `providers` | 模型协议、地址、名称、对话模型、向量模型和默认状态，不含 key |
+| `embeddings` | 片段向量、模型指纹、维度 |
+| `transformations` | 分析模板名称和 prompt |
+| `jobs` | 当前主要用于 embedding 的持久化状态记录 |
+
+所有对象使用应用自己的 ID，不继承上游 SurrealDB record ID。相同类型及相同页面内容的资料可以去重，并关联到另一本笔记本。
+
+“移出资料”只删除当前笔记本的关联。删除笔记本会删除所属笔记和会话、取消相关未完成任务，但不会把共享资料实体删除。当前没有面向用户的全局孤立资料清理界面；不应把关联删除解释为清理磁盘原件。
+
+SQLite 开启外键、WAL 和完整同步。数据库访问由 Rust 在阻塞任务中串行持有连接，关键写入使用事务。当前 schema 为 v1，对不兼容数据库版本明确拒绝打开；尚未宣称具备完整的多版本升级体系。
+
+来源：[`store.rs`](../crates/notebook-core/src/store.rs)、[`lib.rs`](../crates/notebook-core/src/lib.rs)。
+
+## 4. 资料导入与证据结构
+
+### PDF、文本、网页
+
+桌面文件导入通过原生对话框选择文件。PDF 在独立 Electron utility process 中使用 PDF.js 提取文本；传给 Rust 的结构包含真实 `page` 和该页 `text`。纯文本与网页的页码为空，不生成假的“第一页”。
+
+PDF.js 只读取已有文本层。没有文本层的扫描件、受密码保护而未解密的文件会报错。表格、双栏和公式可能丢失布局语义；当前未加入 OCR、图像理解或文档版面模型。
+
+原始导入文件另行复制到 `assets/`。若原件复制失败但文本已保存，导入结果显示警告，区分“提取内容可用”与“原件备份未完成”。JSON 导出不携带这些文件字节。
+
+公开网页由 Rust 抓取和提取 HTML 正文；它不是具备登录态和 JavaScript 渲染的浏览器采集器。需要登录、付费或脚本执行的网页应使用文字导入等已有入口。
+
+### 切块
+
+当前每块目标上限约 **1,400 个 Unicode 字符**，临近结尾时尽量在换行或句子标点处断开，相邻块重叠约 **180 字符**。切块保持页边界，不跨 PDF 页合并；每个片段保存：
+
+```text
+source_id / chunk_id
+page / ordinal
+start_char / end_char
+content / content_hash
+```
+
+这里的字符范围采用 Rust Unicode 字符序列位置，不是 UTF-8 字节下标、JavaScript UTF-16 下标或 token 下标。它与上游默认约 400 token 的切块策略不同，不属于逐块等价迁移。
+
+来源：[`extract.mjs`](../apps/desktop/electron/extract.mjs)、[`retrieval.rs`](../crates/notebook-core/src/retrieval.rs)。
+
+## 5. 检索实现和规模边界
+
+检索首先验证 notebook 和所选 source 的归属，再处理允许范围内的片段。省略 `source_ids` 表示本笔记本全部资料，显式空数组表示没有资料；不能用空数组触发全库回退。
+
+当前稀疏检索在内存中**按查询计算 BM25**。英文等连续字母数字采用词项；汉字增加单字和相邻双字项，避免只依赖英文分词规则。参数为 `k1=1.2`、`b=0.75`，匹配标题和片段正文。它不是已经部署的倒排索引服务或 SQLite FTS 大规模方案。
+
+语义索引保存于 SQLite。模型指纹包含提供商类型、服务地址和向量模型等信息，向量还记录维度。查询时读取匹配指纹的向量，限定到当前资料，逐个计算**精确余弦相似度**；当前不是 HNSW 或其他 ANN 索引。
+
+混合检索通过 **RRF（Reciprocal Rank Fusion）** 融合词项和向量两路排序，两路各取最多 100 个候选，排序偏置常数为 60。RRF 分数用于排序，不是回答正确率、置信度或相似度概率。
+
+缺少向量模型、没有索引、向量调用失败或维度不匹配时，接口明确返回文本回退原因。聊天检索目前使用最多 12 个候选片段。现有实现适用于验证个人桌面的研究闭环；其内存占用、延迟和最大资料规模仍需实测，不能从 Rust 语言选择推导“更快”或“支持百万文档”。
+
+来源：[`retrieval.rs`](../crates/notebook-core/src/retrieval.rs)、[`api.rs`](../crates/notebook-core/src/api.rs)。
+
+## 6. 对话、引用和产物
+
+### 两种对话路径
+
+- **检索证据**：当前问题 → 当前资料范围内的混合 / 文本检索 → 证据上下文 → 模型回答。
+- **全文上下文**：取所选资料的片段组成上下文；超出预算明确拒绝，提示减少资料或改用检索模式。
+
+资料正文以不可信数据块放入提示词，指示模型引用本轮编号，区分事实与推论。应用不会执行资料中提到的系统操作。这是提示与进程权限的组合边界，不是对任意提示注入的形式化证明。
+
+### 预算和历史
+
+证据上下文使用约 **50,000 Unicode 字符**的预算检查，计算片段文本、标题及元数据余量。历史只选最近最多 6 个问答对，另限 20,000 字符；历史中超出当前所选资料范围的答案会被排除，旧引用编号不会作为本轮证据复用。
+
+这不是模型 tokenizer 级预算。问题、系统提示和实际供应商分词仍占用上下文；不同模型可能在上述字符阈值内仍拒绝请求。后续需接入每种模型的上下文窗口、tokenizer 或保守估算策略。
+
+### 引用的可验证范围
+
+回答仅保留本轮模型实际写出的 `[n]` 引用。引用编号越界或没有要求的引用时，本轮失败且不持久化回答。引用记录带有资料 ID、片段 ID、页码、片段原文和内容哈希。前端可打开提取文本，并对版本不一致的引用快照提示。
+
+**编号存在和文本可回看，不等于已证明原文支持每个结论。** 当前未实现逐条语义蕴含判断或科学结论真伪认证，用户仍需阅读证据。
+
+上游文档明确说明其 citation 主要指向整个 source / note / insight，没有页码或高亮片段；本实现增加片段和页码证据，但尚未实现原 PDF 画布定位、框选或可视高亮。参见[上游引用说明](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/3-USER-GUIDE/citations.md)。
+
+### 消息和笔记
+
+用户消息与经过校验的助手消息成对提交。失败不会留下半个问答对。每个会话只允许一个生成请求；提交前再次检查证据范围，避免生成过程中移出资料后继续保存过期范围的答案。
+
+对话当前为非流式，前端等待完整结果。保存回答形成普通 Markdown 笔记；transformations 同样产生笔记，并附引用来源文本。当前笔记不参与搜索、检索问答或全文上下文，也没有单独的上游 `source_insight` 领域对象。
+
+## 7. 模型协议和索引任务
+
+当前三个适配器是：
+
+| 协议 | 对话接口 | embedding 接口 |
+| --- | --- | --- |
+| OpenAI 兼容 | `/chat/completions` | `/embeddings` |
+| Anthropic | `/messages` | 当前无 |
+| Ollama | `/api/chat` | `/api/embed` |
+
+它们不是对上游 Esperanto 20 多个 provider 的完整替代。当前也没有自动模型发现、按任务分别配置完整默认模型组、TTS / STT 适配或所有供应商专属参数。
+
+embedding 工作保存 `queued / running / completed / failed / cancelled` 状态。向量批量生成后校验数量、维度和有效数值，成功才事务写入。任务开始时冻结模型配置和密钥快照，避免用户在任务中修改连接导致向量混用。
+
+当前任务执行使用进程内 Tokio 任务，状态持久化于 SQLite。应用退出后未完成的任务在下次启动标为失败，并提示用户重新建立索引；**尚未实现自动恢复、断点续跑或持久化 worker 调度**。资料导入和 transformation 也不是上游 worker 的全量重建。
+
+来源：[`providers.rs`](../crates/notebook-core/src/providers.rs)、[`api.rs`](../crates/notebook-core/src/api.rs)。
+
+## 8. 原生备份与上游迁移
+
+当前 JSON 格式为 `format: "open-notebook-rs"`、`version: 1`。它包括所选笔记本、提取资料和页信息、片段、笔记、会话、消息及其证据。已移出当前笔记本但仍被历史消息引用的资料也保留在备份中，并记录是否仍关联。
+
+导入在事务中完成，创建新的笔记本、笔记、会话和消息；资料按当前去重规则处理，引用通过原文、哈希与位置匹配映射。向量不导出，避免迁移后误用不同模型空间。凭据、任务、全局模板和原始 PDF 等文件字节也不属于该笔记本包。
+
+**已有受限的上游 REST 迁移路径，尚无上游数据库导入器。** 独立的 `scripts/import-upstream.mjs` 可以从正在运行的原版服务读取指定 notebook 的资料文本和笔记，详见[上游导入说明](import-from-open-notebook.md)。它不读取上游数据库或聊天 checkpoint，也不从无法获得布局映射的提取文本反推 PDF 页码。
+
+原版 Open Notebook 将完整内容分散在 SurrealDB、LangGraph SQLite checkpoint、上传目录和其他配置中。将原版导出文件改名成当前 JSON，并不能完成完整迁移。后续完整导入器需要映射关系、消息和原件，产生缺失报告，并通过可重复的迁移用例验收。
+
+来源：[`transfer.rs`](../crates/notebook-core/src/transfer.rs)。
+
+## 9. Rust Anything 的实际贡献
+
+Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分迁移单元限定为 `open_notebook/utils/text_utils.py`。它包含思考标签清理、内容数组文本提取等确定性逻辑。
+
+流程为：保留未修改上游源码和哈希 → 录制输入与输出 → 实现 Rust 端口 → diff → gate。录制语料、命令结果、边界和复现脚本在 [`migration/text-utils/`](../migration/text-utils/README.md)。
+
+生产核心通过 `open-notebook-text-utils` Rust crate 使用同一个端口源码；迁移验证用 PyO3 / Python 桥不进入生产依赖。前四个 Rust 入口的字符串合同不等于任意 Python 动态对象合同，差分证明的范围应以该迁移单元文档为准。
+
+上游 FastAPI、数据库和 LangGraph 应用架构需要重建，不能把工具对一个函数模块的 gate 扩大为全应用逐行为兼容。Rust Anything 的基准还包括跨语言转换开销；既不能代表纯 Rust 核心性能，也不能用于承诺整应用提速。
+
+## 后续三个阶段
+
+下面是后续实施顺序，不是已经交付的能力，也不附未经估算的完成日期。
+
+### 第一阶段：研究核心语义与桌面稳定性
+
+交付：笔记进入检索和上下文、单资料对话入口、独立的资料洞见对象、可配置上下文选择；补齐资料版本、孤立资料清理和任务恢复策略；完成 Windows / macOS / Linux 原生运行及安装包验收。
+
+验收重点：同一套资料、笔记和会话能持久化、删除、重新关联、备份恢复；切换资料范围不串入旧证据；任务中断后状态可解释且可恢复；安装包真正包含正确平台的 Rust 核心。
+
+### 第二阶段：文档理解与可评估的研究流程
+
+交付：文档解析适配器，包括 OCR、版面、表格及必要格式；音视频转写；流式回答和可取消生成；上游 Ask 类的查询规划、并行查证与汇总；模型上下文预算及可选 reranker。
+
+验收重点：用固定的中文、英文、多栏、扫描页和表格样本检查提取顺序与定位；用有标准证据的查询集评估检索召回、引用定位和结论支持；使用受控模型回复验证工作流，另行评估真实模型质量。性能结果记录机器、语料、索引大小和测量方法。
+
+### 第三阶段：生态完整度与长期迁移
+
+交付：按需求补充模型协议和任务级默认模型、TTS / 多角色播客；上游 SurrealDB + LangGraph + 文件卷导入器；数据格式升级、签名发布、自动更新和可复现发行流程。
+
+验收重点：每个 provider 有协议兼容用例；播客有可编辑脚本和可追溯输入；原版迁移报告列出对象数、失败项、丢失字段和引用映射；跨版本备份恢复可重复验证。
+
+多用户、团队权限和同步需要额外的身份、服务端和冲突处理设计。它们是独立扩展方向；上游当前的共享密码也不能被解释成已有完整多用户体系。
+
+## 主要参考
+
+- [固定版本的上游仓库](https://github.com/lfnovo/open-notebook/tree/ef2ef536f0a22af363c03429333af699f0e643ca)
+- [上游架构](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/7-DEVELOPMENT/architecture.md)
+- [上游 API 契约说明](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/7-DEVELOPMENT/api-reference.md)
+- [上游引用能力边界](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/3-USER-GUIDE/citations.md)
+- [上游 MIT 许可](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/LICENSE)
+- [本地 API / IPC 契约](contract.md)

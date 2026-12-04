@@ -1,0 +1,8 @@
+Recorded 942 cases (5 threw) in /workspace/scratch/8ce8d98c946e/open-notebook-rs/migration/text-utils/rust/text-utils-rs/cases.jsonl
+  clean_thinking_content: 236
+  extract_text_content: 19
+  parse_thinking_content: 236
+  remove_non_ascii: 223
+  remove_non_printable: 228
+Regex traps (non-ASCII \w, \b and case folding) added for: remove_non_ascii, remove_non_printable, parse_thinking_content, clean_thinking_content
+Coverage: the recorded cases ran 50 of the original's 51 lines (98%); never ran: text_utils.py: 67 (add inputs that reach them, e.g. `record --from-tests`)

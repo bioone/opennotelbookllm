@@ -1,0 +1,34 @@
+{
+  "name": "open-notebook-rs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A native Rust + Electron + React research notebook based on Open Notebook workflows",
+  "license": "MIT",
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "npm run dev --workspace apps/desktop",
+    "typecheck": "npm run typecheck --workspace apps/desktop",
+    "build:web": "npm run build --workspace apps/desktop",
+    "build:core": "cargo build --release -p open-notebook-core",
+    "build": "node scripts/build.mjs",
+    "start": "electron apps/desktop",
+    "dist": "node scripts/package.mjs",
+    "test:core": "cargo test --workspace",
+    "test:desktop": "node --test tests/desktop.test.mjs",
+    "test:integration": "node --test tests/core-integration.test.mjs",
+    "test:ui": "node tests/ui-smoke.mjs",
+    "import:upstream": "node scripts/import-upstream.mjs",
+    "test:migration": "node --test tests/upstream-import.test.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "playwright": "1.65.2"
+  },
+  "engines": {
+    "node": ">=22.16.0"
+  }
+}

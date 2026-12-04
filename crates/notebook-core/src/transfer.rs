@@ -1,0 +1,221 @@
+use crate::{ApiError, Result, id, now, optional_text, required, store};
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+
+pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
+    let notebook = store::notebook(db, notebook_id)?;
+    let linked = store::list_sources(db, notebook_id)?
+        .iter()
+        .filter_map(|s| s["id"].as_str().map(str::to_owned))
+        .collect::<HashSet<_>>();
+    let mut all_sources = linked.clone();
+    let mut sessions = vec![];
+    for session in store::list_sessions(db, notebook_id)? {
+        let messages = store::messages(db, session["id"].as_str().unwrap_or_default())?;
+        for message in &messages {
+            if let Some(citations) = message["citations"].as_array() {
+                for citation in citations {
+                    if let Some(id) = citation["source_id"].as_str() {
+                        all_sources.insert(id.to_owned());
+                    }
+                }
+            }
+        }
+        sessions.push(json!({"session":session,"messages":messages}));
+    }
+    let mut ids = all_sources.into_iter().collect::<Vec<_>>();
+    ids.sort();
+    let mut sources = vec![];
+    for source_id in ids {
+        let mut detail = store::source_detail(db, &source_id)?;
+        let raw: String =
+            db.query_row("SELECT pages FROM sources WHERE id=?1", [&source_id], |r| {
+                r.get(0)
+            })?;
+        detail["pages"] = serde_json::from_str(&raw)?;
+        detail["linked"] = json!(linked.contains(&source_id));
+        // A backup of one notebook must not reveal IDs of other notebooks sharing a source.
+        detail["source"]["notebook_ids"] = if linked.contains(&source_id) {
+            json!([notebook_id])
+        } else {
+            json!([])
+        };
+        sources.push(detail);
+    }
+    let result = json!({"format":"open-notebook-rs","version":1,"notebook":notebook,"sources":sources,"notes":store::list_notes(db,notebook_id)?,"sessions":sessions});
+    if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
+        return Err(ApiError::validation(
+            "备份超过本版 240 MB 导出上限，请将笔记本资料分组导出",
+        ));
+    }
+    Ok(result)
+}
+fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
+    let result = v[key]
+        .as_array()
+        .ok_or_else(|| ApiError::validation(format!("导入文件缺少 {key} 数组")))?;
+    if result.len() > max {
+        return Err(ApiError::validation(format!(
+            "导入文件 {key} 数量超过本版限制"
+        )));
+    }
+    Ok(result)
+}
+/// Import is one transaction. New IDs avoid collisions; exact source duplicates are safely relinked.
+/// Citation IDs are rewritten only after matching the actual chunk text/hash/location.
+pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
+    if bundle["format"] != "open-notebook-rs" || bundle["version"] != 1 {
+        return Err(ApiError::validation(
+            "仅支持本应用导出的 open-notebook-rs v1 文件；原版 Open Notebook 备份不能直接导入",
+        ));
+    }
+    let notebook_data = &bundle["notebook"];
+    let name = required(notebook_data, "name", 200)?;
+    let description = optional_text(notebook_data, "description", 20_000)?.unwrap_or_default();
+    let sources = array(bundle, "sources", 1000)?;
+    let notes = array(bundle, "notes", 10_000)?;
+    let sessions = array(bundle, "sessions", 5000)?;
+    let tx = db.transaction()?;
+    let created = store::create_notebook(&tx, &name, &description)?;
+    let notebook_id = created["id"].as_str().unwrap_or_default();
+    let archived = notebook_data
+        .get("archived")
+        .map(|v| {
+            v.as_bool()
+                .ok_or_else(|| ApiError::validation("archived 必须是布尔值"))
+        })
+        .transpose()?
+        .unwrap_or(false);
+    tx.execute(
+        "UPDATE notebooks SET archived=?1 WHERE id=?2",
+        params![archived, notebook_id],
+    )?;
+    let mut chunk_map = HashMap::<String, crate::retrieval::Chunk>::new();
+    let mut old_sources = HashSet::new();
+    let mut linked_new = HashSet::new();
+    let mut unlinked_new = HashSet::new();
+    for item in sources {
+        let source = &item["source"];
+        let old_id = required(source, "id", 100)?;
+        if !old_sources.insert(old_id) {
+            return Err(ApiError::validation("导入文件包含重复资料 ID"));
+        }
+        let title = required(source, "title", 500)?;
+        let kind = required(source, "kind", 20)?;
+        if !matches!(kind.as_str(), "text" | "pdf" | "markdown" | "web") {
+            return Err(ApiError::validation("导入文件含未知资料类型"));
+        }
+        let pages: Vec<store::Page> = serde_json::from_value(item["pages"].clone())
+            .map_err(|_| ApiError::validation("导入文件缺少有效的 pages 内容"))?;
+        crate::api::validate_pages(&pages)?;
+        let content = pages
+            .iter()
+            .map(|p| p.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        if item["content"].as_str() != Some(content.as_str()) {
+            return Err(ApiError::validation("导入文件的正文与页面内容不一致"));
+        }
+        let url = optional_text(source, "url", 8192)?;
+        let inserted = store::insert_source_inner(&tx, notebook_id, &title, &kind, pages, url)?;
+        let new_source_id = inserted["id"].as_str().unwrap_or_default().to_owned();
+        let linked = item
+            .get("linked")
+            .map(|v| {
+                v.as_bool()
+                    .ok_or_else(|| ApiError::validation("linked 必须是布尔值"))
+            })
+            .transpose()?
+            .unwrap_or(true);
+        if linked {
+            linked_new.insert(new_source_id.clone());
+        } else {
+            unlinked_new.insert(new_source_id.clone());
+        }
+        let actual = store::source_chunks(&tx, &new_source_id)?;
+        let old_chunks = array(item, "chunks", 100_000)?;
+        if old_chunks.len() != actual.len() {
+            return Err(ApiError::validation(
+                "导入文件的文本分块与当前版本不一致，未导入任何数据",
+            ));
+        }
+        for old in old_chunks {
+            let old_id = required(old, "id", 100)?;
+            let ordinal = old["ordinal"]
+                .as_u64()
+                .ok_or_else(|| ApiError::validation("导入的 chunk ordinal 无效"))?
+                as usize;
+            let new = actual
+                .get(ordinal)
+                .ok_or_else(|| ApiError::validation("导入分块索引无效"))?;
+            if old["content"].as_str() != Some(new.content.as_str())
+                || old["content_hash"].as_str() != Some(new.content_hash.as_str())
+                || old["page"] != json!(new.page)
+                || old["start_char"] != new.start_char
+                || old["end_char"] != new.end_char
+            {
+                return Err(ApiError::validation(
+                    "导入分块内容或位置校验失败，未导入任何数据",
+                ));
+            }
+            if chunk_map.insert(old_id, new.clone()).is_some() {
+                return Err(ApiError::validation("导入文件包含重复分块 ID"));
+            }
+        }
+    }
+    for note in notes {
+        let title = required(note, "title", 500)?;
+        let content = optional_text(note, "content", 2_000_000)?.unwrap_or_default();
+        let kind = required(note, "kind", 30)?;
+        if !matches!(kind.as_str(), "manual" | "answer" | "transformation") {
+            return Err(ApiError::validation("导入笔记类型无效"));
+        }
+        store::create_note(&tx, notebook_id, &title, &content, &kind)?;
+    }
+    for item in sessions {
+        let title = required(&item["session"], "title", 500)?;
+        let session = store::create_session(&tx, notebook_id, &title)?;
+        let new_session = session["id"].as_str().unwrap_or_default();
+        let messages = array(item, "messages", 20_000)?;
+        if messages.len() % 2 != 0 {
+            return Err(ApiError::validation("导入的会话存在未完成回合"));
+        }
+        for (index, message) in messages.iter().enumerate() {
+            let role = required(message, "role", 20)?;
+            let expected = if index % 2 == 0 { "user" } else { "assistant" };
+            if role != expected {
+                return Err(ApiError::validation("导入会话的消息顺序无效"));
+            }
+            let content = required(message, "content", 1_000_000)?;
+            let citations = array(message, "citations", 200)?;
+            let mut rewritten = vec![];
+            for citation in citations {
+                let old_id = required(citation, "chunk_id", 100)?;
+                let chunk = chunk_map
+                    .get(&old_id)
+                    .ok_or_else(|| ApiError::validation("引用指向未导出的资料，导入已回滚"))?;
+                if citation["content"].as_str() != Some(chunk.content.as_str())
+                    || citation["content_hash"].as_str() != Some(chunk.content_hash.as_str())
+                {
+                    return Err(ApiError::validation("引用原文校验失败，导入已回滚"));
+                }
+                let label = citation["label"]
+                    .as_u64()
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| ApiError::validation("引用编号无效"))?;
+                rewritten.push(json!({"label":label,"chunk_id":chunk.id,"source_id":chunk.source_id,"source_title":chunk.source_title,"page":chunk.page,"content":chunk.content,"content_hash":chunk.content_hash}));
+            }
+            tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![id(),new_session,role,content,serde_json::to_string(&rewritten)?,now()])?;
+        }
+    }
+    for source_id in unlinked_new.difference(&linked_new) {
+        tx.execute(
+            "DELETE FROM notebook_sources WHERE notebook_id=?1 AND source_id=?2",
+            params![notebook_id, source_id],
+        )?;
+    }
+    let result = store::notebook(&tx, notebook_id)?;
+    tx.commit()?;
+    Ok(result)
+}

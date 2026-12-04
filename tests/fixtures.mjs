@@ -1,0 +1,42 @@
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+const require = createRequire(import.meta.url)
+const { CoreProcess } = require('../apps/desktop/electron/core-process.cjs')
+export const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
+export const binary=process.env.ON_CORE_BIN||path.join(root,'target/debug',`open-notebook-core${process.platform==='win32'?'.exe':''}`)
+
+export async function startCore(existingDirectory) {
+  const dataDir=existingDirectory||await mkdtemp(path.join(tmpdir(),'on-native-test-'))
+  const core=new CoreProcess(binary,dataDir)
+  await core.start()
+  return {core,dataDir,cleanup:async()=>{await core.stop();if(!existingDirectory)await rm(dataDir,{recursive:true,force:true})}}
+}
+
+export async function mockProvider() {
+  const calls=[]
+  const server=createServer(async(req,res)=>{
+    try {
+      let raw=''
+      for await(const chunk of req) raw+=chunk
+      const body=JSON.parse(raw)
+      calls.push({path:req.url,body})
+      const messages=body.messages||[]
+      const latest=messages.at(-1)?.content||''
+      if(String(latest).includes('FAIL_PROVIDER')){res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:'fixture unauthorized'}}));return}
+      res.setHeader('content-type','application/json')
+      if(req.url.endsWith('/embeddings')) {
+        const embedding = text => [text.includes('抗体')||text.includes('binding')?1:0.1, text.includes('实验')?1:0.2,0.4]
+        res.end(JSON.stringify({data:body.input.map((text,index)=>({index,embedding:embedding(text)}))}))
+      } else {
+        const content=String(latest).includes('BAD_CITATION')?'This citation is invalid [999].':'资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
+        res.end(JSON.stringify({choices:[{message:{role:'assistant',content}}],usage:{prompt_tokens:100,completion_tokens:30}}))
+      }
+    } catch {res.writeHead(400);res.end('{}')}
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  return {base_url:`http://127.0.0.1:${server.address().port}/v1`,calls,close:()=>new Promise(resolve=>server.close(resolve))}
+}

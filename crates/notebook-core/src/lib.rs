@@ -1,0 +1,188 @@
+//! Native Open Notebook desktop service. No Python or external database runtime.
+pub mod api;
+pub mod providers;
+pub mod retrieval;
+pub mod store;
+pub mod transfer;
+
+use axum::{
+    Json,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+use tokio::sync::RwLock;
+
+#[derive(Debug, Clone)]
+pub struct ApiError {
+    pub status: StatusCode,
+    pub code: &'static str,
+    pub message: String,
+}
+pub type Result<T> = std::result::Result<T, ApiError>;
+impl ApiError {
+    pub fn validation(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            code: "validation",
+            message: message.into(),
+        }
+    }
+    pub fn missing(what: &str) -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            code: "not_found",
+            message: format!("{what}不存在或已删除"),
+        }
+    }
+    pub fn provider(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::BAD_GATEWAY,
+            code: "provider",
+            message: message.into(),
+        }
+    }
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            code: "internal",
+            message: message.into(),
+        }
+    }
+}
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+impl std::error::Error for ApiError {}
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (
+            self.status,
+            Json(json!({"error": self.message, "code": self.code})),
+        )
+            .into_response()
+    }
+}
+impl From<rusqlite::Error> for ApiError {
+    fn from(error: rusqlite::Error) -> Self {
+        eprintln!("sqlite: {error}");
+        Self::internal("本地数据库操作失败；请重试或检查数据目录是否可写")
+    }
+}
+impl From<serde_json::Error> for ApiError {
+    fn from(error: serde_json::Error) -> Self {
+        eprintln!("json: {error}");
+        Self::validation("JSON 数据格式无效")
+    }
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    pub(crate) connection: Arc<Mutex<Connection>>,
+    pub(crate) keys: Arc<RwLock<HashMap<String, String>>>,
+    pub(crate) token: Arc<String>,
+    pub(crate) provider_config_lock: Arc<RwLock<()>>,
+    pub(crate) client: reqwest::Client,
+    pub(crate) session_locks: Arc<RwLock<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
+}
+impl AppState {
+    pub fn open(path: &Path, token: String) -> Result<Self> {
+        if token.len() < 32 {
+            return Err(ApiError::validation(
+                "ON_SESSION_TOKEN 必须至少包含 32 个字符",
+            ));
+        }
+        let connection = Connection::open(path)?;
+        connection.busy_timeout(std::time::Duration::from_secs(5))?;
+        store::initialize(&connection)?;
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(120))
+            .connect_timeout(std::time::Duration::from_secs(15))
+            .build()
+            .map_err(|_| ApiError::internal("无法初始化 HTTP 客户端"))?;
+        Ok(Self {
+            connection: Arc::new(Mutex::new(connection)),
+            keys: Arc::new(RwLock::new(HashMap::new())),
+            token: Arc::new(token),
+            provider_config_lock: Arc::new(RwLock::new(())),
+            client,
+            session_locks: Arc::new(RwLock::new(HashMap::new())),
+        })
+    }
+    pub async fn db<T, F>(&self, f: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Connection) -> Result<T> + Send + 'static,
+    {
+        let connection = self.connection.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut connection = connection
+                .lock()
+                .map_err(|_| ApiError::internal("数据库连接不可用，请重启应用"))?;
+            f(&mut connection)
+        })
+        .await
+        .map_err(|_| ApiError::internal("数据库任务中断"))?
+    }
+    pub async fn session_lock(&self, session: &str) -> Arc<tokio::sync::Mutex<()>> {
+        self.session_locks
+            .write()
+            .await
+            .entry(session.to_owned())
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone()
+    }
+}
+pub fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+pub fn id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+pub fn required(body: &Value, key: &str, max: usize) -> Result<String> {
+    let value = body
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| ApiError::validation(format!("缺少文本字段 {key}")))?;
+    if value.trim().is_empty() || value.chars().count() > max || value.contains('\0') {
+        return Err(ApiError::validation(format!(
+            "{key} 不能为空、包含空字符或超过 {max} 个字符"
+        )));
+    }
+    Ok(value.to_string())
+}
+pub fn optional_text(body: &Value, key: &str, max: usize) -> Result<Option<String>> {
+    match body.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(v)) if v.chars().count() <= max && !v.contains('\0') => {
+            Ok(Some(v.clone()))
+        }
+        _ => Err(ApiError::validation(format!(
+            "{key} 必须是最多 {max} 个字符的文本"
+        ))),
+    }
+}
+pub fn source_selection(body: &Value) -> Result<Option<Vec<String>>> {
+    match body.get("source_ids") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(values)) if values.len() <= 1000 => values
+            .iter()
+            .map(|v| {
+                v.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| ApiError::validation("source_ids 必须是字符串列表"))
+            })
+            .collect::<Result<Vec<_>>>()
+            .map(Some),
+        _ => Err(ApiError::validation("source_ids 必须是最多 1000 项的列表")),
+    }
+}

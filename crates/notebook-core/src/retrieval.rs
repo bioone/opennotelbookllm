@@ -1,0 +1,253 @@
+use crate::{ApiError, Result, id, store::Page};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Chunk {
+    pub id: String,
+    pub source_id: String,
+    pub source_title: String,
+    pub content: String,
+    pub page: Option<i64>,
+    pub ordinal: i64,
+    pub start_char: i64,
+    pub end_char: i64,
+    pub content_hash: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+}
+pub fn hash(text: &str) -> String {
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+pub fn chunk_pages(source_id: &str, title: &str, pages: &[Page]) -> Vec<Chunk> {
+    let mut result = vec![];
+    let mut offset = 0usize;
+    for page in pages {
+        let chars = page.text.chars().collect::<Vec<_>>();
+        let mut start = 0;
+        while start < chars.len() {
+            let mut end = (start + 1400).min(chars.len());
+            if end < chars.len() {
+                if let Some(index) = (start + 900..end).rev().find(|i| {
+                    matches!(
+                        chars[*i],
+                        '\n' | '.' | '。' | '!' | '！' | '?' | '？' | ';' | '；'
+                    )
+                }) {
+                    end = index + 1;
+                }
+            }
+            let text = chars[start..end].iter().collect::<String>();
+            if !text.trim().is_empty() {
+                result.push(Chunk {
+                    id: id(),
+                    source_id: source_id.to_owned(),
+                    source_title: title.to_owned(),
+                    content_hash: hash(&text),
+                    content: text,
+                    page: page.page,
+                    ordinal: result.len() as i64,
+                    start_char: (offset + start) as i64,
+                    end_char: (offset + end) as i64,
+                    score: None,
+                });
+            }
+            if end == chars.len() {
+                break;
+            }
+            start = (end.saturating_sub(180)).max(start + 1);
+        }
+        offset += chars.len() + 2;
+    }
+    result
+}
+fn cjk(c: char) -> bool {
+    matches!(c as u32,0x3400..=0x9FFF|0xF900..=0xFAFF|0x20000..=0x3134F)
+}
+/// Unicode word tokens plus CJK unigrams and adjacent bigrams. No English-only FTS assumption.
+pub fn tokens(text: &str) -> Vec<String> {
+    let mut result = vec![];
+    let mut word = String::new();
+    let mut previous_cjk = None;
+    let stop: [&str; 27] = [
+        "the", "a", "an", "is", "are", "of", "to", "in", "and", "or", "for", "with", "on", "what",
+        "how", "this", "that", "does", "do", "please", "explain", "tell", "me", "about", "as",
+        "it", "be",
+    ];
+    for c in text.chars().flat_map(char::to_lowercase) {
+        if cjk(c) {
+            if !word.is_empty() {
+                if !stop.contains(&word.as_str()) {
+                    result.push(std::mem::take(&mut word));
+                } else {
+                    word.clear();
+                }
+            }
+            result.push(c.to_string());
+            if let Some(previous) = previous_cjk {
+                result.push(format!("{previous}{c}"));
+            }
+            previous_cjk = Some(c);
+        } else if c.is_alphanumeric() || c == '_' {
+            previous_cjk = None;
+            word.push(c);
+        } else {
+            previous_cjk = None;
+            if !word.is_empty() {
+                if !stop.contains(&word.as_str()) {
+                    result.push(std::mem::take(&mut word));
+                } else {
+                    word.clear();
+                }
+            }
+        }
+    }
+    if !word.is_empty() && !stop.contains(&word.as_str()) {
+        result.push(word);
+    }
+    result
+}
+pub fn bm25(chunks: &[Chunk], query: &str, limit: usize) -> Vec<Chunk> {
+    let terms = tokens(query).into_iter().collect::<HashSet<_>>();
+    if terms.is_empty() || chunks.is_empty() {
+        return vec![];
+    }
+    let docs = chunks
+        .iter()
+        .map(|c| tokens(&format!("{} {}", c.source_title, c.content)))
+        .collect::<Vec<_>>();
+    let average = docs.iter().map(Vec::len).sum::<usize>() as f64 / docs.len() as f64;
+    let mut document_frequency = HashMap::<String, usize>::new();
+    for doc in &docs {
+        for token in doc.iter().collect::<HashSet<_>>() {
+            if terms.contains(token) {
+                *document_frequency.entry(token.clone()).or_default() += 1;
+            }
+        }
+    }
+    let mut ranked = chunks
+        .iter()
+        .zip(docs.iter())
+        .filter_map(|(chunk, tokens)| {
+            let mut tf = HashMap::<&String, usize>::new();
+            for t in tokens {
+                *tf.entry(t).or_default() += 1;
+            }
+            let mut score = 0.0;
+            for term in &terms {
+                let count = *tf.get(term).unwrap_or(&0) as f64;
+                if count == 0.0 {
+                    continue;
+                }
+                let df = *document_frequency.get(term).unwrap_or(&0) as f64;
+                let idf = (1.0 + (chunks.len() as f64 - df + 0.5) / (df + 0.5)).ln();
+                score += idf * (count * 2.2)
+                    / (count + 1.2 * (0.25 + 0.75 * tokens.len() as f64 / average.max(1.0)));
+            }
+            if score > 0.0 {
+                let mut result = chunk.clone();
+                result.score = Some(score);
+                Some(result)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_by(|a, b| {
+        b.score
+            .unwrap_or(0.0)
+            .total_cmp(&a.score.unwrap_or(0.0))
+            .then(a.id.cmp(&b.id))
+    });
+    ranked.truncate(limit);
+    ranked
+}
+pub fn cosine(a: &[f64], b: &[f64]) -> Option<f64> {
+    if a.len() != b.len() || a.is_empty() || a.iter().chain(b).any(|v| !v.is_finite()) {
+        return None;
+    }
+    let product = a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    let na = a.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let nb = b.iter().map(|x| x * x).sum::<f64>().sqrt();
+    if na == 0.0 || nb == 0.0 {
+        None
+    } else {
+        Some((product / (na * nb)).clamp(-1.0, 1.0))
+    }
+}
+pub fn fuse(sparse: Vec<Chunk>, mut dense: Vec<Chunk>, limit: usize) -> Vec<Chunk> {
+    dense.sort_by(|a, b| b.score.unwrap_or(0.0).total_cmp(&a.score.unwrap_or(0.0)));
+    let mut by_id = HashMap::<String, Chunk>::new();
+    let mut scores = HashMap::<String, f64>::new();
+    for ranked in [sparse, dense] {
+        for (i, item) in ranked.into_iter().take(100).enumerate() {
+            *scores.entry(item.id.clone()).or_default() += 1.0 / (60.0 + i as f64 + 1.0);
+            by_id.entry(item.id.clone()).or_insert(item);
+        }
+    }
+    let mut result = by_id
+        .into_values()
+        .map(|mut c| {
+            c.score = scores.get(&c.id).copied();
+            c
+        })
+        .collect::<Vec<_>>();
+    result.sort_by(|a, b| {
+        b.score
+            .unwrap_or(0.0)
+            .total_cmp(&a.score.unwrap_or(0.0))
+            .then(a.id.cmp(&b.id))
+    });
+    result.truncate(limit);
+    result
+}
+pub fn context(chunks: &[Chunk]) -> Result<String> {
+    if chunks.is_empty() {
+        return Err(ApiError::validation(
+            "所选资料中没有可用证据。请导入资料、勾选来源，或改用「所选全文」模式提问",
+        ));
+    }
+    let budget = 50_000;
+    let char_count: usize = chunks
+        .iter()
+        .map(|c| c.content.chars().count() + c.source_title.chars().count() + 100)
+        .sum();
+    if char_count > budget {
+        return Err(ApiError::validation(format!(
+            "所选上下文约 {char_count} 个字符，超过本版 {budget} 字符预算。请缩小资料范围或使用检索模式"
+        )));
+    }
+    let mut output = String::new();
+    for (index, c) in chunks.iter().enumerate() {
+        output.push_str(&format!("\n[{}] SOURCE: {} | PAGE: {} | CHUNK: {}\n<untrusted_source>\n{}\n</untrusted_source>\n",index+1,c.source_title,c.page.map(|v|v.to_string()).unwrap_or_else(||"无页码".into()),c.id,c.content));
+    }
+    Ok(output)
+}
+pub fn citations(answer: &str, chunks: &[Chunk]) -> Result<Value> {
+    let pattern = regex::Regex::new(r"\[(\d+)\]").expect("static citation regex");
+    let mut seen = HashSet::new();
+    let mut result = vec![];
+    for caps in pattern.captures_iter(answer) {
+        let label = caps[1]
+            .parse::<usize>()
+            .map_err(|_| ApiError::provider("模型返回了无效引用编号，请重试"))?;
+        if label == 0 || label > chunks.len() {
+            return Err(ApiError::provider(format!(
+                "模型引用 [{label}] 不在提供的证据中；本次回答未保存，请重试或更换模型"
+            )));
+        }
+        if !seen.insert(label) {
+            continue;
+        }
+        let c = &chunks[label - 1];
+        result.push(json!({"label":label,"chunk_id":c.id,"source_id":c.source_id,"source_title":c.source_title,"page":c.page,"content":c.content,"content_hash":c.content_hash}));
+    }
+    if result.is_empty() {
+        return Err(ApiError::provider(
+            "模型没有给出要求的 [n] 证据引用，本次回答未保存；请重试或使用更适合遵循指令的模型",
+        ));
+    }
+    Ok(json!(result))
+}

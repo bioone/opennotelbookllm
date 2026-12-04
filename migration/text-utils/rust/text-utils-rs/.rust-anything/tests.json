@@ -1,0 +1,8 @@
+{
+  "tests": 3,
+  "asserts": 11,
+  "ignored": 0,
+  "should_panic": 0,
+  "known_diffs": 0,
+  "recorded_cases": 942
+}

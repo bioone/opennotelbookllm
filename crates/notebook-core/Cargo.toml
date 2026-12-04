@@ -1,0 +1,26 @@
+[package]
+name = "open-notebook-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+open-notebook-text-utils = { path = "../../migration/text-utils/native" }
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.38", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "stream"] }
+futures-util = "0.3"
+regex = "1"
+url = "2"
+scraper = "0.25"
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

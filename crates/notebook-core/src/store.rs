@@ -1,0 +1,400 @@
+use crate::{ApiError, Result, id, now, retrieval};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde_json::{Value, json};
+use std::collections::HashSet;
+
+pub fn initialize(db: &Connection) -> Result<()> {
+    db.execute_batch(r#"
+PRAGMA journal_mode=WAL;
+PRAGMA foreign_keys=ON;
+PRAGMA synchronous=FULL;
+CREATE TABLE IF NOT EXISTS schema_meta(version INTEGER NOT NULL);
+INSERT INTO schema_meta(version) SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM schema_meta);
+CREATE TABLE IF NOT EXISTS notebooks(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL,archived INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL,url TEXT,content TEXT NOT NULL,pages TEXT NOT NULL,content_hash TEXT NOT NULL UNIQUE,status TEXT NOT NULL DEFAULT 'ready',created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notebook_sources(notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,PRIMARY KEY(notebook_id,source_id));
+CREATE TABLE IF NOT EXISTS chunks(id TEXT PRIMARY KEY,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,content TEXT NOT NULL,page INTEGER,ordinal INTEGER NOT NULL,start_char INTEGER NOT NULL,end_char INTEGER NOT NULL,content_hash TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_chunks_source ON chunks(source_id,ordinal);
+CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,title TEXT NOT NULL,content TEXT NOT NULL,kind TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,title TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS messages(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,role TEXT NOT NULL,content TEXT NOT NULL,citations TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id,seq);
+CREATE TABLE IF NOT EXISTS providers(id TEXT PRIMARY KEY,name TEXT NOT NULL,kind TEXT NOT NULL,base_url TEXT NOT NULL,chat_model TEXT NOT NULL,embedding_model TEXT NOT NULL DEFAULT '',is_default INTEGER NOT NULL DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS one_default_provider ON providers(is_default) WHERE is_default=1;
+CREATE TABLE IF NOT EXISTS transformations(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,prompt TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,kind TEXT NOT NULL,status TEXT NOT NULL,error TEXT,source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,notebook_id TEXT REFERENCES notebooks(id) ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS embeddings(chunk_id TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,fingerprint TEXT NOT NULL,dimensions INTEGER NOT NULL,vector TEXT NOT NULL,PRIMARY KEY(chunk_id,fingerprint));
+CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint);
+"#)?;
+    let version: i64 = db.query_row("SELECT version FROM schema_meta", [], |r| r.get(0))?;
+    if version != 1 {
+        return Err(ApiError::validation(
+            "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
+        ));
+    }
+    db.execute("UPDATE jobs SET status='failed',error='应用上次退出时任务尚未完成；请手动重新建立索引',updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
+    for (name, prompt) in [
+        (
+            "摘要",
+            "请根据提供的资料写一份准确的中文摘要：研究问题、核心结论、关键证据、局限。所有事实标注对应 [n] 引用，区分资料内容与推论。",
+        ),
+        (
+            "学习指南",
+            "根据资料生成中文学习指南，包括核心概念、概念之间的关系、常见误解、5 个自测问题及参考答案。事实标注 [n] 引用。",
+        ),
+        (
+            "跨资料比较",
+            "比较所选资料的研究问题、方法、结论、证据强度和局限，用清晰的 Markdown 表格展示。对每条比较标注 [n] 引用；只有一份资料时如实说明，不能编造另一份。",
+        ),
+    ] {
+        db.execute(
+            "INSERT OR IGNORE INTO transformations(id,name,prompt) VALUES(?1,?2,?3)",
+            params![id(), name, prompt],
+        )?;
+    }
+    Ok(())
+}
+
+fn notebook_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(
+        json!({"id": row.get::<_,String>(0)?, "name":row.get::<_,String>(1)?, "description":row.get::<_,String>(2)?, "archived":row.get::<_,bool>(3)?, "created_at":row.get::<_,String>(4)?, "updated_at":row.get::<_,String>(5)?,"source_count":row.get::<_,i64>(6)?,"note_count":row.get::<_,i64>(7)?}),
+    )
+}
+const NOTEBOOK_SELECT: &str = "SELECT n.id,n.name,n.description,n.archived,n.created_at,n.updated_at,(SELECT COUNT(*) FROM notebook_sources WHERE notebook_id=n.id),(SELECT COUNT(*) FROM notes WHERE notebook_id=n.id) FROM notebooks n";
+pub fn list_notebooks(db: &Connection) -> Result<Vec<Value>> {
+    let mut statement = db.prepare(&format!(
+        "{NOTEBOOK_SELECT} ORDER BY n.updated_at DESC,n.id"
+    ))?;
+    Ok(statement
+        .query_map([], notebook_row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+pub fn notebook(db: &Connection, notebook_id: &str) -> Result<Value> {
+    db.query_row(
+        &format!("{NOTEBOOK_SELECT} WHERE n.id=?1"),
+        [notebook_id],
+        notebook_row,
+    )
+    .optional()?
+    .ok_or_else(|| ApiError::missing("笔记本"))
+}
+pub fn create_notebook(db: &Connection, name: &str, description: &str) -> Result<Value> {
+    let notebook_id = id();
+    let timestamp = now();
+    db.execute(
+        "INSERT INTO notebooks(id,name,description,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)",
+        params![notebook_id, name, description, timestamp],
+    )?;
+    notebook(db, &notebook_id)
+}
+pub fn touch(db: &Connection, notebook_id: &str) -> Result<()> {
+    db.execute(
+        "UPDATE notebooks SET updated_at=?1 WHERE id=?2",
+        params![now(), notebook_id],
+    )?;
+    Ok(())
+}
+fn source_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(
+        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?}),
+    )
+}
+const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.status,s.content_hash,s.created_at,(SELECT COUNT(*) FROM chunks WHERE source_id=s.id) FROM sources s";
+pub fn source(db: &Connection, source_id: &str) -> Result<Value> {
+    let mut result = db
+        .query_row(
+            &format!("{SOURCE_SELECT} WHERE s.id=?1"),
+            [source_id],
+            source_row,
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::missing("资料"))?;
+    let mut stmt = db.prepare(
+        "SELECT notebook_id FROM notebook_sources WHERE source_id=?1 ORDER BY notebook_id",
+    )?;
+    let ids = stmt
+        .query_map([source_id], |r| r.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    result["notebook_ids"] = json!(ids);
+    Ok(result)
+}
+pub fn list_sources(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
+    let mut statement = db.prepare(
+        "SELECT source_id FROM notebook_sources WHERE notebook_id=?1 ORDER BY rowid DESC",
+    )?;
+    let ids = statement
+        .query_map([notebook_id], |r| r.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    ids.iter().map(|id| source(db, id)).collect()
+}
+pub fn source_detail(db: &Connection, source_id: &str) -> Result<Value> {
+    let item = source(db, source_id)?;
+    let content: String = db.query_row(
+        "SELECT content FROM sources WHERE id=?1",
+        [source_id],
+        |r| r.get(0),
+    )?;
+    let chunks = source_chunks(db, source_id)?;
+    Ok(json!({"source":item,"content":content,"chunks":chunks}))
+}
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Page {
+    pub page: Option<i64>,
+    pub text: String,
+}
+pub fn insert_source(
+    db: &mut Connection,
+    notebook_id: &str,
+    title: &str,
+    kind: &str,
+    pages: Vec<Page>,
+    url: Option<String>,
+) -> Result<Value> {
+    let tx = db.transaction()?;
+    let result = insert_source_inner(&tx, notebook_id, title, kind, pages, url)?;
+    tx.commit()?;
+    Ok(result)
+}
+pub fn insert_source_inner(
+    db: &Connection,
+    notebook_id: &str,
+    title: &str,
+    kind: &str,
+    pages: Vec<Page>,
+    url: Option<String>,
+) -> Result<Value> {
+    notebook(db, notebook_id)?;
+    let encoded = serde_json::to_string(&pages)?;
+    let hash = retrieval::hash(&format!("{kind}\n{encoded}"));
+    let existing = db
+        .query_row(
+            "SELECT id FROM sources WHERE content_hash=?1",
+            [&hash],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    if let Some(source_id) = existing {
+        db.execute(
+            "INSERT OR IGNORE INTO notebook_sources(notebook_id,source_id) VALUES(?1,?2)",
+            params![notebook_id, source_id],
+        )?;
+        touch(db, notebook_id)?;
+        return source(db, &source_id);
+    }
+    let content = pages
+        .iter()
+        .map(|p| p.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let source_id = id();
+    let timestamp = now();
+    let chunks = retrieval::chunk_pages(&source_id, title, &pages);
+    if chunks.is_empty() {
+        return Err(ApiError::validation(
+            "资料中没有可检索的文字；扫描版 PDF 需要先进行 OCR",
+        ));
+    }
+    db.execute("INSERT INTO sources(id,title,kind,url,content,pages,content_hash,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![source_id,title,kind,url,content,encoded,hash,timestamp])?;
+    db.execute(
+        "INSERT INTO notebook_sources(notebook_id,source_id) VALUES(?1,?2)",
+        params![notebook_id, source_id],
+    )?;
+    for c in chunks {
+        db.execute("INSERT INTO chunks(id,source_id,content,page,ordinal,start_char,end_char,content_hash) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![c.id,c.source_id,c.content,c.page,c.ordinal,c.start_char,c.end_char,c.content_hash])?;
+    }
+    touch(db, notebook_id)?;
+    source(db, &source_id)
+}
+fn chunk_row(row: &Row<'_>) -> rusqlite::Result<retrieval::Chunk> {
+    Ok(retrieval::Chunk {
+        id: row.get(0)?,
+        source_id: row.get(1)?,
+        source_title: row.get(2)?,
+        content: row.get(3)?,
+        page: row.get(4)?,
+        ordinal: row.get(5)?,
+        start_char: row.get(6)?,
+        end_char: row.get(7)?,
+        content_hash: row.get(8)?,
+        score: None,
+    })
+}
+const CHUNK_SELECT: &str = "SELECT c.id,c.source_id,s.title,c.content,c.page,c.ordinal,c.start_char,c.end_char,c.content_hash FROM chunks c JOIN sources s ON s.id=c.source_id";
+pub fn source_chunks(db: &Connection, source_id: &str) -> Result<Vec<retrieval::Chunk>> {
+    let mut stmt = db.prepare(&format!(
+        "{CHUNK_SELECT} WHERE c.source_id=?1 ORDER BY c.ordinal"
+    ))?;
+    Ok(stmt
+        .query_map([source_id], chunk_row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+pub fn scoped_chunks(
+    db: &Connection,
+    notebook_id: &str,
+    selection: Option<&[String]>,
+) -> Result<Vec<retrieval::Chunk>> {
+    notebook(db, notebook_id)?;
+    let mut member_stmt =
+        db.prepare("SELECT source_id FROM notebook_sources WHERE notebook_id=?1")?;
+    let members = member_stmt
+        .query_map([notebook_id], |r| r.get::<_, String>(0))?
+        .collect::<std::result::Result<HashSet<_>, _>>()?;
+    if let Some(selected) = selection {
+        if selected.iter().any(|id| !members.contains(id)) {
+            return Err(ApiError::validation(
+                "所选资料不属于当前笔记本，请刷新资料列表",
+            ));
+        }
+        if selected.is_empty() {
+            return Ok(vec![]);
+        }
+    }
+    let mut stmt=db.prepare(&format!("{CHUNK_SELECT} JOIN notebook_sources ns ON ns.source_id=s.id WHERE ns.notebook_id=?1 ORDER BY s.created_at,c.ordinal"))?;
+    let rows = stmt
+        .query_map([notebook_id], chunk_row)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter(|c| selection.is_none_or(|ids| ids.contains(&c.source_id)))
+        .collect())
+}
+fn note_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(
+        json!({"id":row.get::<_,String>(0)?,"notebook_id":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?,"content":row.get::<_,String>(3)?,"kind":row.get::<_,String>(4)?,"created_at":row.get::<_,String>(5)?,"updated_at":row.get::<_,String>(6)?}),
+    )
+}
+pub fn note(db: &Connection, note_id: &str) -> Result<Value> {
+    db.query_row(
+        "SELECT id,notebook_id,title,content,kind,created_at,updated_at FROM notes WHERE id=?1",
+        [note_id],
+        note_row,
+    )
+    .optional()?
+    .ok_or_else(|| ApiError::missing("笔记"))
+}
+pub fn list_notes(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
+    let mut stmt=db.prepare("SELECT id,notebook_id,title,content,kind,created_at,updated_at FROM notes WHERE notebook_id=?1 ORDER BY updated_at DESC,id")?;
+    Ok(stmt
+        .query_map([notebook_id], note_row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+pub fn create_note(
+    db: &Connection,
+    notebook_id: &str,
+    title: &str,
+    content: &str,
+    kind: &str,
+) -> Result<Value> {
+    notebook(db, notebook_id)?;
+    let note_id = id();
+    let timestamp = now();
+    db.execute("INSERT INTO notes(id,notebook_id,title,content,kind,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6)",params![note_id,notebook_id,title,content,kind,timestamp])?;
+    touch(db, notebook_id)?;
+    note(db, &note_id)
+}
+fn session_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(
+        json!({"id":row.get::<_,String>(0)?,"notebook_id":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?,"created_at":row.get::<_,String>(3)?,"updated_at":row.get::<_,String>(4)?}),
+    )
+}
+pub fn session(db: &Connection, session_id: &str) -> Result<Value> {
+    db.query_row(
+        "SELECT id,notebook_id,title,created_at,updated_at FROM sessions WHERE id=?1",
+        [session_id],
+        session_row,
+    )
+    .optional()?
+    .ok_or_else(|| ApiError::missing("对话"))
+}
+pub fn list_sessions(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
+    let mut stmt=db.prepare("SELECT id,notebook_id,title,created_at,updated_at FROM sessions WHERE notebook_id=?1 ORDER BY updated_at DESC,id")?;
+    Ok(stmt
+        .query_map([notebook_id], session_row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+pub fn create_session(db: &Connection, notebook_id: &str, title: &str) -> Result<Value> {
+    notebook(db, notebook_id)?;
+    let session_id = id();
+    let timestamp = now();
+    db.execute(
+        "INSERT INTO sessions(id,notebook_id,title,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)",
+        params![session_id, notebook_id, title, timestamp],
+    )?;
+    session(db, &session_id)
+}
+pub fn messages(db: &Connection, session_id: &str) -> Result<Vec<Value>> {
+    let mut stmt=db.prepare("SELECT id,session_id,role,content,citations,created_at FROM messages WHERE session_id=?1 ORDER BY seq")?;
+    Ok(stmt.query_map([session_id],|r|{let citations:String=r.get(4)?;Ok(json!({"id":r.get::<_,String>(0)?,"session_id":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,"content":r.get::<_,String>(3)?,"citations":serde_json::from_str::<Value>(&citations).unwrap_or(json!([])),"created_at":r.get::<_,String>(5)?}))})?.collect::<std::result::Result<_,_>>()?)
+}
+pub fn save_turn(
+    db: &mut Connection,
+    session_id: &str,
+    question: &str,
+    answer: &str,
+    citations: &Value,
+) -> Result<Value> {
+    let chat = session(db, session_id)?;
+    let timestamp = now();
+    let answer_id = id();
+    let question_id = id();
+    let tx = db.transaction()?;
+    tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,'user',?3,'[]',?4)",params![question_id,session_id,question,timestamp])?;
+    tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,'assistant',?3,?4,?5)",params![answer_id,session_id,answer,serde_json::to_string(citations)?,timestamp])?;
+    let new_title = if chat["title"] == "新对话" {
+        question.chars().take(40).collect::<String>()
+    } else {
+        chat["title"].as_str().unwrap_or("对话").to_owned()
+    };
+    tx.execute(
+        "UPDATE sessions SET updated_at=?1,title=?2 WHERE id=?3",
+        params![timestamp, new_title, session_id],
+    )?;
+    touch(&tx, chat["notebook_id"].as_str().unwrap_or_default())?;
+    tx.commit()?;
+    Ok(
+        json!({"id":answer_id,"session_id":session_id,"role":"assistant","content":answer,"citations":citations,"created_at":timestamp}),
+    )
+}
+fn provider_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(
+        json!({"id":row.get::<_,String>(0)?,"name":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"base_url":row.get::<_,String>(3)?,"chat_model":row.get::<_,String>(4)?,"embedding_model":row.get::<_,String>(5)?,"is_default":row.get::<_,bool>(6)?,"has_key":false}),
+    )
+}
+pub fn provider(db: &Connection, provider_id: Option<&str>) -> Result<Value> {
+    let result=match provider_id{Some(id)=>db.query_row("SELECT id,name,kind,base_url,chat_model,embedding_model,is_default FROM providers WHERE id=?1",[id],provider_row).optional()?,None=>db.query_row("SELECT id,name,kind,base_url,chat_model,embedding_model,is_default FROM providers ORDER BY is_default DESC,rowid LIMIT 1",[],provider_row).optional()?};
+    result.ok_or_else(|| ApiError::validation("请先在模型设置中添加并配置模型服务"))
+}
+pub fn list_providers(db: &Connection) -> Result<Vec<Value>> {
+    let mut stmt=db.prepare("SELECT id,name,kind,base_url,chat_model,embedding_model,is_default FROM providers ORDER BY is_default DESC,rowid")?;
+    Ok(stmt
+        .query_map([], provider_row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+fn job_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    Ok(
+        json!({"id":row.get::<_,String>(0)?,"kind":row.get::<_,String>(1)?,"status":row.get::<_,String>(2)?,"error":row.get::<_,Option<String>>(3)?,"source_id":row.get::<_,Option<String>>(4)?,"notebook_id":row.get::<_,Option<String>>(5)?,"created_at":row.get::<_,String>(6)?,"updated_at":row.get::<_,String>(7)?}),
+    )
+}
+pub fn job(db: &Connection, job_id: &str) -> Result<Value> {
+    db.query_row("SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at FROM jobs WHERE id=?1",[job_id],job_row).optional()?.ok_or_else(||ApiError::missing("任务"))
+}
+pub fn list_jobs(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
+    let mut stmt=db.prepare("SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at FROM jobs WHERE notebook_id=?1 ORDER BY created_at DESC LIMIT 100")?;
+    Ok(stmt
+        .query_map([notebook_id], job_row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+pub fn set_job(db: &Connection, job_id: &str, status: &str, error: Option<&str>) -> Result<()> {
+    db.execute(
+        "UPDATE jobs SET status=?1,error=?2,updated_at=?3 WHERE id=?4 AND status!='cancelled'",
+        params![status, error, now(), job_id],
+    )?;
+    Ok(())
+}
+pub fn transformations(db: &Connection) -> Result<Vec<Value>> {
+    let mut stmt = db.prepare("SELECT id,name,prompt FROM transformations ORDER BY rowid")?;
+    Ok(stmt.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"prompt":r.get::<_,String>(2)?})))?.collect::<std::result::Result<_,_>>()?)
+}
+pub fn transformation(db: &Connection, tid: &str) -> Result<Value> {
+    db.query_row("SELECT id,name,prompt FROM transformations WHERE id=?1",[tid],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"prompt":r.get::<_,String>(2)?}))).optional()?.ok_or_else(||ApiError::missing("分析模板"))
+}

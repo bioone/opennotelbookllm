@@ -1,0 +1,82 @@
+name: Windows desktop build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-build.yml'
+      - 'Cargo.*'
+      - 'package*.json'
+      - 'crates/**'
+      - 'migration/text-utils/**'
+      - 'apps/desktop/**'
+      - 'scripts/**'
+      - 'tests/**'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      # The locked non-FIPS aws-lc-sys crate includes x64 Windows NASM objects.
+      # It still builds from assembly if an installed nasm.exe is available.
+      AWS_LC_SYS_PREBUILT_NASM: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install the pinned Rust MSVC toolchain
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - name: Install locked npm dependencies
+        run: npm ci
+      - name: Run Rust tests
+        run: cargo test --locked --workspace
+      - name: Build the Rust core and React renderer
+        run: npm run build
+      - name: Run desktop tests
+        run: npm run test:desktop
+      - name: Run integration tests against the release executable
+        run: |
+          $env:ON_CORE_BIN = (Resolve-Path 'target/release/open-notebook-core.exe').Path
+          npm run test:integration
+      - name: Run upstream import tests
+        run: |
+          $env:ON_CORE_BIN = (Resolve-Path 'target/release/open-notebook-core.exe').Path
+          npm run test:migration
+      - name: Build the Windows x64 installer
+        run: npx --no-install electron-builder --config scripts/builder-config.cjs --win nsis --x64 --publish never
+      - name: Verify the distributable and bundled Rust executable
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packagedCore = 'release/win-unpacked/resources/core/open-notebook-core.exe'
+          if (-not (Test-Path -LiteralPath $packagedCore)) { throw 'Packaged Rust executable is missing.' }
+          if ((Get-FileHash $packagedCore).Hash -ne (Get-FileHash 'target/release/open-notebook-core.exe').Hash) {
+            throw 'The packaged Rust executable differs from the integration-tested release build.'
+          }
+          $installers = @(Get-ChildItem -Path 'release/*.exe' -File)
+          if ($installers.Count -ne 1) { throw "Expected exactly one installer, found $($installers.Count)." }
+          $installer = $installers[0]
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -LiteralPath 'release/SHA256SUMS.txt' -Encoding ascii
+      - uses: actions/upload-artifact@v7
+        with:
+          name: open-notebook-rust-windows-x64
+          path: |
+            release/*.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

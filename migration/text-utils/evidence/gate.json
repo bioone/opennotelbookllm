@@ -1,0 +1,117 @@
+{
+  "schema": "rust-anything/gate@1",
+  "at": "2026-12-04T07:58:28Z",
+  "port": "7829fd531ce97231",
+  "passed": true,
+  "failed": [],
+  "behavior": {
+    "matched": 942,
+    "total": 942
+  },
+  "checks": [
+    {
+      "name": "fmt",
+      "passed": true,
+      "detail": "formatted"
+    },
+    {
+      "name": "clippy",
+      "passed": true,
+      "detail": "no warnings"
+    },
+    {
+      "name": "cargo test",
+      "passed": true,
+      "detail": "passed"
+    },
+    {
+      "name": "unsafe",
+      "passed": true,
+      "detail": "no unsafe code"
+    },
+    {
+      "name": "lockfile",
+      "passed": true,
+      "detail": "Cargo.lock matches Cargo.toml"
+    },
+    {
+      "name": "ported",
+      "passed": true,
+      "detail": "nothing in port.rs is `unimplemented!`, `todo!` or only a `panic!`"
+    },
+    {
+      "name": "size",
+      "passed": true,
+      "detail": "294 lines of Rust for 98 lines of Python (3.0x)"
+    },
+    {
+      "name": "literals",
+      "passed": true,
+      "detail": "no recorded values written into the port"
+    },
+    {
+      "name": "runtime",
+      "passed": true,
+      "detail": "no program started, no library loaded, no file included from outside the crate or from the recording"
+    },
+    {
+      "name": "spawns",
+      "passed": true,
+      "detail": "the port starts no other program"
+    },
+    {
+      "name": "tests",
+      "passed": true,
+      "detail": "3 tests, 11 assertions; saved as the baseline once gate passes"
+    },
+    {
+      "name": "error cases",
+      "passed": true,
+      "detail": "the original fails on purpose nowhere"
+    },
+    {
+      "name": "panics",
+      "passed": true,
+      "detail": "no unwrap, expect or panic where the original returns an error"
+    },
+    {
+      "name": "build",
+      "passed": true,
+      "detail": "built rust/text-utils-rs/python/text_utils_rs"
+    },
+    {
+      "name": "recording",
+      "passed": true,
+      "detail": "942 cases recorded, unchanged since `record` wrote it, from an original that has not changed; record generated 942 and dropped 0"
+    },
+    {
+      "name": "coverage",
+      "passed": true,
+      "detail": "the recorded cases ran 50 of the original's 51 lines (98%); never ran: text_utils.py: 67 (add inputs that reach them, e.g. `record --from-tests`)"
+    },
+    {
+      "name": "api",
+      "passed": true,
+      "detail": "exports remove_non_ascii, remove_non_printable, parse_thinking_content, clean_thinking_content, extract_text_content"
+    },
+    {
+      "name": "behavior",
+      "passed": true,
+      "detail": "942/942 recorded cases match"
+    },
+    {
+      "name": "held-out",
+      "passed": true,
+      "detail": "57 fresh and 200 perturbed inputs match the original (seed 147816571, 0.2s)"
+    }
+  ],
+  "comparison": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": true,
+    "unchecked_messages": 0,
+    "known_diffs": 0,
+    "dropped": 0
+  },
+  "notes": []
+}

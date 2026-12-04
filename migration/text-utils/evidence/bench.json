@@ -1,0 +1,37 @@
+[
+  {
+    "fn": "remove_non_ascii",
+    "cases": 223,
+    "original_ns": 906.6012456360673,
+    "rust_ns": 300.27981342005285,
+    "speedup": 3.0191881209405467
+  },
+  {
+    "fn": "remove_non_printable",
+    "cases": 228,
+    "original_ns": 4831.574778264443,
+    "rust_ns": 503.9199347390044,
+    "speedup": 9.587981036643974
+  },
+  {
+    "fn": "parse_thinking_content",
+    "cases": 236,
+    "original_ns": 1977.1917051900598,
+    "rust_ns": 15513.426887501473,
+    "speedup": 0.1274503512040271
+  },
+  {
+    "fn": "clean_thinking_content",
+    "cases": 236,
+    "original_ns": 1802.9355410463081,
+    "rust_ns": 11544.106218555627,
+    "speedup": 0.15617801039878923
+  },
+  {
+    "fn": "extract_text_content",
+    "cases": 19,
+    "original_ns": 569.8280734087917,
+    "rust_ns": 979.8085638993525,
+    "speedup": 0.5815708235301007
+  }
+]

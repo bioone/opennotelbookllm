@@ -1,0 +1,11 @@
+[package]
+name = "open-notebook-text-utils"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+regex = "1"
+unicode-general-category = "1.1"

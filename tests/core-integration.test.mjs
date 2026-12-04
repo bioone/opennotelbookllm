@@ -1,0 +1,101 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile, readdir } from 'node:fs/promises'
+import path from 'node:path'
+import { startCore, mockProvider } from './fixtures.mjs'
+
+test('native research workflow, persistence and scope isolation', {timeout:120000}, async t=>{
+  const app=await startCore()
+  const provider=await mockProvider()
+  let core=app.core
+  const request=(method,url,body)=>core.request(method,url,body)
+  let a,b,source,session,configured
+  try {
+    await t.test('requires the private loopback bearer token',async()=>{
+      const response=await fetch(`http://127.0.0.1:${core.port}/api/notebooks`)
+      assert.equal(response.status,401)
+    })
+    await t.test('creates notebooks and imports unicode/page-addressable shared sources',async()=>{
+      a=await request('POST','/api/notebooks',{name:'抗体研究',description:'验收数据'})
+      b=await request('POST','/api/notebooks',{name:'其他课题'})
+      source=await request('POST','/api/sources',{notebook_id:a.id,title:'抗体实验记录',kind:'pdf',pages:[{page:1,text:'抗体设计 🧬 需要实验验证。BLI 可以测定结合。'},{page:2,text:'SPR 用来确认抗原抗体亲和力。纯结构预测不能保证结合。'}]})
+      await request('POST','/api/sources',{notebook_id:b.id,title:'绝密对照',kind:'text',content:'SECRET_NEVER_LEAK 绝密仅供其他课题。'})
+      const detail=await request('GET',`/api/sources/${source.id}`)
+      assert.equal(detail.chunks.length,2)
+      assert.equal(detail.chunks[0].page,1)
+      assert.equal(detail.chunks[1].page,2)
+      assert(detail.chunks.every(c=>c.content_hash&&c.start_char<c.end_char))
+    })
+    await t.test('enforces selected-source and notebook boundaries including empty selection',async()=>{
+      const found=await request('POST','/api/search',{notebook_id:a.id,query:'抗体实验',mode:'text'})
+      assert(found.results.length>0)
+      assert(found.results.every(c=>c.source_id===source.id))
+      const empty=await request('POST','/api/search',{notebook_id:a.id,query:'抗体',source_ids:[]})
+      assert.equal(empty.results.length,0)
+      const secret=await request('POST','/api/search',{notebook_id:a.id,query:'SECRET_NEVER_LEAK'})
+      assert.equal(secret.results.length,0)
+      const foreign=(await request('GET',`/api/notebooks/${b.id}/workspace`)).sources[0]
+      await assert.rejects(request('POST','/api/search',{notebook_id:a.id,query:'SECRET_NEVER_LEAK',source_ids:[foreign.id]}))
+    })
+    await t.test('configured provider produces evidence-grounded answer and hides its key',async()=>{
+      configured=await request('POST','/api/providers',{name:'Local test provider',kind:'openai',base_url:provider.base_url,chat_model:'fixture-chat',embedding_model:'fixture-embed',is_default:true,api_key:'fixture-api-key-never-persist'})
+      assert.equal(configured.has_key,true)
+      assert.equal(Object.hasOwn(configured,'api_key'),false)
+      session=await request('POST','/api/sessions',{notebook_id:a.id,title:'实验验证'})
+      const result=await request('POST','/api/chat',{session_id:session.id,message:'抗体实验如何验证？',source_ids:[source.id],mode:'retrieval'})
+      assert.match(result.message.content,/BLI/)
+      assert.equal(result.message.citations[0].source_id,source.id)
+      assert.equal((await request('GET',`/api/sessions/${session.id}`)).messages.length,2)
+      assert(!JSON.stringify(await request('GET','/api/providers')).includes('fixture-api-key-never-persist'))
+    })
+    await t.test('provider errors and fabricated citation IDs do not commit a partial turn',async()=>{
+      await assert.rejects(request('POST','/api/chat',{session_id:session.id,message:'FAIL_PROVIDER 抗体实验',source_ids:[source.id]}))
+      assert.equal((await request('GET',`/api/sessions/${session.id}`)).messages.length,2)
+      await assert.rejects(request('POST','/api/chat',{session_id:session.id,message:'BAD_CITATION 抗体实验',source_ids:[source.id]}))
+      assert.equal((await request('GET',`/api/sessions/${session.id}`)).messages.length,2)
+    })
+    await t.test('embeddings complete as a real job and hybrid search stays in scope',async()=>{
+      let job=await request('POST',`/api/sources/${source.id}/embed`,{notebook_id:a.id,provider_id:configured.id})
+      for(let count=0;count<100&&['queued','running'].includes(job.status);count++){
+        await new Promise(resolve=>setTimeout(resolve,30))
+        job=await request('GET',`/api/jobs/${job.id}`)
+      }
+      assert.equal(job.status,'completed',job.error)
+      const result=await request('POST','/api/search',{notebook_id:a.id,query:'抗体实验',mode:'hybrid'})
+      assert.equal(result.mode,'hybrid')
+      assert(result.results.length>0&&result.results.every(c=>c.source_id===source.id))
+    })
+    await t.test('notes and native backup restore messages with remapped citations',async()=>{
+      await request('POST','/api/notes',{notebook_id:a.id,title:'工作笔记',content:'需要验证结合。',kind:'manual'})
+      const bundle=await request('GET',`/api/notebooks/${a.id}/export`)
+      assert.equal(bundle.format,'open-notebook-rs')
+      assert(!JSON.stringify(bundle).includes('fixture-api-key-never-persist'))
+      const restored=await request('POST','/api/import',{bundle})
+      assert.notEqual(restored.id,a.id)
+      const workspace=await request('GET',`/api/notebooks/${restored.id}/workspace`)
+      assert.equal(workspace.notes.length,1)
+      assert.equal(workspace.sessions.length,1)
+      const history=await request('GET',`/api/sessions/${workspace.sessions[0].id}`)
+      assert.equal(history.messages.length,2)
+      assert(workspace.sources.some(s=>s.id===history.messages[1].citations[0].source_id))
+    })
+    await t.test('deleting a notebook unlinks rather than destroys a shared source',async()=>{
+      await request('POST',`/api/notebooks/${b.id}/sources/${source.id}`,{})
+      await request('DELETE',`/api/notebooks/${a.id}`)
+      const workspace=await request('GET',`/api/notebooks/${b.id}/workspace`)
+      assert(workspace.sources.some(s=>s.id===source.id))
+      assert.equal((await request('GET',`/api/sources/${source.id}`)).source.id,source.id)
+    })
+    await t.test('restart retains notebooks and sources without persisting provider secrets',async()=>{
+      await core.stop()
+      const restarted=await startCore(app.dataDir)
+      core=restarted.core
+      assert((await request('GET','/api/notebooks')).some(n=>n.id===b.id))
+      assert.equal((await request('GET',`/api/sources/${source.id}`)).source.id,source.id)
+      assert.equal((await request('GET','/api/providers'))[0].has_key,false)
+      for(const filename of await readdir(app.dataDir)){
+        if(filename.includes('sqlite'))assert(!(await readFile(path.join(app.dataDir,filename))).includes(Buffer.from('fixture-api-key-never-persist')))
+      }
+    })
+  } finally {await core.stop();await provider.close();await app.cleanup()}
+})

@@ -1,0 +1,680 @@
+
+import contextlib
+import dataclasses
+import importlib
+import io
+import inspect
+import json
+import math
+import os
+import pathlib
+import sys
+import time
+
+BIG = 2 ** 53
+
+
+def enc(v, stack=()):
+    if v is None or isinstance(v, bool):
+        return v
+    if isinstance(v, str):
+        return enc_str(v)
+    if isinstance(v, int):
+        return v if -BIG <= v <= BIG else {"$int": str(v)}
+    if isinstance(v, float):
+        if math.isnan(v):
+            return {"$num": "NaN"}
+        if math.isinf(v):
+            return {"$num": "Infinity" if v > 0 else "-Infinity"}
+        if v == 0 and math.copysign(1, v) < 0:
+            return {"$num": "-0"}
+        # 1.0 and 1 are different Python values: keep floats distinguishable. Through float.__repr__:
+        # a subclass (numpy.float64 under NumPy 2) has its own repr, "np.float64(0.0)", and float()
+        # would call its __float__.
+        return {"$float": float.__repr__(v)} if v.is_integer() else v
+    if isinstance(v, os.PathLike):
+        # A path is its text: two different paths must not record as the same value. A name the
+        # file system could not decode holds surrogates, which the UTF-8 cases file cannot store:
+        # that one is recorded by its bytes.
+        text = os.fsdecode(v)
+        try:
+            text.encode("utf-8")
+        except UnicodeEncodeError:
+            return {"$path": {"$bytes": list(os.fsencode(v))}}
+        return {"$path": text}
+    if any(v is s for s in stack):
+        return {"$cycle": True}
+    stack = stack + (v,)
+    if isinstance(v, list):
+        return [enc(x, stack) for x in v]
+    if isinstance(v, tuple):
+        return {"$tuple": [enc(x, stack) for x in v]}
+    if isinstance(v, (set, frozenset)):
+        return {"$set": sorted((enc(x, stack) for x in v), key=json.dumps)}
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return {"$bytes": list(bytes(v))}
+    if isinstance(v, dict):
+        keys = [enc(k, stack) for k in v]
+        if all(isinstance(k, str) for k in keys):
+            return {k: enc(x, stack) for k, x in zip(keys, v.values())}
+        return {"$dict": [[k, enc(x, stack)] for k, x in zip(keys, v.values())]}
+    by_value = standard_value(v, stack)
+    if by_value is not None:
+        return by_value
+    if hasattr(v, "__dict__"):
+        return {"$object": type(v).__name__, "attrs": enc(vars(v), stack)}
+    # Anything else by its `repr`, unless that holds an address (it would differ on every run).
+    try:
+        text = repr(v)
+    except Exception:  # noqa: BLE001
+        return {"$repr": type(v).__name__}
+    return {"$repr": type(v).__name__} if " at 0x" in text else {"$repr": type(v).__name__, "text": text}
+
+
+def enc_str(v):
+    try:
+        v.encode("utf-8")
+    except UnicodeEncodeError:
+        raw = v.encode("utf-16-le", "surrogatepass")
+        return {"$utf16": [int.from_bytes(raw[i:i + 2], "little") for i in range(0, len(raw), 2)]}
+    return v
+
+
+def standard_value(v, stack):
+    """Values of the standard library and NumPy that have no `__dict__`, recorded by value: two
+    different `Decimal`s, dates or arrays must not record as the same thing."""
+    import datetime
+    import decimal
+    import fractions
+    import uuid
+    if isinstance(v, datetime.datetime):
+        return {"$datetime": v.isoformat()}
+    if isinstance(v, datetime.date):
+        return {"$date": v.isoformat()}
+    if isinstance(v, datetime.time):
+        return {"$time": v.isoformat()}
+    if isinstance(v, datetime.timedelta):
+        return {"$timedelta": [v.days, v.seconds, v.microseconds]}
+    if isinstance(v, decimal.Decimal):
+        return {"$decimal": str(v)}
+    if isinstance(v, fractions.Fraction):
+        return {"$fraction": [str(v.numerator), str(v.denominator)]}
+    if isinstance(v, uuid.UUID):
+        return {"$uuid": str(v)}
+    if isinstance(v, complex):
+        return {"$complex": [enc(v.real, stack), enc(v.imag, stack)]}
+    if isinstance(v, range):
+        return {"$range": [str(v.start), str(v.stop), str(v.step)]}
+    if type(v).__module__ == "numpy" and hasattr(v, "tolist"):
+        return {"$numpy": {"dtype": str(getattr(v, "dtype", "")), "shape": list(getattr(v, "shape", ())), "values": enc(v.tolist(), stack)}}
+    return None
+
+
+def dec(v):
+    if isinstance(v, list):
+        return [dec(x) for x in v]
+    if not isinstance(v, dict):
+        return v
+    if len(v) == 1:
+        (key, inner), = v.items()
+        if key == "$undefined":
+            return None
+        if key == "$num":
+            return {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf, "-0": -0.0}[inner]
+        if key == "$float":
+            return float(inner)
+        if key == "$int":
+            return int(inner)
+        if key == "$tuple":
+            return tuple(dec(x) for x in inner)
+        if key == "$set":
+            return {dec(x) for x in inner}
+        if key == "$bytes":
+            return bytes(inner)
+        if key == "$path":
+            if isinstance(inner, dict):
+                return pathlib.Path(os.fsdecode(bytes(inner["$bytes"])))
+            return pathlib.Path(inner)
+        if key == "$dict":
+            return {dec(k): dec(x) for k, x in inner}
+        if key == "$utf16" and isinstance(inner, list) and all(isinstance(u, int) and not isinstance(u, bool) and 0 <= u <= 0xFFFF for u in inner):
+            return b"".join(u.to_bytes(2, "little") for u in inner).decode("utf-16-le", "surrogatepass")
+    if set(v) == {"$object", "attrs"} and isinstance(v["attrs"], dict):
+        cls = dataclass_named(v["$object"])
+        if cls is not None:
+            return cls(**{k: dec(x) for k, x in v["attrs"].items()})
+    return {k: dec(x) for k, x in v.items()}
+
+
+def dataclass_named(name):
+    """A dataclass the loaded modules define, for building a recorded `$object` argument."""
+    for module in list(sys.modules.values()):
+        cls = getattr(module, name, None)
+        if isinstance(cls, type) and dataclasses.is_dataclass(cls):
+            return cls
+    return None
+
+
+PIN_CASE = None
+
+
+def pin_clock():
+    """With RUST_ANYTHING_NOW_MS set: a fixed clock and mulberry32 behind `random`, restarted
+    from RUST_ANYTHING_SEED by PIN_CASE before each case (see rust-anything's `pinned.rs`)."""
+    global PIN_CASE
+    now = os.environ.get("RUST_ANYTHING_NOW_MS")
+    if now is None:
+        return
+    import datetime as dt
+    import random as rnd
+    now_ms = int(now)
+    seconds = now_ms / 1000
+    seed = int(os.environ.get("RUST_ANYTHING_SEED", "0")) & 0xFFFFFFFF
+    time.time = lambda: seconds
+    time.time_ns = lambda: now_ms * 1_000_000
+    base_datetime, base_date = dt.datetime, dt.date
+
+    def pinned_type(base, methods):
+        class Meta(type):
+            def __instancecheck__(cls, obj):
+                return isinstance(obj, base)
+
+            def __subclasscheck__(cls, sub):
+                return issubclass(sub, base)
+
+        pinned = Meta(base.__name__, (base,), {k: classmethod(f) for k, f in methods.items()})
+        pinned.__module__ = base.__module__
+        return pinned
+
+    dt.datetime = pinned_type(base_datetime, {
+        "now": lambda cls, tz=None: base_datetime.fromtimestamp(seconds, tz),
+        "utcnow": lambda cls: base_datetime.fromtimestamp(seconds, dt.timezone.utc).replace(tzinfo=None),
+        "today": lambda cls: base_datetime.fromtimestamp(seconds),
+    })
+    dt.date = pinned_type(base_date, {"today": lambda cls: base_date.fromtimestamp(seconds)})
+    state = [seed]
+
+    def next_u32():
+        s = (state[0] + 0x6D2B79F5) & 0xFFFFFFFF
+        state[0] = s
+        t = ((s ^ (s >> 15)) * (s | 1)) & 0xFFFFFFFF
+        t ^= (t + ((t ^ (t >> 7)) * (t | 61))) & 0xFFFFFFFF
+        return t ^ (t >> 14)
+
+    class Pinned(rnd.Random):
+        def seed(self, *args, **kwargs):
+            self.gauss_next = None
+
+        def random(self):
+            return next_u32() / 4294967296
+
+        def getrandbits(self, k):
+            if k < 0:
+                raise ValueError("number of bits must be non-negative")
+            out, shift = 0, 0
+            while k > 0:
+                r = next_u32()
+                if k < 32:
+                    r >>= 32 - k
+                out |= r << shift
+                shift += 32
+                k -= 32
+            return out
+
+    inst = Pinned()
+    for name in rnd.__all__:
+        if not isinstance(getattr(rnd, name, None), type) and callable(getattr(inst, name, None)):
+            setattr(rnd, name, getattr(inst, name))
+
+    def pin_case(index):
+        state[0] = seed
+        inst.gauss_next = None
+        os.environ["RUST_ANYTHING_CASE"] = str(index)
+
+    PIN_CASE = pin_case
+
+
+def canon(v, sort):
+    return json.dumps(v, sort_keys=sort, ensure_ascii=False)
+
+
+def import_root(path):
+    """The folder a source file is imported from, with its package context, and its module name."""
+    path = os.path.abspath(path)
+    directory, filename = os.path.split(path)
+    parts = [os.path.splitext(filename)[0]]
+    while os.path.exists(os.path.join(directory, "__init__.py")):
+        directory, package = os.path.split(directory)
+        parts.insert(0, package)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return directory, ".".join(parts)
+
+
+def load(path):
+    """Imports a source file with its package context, so relative imports work."""
+    directory, module = import_root(path)
+    if directory not in sys.path:
+        sys.path.insert(0, directory)
+    return importlib.import_module(module)
+
+
+def error_text(e):
+    return f"{type(e).__name__}: {e}"
+
+
+def required_count(fn):
+    """How many leading positional parameters of `fn` have no default."""
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return 0
+    count = 0
+    for p in params:
+        if p.kind not in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) or p.default is not p.empty:
+            break
+        count += 1
+    return count
+
+
+def call_args(args, fn=None):
+    """Trailing `undefined` arguments are omitted, so Python defaults apply. A parameter of `fn`
+    without a default always gets its argument: `undefined` there is `None`, as in
+    `def find(start, stop: Path | None)`, which cannot be called without `stop`."""
+    args = list(args)
+    keep = required_count(fn) if fn is not None else 0
+    while len(args) > keep and args[-1] == {"$undefined": True}:
+        args.pop()
+    return [dec(a) for a in args]
+
+
+def binding_name(name):
+    """The name the Rust bindings give a parameter: `bridge::snake_case`, without `r#`."""
+    out = []
+    for i, ch in enumerate(name):
+        if ch.isupper():
+            prev = name[i - 1] if i else ""
+            nxt = name[i + 1:i + 2]
+            if prev and (prev.islower() or "0" <= prev <= "9") or (prev.isupper() and nxt.islower()):
+                out.append("_")
+            out.append(ch.lower())
+        else:
+            out.append(ch if ch.isalnum() else "_")
+    return "".join(out)
+
+
+def call_kwargs(c, rename=None):
+    """Keyword arguments by their names in the original, or in the bindings with `rename`."""
+    return {(rename(k) if rename else k): dec(v) for k, v in c.get("kwargs", {}).items()}
+
+
+def shown_args(c):
+    """A case's arguments as mismatches show them: keyword arguments appended, as Ruby does."""
+    if c.get("class"):
+        return [c.get("ctor"), c.get("calls")]
+    return c["args"] + [c["kwargs"]] if c.get("kwargs") else c["args"]
+
+
+def run_case(mod, c, rename=None):
+    if c.get("class"):
+        cls = getattr(mod, c["class"])
+        results = []
+        try:
+            instance = cls(*call_args(c["ctor"], cls))
+            results.append({"ok": True})
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as e:  # noqa: BLE001
+            results.append({"error": error_text(e)})
+            return {"results": results}
+        for call in c["calls"]:
+            try:
+                method = getattr(instance, call["method"])
+                results.append({"ok": enc(method(*call_args(call["args"], method)))})
+            except (KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException as e:  # noqa: BLE001
+                results.append({"error": error_text(e)})
+        return {"results": results}
+    kwargs = call_kwargs(c, rename)
+    args = before = buffer = None
+    try:
+        fn = getattr(mod, c["fn"])
+        args = call_args(c["args"], fn)
+        before = json.dumps([[enc(a) for a in args], {k: enc(v) for k, v in kwargs.items()}])
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            result = {"ok": enc(fn(*args, **kwargs))}
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as e:  # noqa: BLE001
+        result = {"error": error_text(e)}
+    if args is not None:
+        result["fx"], result["now"] = post_state(args, kwargs, before, buffer)
+    return result
+
+
+def post_state(args, kwargs, before, buffer):
+    """What the call did besides returning: the arguments after it when they changed (`args_after`,
+    `kwargs_after`) and what it wrote to standard output (`stdout`). The second value is the arguments
+    after the call whether they changed or not, for showing a mismatch."""
+    after = [enc(a) for a in args]
+    kw = {k: enc(v) for k, v in kwargs.items()}
+    was_args, was_kwargs = json.loads(before)
+    fx = {}
+    if after != was_args:
+        fx["args_after"] = after
+    if kw != was_kwargs:
+        fx["kwargs_after"] = kw
+    printed = buffer.getvalue() if buffer is not None else ""
+    if printed:
+        fx["stdout"] = printed
+    return fx, {"args_after": after, "kwargs_after": kw}
+
+
+def code_lines(path):
+    """The lines of `path` that hold code, from its code objects (`co_lines`) rather than its text,
+    so blank lines and comments do not count. A docstring is left out too: a module's or a class's
+    compiles to an assignment to `__doc__`, which runs on import, but it is text, not code (a line
+    where another statement starts is kept). The `__annotate__` functions Python 3.14
+    compiles for annotations are left out: they run only when something reads the annotations, so
+    a bare class annotation or a parameter line of a signature would otherwise never be reached."""
+    import ast
+    import types
+
+    try:
+        with open(path, "rb") as f:
+            source = f.read()
+        code = compile(source, path, "exec", dont_inherit=True)
+        tree = ast.parse(source, path)
+    except (OSError, SyntaxError, ValueError):
+        return None
+    docs = set()
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if (
+            isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            docs.add(body[0])
+    starts = {n.lineno for n in ast.walk(tree) if isinstance(n, ast.stmt) and n not in docs}
+    doc_lines = {n for d in docs for n in range(d.lineno, d.end_lineno + 1)} - starts
+    lines, todo = set(), [code]
+    while todo:
+        c = todo.pop()
+        if c.co_name == "__annotate__":
+            continue
+        if hasattr(c, "co_lines"):
+            lines.update(n for _, _, n in c.co_lines() if n is not None and n > 0)
+        else:  # before 3.10
+            import dis
+
+            lines.update(n for _, n in dis.findlinestarts(c) if n is not None and n > 0)
+        todo.extend(k for k in c.co_consts if isinstance(k, types.CodeType))
+    return lines - doc_lines
+
+
+def coverage_start():
+    """Notes the lines the cases run in the unit's files (`RUST_ANYTHING_COVERAGE_FILES`), with
+    the standard library only: `sys.monitoring` from 3.12, `sys.settrace` before. Each line is
+    noted once (on 3.12+ its event is then turned off, so a long recording does not slow down).
+    Returns a function that writes the report to `RUST_ANYTHING_COVERAGE` when a line was reached
+    since the last write: `record` calls it after each case, so a driver killed on a case that
+    timed out keeps what the cases before it reached. Under `--sandbox` that folder is read-only,
+    as it is for Node's V8 coverage, and no report is written."""
+    out_dir = os.environ.get("RUST_ANYTHING_COVERAGE")
+    files_path = os.environ.get("RUST_ANYTHING_COVERAGE_FILES")
+    if not out_dir or not files_path:
+        return None
+    import atexit
+
+    files = {os.path.realpath(f) for f in json.load(open(files_path, encoding="utf-8"))}
+    hit = {f: set() for f in files}
+    names = {}
+
+    def watched(filename):
+        if filename not in names:
+            real = os.path.realpath(filename) if filename and filename[0] != "<" else None
+            names[filename] = real if real in files else None
+        return names[filename]
+
+    monitoring = getattr(sys, "monitoring", None)
+    if monitoring is not None:
+        free = [t for t in range(6) if monitoring.get_tool(t) is None]
+        if not free:
+            return None
+        tool = monitoring.COVERAGE_ID if monitoring.COVERAGE_ID in free else free[0]
+        monitoring.use_tool_id(tool, "rust-anything")
+
+        def line(code, number):
+            f = watched(code.co_filename)
+            if f is not None:
+                hit[f].add(number)
+            return monitoring.DISABLE
+
+        monitoring.register_callback(tool, monitoring.events.LINE, line)
+        monitoring.set_events(tool, monitoring.events.LINE)
+    else:
+        import threading
+
+        def calls(frame, event, arg):
+            f = watched(frame.f_code.co_filename)
+            if f is None:
+                return None
+
+            def lines(frame, event, arg):
+                if event == "line":
+                    hit[f].add(frame.f_lineno)
+                return lines
+
+            return lines
+
+        sys.settrace(calls)
+        threading.settrace(calls)
+
+    known = {}
+    saved = [-1]
+
+    def save():
+        count = sum(len(h) for h in hit.values())
+        if count == saved[0]:
+            return
+        report = {}
+        for f in sorted(files):
+            if f not in known:
+                known[f] = code_lines(f)
+            lines = known[f]
+            if lines is not None:
+                report[f] = {"lines": sorted(lines), "reached": sorted(hit[f] & lines)}
+        path = os.path.join(out_dir, "python-%d.json" % os.getpid())
+        try:
+            os.makedirs(out_dir, exist_ok=True)
+            with open(path + ".tmp", "w", encoding="utf-8") as out:
+                json.dump(report, out)
+            os.replace(path + ".tmp", path)
+        except OSError:
+            return
+        saved[0] = count
+
+    atexit.register(save)
+    return save
+
+
+def record(inputs_path, out_path):
+    save_coverage = coverage_start()
+    cases = json.load(open(inputs_path, encoding="utf-8"))
+    modules = {}
+    progress = os.environ.get("RUST_ANYTHING_PROGRESS")
+    with open(out_path, "w", encoding="utf-8") as out:
+        for index, c in enumerate(cases):
+            if progress:
+                with open(progress, "a", encoding="utf-8") as p:
+                    p.write("%d\n" % index)
+            if c["module"] not in modules:
+                modules[c["module"]] = load(c["module"])
+            if PIN_CASE:
+                PIN_CASE(index)
+            result = run_case(modules[c["module"]], c)
+            line = {k: c[k] for k in ("fn", "class", "ctor", "calls", "args", "kwargs") if k in c}
+            fx = result.pop("fx", None)
+            result.pop("now", None)
+            line.update(result)
+            if fx is not None:
+                # `post`: this line holds what the call changed and printed, so the port is
+                # compared on both.
+                line["post"] = True
+                line.update(fx)
+            out.write(json.dumps(line, ensure_ascii=False) + "\n")
+            out.flush()
+            if save_coverage:
+                save_coverage()
+
+
+def native(package_dir, name):
+    sys.path.insert(0, package_dir)
+    return importlib.import_module(name)
+
+
+def error_type(text):
+    return text.split(":", 1)[0]
+
+
+def same(expected, actual, sort, messages=False):
+    """Exception types are part of a Python contract and must match, and with `record --messages`
+    the whole `Type: message` text. The one allowance: the bindings refusing an argument of the
+    wrong type (PyO3 raises `TypeError: argument 'x': ...`) agrees with any error of the
+    original, which was handed the same wrong value."""
+    if "error" in expected or "error" in actual:
+        if not ("error" in expected and "error" in actual):
+            return False
+        if messages and actual["error"] == expected["error"]:
+            return True
+        if not messages and error_type(actual["error"]) == error_type(expected["error"]):
+            return True
+        return actual["error"].startswith("TypeError: argument '")
+    return canon(expected.get("ok"), sort) == canon(actual.get("ok"), sort)
+
+
+def same_effects(expected, actual, sort):
+    """The call left its arguments and its output as the original did."""
+    for key in ("args_after", "kwargs_after"):
+        if canon(expected.get(key), sort) != canon(actual.get(key), sort):
+            return False
+    return expected.get("stdout", "") == actual.get("stdout", "")
+
+
+def diff(cases_path, out_path, package_dir, name, key_order, sources_path=None, error_text="classes"):
+    mod = native(package_dir, name)
+    # The original's packages stay importable, as they are in the app: a port raises the
+    # original's own exception classes by importing them (`Err("pkg.errors.Bad: ...")`).
+    sources = json.load(open(sources_path, encoding="utf-8")) if sources_path else []
+    for source in sources:
+        directory = import_root(source)[0]
+        if directory not in sys.path:
+            sys.path.insert(0, directory)
+    sort = key_order == "sort"
+    messages = error_text == "messages"
+    summary = {"total": 0, "passed": 0, "failed": 0, "missing": [], "mismatches": [], "legacy_cases": 0}
+    for index, line in enumerate(open(cases_path, encoding="utf-8")):
+        if not line.strip():
+            continue
+        c = json.loads(line)
+        summary["total"] += 1
+        name_ = c.get("class") or c["fn"]
+        if not hasattr(mod, name_):
+            if name_ not in summary["missing"]:
+                summary["missing"].append(name_)
+            summary["failed"] += 1
+            continue
+        if PIN_CASE:
+            PIN_CASE(index)
+        got = run_case(mod, c, binding_name)
+        if c.get("class"):
+            want, have = c["results"], got["results"]
+            ok = len(want) == len(have) and all(same(w, h, sort, messages) for w, h in zip(want, have))
+            expected, actual = want, have
+        else:
+            expected = {"error": c["error"]} if "error" in c else {"ok": c.get("ok")}
+            fx = got.pop("fx", {})
+            now = got.pop("now", {})
+            ok = same(expected, got, sort, messages)
+            actual = got
+            if c.get("post"):
+                wanted = {k: c[k] for k in ("args_after", "kwargs_after", "stdout") if k in c}
+                expected.update(wanted)
+                actual.update(fx)
+                # A mismatch shows the arguments after the call, changed or not.
+                for key in ("args_after", "kwargs_after"):
+                    if key in wanted and key not in actual:
+                        actual[key] = now.get(key)
+                if "stdout" in wanted and "stdout" not in actual:
+                    actual["stdout"] = ""
+                ok = ok and same_effects(wanted, fx, sort)
+            else:
+                summary["legacy_cases"] += 1
+        if ok:
+            summary["passed"] += 1
+        else:
+            summary["failed"] += 1
+            summary["mismatches"].append({"fn": name_, "args": shown_args(c), "expected": expected, "actual": actual})
+    json.dump(summary, open(out_path, "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def bench(cases_path, out_path, package_dir, name, modules_path, min_ms):
+    new = native(package_dir, name)
+    sources = json.load(open(modules_path, encoding="utf-8"))
+    groups = {}
+    for line in open(cases_path, encoding="utf-8"):
+        if line.strip():
+            c = json.loads(line)
+            groups.setdefault(c.get("class") or c["fn"], []).append(c)
+    rows = []
+    for key, cases in groups.items():
+        if key not in sources or not hasattr(new, key):
+            continue
+        old = load(sources[key])
+
+        def timed(mod, rename=None):
+            if cases[0].get("class"):
+                def once():
+                    for c in cases:
+                        run_case(mod, c, rename)
+            else:
+                # Arguments are decoded once: only the calls are timed.
+                fn = getattr(mod, key)
+                prepared = [(call_args(c["args"], fn), call_kwargs(c, rename)) for c in cases]
+
+                def once():
+                    for args, kwargs in prepared:
+                        try:
+                            fn(*args, **kwargs)
+                        except (KeyboardInterrupt, SystemExit):
+                            raise
+                        except BaseException:  # noqa: BLE001
+                            pass
+            once()
+            passes, start = 0, time.perf_counter()
+            while True:
+                once()
+                passes += 1
+                elapsed = time.perf_counter() - start
+                if elapsed * 1000 >= min_ms:
+                    return elapsed * 1e9 / (passes * len(cases))
+        original_ns, rust_ns = timed(old), timed(new, binding_name)
+        label = f"class {key}" if cases[0].get("class") else key
+        rows.append({"fn": label, "cases": len(cases), "original_ns": original_ns, "rust_ns": rust_ns, "speedup": original_ns / rust_ns})
+    json.dump(rows, open(out_path, "w", encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    mode, *rest = sys.argv[1:]
+    pin_clock()
+    if mode == "record":
+        record(*rest)
+    elif mode == "diff":
+        diff(*rest)
+    elif mode == "bench":
+        bench(rest[0], rest[1], rest[2], rest[3], rest[4], int(rest[5]))
