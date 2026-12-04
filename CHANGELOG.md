@@ -1,5 +1,11 @@
 # 更新记录
 
+## [Unreleased]
+
+### Fixed
+
+- Windows：修正 PDF.js 字符映射和字体目录的结尾分隔符，带文本层的 PDF 可以正常提取正文和页码。
+
 ## 0.1.0 — 2026-12-04
 
 以 [Open Notebook 1.16.0 的固定提交](https://github.com/lfnovo/open-notebook/tree/ef2ef536f0a22af363c03429333af699f0e643ca)为参照，建立独立的 Rust + Electron + React 桌面实现。本记录说明代码范围；最终通过的测试与运行平台由验证报告另行记录。

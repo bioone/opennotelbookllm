@@ -28,9 +28,10 @@ export async function extractFile(filename) {
     isEvalSupported: false,
     useSystemFonts: false,
     disableFontFace: true,
-    cMapUrl: path.join(pdfRoot, 'cmaps') + path.sep,
+    // PDF.js requires a literal trailing slash, even for local Windows paths.
+    cMapUrl: path.join(pdfRoot, 'cmaps') + '/',
     cMapPacked: true,
-    standardFontDataUrl: path.join(pdfRoot, 'standard_fonts') + path.sep,
+    standardFontDataUrl: path.join(pdfRoot, 'standard_fonts') + '/',
     verbosity: 0,
   })
   try {

@@ -37,7 +37,7 @@ node scripts/import-upstream.mjs --notebook "notebook:实际ID" --out migrated-n
 ## 验证
 
 ```bash
-cargo build -p notebook-core
+cargo build -p open-notebook-core
 node --test tests/upstream-import.test.mjs
 ```
 
