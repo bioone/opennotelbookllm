@@ -1,0 +1,8 @@
+[package]
+name = "notebook-subtitles"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace]
+resolver = "2"
