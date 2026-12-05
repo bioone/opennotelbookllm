@@ -333,6 +333,20 @@ label > .optional { position: absolute; right: 0; top: 0; }
 .provider-list .new-provider { font-size: 10px; color: #8fa879; justify-content: center; border: 1px dashed #d8e5c9; margin-top: 17px; }
 .provider-form { padding: 23px; overflow-y: auto; gap: 16px; }
 .form-two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.template-toolbar, .template-entry { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.template-manager { display: grid; gap: 10px; }
+.template-manager h3, .template-entry h4 { color: #486440; }
+.template-entry { border: 1px solid #e3eadd; border-radius: 8px; padding: 12px 14px; }
+.template-entry-info { min-width: 0; overflow-wrap: anywhere; }
+.template-entry h4, .template-entry .studio-badge { display: inline-block; margin: 0 6px 3px 0; }
+.template-entry p, .template-entry small { display: block; margin: 3px 0; color: #68785d; }
+.template-entry-actions { display: flex; gap: 10px; flex: 0 0 auto; }
+.template-preview { border: 1px solid #e3eadd; border-radius: 8px; padding: 12px 14px; overflow-wrap: anywhere; }
+.import-transformations { min-width: 0; margin: 0; padding: 8px 12px 10px; border: 1px solid #e3eadd; border-radius: 8px; color: #546b4c; }
+.import-transformations legend { padding: 0 4px; font-size: 12px; font-weight: 600; }
+.import-transformations p { margin: 0 0 5px; font-size: 11px; line-height: 1.5; }
+.import-transformation-choices { display: grid; gap: 5px; max-height: 120px; overflow: auto; overflow-wrap: anywhere; }
+.import-transformation-choices small { color: #677862; }
 .key-storage-note { display: flex; gap: 6px; align-items: center; color: #a2b48b; font-size: 9px; margin-top: -7px; }
 .provider-form .optional { position: static; font-size: 8px; }
 .provider-form label > .optional { margin: -3px 0 0; }

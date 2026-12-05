@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, request } from './api'
-import type { Job, Note, SourceInsight, Transformation } from './types'
+import { templateProvider } from './TemplateManager'
+import type { Job, Note, Provider, SourceInsight, Transformation } from './types'
 
 type Props = {
   notebookId: string
   sourceId: string
   initialInsightId?: string
-  providerId: string
+  providers: Provider[]
   templates: Transformation[]
   workspaceJob?: Job
   refreshWorkspace: (notebookId: string) => Promise<void>
@@ -33,7 +34,7 @@ function advanceJob(current?: Job, next?: Job) {
   return statusOrder[next.status] > statusOrder[current.status] ? next : current
 }
 
-export function SourceInsights({ notebookId, sourceId, initialInsightId, providerId, templates, workspaceJob, refreshWorkspace, onJobChanged, onNoteSaved, renderMarkdown }: Props) {
+export function SourceInsights({ notebookId, sourceId, initialInsightId, providers, templates, workspaceJob, refreshWorkspace, onJobChanged, onNoteSaved, renderMarkdown }: Props) {
   const path = `/api/notebooks/${notebookId}/sources/${sourceId}/insights`
   const [items, setItems] = useState<SourceInsight[] | null>(null)
   const targetEntry = useRef<HTMLDetailsElement>(null)
@@ -99,11 +100,13 @@ export function SourceInsights({ notebookId, sourceId, initialInsightId, provide
     finally { setBusy(false) }
   }
 
+  const selectedTemplate = templates.find(item => item.id === templateId)
+  const model = selectedTemplate ? templateProvider(selectedTemplate, providers) : undefined
   function generate(event: FormEvent) {
     event.preventDefault()
-    if (!templateId || !providerId || running) return
+    if (!templateId || !model || running) return
     void perform(async () => {
-      const accepted = await request<Job>('POST', path, { transformation_id: templateId, provider_id: providerId })
+      const accepted = await request<Job>('POST', path, { transformation_id: templateId })
       setJob(accepted)
       onJobChanged(accepted)
       setNotice('洞见任务已提交。')
@@ -142,12 +145,13 @@ export function SourceInsights({ notebookId, sourceId, initialInsightId, provide
     <form className="insight-form" onSubmit={generate}>
       <label>分析模板<select value={templateId} onChange={event => setTemplate(event.target.value)} disabled={busy || running || !templates.length}>
         {!templates.length && <option value="">没有可用模板</option>}
-        {templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        {templates.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
       </select></label>
-      <button className="button primary" disabled={busy || running || !templateId || !providerId}>生成洞见</button>
+      <button className="button primary" disabled={busy || running || !templateId || !model}>生成洞见</button>
     </form>
-    <p className="form-hint">生成时只把本页资料的原文交给当前模型。洞见随资料共享，不会自动保存为笔记。</p>
-    {!providerId && <p className="form-hint">请先在「模型与设置」中配置对话模型。</p>}
+    <p className="form-hint">生成时只把本页资料的原文交给所选模型。洞见随资料共享，不会自动保存为笔记。</p>
+    {model && <p className="form-hint">模型：{model.name} · {model.chat_model}</p>}
+    {selectedTemplate && !model && <p className="form-hint">{selectedTemplate.provider_id ? '此模板的模型连接已删除，请在「管理分析模板」中更换。' : '请先在「模型与设置」中配置默认模型。'}</p>}
     {job && <div className="insight-job"><span role="status">{statusText[job.status]}</span>{running && <button className="text-button" disabled={busy} onClick={() => cancelJob(job.id)}>取消洞见任务</button>}</div>}
     {job?.error && <p className="error-box" role="alert">{job.error}</p>}
     {notice && <p role="status" className="form-hint">{notice}</p>}

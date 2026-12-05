@@ -86,6 +86,42 @@ async fn dropping_the_request_during_enqueue_does_not_orphan_the_insight_job() {
 }
 
 #[test]
+fn upgrading_v5_templates_keeps_legacy_identity_and_does_not_enable_a_collision() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch("CREATE TABLE schema_meta(version INTEGER NOT NULL);
+        INSERT INTO schema_meta VALUES(5);
+        CREATE TABLE transformations(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,prompt TEXT NOT NULL);
+        INSERT INTO transformations VALUES('legacy-id','Dense Summary','已有模板的原始指令');")
+        .unwrap();
+    store::initialize(&db).unwrap();
+    store::initialize(&db).unwrap();
+    let old: (String, String, String, String, bool, Option<String>) = db.query_row(
+        "SELECT id,title,prompt,description,apply_default,provider_id FROM transformations WHERE name='Dense Summary'",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)),
+    ).unwrap();
+    assert_eq!(
+        old,
+        (
+            "legacy-id".into(),
+            "Dense Summary".into(),
+            "已有模板的原始指令".into(),
+            String::new(),
+            false,
+            None
+        )
+    );
+    let defaults: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM transformations WHERE apply_default=1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(defaults, 0);
+}
+
+#[test]
 fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
     let mut db = Connection::open_in_memory().unwrap();
     store::initialize(&db).unwrap();
@@ -101,7 +137,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         params![scope, message["id"].as_str().unwrap()],
     )
     .unwrap();
-    // Remove the v3–v5 additions to model a v2 workspace with its original rows.
+    // Remove the v3–v6 additions to model a v2 workspace with its original rows.
     db.execute_batch(
         "DROP TABLE source_chat_turns;
         DROP TABLE source_chat_sessions;
@@ -109,6 +145,10 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         DROP TRIGGER set_chat_link_revision;
         ALTER TABLE notebook_sources DROP COLUMN chat_revision;
         DROP TABLE source_insights;
+        ALTER TABLE transformations DROP COLUMN title;
+        ALTER TABLE transformations DROP COLUMN description;
+        ALTER TABLE transformations DROP COLUMN apply_default;
+        ALTER TABLE transformations DROP COLUMN provider_id;
         UPDATE schema_meta SET version=2;",
     )
     .unwrap();
@@ -118,7 +158,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         db.query_row("SELECT version FROM schema_meta", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
-        5
+        6
     );
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM source_insights", [], |row| row

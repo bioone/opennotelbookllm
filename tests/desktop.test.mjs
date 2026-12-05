@@ -37,6 +37,17 @@ test('IPC verifies both webContents identity and the trusted top-level frame', (
   assert.equal(trustedRenderer({sender:contents,senderFrame:frame},window),false)
 })
 
+test('template IPC exposes only CRUD and explicit preview/run actions', () => {
+  const item = '/api/transformations/builtin-dense-summary'
+  assert.equal(validateRequest('GET', item), undefined)
+  assert.equal(validateRequest('PATCH', item, { description: 'edited' }), '{"description":"edited"}')
+  assert.equal(validateRequest('DELETE', item), undefined)
+  assert.equal(validateRequest('POST', `${item}/preview`, { input_text: 'example' }), '{"input_text":"example"}')
+  assert.throws(() => validateRequest('GET', `${item}/preview`))
+  assert.throws(() => validateRequest('PATCH', `${item}/run`, {}))
+  assert.throws(() => validateRequest('POST', '/api/transformations/%2e%2e/preview', {}))
+})
+
 test('renderer bridge permits only the scoped source chat methods', () => {
   const list = '/api/notebooks/notebook-1/sources/source-1/chat/sessions'
   const one = `${list}/session-1`

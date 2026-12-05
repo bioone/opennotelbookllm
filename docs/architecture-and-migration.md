@@ -57,14 +57,14 @@ Electron 启动 Rust 二进制，传入数据目录，并为这一运行实例�
 | `source_chat_sessions` / `source_chat_turns` | 资料归属的独立会话、完整问答、证据快照和截断状态；用当前笔记本关联校验读写 |
 | `providers` | 模型协议、地址、名称、对话模型、向量模型、单资料模型窗口和默认状态，不含 key |
 | `embeddings` | 片段向量、模型指纹、维度 |
-| `transformations` | 分析模板名称和 prompt |
+| `transformations` | 分析模板的名称、显示标题、描述、指令、默认勾选、模型连接 ID（无密钥） |
 | `jobs` | 当前主要用于 embedding 的持久化状态记录 |
 
 所有对象使用应用自己的 ID，不继承上游 SurrealDB record ID。相同类型及相同页面内容的资料可以去重，并关联到另一本笔记本。
 
 “移出资料”只删除当前笔记本的关联。删除笔记本会删除所属笔记和会话、取消相关未完成任务，但不会把共享资料实体删除。当前没有面向用户的全局孤立资料清理界面；不应把关联删除解释为清理磁盘原件。
 
-SQLite 开启外键、WAL 和完整同步。数据库访问由 Rust 在阻塞任务中串行持有连接，关键写入使用事务。当前 schema 为 v5，v1–v4 工作区启动时事务升级，旧消息不会伪造范围记录。不兼容的新版本明确拒绝打开。
+SQLite 开启外键、WAL 和完整同步。数据库访问由 Rust 在阻塞任务中串行持有连接，关键写入使用事务。当前 schema 为 v6，v1–v5 工作区启动时事务升级；旧消息不会伪造范围记录，旧模板保留 ID 和指令。不兼容的新版本明确拒绝打开。
 
 来源：[`store.rs`](../crates/notebook-core/src/store.rs)、[`lib.rs`](../crates/notebook-core/src/lib.rs)。
 

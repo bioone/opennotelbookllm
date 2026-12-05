@@ -14,6 +14,7 @@ const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
 const primarySourceText = '验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。'
 let pausedInsight, nextInsightBody
 const provider=await mockProvider({ reply: async body => {
+  if (body.messages.at(-1).content === 'PLAYGROUND_ONLY_INPUT') return '## 临时结果\n不会保存这段文字。'
   if (body.messages[0].content.includes('你是资料分析助手')) {
     await pausedInsight?.promise
     return nextInsightBody ?? '## 观察摘要\n这份资料给出了复核条件。'
@@ -23,6 +24,9 @@ const provider=await mockProvider({ reply: async body => {
 const records=[]
 let app,page
 async function step(name,work){await work();records.push({name,status:'passed'});console.log(`PASS ${name}`)}
+async function skipDefaultTemplate(dialog) {
+  await dialog.getByRole('checkbox', { name: 'Dense Summary', exact: true }).uncheck()
+}
 async function withoutWorkspaceRefresh(work) {
   // Inject a read failure at the IPC boundary without replacing the renderer, core, or mutations.
   await app.evaluate((_electron, entry) => {
@@ -39,6 +43,7 @@ async function withoutWorkspaceRefresh(work) {
 try {
   const seed=await startCore(dataDir)
   await seed.core.request('POST','/api/providers',{name:'验收模型（本地测试服务）',kind:'openai',base_url:provider.base_url,chat_model:'fixture-chat',embedding_model:'fixture-embed',is_default:true})
+  const alternative = await seed.core.request('POST','/api/providers',{name:'试运行测试连接',kind:'openai',base_url:provider.base_url,chat_model:'fixture-transform'})
   await seed.core.stop()
   const args=[path.join(root,'tests/electron-harness.cjs')]
   if(process.platform==='linux'&&!process.env.DISPLAY)args.unshift('--headless')
@@ -68,15 +73,47 @@ try {
     await dialog.getByRole('button',{name:'创建笔记本',exact:true}).click()
     await page.getByRole('heading',{name:'抗体设计 · 文献研究',exact:true}).waitFor()
   })
+  await step('Manages templates and previews pasted text through the desktop bridge without saving', async () => {
+    await page.getByRole('button', { name: '管理分析模板', exact: true }).click({ timeout: 5000 })
+    const dialog = page.getByRole('dialog', { name: '管理分析模板' })
+    await dialog.getByRole('heading', { name: 'Dense Summary', exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '创建分析模板', exact: true }).click()
+    await dialog.getByLabel('模板名称').fill('ui-transform')
+    await dialog.getByLabel('显示标题').fill('桌面模板')
+    await dialog.getByLabel('描述').fill('初始模板描述')
+    await dialog.getByLabel('分析要求').fill('使用原样模板 {{ example }}。')
+    await dialog.getByLabel('模板模型').selectOption(alternative.id)
+    await dialog.getByLabel('添加资料时默认勾选').check()
+    await dialog.getByRole('button', { name: '保存模板', exact: true }).click()
+    await dialog.getByRole('button', { name: '编辑 桌面模板', exact: true }).click()
+    await dialog.getByLabel('描述').fill('修改后的模板描述')
+    await dialog.getByRole('button', { name: '保存模板', exact: true }).click()
+    await dialog.getByText('修改后的模板描述', { exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '试运行 桌面模板', exact: true }).click()
+    await dialog.getByLabel('试运行输入').fill('PLAYGROUND_ONLY_INPUT')
+    await dialog.getByRole('button', { name: '运行试验', exact: true }).click()
+    await dialog.getByRole('heading', { name: '临时结果' }).waitFor()
+    assert.equal(provider.calls.at(-1).body.model, 'fixture-transform')
+    assert.equal(provider.calls.at(-1).body.messages.at(-1).content, 'PLAYGROUND_ONLY_INPUT')
+    assert.equal(await page.locator('.note-card').count(), 0)
+    await dialog.getByRole('button', { name: '返回模板列表' }).click()
+    await dialog.getByRole('button', { name: '删除 桌面模板', exact: true }).click()
+    await dialog.getByRole('button', { name: '确认删除模板', exact: true }).click()
+    await dialog.getByRole('heading', { name: '桌面模板', exact: true }).waitFor({ state: 'hidden' })
+    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
   await step('Imports a text source and scopes the chat to selected evidence',async()=>{
     await page.getByRole('button',{name:'添加资料',exact:true}).click()
     const dialog=page.getByRole('dialog')
     await dialog.getByRole('tab',{name:'粘贴文字'}).click()
     await dialog.getByPlaceholder('给资料取一个便于查找的名字').fill('抗体设计：实验验证与筛选')
     await dialog.locator('textarea').fill(primarySourceText)
+    const modelCallsBefore = provider.calls.length
+    await skipDefaultTemplate(dialog)
     await dialog.getByRole('button',{name:'添加资料',exact:true}).click()
     await dialog.waitFor({state:'hidden'})
     await page.getByRole('button', { name: '资料上下文：抗体设计：实验验证与筛选（全文）', exact: true }).waitFor()
+    assert.equal(provider.calls.length, modelCallsBefore, 'unchecking the default sends no source text')
   })
   await step('Native file picker routes a real Markdown file through extraction and Rust persistence',async()=>{
     const filename=path.join(dataDir,'模型评估记录.md')
@@ -85,6 +122,7 @@ try {
     await page.getByRole('button',{name:'添加资料',exact:true}).click()
     const dialog=page.getByRole('dialog')
     await dialog.getByRole('tab',{name:'上传文件'}).click()
+    await skipDefaultTemplate(dialog)
     await dialog.getByRole('button',{name:/选择要添加的文件/}).click()
     await page.getByRole('button', { name: '资料上下文：模型评估记录.md（全文）', exact: true }).waitFor()
     await dialog.waitFor({state:'hidden'})
@@ -96,6 +134,7 @@ try {
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, filename)
     await page.getByRole('button', { name: '添加资料', exact: true }).click()
     const dialog = page.getByRole('dialog')
+    await skipDefaultTemplate(dialog)
     await dialog.getByRole('button', { name: /选择要添加的文件/ }).click()
     try {
       await page.locator('.source-open').filter({ hasText: name }).click({ timeout: 4_000 })
@@ -325,6 +364,7 @@ try {
     await dialog.getByRole('tab', { name: '粘贴文字' }).click()
     await dialog.getByPlaceholder('给资料取一个便于查找的名字').fill(title)
     await dialog.locator('textarea').fill(primarySourceText)
+    await skipDefaultTemplate(dialog)
     await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     await excluded.waitFor({ timeout: 4_000 })
@@ -337,6 +377,7 @@ try {
     await dialog.getByRole('tab', { name: '粘贴文字' }).click()
     await dialog.getByPlaceholder('给资料取一个便于查找的名字').fill(title)
     await dialog.locator('textarea').fill(`CHAT_UI_ONLY ${'验收原文🌊'.repeat(900)} CHAT_UI_END_NOT_SENT`)
+    await skipDefaultTemplate(dialog)
     await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     const source = page.locator('.source-open').filter({ hasText: title })
@@ -380,6 +421,40 @@ try {
     await reference.waitFor()
     assert.equal(await select.locator('option').count(), 1)
     await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
+
+  await step('Applies preselected and additional templates to each imported file as source-only insights', async () => {
+    const markers = ['P04_BATCH_A_ONLY', 'P04_BATCH_B_ONLY']
+    const files = await Promise.all(markers.map(async marker => {
+      const file = path.join(dataDir, `${marker}.txt`)
+      await writeFile(file, `Isolated import guidance: ${marker}.`)
+      return file
+    }))
+    await app.evaluate(({ dialog }, filePaths) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths }) }, files)
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const dense = dialog.getByRole('checkbox', { name: 'Dense Summary', exact: true })
+    await dense.waitFor({ timeout: 5000 })
+    assert.equal(await dense.isChecked(), true)
+    await dialog.getByRole('checkbox', { name: 'Key Insights', exact: true }).check()
+    const previousCalls = provider.calls.length
+    const previousNotes = await page.locator('.note-card').count()
+    await dialog.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    for (const marker of markers) {
+      await page.locator('.source-open').filter({ hasText: `${marker}.txt` }).click()
+      await dialog.getByRole('button', { name: '洞见', exact: true }).click()
+      for (const title of ['Dense Summary', 'Key Insights']) await dialog.locator('summary strong').getByText(title, { exact: true }).waitFor()
+      await dialog.getByRole('button', { name: '关闭窗口' }).click()
+    }
+    const calls = provider.calls.slice(previousCalls)
+    assert.equal(calls.length, 4)
+    for (const marker of markers) {
+      const matching = calls.filter(call => call.body.messages.at(-1).content.includes(marker))
+      assert.equal(matching.length, 2)
+      assert(matching.every(call => !call.body.messages.at(-1).content.includes(markers.find(other => other !== marker))))
+    }
+    assert.equal(await page.locator('.note-card').count(), previousNotes)
   })
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{

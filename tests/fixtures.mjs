@@ -20,6 +20,8 @@ export async function mockProvider({ reply, beforeEmbed, finishReason } = {}) {
   const calls=[]
   const server=createServer(async(req,res)=>{
     try {
+      // A UTF-8 sequence may cross TCP chunk boundaries.
+      req.setEncoding('utf8')
       let raw=''
       for await(const chunk of req) raw+=chunk
       const body=JSON.parse(raw)

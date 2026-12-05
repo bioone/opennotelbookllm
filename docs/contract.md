@@ -13,7 +13,7 @@ This is a new native desktop implementation. Its API is deliberately not wire co
 
 ## JSON conventions
 
-All timestamps UTC RFC3339. IDs are opaque strings; user-owned entities usually use UUIDs, built-in transformations have stable IDs. Errors: non-2xx `{ "error": "actionable message", "code": "not_found|validation|provider|internal" }`. Successful delete: `{ "ok": true }`.
+All timestamps UTC RFC3339. IDs are opaque strings; user-owned entities usually use UUIDs, the six new built-in transformations use fixed IDs. Errors: non-2xx `{ "error": "actionable message", "code": "not_found|validation|provider|internal" }`. Successful delete: `{ "ok": true }`.
 
 ```ts
 type Notebook = { id:string; name:string; description:string; archived:boolean; created_at:string; updated_at:string; source_count:number; note_count:number };
@@ -33,7 +33,7 @@ type SourceChatTurn = { id:string; question:string; answer:string; citations:(So
 type Provider = { id:string; name:string; kind:'openai'|'anthropic'|'ollama'; base_url:string; chat_model:string; embedding_model:string; has_key:boolean; is_default:boolean; source_chat_context_tokens:number|null };
 type Job = { id:string; kind:string; status:'queued'|'running'|'completed'|'failed'|'cancelled'; error:string|null; source_id:string|null; notebook_id:string|null; created_at:string; updated_at:string };
 type SourceInsight = { id:string; source_id:string; title:string; content:string; created_at:string };
-type Transformation = { id:string; name:string; prompt:string };
+type Transformation = { id:string; name:string; title:string; description:string; prompt:string; apply_default:boolean; provider_id:string|null };
 ```
 
 ## Endpoints (bearer authenticated)
@@ -64,10 +64,12 @@ type Transformation = { id:string; name:string; prompt:string };
 - GET /api/providers → `Provider[]`; never expose API keys.
 - POST /api/providers `{id?,name,kind,base_url,chat_model,embedding_model?,is_default?,source_chat_context_tokens?,api_key?}` → `Provider`; supplied key held in Rust memory only. Electron intercepts key, stores encrypted via safeStorage if available, strips from renderer replies, rehydrates on launch. Without safeStorage key remains memory-only. `source_chat_context_tokens` is an optional integer in `[2048,1048576]`; omit to keep an existing value or use `null` to reset. It affects only source chat.
 - DELETE /api/providers/:id → `{ok:true}`
-- GET /api/transformations → `Transformation[]` (summary, study guide, compare + custom).
-- POST /api/transformations `{name,prompt}` → `Transformation`
+- GET /api/transformations → `Transformation[]` (workspace-global); GET `/api/transformations/:id` → `Transformation`.
+- POST /api/transformations `{name,prompt,title?,description?,apply_default?,provider_id?}` → `Transformation`; PATCH `/api/transformations/:id` accepts only the values to change. Blank/null title on write uses `name`; null description clears it; null provider clears the override. Name is unique. DELETE `/api/transformations/:id` → `{ok:true}`; no cascade to past insights or notes.
+- POST /api/transformations/:id/preview `{input_text,provider_id?}` → `{output,transformation_id,provider_id}`. Only the literal saved prompt and pasted input (up to 50,000 Unicode characters) are sent, without notebook context. No writes, no background job. Blank or invalid input, missing models and incomplete model output are errors.
 - POST /api/transformations/:id/run `{notebook_id,source_ids?:string[],provider_id?}` → `Note` (persist only on success; budgeted selected context).
-- For the scope `/api/notebooks/:notebook_id/sources/:source_id/insights`, `GET` returns `SourceInsight[]`; `POST {transformation_id,provider_id?}` returns a `Job` with HTTP 202. The linked source must be ready to generate, with title plus full extracted text up to 50,000 Unicode characters. `GET` and `DELETE` on `/:insight_id` read or delete that source's insight. `POST /:insight_id/save-as-note` copies it to the requesting notebook without changing the shared insight. Every operation verifies the source link. Removing that link cancels its queued or running insight task, even if the source is linked again later. Cancelling discards late results; it does not retract a model request already sent. Accepted background work outlives the original request.
+- For all three execution paths, a request-level `provider_id` wins over the saved template connection, then the default connection. A deleted override fails until cleared or explicitly overridden, never falling back silently. Only IDs, not keys, are stored in templates.
+- For the scope `/api/notebooks/:notebook_id/sources/:source_id/insights`, `GET` returns `SourceInsight[]`; `POST {transformation_id,provider_id?}` or `POST {transformation_ids,provider_id?}` (1–32 distinct IDs) returns a `Job` with HTTP 202. One active job per source; a multi-template job makes one call per template in order and saves its insights together on success. The linked source must be ready, with title plus extracted text up to 50,000 Unicode characters. `GET` and `DELETE` on `/:insight_id` read or delete that source's insight. `POST /:insight_id/save-as-note` copies it to the requesting notebook without changing the shared insight. Every operation verifies the source link. Removing a link cancels its queued or running insight task, even if the source is linked again later. Cancelling discards late results and stops further calls; it cannot retract a call already sent. Accepted background work outlives the original request.
 - Source chat scope: `/api/notebooks/:notebook_id/sources/:source_id/chat/sessions`.
   - `GET` → `SourceChatSession[]` newest first. `POST {title?,provider_id?}` → `SourceChatSession`; omitted title defaults to `新资料对话`. A notebook must currently link the source. Conversations are owned by the source and shared across its linked notebooks, never included in notebook-chat history.
   - `GET /:session_id` → `{session:SourceChatSession,turns:SourceChatTurn[]}` in transcript order. `PATCH /:session_id {title?,provider_id?}` renames or changes the model choice; `provider_id:null` clears the override. `DELETE /:session_id` deletes the source conversation and its turns and returns `{ok:true}`. Wrong or unlinked owners get HTTP 404.
@@ -79,7 +81,7 @@ type Transformation = { id:string; name:string; prompt:string };
 ## Desktop bridge
 
 `window.notebook.request<T>(method,path,body?)` request with allowlisted verbs/paths.
-`window.notebook.importFiles(notebookId)` native file picker + extract PDF/TXT/MD, returns `{imported:Source[], errors:{name:string,error:string}[], warnings?:{name:string,error:string}[]}`.
+`window.notebook.importFiles(notebookId)` native file picker + extract PDF/TXT/MD, returns `{imported:Source[], errors:{name:string,error:string}[], warnings?:{name:string,error:string}[]}`. The import UI separately submits any checked templates for successfully imported sources. `apply_default` is a chooser preference, not an implicit model call by `POST /api/sources`, file picker IPC or backup import.
 `window.notebook.exportNotebook(notebookId)` save JSON dialog, returns boolean.
 `window.notebook.importNotebook()` open JSON dialog, returns Notebook|null.
 `window.notebook.runtime()` → `{state:'ready'|'error'|'starting',version:string,error?:string,key_storage:'encrypted'|'memory'}`.

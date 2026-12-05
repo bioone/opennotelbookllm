@@ -1,6 +1,6 @@
 use crate::{
     ApiError, AppState, Result, evidence, id, insights, now, optional_text, providers, required,
-    retrieval, source_selection, store, transfer,
+    retrieval, source_selection, store, transfer, transformations,
 };
 use axum::{
     Json, Router,
@@ -60,10 +60,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/providers/{id}", delete(delete_provider))
         .route("/api/jobs/{id}", get(job_detail))
         .route("/api/jobs/{id}/cancel", post(cancel_job))
-        .route(
-            "/api/transformations",
-            get(transformations).post(create_transformation),
-        )
+        .merge(transformations::routes())
         .route("/api/transformations/{id}/run", post(run_transformation))
         .route(
             "/api/import",
@@ -817,37 +814,6 @@ async fn cancel_job(State(state): State<AppState>, Path(id): Path<String>) -> Re
     Ok(Json(state.db(move|db|{store::job(db,&id)?;db.execute("UPDATE jobs SET status='cancelled',updated_at=?1 WHERE id=?2 AND status IN ('queued','running')",params![now(),id])?;store::job(db,&id)}).await?))
 }
 
-async fn transformations(State(state): State<AppState>) -> Result<Json<Value>> {
-    Ok(Json(json!(
-        state.db(|db| store::transformations(db)).await?
-    )))
-}
-async fn create_transformation(
-    State(state): State<AppState>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>> {
-    let name = required(&body, "name", 200)?;
-    let prompt = required(&body, "prompt", 20_000)?;
-    Ok(Json(
-        state
-            .db(move |db| {
-                let tid = id();
-                if db.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM transformations WHERE name=?1)",
-                    [&name],
-                    |r| r.get::<_, bool>(0),
-                )? {
-                    return Err(ApiError::validation("已有同名分析模板"));
-                }
-                db.execute(
-                    "INSERT INTO transformations(id,name,prompt) VALUES(?1,?2,?3)",
-                    params![tid, name, prompt],
-                )?;
-                store::transformation(db, &tid)
-            })
-            .await?,
-    ))
-}
 async fn run_transformation(
     State(state): State<AppState>,
     Path(tid): Path<String>,
@@ -861,18 +827,14 @@ async fn run_transformation(
     let (transformation, chunks) = state
         .db(move |db| {
             Ok((
-                store::transformation(db, &tid)?,
+                transformations::load(db, &tid)?,
                 store::scoped_chunks(db, &nb, selected.as_deref())?,
             ))
         })
         .await?;
-    let provider = providers::snapshot(&state, provider_id).await?;
+    let provider = transformation.model(&state, provider_id).await?;
     let context = retrieval::context(&chunks)?;
-    let prompt = format!(
-        "{}\n\n本次证据：\n{}",
-        transformation["prompt"].as_str().unwrap_or_default(),
-        context
-    );
+    let prompt = format!("{}\n\n本次证据：\n{}", transformation.prompt, context);
     let (answer, _) = providers::chat(
         &state,
         &provider,
@@ -899,10 +861,7 @@ async fn run_transformation(
         .collect::<Vec<_>>()
         .join("\n");
     let content = format!("{answer}\n\n---\n来源：\n{references}");
-    let title = transformation["name"]
-        .as_str()
-        .unwrap_or("分析结果")
-        .to_owned();
+    let title = transformation.title;
     Ok(Json(
         state
             .db(move |db| {

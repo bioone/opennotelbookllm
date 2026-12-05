@@ -1,4 +1,4 @@
-use crate::{ApiError, Result, evidence::ScopeStamp, id, now, retrieval};
+use crate::{ApiError, Result, evidence::ScopeStamp, id, now, retrieval, transformations};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=5 => {}
+        2..=6 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -60,26 +60,10 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
     if version < 5 {
         crate::source_chat::migrate(&tx)?;
     }
-    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='insight' THEN '应用上次退出时洞见尚未完成；请重新生成' ELSE '应用上次退出时任务尚未完成；请手动重新建立索引' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
-    for (name, prompt) in [
-        (
-            "摘要",
-            "请根据提供的资料写一份准确的中文摘要：研究问题、核心结论、关键证据、局限。所有事实标注对应 [n] 引用，区分资料内容与推论。",
-        ),
-        (
-            "学习指南",
-            "根据资料生成中文学习指南，包括核心概念、概念之间的关系、常见误解、5 个自测问题及参考答案。事实标注 [n] 引用。",
-        ),
-        (
-            "跨资料比较",
-            "比较所选资料的研究问题、方法、结论、证据强度和局限，用清晰的 Markdown 表格展示。对每条比较标注 [n] 引用；只有一份资料时如实说明，不能编造另一份。",
-        ),
-    ] {
-        tx.execute(
-            "INSERT OR IGNORE INTO transformations(id,name,prompt) VALUES(?1,?2,?3)",
-            params![id(), name, prompt],
-        )?;
+    if version < 6 {
+        transformations::migrate(&tx)?;
     }
+    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='insight' THEN '应用上次退出时洞见尚未完成；请重新生成' ELSE '应用上次退出时任务尚未完成；请手动重新建立索引' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     tx.commit()?;
     Ok(())
 }
@@ -515,11 +499,4 @@ pub fn set_job(db: &Connection, job_id: &str, status: &str, error: Option<&str>)
         params![status, error, now(), job_id],
     )?;
     Ok(())
-}
-pub fn transformations(db: &Connection) -> Result<Vec<Value>> {
-    let mut stmt = db.prepare("SELECT id,name,prompt FROM transformations ORDER BY rowid")?;
-    Ok(stmt.query_map([],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"prompt":r.get::<_,String>(2)?})))?.collect::<std::result::Result<_,_>>()?)
-}
-pub fn transformation(db: &Connection, tid: &str) -> Result<Value> {
-    db.query_row("SELECT id,name,prompt FROM transformations WHERE id=?1",[tid],|r|Ok(json!({"id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"prompt":r.get::<_,String>(2)?}))).optional()?.ok_or_else(||ApiError::missing("分析模板"))
 }

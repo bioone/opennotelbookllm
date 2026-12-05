@@ -7,6 +7,7 @@ pub mod retrieval;
 mod source_chat;
 pub mod store;
 pub mod transfer;
+mod transformations;
 
 use axum::{
     Json,
