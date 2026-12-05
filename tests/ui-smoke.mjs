@@ -28,6 +28,17 @@ const provider=await mockProvider({ beforeEmbed: body => {
 const records=[]
 let app,page
 async function step(name,work){await work();records.push({name,status:'passed'});console.log(`PASS ${name}`)}
+async function withCompactSidebar(work) {
+  const window = await app.browserWindow(page)
+  const [width, height] = await window.evaluate(win => win.getContentSize())
+  try {
+    await window.evaluate((win, height) => win.setContentSize(1100, height), height)
+    await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 5000 })
+    await work()
+  } finally {
+    await window.evaluate((win, [width, height]) => win.setContentSize(width, height), [width, height])
+  }
+}
 async function skipDefaultTemplate(dialog) {
   await dialog.getByRole('button', { name: '处理选项', exact: true }).click()
   await dialog.getByRole('checkbox', { name: 'Dense Summary', exact: true }).uncheck()
@@ -73,18 +84,12 @@ try {
     assert.equal(preferences.sandbox,true)
   })
   await step('Opens template management from the icon-only sidebar in a narrow window', async () => {
-    const window = await app.browserWindow(page)
-    const [width, height] = await window.evaluate(win => win.getContentSize())
-    try {
-      await window.evaluate((win, height) => win.setContentSize(1100, height), height)
-      await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 5000 })
+    await withCompactSidebar(async () => {
       await page.getByRole('button', { name: '管理分析模板', exact: true }).click({ timeout: 5000 })
       const dialog = page.getByRole('dialog', { name: '管理分析模板' })
       await dialog.getByRole('heading', { name: 'Dense Summary', exact: true }).waitFor()
       await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
-    } finally {
-      await window.evaluate((win, [width, height]) => win.setContentSize(width, height), [width, height])
-    }
+    })
   })
   await step('Creates a notebook through the desktop UI',async()=>{
     await page.getByRole('button',{name:'创建第一本笔记本'}).click()
@@ -94,16 +99,18 @@ try {
     await dialog.getByRole('button',{name:'创建笔记本',exact:true}).click()
     await page.getByRole('heading',{name:'抗体设计 · 文献研究',exact:true}).waitFor()
   })
-  await step('Saves the default import embedding mode through the settings UI', async () => {
-    await page.getByRole('button', { name: '模型与设置', exact: true }).click()
-    const dialog = page.getByRole('dialog')
-    const mode = dialog.getByRole('combobox', { name: '导入时默认语义索引', exact: true })
-    await mode.waitFor({ timeout: 4000 })
-    assert.equal(await mode.inputValue(), 'ask')
-    await mode.selectOption('never')
-    await dialog.getByRole('button', { name: '保存导入设置', exact: true }).click()
-    await dialog.getByText('导入设置已保存。', { exact: true }).waitFor()
-    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  await step('Saves the default import embedding mode from the compact sidebar', async () => {
+    await withCompactSidebar(async () => {
+      await page.getByRole('button', { name: '模型与设置', exact: true }).click({ timeout: 5000 })
+      const dialog = page.getByRole('dialog', { name: '模型与设置' })
+      const mode = dialog.getByRole('combobox', { name: '导入时默认语义索引', exact: true })
+      await mode.waitFor({ timeout: 4000 })
+      assert.equal(await mode.inputValue(), 'ask')
+      await mode.selectOption('never')
+      await dialog.getByRole('button', { name: '保存导入设置', exact: true }).click()
+      await dialog.getByText('导入设置已保存。', { exact: true }).waitFor()
+      await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    })
     const saved = await page.evaluate(() => window.notebook.request('GET', '/api/source-import-settings'))
     assert.equal(saved.default_embedding_option, 'never')
   })
