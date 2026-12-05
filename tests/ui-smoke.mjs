@@ -65,6 +65,20 @@ try {
     assert.equal(preferences.nodeIntegration,false)
     assert.equal(preferences.sandbox,true)
   })
+  await step('Opens template management from the icon-only sidebar in a narrow window', async () => {
+    const window = await app.browserWindow(page)
+    const [width, height] = await window.evaluate(win => win.getContentSize())
+    try {
+      await window.evaluate((win, height) => win.setContentSize(1100, height), height)
+      await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 5000 })
+      await page.getByRole('button', { name: '管理分析模板', exact: true }).click({ timeout: 5000 })
+      const dialog = page.getByRole('dialog', { name: '管理分析模板' })
+      await dialog.getByRole('heading', { name: 'Dense Summary', exact: true }).waitFor()
+      await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    } finally {
+      await window.evaluate((win, [width, height]) => win.setContentSize(width, height), [width, height])
+    }
+  })
   await step('Creates a notebook through the desktop UI',async()=>{
     await page.getByRole('button',{name:'创建第一本笔记本'}).click()
     const dialog=page.getByRole('dialog')
