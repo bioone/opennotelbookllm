@@ -18,7 +18,15 @@ pub(crate) fn resolve_epub_href(base: &str, reference: &str) -> Result<String, E
 
 /// OPC uses the escaped part URI (without its leading slash) as the ZIP name.
 pub(crate) fn resolve_opc_target(reference: &str) -> Result<String, Error> {
-    resolve_part("", reference.strip_prefix('/').unwrap_or(reference), true)
+    resolve_opc_relationship("", reference)
+}
+
+pub(crate) fn resolve_opc_relationship(base: &str, reference: &str) -> Result<String, Error> {
+    if let Some(absolute) = reference.strip_prefix('/') {
+        resolve_part("", absolute, true)
+    } else {
+        resolve_part(base, reference, true)
+    }
 }
 
 fn resolve_part(base: &str, reference: &str, keep_escapes: bool) -> Result<String, Error> {
