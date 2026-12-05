@@ -1,7 +1,7 @@
 //! Initial source imports stage work outside every library and notebook view.
 mod assets;
 mod files;
-pub(crate) use assets::reconcile;
+pub(crate) use assets::{original_extensions, reconcile};
 
 use crate::{
     ApiError, AppState, Result, api, id, insights, jobs, now, providers, retrieval, store,

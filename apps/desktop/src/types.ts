@@ -1,5 +1,5 @@
 export type Notebook = { id: string; name: string; description: string; archived: boolean; created_at: string; updated_at: string; source_count: number; note_count: number }
-export type Source = { id: string; title: string; kind: 'text' | 'pdf' | 'markdown' | 'web'; url: string | null; status: 'ready' | 'failed'; chunk_count: number; insight_count: number; content_hash: string; created_at: string; updated_at: string; notebook_ids: string[]; topics: string[] }
+export type Source = { id: string; title: string; kind: 'text' | 'pdf' | 'markdown' | 'web' | 'document'; url: string | null; status: 'ready' | 'failed'; chunk_count: number; insight_count: number; content_hash: string; created_at: string; updated_at: string; notebook_ids: string[]; topics: string[] }
 export type SourceContextLevel = 'excluded' | 'insights' | 'full'
 export type Chunk = { kind?: 'source'; id: string; source_id: string; source_title: string; content: string; page: number | null; ordinal: number; start_char: number; end_char: number; content_hash: string; score?: number }
 export type NoteSearchHit = { kind: 'note'; id: string; note_id: string; note_title: string; content: string; content_hash: string; start_char: number; end_char: number; score?: number }

@@ -1,0 +1,45 @@
+'use strict'
+
+const { execFile } = require('node:child_process')
+const { createReadStream } = require('node:fs')
+const { pipeline } = require('node:stream/promises')
+
+const DOCUMENT_EXTENSIONS = Object.freeze(['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'odt', 'ods', 'odp', 'epub', 'html', 'htm'])
+const MAX_FILE_BYTES = 50 * 1024 * 1024
+const RESULT_ERRORS = new Set(['empty_document', 'document', 'encoding', 'too_large', 'unreadable'])
+const failure = code => Object.assign(new Error('本地文档无法解析。'), { extractionFailure: code })
+
+function extractDocument(binary, filename, extension, signal) {
+  if (!DOCUMENT_EXTENSIONS.includes(extension)) throw failure('document')
+  return new Promise((resolve, reject) => {
+    // The selected snapshot enters on stdin, never as a path or command string.
+    // No ambient credentials, workspace arguments, or provider API are passed.
+    const child = execFile(binary, ['--extract-document', extension], {
+      env: {}, windowsHide: true, shell: false, timeout: 120_000, signal, maxBuffer: 32 * 1024 * 1024,
+    }, (error, stdout) => {
+      if (error) {
+        const code = error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? 'too_large'
+          : error.killed && !signal.aborted ? 'timeout' : 'document'
+        reject(failure(code))
+        return
+      }
+      try {
+        const value = JSON.parse(stdout)
+        if (typeof value.content === 'string' && value.error === undefined) {
+          resolve({ content: value.content })
+        } else {
+          reject(failure(RESULT_ERRORS.has(value.error) ? value.error : 'document'))
+        }
+      } catch { reject(failure('document')) }
+    })
+    // end is inclusive; an extra byte lets the worker detect growth past the cap.
+    pipeline(createReadStream(filename, { end: MAX_FILE_BYTES }), child.stdin).catch(error => {
+      // A crashed or rejecting worker can close its input before the stream ends.
+      if (['EPIPE', 'ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_DESTROYED', 'ECONNRESET'].includes(error.code)) return
+      reject(failure('unreadable'))
+      child.kill()
+    })
+  })
+}
+
+module.exports = { DOCUMENT_EXTENSIONS, MAX_FILE_BYTES, extractDocument }

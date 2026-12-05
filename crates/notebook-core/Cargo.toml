@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+notebook-doc-import = { path = "../notebook-doc-import" }
 open-notebook-text-utils = { path = "../../migration/text-utils/native" }
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }

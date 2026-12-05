@@ -10,6 +10,12 @@ use std::{
 pub(super) const STAGING: &str = "import-staging";
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 
+pub(crate) fn original_extensions() -> impl Iterator<Item = &'static str> {
+    ["pdf", "txt", "md", "markdown"]
+        .into_iter()
+        .chain(notebook_doc_import::Format::EXTENSIONS.iter().copied())
+}
+
 fn file_error() -> ApiError {
     ApiError::validation("导入的本地副本不可用；请检查工作区权限或重新选择文件")
 }
@@ -28,6 +34,7 @@ impl Asset {
             "pdf" => "pdf",
             "txt" => "text",
             "md" | "markdown" => "markdown",
+            ext if notebook_doc_import::Format::from_extension(ext).is_some() => "document",
             _ => return Err(file_error()),
         };
         if !uuid::Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id) {

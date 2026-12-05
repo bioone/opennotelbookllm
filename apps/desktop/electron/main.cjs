@@ -5,7 +5,8 @@ const path = require('node:path')
 const fs = require('node:fs/promises')
 const { CoreProcess } = require('./core-process.cjs')
 const { KeyVault } = require('./key-vault.cjs')
-const { createFileImports } = require('./file-imports.cjs')
+const { createFileImports, FILE_EXTENSIONS } = require('./file-imports.cjs')
+const { DOCUMENT_EXTENSIONS, extractDocument } = require('./document-imports.cjs')
 const { createLiveStreams } = require('./live-streams.cjs')
 const { validateRequest, trustedRenderer } = require('./policy.cjs')
 
@@ -21,6 +22,7 @@ let core
 let vault
 let quitting = false
 const extractors = new Set()
+const documentStop = new AbortController()
 const streams = createLiveStreams((...args) => core.fetchResponse(...args))
 const dataDir = path.resolve(process.env.ON_DATA_DIR || path.join(app.getPath('userData'), 'native'))
 
@@ -39,6 +41,8 @@ function requireId(value) {
 }
 
 async function extract(filename) {
+  const extension = path.extname(filename).slice(1)
+  if (DOCUMENT_EXTENSIONS.includes(extension)) return extractDocument(core.binary, filename, extension, documentStop.signal)
   if (extractors.size >= 2) throw new Error('已有文件正在导入，请等待完成。')
   return new Promise((resolve, reject) => {
     const child = utilityProcess.fork(path.join(__dirname, 'extract.mjs'), [], { serviceName: 'Notebook Document Import', stdio: 'pipe' })
@@ -65,7 +69,7 @@ async function extract(filename) {
 function registerBridge() {
   const imports = createFileImports({
     dataDir, extract, request: (...args) => core.request(...args),
-    pick: () => dialog.showOpenDialog(window, { title: '添加研究资料', properties: ['openFile', 'multiSelections'], filters: [{ name: '研究资料', extensions: ['pdf', 'txt', 'md', 'markdown'] }] }),
+    pick: () => dialog.showOpenDialog(window, { title: '添加研究资料', properties: ['openFile', 'multiSelections'], filters: [{ name: '研究资料', extensions: FILE_EXTENSIONS }] }),
   })
   register('notebook:runtime', () => ({ state: core.state, version: app.getVersion(), error: core.error, key_storage: vault.available ? 'encrypted' : 'memory' }))
   register('notebook:request', async (method, requestPath, body) => {
@@ -184,6 +188,7 @@ else {
     if (quitting) return
     event.preventDefault()
     quitting = true
+    documentStop.abort()
     for (const child of extractors) child.kill()
     Promise.resolve(core?.stop()).finally(() => app.quit())
   })

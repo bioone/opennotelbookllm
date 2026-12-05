@@ -102,7 +102,7 @@
 
 | 行为 | 可重放证据与边界 |
 | --- | --- |
-| 来源、批次和关联 | [Electron smoke](../../tests/ui-smoke.mjs) 实际选择多份 PDF/TXT/Markdown 或粘贴文字；按行分割多链接，错误逐项显示。当前笔记本预选，多选目标原子关联；资料库可不选。单文件/链接可手动命名，批量分别使用文件名或网页标题（缺失时用域名/路径）。本机使用两个公开 URL 验证批量成功和自动命名，自动测试不依赖外网。每批最多 50 份；文件 50 MiB，仍限 PDF 文本层、UTF-8 文本和 Markdown，粘贴按纯文本处理。 |
+| 来源、批次和关联 | [Electron smoke](../../tests/ui-smoke.mjs) 实际选择多份 PDF/TXT/Markdown 或粘贴文字；按行分割多链接，错误逐项显示。当前笔记本预选，多选目标原子关联；资料库可不选。单文件/链接可手动命名，批量分别使用文件名或网页标题（缺失时用域名/路径）。本机使用两个公开 URL 验证批量成功和自动命名，自动测试不依赖外网。每批最多 50 份，单文件 50 MiB，粘贴按纯文本处理；后续文件扩展见 [P16](#p16-本地文档导入)。 |
 | 默认和模型数据隔离 | [HTTP/SQLite fixture](../../tests/source-imports.test.mjs) 验证 Ask／Always／Never、默认模型缺失时的纯文本路径、模板和索引失败不发布、重试保持选择且只发该份资料；Electron 在窄窗通过「模型与设置」图标修改并验证默认值，还验证默认模板和索引、只重试批次中的失败项。转换沿用原文加标题 50,000 字符预算，不自动全量压缩长文。 |
 | 可见性、失败与恢复 | 每项的资料、笔记本关联、索引、洞见与成功收据在同一 SQLite 事务发布。原件来自只读用户选择的暂存快照，提交回滚会回收新安装的原件；重启清理孤立副本并标记未完成任务，不自动重发。HTTP 验证实际进程中断、模拟原件安装后提交前中断、SQLite 拒绝完成、原件逐字节保存与删除、密钥不入库。只有已发布资料进入搜索或详情；资料库可只读查看该资料的已提交洞见。 |
 | 兼容与限度 | SQLite v1–v8 升级到 v9；v1–v6 本地 JSON 不含任务、暂存、原件或模型凭据。失败输入留作显式重试，可丢弃；无法解析的文件可重新选择有效文件。重试从头运行并可能计费。保留原有同类型同正文去重，不替换已有共享原件。本地 Files/URL 提取不是上游引擎矩阵；未使用收费模型账户。 |
@@ -160,5 +160,23 @@ P08 不改变 SQLite 或原生 JSON 版本。上游同名 `POST /api/search` 的
 | Ask | 通过 SSE 观察持久任务；状态快照包含已验证的计划和逐项回答，完成才见可保存的结果，快速阶段可合并。刷新/断开观察不重发或取消；显式停止会关闭正在等待的模型请求，且不会保存最终结果。真实 Electron 验证恢复与停止，HTTP 分片验证最终保存、断开观察与重新连接、SQLite/WAL 不含未发布逐项回答或测试凭据。 |
 
 没有改动 SQLite v10 或原生 JSON v1–v6。原 JSON 聊天路径与 Ask 状态读取仍可用；新的[本地流式合同](../contract.md#streaming)不承诺上游接口、事件结构或可续传的逐 token 历史，也未使用真实外部模型账户或手动安装发行包验收。
+
+## P16 本地文档导入
+
+对照固定提交的[文件格式表](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/3-USER-GUIDE/adding-sources.md#supported-content)、[资料处理图](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/open_notebook/graphs/source.py)及[上传前置检查](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/api/routers/sources.py#L60)。上游交给 `content-core`，常规简单引擎不保证布局，空正文会失败。本地保留三步向导和逐项收据，提取固定为离线纯文本，不复用上游引擎。
+
+| 上游文档扩展名 | 已验收行为及边界 |
+| --- | --- |
+| PDF、TXT、MD | 沿用原路径；PDF.js 只取文本层及真实页码，TXT/MD 按 UTF-8。`.markdown` 也可选。本卡未实现 OCR。 |
+| DOC / DOCX | DOC 读取常见 Word 97–2003 OLE 正文；DOCX 读取 WordprocessingML 正文及基本表格。没有 Word 布局分页，不还原嵌套表格、页眉页脚或隐藏/修订版式。 |
+| PPT / PPTX / ODP | 正文保留幻灯片顺序，`[Slide n]` 为文本标签，不能作为 PDF 页码。PPTX/ODP 保留基本表格行列；旧 PPT 仅当解析器识别到表格时保留行列，否则只提取单元文字；不重建空间布局或讲者备注。 |
+| XLS / XLSX / ODS | 保留工作表顺序和基本行列，读保存值，不执行公式、不读取外部表。XLSX 不应用数字格式；ODS 不展开末尾仅有样式的空网格。 |
+| ODT | 正文段落、标题和表格；不打开外链章节、嵌入内容，不保留布局。 |
+| EPUB | 按本地 XHTML spine 阅读顺序，跳过脚本等；不处理 DRM、远程资源或非 XHTML 章节。 |
+| HTML / HTM | 离线解析正文、基本表格与实体；UTF-8、BOM 或文件头明确声明的常见编码（样本含 Windows-1252）。不运行 JavaScript、CSS 或打开原 HTML，也不加载图像或其他资源。 |
+
+- [独立 Rust 解析](../../crates/notebook-doc-import/) 和 [stdin 子进程回归](../../crates/notebook-core/tests/document_extract.rs) 使用[可分发的合成样本](../../tests/fixtures/document-import/)；检查二进制容器类型、UTF-8/旧编码、顺序、空白文档、外部关系、超限与结构。ZIP 按读取成员限制解压，HTML 限 2 MiB，桌面一般文件限 50 MiB，120 秒截止；不承诺所有密码保护、旧版变体、复杂布局、合并单元格或 Markdown 内容等同上游。
+- [真实 Electron](../../tests/ui-document-import.mjs) 替换系统对话框的选中路径，不替换解析器、React、IPC、HTTP 或 SQLite。12 个新扩展名同批成功，合法空 DOCX/HTM 与错标 XLSX 仅逐项失败；可重试无正文项。验证不加载 HTML 资源、笔记本隔离、无虚构页码、原件逐字节保留、移除选中文件后重启仍可读、JSON 还原及解绑与全局删除区别。[打包 smoke](../../tests/packaged-smoke.test.mjs) 在 Windows CI 用该提交的打包核心验证 PDF 和 DOCX 原件及重启；不等同于手动安装、其他平台或所有格式的打包实测。
+- [本地 API](../contract.md#endpoints-bearer-authenticated) 新增源类型 `document`，仍走原生 `source_import` 202 收据和仅限主进程的文件交接；不接受上游 `POST /api/sources` multipart，未新增上游下载接口。SQLite v10 和 JSON v1–v6 旧输入仍可读；新的 `document` 记录要求支持该类型的版本，JSON 只含提取文本，不含原件。抽取阶段不启用模型；只有显式选定的既有转换/索引可以发送正文。
 
 用 `rust-anything` 对有界、确定的逻辑做 `record → diff → gate`，以保存的输入输出作为证据。模型、工作区状态、队列和迁移用隔离实例与固定模型回复进行端到端验证，Python/PyO3 不进入桌面包。已知限制和本版范围详见[功能对照](../feature-parity.md)与[迁移说明](../architecture-and-migration.md)。

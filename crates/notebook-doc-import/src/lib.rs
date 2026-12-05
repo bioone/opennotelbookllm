@@ -3,8 +3,11 @@
 #![forbid(unsafe_code)]
 
 mod epub;
-mod odt;
+mod html;
+mod legacy;
+mod opendocument;
 mod package;
+mod pptx;
 mod text;
 mod xlsx;
 mod xml;
@@ -17,16 +20,52 @@ pub enum Format {
     Epub,
     Xlsx,
     Odt,
+    Ods,
+    Odp,
+    Html,
+    Doc,
+    Ppt,
+    Pptx,
+    Xls,
 }
 
-/// Extract the document's text from its original ZIP bytes.
+impl Format {
+    pub const EXTENSIONS: &[&str] = &[
+        "doc", "docx", "ppt", "pptx", "xls", "xlsx", "odt", "ods", "odp", "epub", "html", "htm",
+    ];
+
+    pub fn from_extension(extension: &str) -> Option<Self> {
+        match extension {
+            "doc" => Some(Self::Doc),
+            "docx" => Some(Self::Docx),
+            "ppt" => Some(Self::Ppt),
+            "pptx" => Some(Self::Pptx),
+            "xls" => Some(Self::Xls),
+            "epub" => Some(Self::Epub),
+            "xlsx" => Some(Self::Xlsx),
+            "odt" => Some(Self::Odt),
+            "ods" => Some(Self::Ods),
+            "odp" => Some(Self::Odp),
+            "html" | "htm" => Some(Self::Html),
+            _ => None,
+        }
+    }
+}
+
+/// Extract the document's text from its original bytes.
 pub fn extract(format: Format, bytes: &[u8]) -> Result<String, Error> {
-    let mut package = package::Package::open(bytes)?;
     let text = match format {
-        Format::Docx => extract_docx(&mut package),
-        Format::Epub => epub::extract(&mut package),
-        Format::Xlsx => xlsx::extract(&mut package),
-        Format::Odt => odt::extract(&mut package),
+        Format::Html => html::extract(bytes),
+        Format::Doc => legacy::extract(office_oxide::DocumentFormat::Doc, bytes),
+        Format::Ppt => legacy::extract(office_oxide::DocumentFormat::Ppt, bytes),
+        Format::Pptx => pptx::extract(&mut package::Package::open(bytes)?),
+        Format::Xls => legacy::extract(office_oxide::DocumentFormat::Xls, bytes),
+        Format::Docx => extract_docx(&mut package::Package::open(bytes)?),
+        Format::Epub => epub::extract(&mut package::Package::open(bytes)?),
+        Format::Xlsx => xlsx::extract(&mut package::Package::open(bytes)?),
+        Format::Odt | Format::Ods | Format::Odp => {
+            opendocument::extract(format, &mut package::Package::open(bytes)?)
+        }
     }?;
     if text.trim().is_empty() {
         return Err(Error::NoText);
@@ -54,6 +93,8 @@ pub enum Error {
     UnsafePath,
     #[error("Document contains no extractable text")]
     NoText,
+    #[error("HTML uses an invalid or unrecognized text encoding")]
+    InvalidEncoding,
 }
 
 const WORD_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

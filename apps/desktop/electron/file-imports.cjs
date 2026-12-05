@@ -5,14 +5,16 @@ const { constants } = require('node:fs')
 const { randomUUID } = require('node:crypto')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { DOCUMENT_EXTENSIONS, MAX_FILE_BYTES } = require('./document-imports.cjs')
 
-const MAX_BYTES = 50 * 1024 * 1024
-const EXTENSIONS = new Set(['.pdf', '.txt', '.md', '.markdown'])
+const FILE_EXTENSIONS = Object.freeze(['pdf', 'txt', 'md', 'markdown', ...DOCUMENT_EXTENSIONS])
+const EXTENSIONS = new Set(FILE_EXTENSIONS.map(extension => `.${extension}`))
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
-const assetKey = new RegExp(`^${UUID}\\.(pdf|txt|md|markdown)$`)
+const assetKey = new RegExp(`^${UUID}\\.(?:${FILE_EXTENSIONS.join('|')})$`)
 const jobId = new RegExp(`^${UUID}$`)
 
 function extractionError(error, filename) {
+  if (error.extractionFailure) return error.extractionFailure
   const message = error.message || ''
   if (/超时/.test(message)) return 'timeout'
   if (/UTF-8/.test(message)) return 'encoding'
@@ -65,10 +67,10 @@ function createFileImports({ dataDir, pick, extract, request }) {
         let copied = false
         try {
           const info = await fs.stat(filename)
-          if (!EXTENSIONS.has(extension) || !info.isFile() || info.size > MAX_BYTES) throw new Error('unsupported file')
+          if (!EXTENSIONS.has(extension) || !info.isFile() || info.size > MAX_FILE_BYTES) throw new Error('unsupported file')
           await fs.copyFile(filename, target, constants.COPYFILE_EXCL)
           copied = true
-          if ((await fs.stat(target)).size > MAX_BYTES) throw new Error('oversize file')
+          if ((await fs.stat(target)).size > MAX_FILE_BYTES) throw new Error('oversize file')
           staged.push(target)
           items.push({ kind: 'file', asset, name, ...(files.length === 1 && title ? { title } : {}) })
         } catch {
@@ -135,4 +137,4 @@ function createFileImports({ dataDir, pick, extract, request }) {
   return { pickFiles, importFiles, schedule }
 }
 
-module.exports = { createFileImports }
+module.exports = { createFileImports, FILE_EXTENSIONS }

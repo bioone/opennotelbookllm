@@ -6,7 +6,10 @@ module.exports = {
   directories: { app: path.join(root, 'apps/desktop'), output: path.join(root,'release') },
   files: ['dist/**/*', 'electron/**/*', 'package.json'],
   asarUnpack: ['**/*.node', '**/pdfjs-dist/**'],
-  extraResources: [{ from: path.join(root,'target/release',`open-notebook-core${process.platform === 'win32'?'.exe':''}`), to:`core/open-notebook-core${process.platform === 'win32'?'.exe':''}` }],
+  extraResources: [
+    { from: path.join(root,'target/release',`open-notebook-core${process.platform === 'win32'?'.exe':''}`), to:`core/open-notebook-core${process.platform === 'win32'?'.exe':''}` },
+    { from: path.join(root, 'licenses', 'office_oxide-MIT.txt'), to: 'licenses/office_oxide-MIT.txt' },
+  ],
   win: { target:'nsis' },
   nsis: { oneClick:false,allowToChangeInstallationDirectory:true },
   mac: { target:'dmg',category:'public.app-category.productivity' },

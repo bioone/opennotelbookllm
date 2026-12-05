@@ -81,12 +81,12 @@ ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask,api/routers
 ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask/simple,api/routers/search.py,203,no,native_workflow_verified_no_matching_endpoint
 ef2ef536f0a22af363c03429333af699f0e643ca,settings,GET,/api/settings,api/routers/settings.py,23,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,settings,PUT,/api/settings,api/routers/settings.py,51,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources,api/routers/sources.py,489,no,native_behavior_not_wire_compatible
-ef2ef536f0a22af363c03429333af699f0e643ca,sources,POST,/api/sources,api/routers/sources.py,871,yes,native_behavior_not_wire_compatible
+ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources,api/routers/sources.py,489,no,native_document_filter_verified_wire_incompatible
+ef2ef536f0a22af363c03429333af699f0e643ca,sources,POST,/api/sources,api/routers/sources.py,871,yes,native_document_import_workflow_verified_wire_incompatible
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,POST,/api/sources/check-duplicates,api/routers/sources.py,462,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,POST,/api/sources/json,api/routers/sources.py,940,no,native_behavior_not_wire_compatible
-ef2ef536f0a22af363c03429333af699f0e643ca,sources,DELETE,/api/sources/{source_id},api/routers/sources.py,1297,no,native_behavior_not_wire_compatible
-ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources/{source_id},api/routers/sources.py,987,yes,native_behavior_not_wire_compatible
+ef2ef536f0a22af363c03429333af699f0e643ca,sources,DELETE,/api/sources/{source_id},api/routers/sources.py,1297,no,native_document_cleanup_verified_wire_incompatible
+ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources/{source_id},api/routers/sources.py,987,yes,native_document_text_verified_wire_incompatible
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,PUT,/api/sources/{source_id},api/routers/sources.py,1144,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,source_chat,GET,/api/sources/{source_id}/chat/sessions,api/routers/source_chat.py,140,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,source_chat,POST,/api/sources/{source_id}/chat/sessions,api/routers/source_chat.py,96,no,native_behavior_not_wire_compatible

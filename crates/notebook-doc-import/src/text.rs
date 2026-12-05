@@ -29,6 +29,30 @@ impl Text<'_> {
         self.repeat(value, 1)
     }
 
+    pub(crate) fn block(&mut self, body: &str, separator: &str) -> Result<(), Error> {
+        if !body.trim().is_empty() {
+            if self.len() > 0 {
+                self.append(separator)?;
+            }
+            self.append(body)?;
+        }
+        Ok(())
+    }
+
+    /// A natural boundary in plain text, not a coordinate or a PDF page.
+    pub(crate) fn section(&mut self, label: &str, body: &str) -> Result<(), Error> {
+        if !body.trim().is_empty() {
+            if self.len() > 0 {
+                self.append("\n\n")?;
+            }
+            self.append("[")?;
+            self.append(label)?;
+            self.append("]\n")?;
+            self.append(body.trim_end_matches('\n'))?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn repeat(&mut self, value: &str, count: usize) -> Result<(), Error> {
         self.repeat_prefixed("", value, count)
     }

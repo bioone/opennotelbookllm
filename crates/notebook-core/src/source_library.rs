@@ -127,7 +127,7 @@ fn remove_originals(assets: &std::path::Path, source_id: &str) -> bool {
         return false;
     }
     let mut done = true;
-    for extension in ["pdf", "txt", "md", "markdown"] {
+    for extension in crate::source_imports::original_extensions() {
         let file = assets.join(format!("{source_id}.{extension}"));
         match fs::symlink_metadata(&file) {
             Ok(meta) if meta.file_type().is_file() => done &= fs::remove_file(file).is_ok(),
@@ -286,7 +286,7 @@ async fn list(
         || filter
             .kind
             .as_deref()
-            .is_some_and(|kind| !matches!(kind, "text" | "pdf" | "markdown" | "web"))
+            .is_some_and(|kind| !matches!(kind, "text" | "pdf" | "markdown" | "web" | "document"))
         || filter
             .notebook_id
             .as_ref()

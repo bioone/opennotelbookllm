@@ -61,7 +61,7 @@ test('shutdown timeout fails promptly and terminates descendants of a stuck laun
   }
 })
 
-test('packaged Windows app imports a two-page PDF, preserves the original, and reopens the workspace', { timeout: 100_000 }, async () => {
+test('packaged Windows app imports PDF and DOCX, preserves originals, and reopens the workspace', { timeout: 100_000 }, async () => {
   assert.equal(process.platform, 'win32', 'Run this test on Windows after building the NSIS target')
   const packageDir = path.join(root, 'release', 'win-unpacked')
   const executable = path.join(packageDir, 'Open Notebook Rust.exe')
@@ -70,6 +70,8 @@ test('packaged Windows app imports a two-page PDF, preserves the original, and r
   const dataDir = path.join(testDir, '研究工作区')
   const filename = '双页研究资料.pdf'
   const pdf = path.join(testDir, filename)
+  const docName = '文档提取验收.docx'
+  const docx = path.join(testDir, docName)
   const title = '打包版 PDF 验收'
   const env = { ...process.env, ON_DATA_DIR: dataDir }
   delete env.ON_CORE_BIN
@@ -97,11 +99,21 @@ test('packaged Windows app imports a two-page PDF, preserves the original, and r
     await viewer.getByText(/Experimental validation on page two\./).waitFor()
     await viewer.getByText(/研究备忘/).waitFor()
   }
+  async function verifyDocx(page) {
+    await page.locator('.source-open').filter({ hasText: docName }).click()
+    const viewer = page.getByRole('dialog')
+    await viewer.getByText(/Orchard modern report/).waitFor()
+    await viewer.getByText(/第二段：春天/).waitFor()
+    assert.equal(await viewer.getByText(/^第 \d+ 页$/).count(), 0)
+  }
   try {
     const expectedCore = path.join(root, 'target', 'release', 'open-notebook-core.exe')
     const packagedCore = path.join(packageDir, 'resources', 'core', 'open-notebook-core.exe')
     assert.equal(await sha256(packagedCore), await sha256(expectedCore), 'Packaged core must match the tested release build')
+    assert.equal(await sha256(path.join(packageDir, 'resources', 'licenses', 'office_oxide-MIT.txt')),
+      await sha256(path.join(root, 'licenses', 'office_oxide-MIT.txt')))
     await writeFile(pdf, pdfFixture())
+    await writeFile(docx, await readFile(path.join(root, 'tests/fixtures/document-import/office/modern-paper.docx')))
     let page = await launch()
     await page.getByRole('button', { name: '创建第一本笔记本', exact: true }).click()
     await page.getByLabel('笔记本名称').fill(title)
@@ -128,6 +140,21 @@ test('packaged Windows app imports a two-page PDF, preserves the original, and r
     const originalHash = await sha256(pdf)
     const savedAsset = path.join(dataDir, 'assets', `${source.id}.pdf`)
     assert.equal(await sha256(savedAsset), originalHash)
+    await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }) }, docx)
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    await page.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await page.getByRole('dialog', { name: '添加研究资料' }).getByRole('button', { name: '添加资料', exact: true }).click()
+    await page.getByRole('button', { name: `资料上下文：${docName}（全文）`, exact: true }).waitFor()
+    await verifyDocx(page)
+    const docSource = await page.evaluate(async title => {
+      const list = await window.notebook.request('GET', '/api/sources?kind=document')
+      return list.items.find(source => source.title === title)
+    }, docName)
+    assert(docSource)
+    const docHash = await sha256(docx)
+    const savedDoc = path.join(dataDir, 'assets', `${docSource.id}.docx`)
+    assert.equal(await sha256(savedDoc), docHash)
     const closing = app
     app = undefined
     await close(closing)
@@ -136,6 +163,9 @@ test('packaged Windows app imports a two-page PDF, preserves the original, and r
     await page.getByRole('button', { name: `资料上下文：${filename}（全文）`, exact: true }).waitFor()
     await verifyPdf(page)
     assert.equal(await sha256(savedAsset), originalHash)
+    await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    await verifyDocx(page)
+    assert.equal(await sha256(savedDoc), docHash)
   } finally {
     try { if (app) await close(app) } finally { await rm(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 }) }
   }

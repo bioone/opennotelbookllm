@@ -1,23 +1,30 @@
 use roxmltree::Node;
 
 use crate::{
-    Error,
+    Error, Format,
     package::Package,
     text::{Text, TextBudget},
     xml::parse_xml,
 };
 
-const MIME: &str = "application/vnd.oasis.opendocument.text";
 const MANIFEST: &str = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
 const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 const TEXT: &str = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 const TABLE: &str = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
 
-pub(crate) fn extract(package: &mut Package<'_>) -> Result<String, Error> {
-    if package.read("mimetype")? != MIME.as_bytes() {
+pub(crate) fn extract(format: Format, package: &mut Package<'_>) -> Result<String, Error> {
+    let kind = match format {
+        Format::Odt => "text",
+        Format::Ods => "spreadsheet",
+        Format::Odp => "presentation",
+        _ => return Err(Error::InvalidDocument),
+    };
+    let mime = format!("application/vnd.oasis.opendocument.{kind}");
+    if package.read("mimetype")? != mime.as_bytes() {
         return Err(Error::InvalidDocument);
     }
-    check_manifest(&package.read("META-INF/manifest.xml")?)?;
+    check_manifest(&package.read("META-INF/manifest.xml")?, &mime)?;
     let bytes = package.read("content.xml")?;
     let xml = parse_xml(&bytes)?;
     let root = xml.root_element();
@@ -27,18 +34,42 @@ pub(crate) fn extract(package: &mut Package<'_>) -> Result<String, Error> {
     let body = root
         .children()
         .find(|n| n.has_tag_name((OFFICE, "body")))
-        .and_then(|n| n.children().find(|n| n.has_tag_name((OFFICE, "text"))))
+        .and_then(|n| n.children().find(|n| n.has_tag_name((OFFICE, kind))))
         .ok_or(Error::InvalidDocument)?;
     if body.descendants().any(|node| {
         node.has_tag_name((TEXT, "section-source"))
             || node.has_tag_name((TABLE, "table-source"))
+            || node.has_tag_name((TABLE, "cell-range-source"))
             || node.has_tag_name((OFFICE, "dde-source"))
     }) {
         return Err(Error::UnsafePath);
     }
     let budget = TextBudget::default();
     let mut text = budget.buffer();
-    body_text(body, &mut text, &budget)?;
+    match format {
+        Format::Odt => body_text(body, &mut text, &budget)?,
+        Format::Ods => {
+            for sheet in body.children().filter(|n| n.has_tag_name((TABLE, "table"))) {
+                let name = sheet
+                    .attribute((TABLE, "name"))
+                    .filter(|n| !n.trim().is_empty())
+                    .ok_or(Error::InvalidDocument)?;
+                text.section(name, &table(sheet, &budget, true)?)?;
+            }
+        }
+        Format::Odp => {
+            for (index, slide) in body
+                .children()
+                .filter(|n| n.has_tag_name((DRAW, "page")))
+                .enumerate()
+            {
+                let mut content = budget.buffer();
+                slide_text(slide, &mut content, &budget)?;
+                text.section(&format!("Slide {}", index + 1), &content.finish())?;
+            }
+        }
+        _ => return Err(Error::InvalidDocument),
+    }
     Ok(text.finish())
 }
 
@@ -47,7 +78,7 @@ fn body_text(node: Node<'_, '_>, text: &mut Text<'_>, budget: &TextBudget) -> Re
         let value = if is_paragraph(block) {
             paragraph(block, budget)?
         } else if block.has_tag_name((TABLE, "table")) {
-            table(block, budget)?
+            table(block, budget, false)?
         } else {
             if block.tag_name().namespace() == Some(TEXT)
                 && matches!(
@@ -64,13 +95,30 @@ fn body_text(node: Node<'_, '_>, text: &mut Text<'_>, budget: &TextBudget) -> Re
     Ok(())
 }
 
-fn check_manifest(bytes: &[u8]) -> Result<(), Error> {
+fn slide_text(node: Node<'_, '_>, text: &mut Text<'_>, budget: &TextBudget) -> Result<(), Error> {
+    for child in node.children().filter(Node::is_element) {
+        if child.has_tag_name((TABLE, "table")) {
+            text.block(&table(child, budget, true)?, "\n")?;
+        } else if child.has_tag_name((DRAW, "text-box"))
+            || child.has_tag_name((DRAW, "custom-shape"))
+        {
+            let mut shape = budget.buffer();
+            body_text(child, &mut shape, budget)?;
+            text.block(&shape.finish(), "\n")?;
+        } else if child.has_tag_name((DRAW, "frame")) || child.has_tag_name((DRAW, "g")) {
+            slide_text(child, text, budget)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_manifest(bytes: &[u8], media_type: &str) -> Result<(), Error> {
     let xml = parse_xml(bytes)?;
     let root = xml.root_element();
     if !root.has_tag_name((MANIFEST, "manifest")) {
         return Err(Error::InvalidDocument);
     }
-    for (path, mime) in [("/", MIME), ("content.xml", "text/xml")] {
+    for (path, mime) in [("/", media_type), ("content.xml", "text/xml")] {
         let mut found = root.children().filter(|n| {
             n.has_tag_name((MANIFEST, "file-entry"))
                 && n.attribute((MANIFEST, "full-path")) == Some(path)
@@ -162,17 +210,18 @@ fn repeat_count(node: Node<'_, '_>, ns: &str, name: &str) -> Result<usize, Error
     }
 }
 
-fn table(node: Node<'_, '_>, budget: &TextBudget) -> Result<String, Error> {
+fn table(node: Node<'_, '_>, budget: &TextBudget, read_scalar: bool) -> Result<String, Error> {
     let mut text = budget.buffer();
-    rows(node, &mut text, &mut false, budget)?;
+    rows(node, &mut text, &mut Axis::default(), budget, read_scalar)?;
     Ok(text.finish())
 }
 
 fn rows(
     node: Node<'_, '_>,
     out: &mut Text<'_>,
-    seen_row: &mut bool,
+    axis: &mut Axis,
     budget: &TextBudget,
+    read_scalar: bool,
 ) -> Result<(), Error> {
     for child in node
         .children()
@@ -181,10 +230,16 @@ fn rows(
         match child.tag_name().name() {
             "table-row" => {
                 let count = repeat_count(child, TABLE, "number-rows-repeated")?;
-                append_repeated(out, &row(child, budget)?, count, "\n", seen_row)?;
+                axis.append(
+                    out,
+                    &row(child, budget, read_scalar)?,
+                    count,
+                    "\n",
+                    read_scalar,
+                )?;
             }
             "table-header-rows" | "table-rows" | "table-row-group" => {
-                rows(child, out, seen_row, budget)?
+                rows(child, out, axis, budget, read_scalar)?;
             }
             _ => (),
         }
@@ -192,9 +247,9 @@ fn rows(
     Ok(())
 }
 
-fn row(node: Node<'_, '_>, budget: &TextBudget) -> Result<String, Error> {
+fn row(node: Node<'_, '_>, budget: &TextBudget, read_scalar: bool) -> Result<String, Error> {
     let mut text = budget.buffer();
-    let mut seen_cell = false;
+    let mut axis = Axis::default();
     for cell in node.children().filter(|n| {
         n.has_tag_name((TABLE, "table-cell")) || n.has_tag_name((TABLE, "covered-table-cell"))
     }) {
@@ -204,23 +259,70 @@ fn row(node: Node<'_, '_>, budget: &TextBudget) -> Result<String, Error> {
             for para in cell.children().filter(|n| is_paragraph(*n)) {
                 append_block(&mut value, &paragraph(para, budget)?, " ")?;
             }
+            if read_scalar
+                && value.len() == 0
+                && let Some(saved) = stored_value(cell)
+            {
+                value.append(saved)?;
+            }
         }
-        append_repeated(&mut text, &value.finish(), count, "\t", &mut seen_cell)?;
+        axis.append(&mut text, &value.finish(), count, "\t", read_scalar)?;
     }
     Ok(text.finish())
 }
 
-fn append_repeated(
-    out: &mut Text<'_>,
-    value: &str,
-    mut count: usize,
-    separator: &str,
-    seen: &mut bool,
-) -> Result<(), Error> {
-    if !*seen {
-        out.append(value)?;
-        *seen = true;
-        count -= 1; // repeat_count always returns a positive value.
+fn stored_value<'a>(cell: Node<'a, '_>) -> Option<&'a str> {
+    let attribute = match cell.attribute((OFFICE, "value-type"))? {
+        "float" | "percentage" | "currency" => "value",
+        "boolean" => "boolean-value",
+        "date" => "date-value",
+        "time" => "time-value",
+        "string" => "string-value",
+        _ => return None,
+    };
+    cell.attribute((OFFICE, attribute))
+}
+
+#[derive(Default)]
+struct Axis {
+    seen: bool,
+    gap: usize,
+}
+
+impl Axis {
+    fn append(
+        &mut self,
+        out: &mut Text<'_>,
+        value: &str,
+        count: usize,
+        separator: &str,
+        trim_unused: bool,
+    ) -> Result<(), Error> {
+        // Spreadsheet exporters can describe the whole unused styled grid as
+        // repeat counts. Only materialize empty positions before saved data.
+        if trim_unused && value.is_empty() {
+            self.gap = self.gap.checked_add(count).ok_or(Error::LimitExceeded)?;
+            return Ok(());
+        }
+        let gap = std::mem::take(&mut self.gap);
+        if gap > 0 {
+            self.emit(out, "", gap, separator)?;
+        }
+        self.emit(out, value, count, separator)
     }
-    out.repeat_prefixed(separator, value, count)
+
+    fn emit(
+        &mut self,
+        out: &mut Text<'_>,
+        value: &str,
+        mut count: usize,
+        separator: &str,
+    ) -> Result<(), Error> {
+        if !self.seen {
+            out.append(value)?;
+            self.seen = true;
+            count -= 1;
+        }
+        out.repeat_prefixed(separator, value, count)
+    }
 }

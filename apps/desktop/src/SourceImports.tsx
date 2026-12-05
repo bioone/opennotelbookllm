@@ -180,9 +180,9 @@ export function ImportWizard({ notebooks, notebookId, templates, providers, mode
             onClick={() => { if (kind !== tab.id) setTitle(''); setKind(tab.id); setError('') }}><tab.Icon size={16} />{tab.text}</button>)}
       </div>
       {kind === 'file' && <>
-        <button className="file-drop-area" type="button" disabled={Boolean(busy)} onClick={() => void pick()}><Upload size={23} /><strong>选择要添加的文件</strong><span>支持 PDF、TXT、Markdown · 一次最多 50 个</span></button>
+        <button className="file-drop-area" type="button" disabled={Boolean(busy)} onClick={() => void pick()}><Upload size={23} /><strong>选择要添加的文件</strong><span>PDF、Office、OpenDocument、EPUB、HTML、TXT、Markdown · 最多 50 个</span></button>
         {file && <div className="import-files"><strong>已选择 {file.names.length} 个文件</strong><ul>{file.names.map((name, index) => <li key={index}>{name}</li>)}</ul></div>}
-        <p className="form-hint">PDF 保留真实页码。扫描件须先 OCR。</p>
+        <p className="form-hint">PDF 保留真实页码，扫描件须先 OCR。其他文档仅提取正文，不保留原版式。</p>
       </>}
       {kind === 'web' && <label>网页地址<textarea rows={5} value={urls} placeholder="https://…（每行一个链接）" disabled={Boolean(busy)} onChange={e => setUrls(e.target.value)} />
         <span className="form-hint">仅公开网页 · 最多 50 个链接{links.length > 1 && ` · 当前 ${links.length} 个`}</span></label>}

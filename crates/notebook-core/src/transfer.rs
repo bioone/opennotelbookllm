@@ -155,12 +155,18 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         }
         let title = required(source, "title", 500)?;
         let kind = required(source, "kind", 20)?;
-        if !matches!(kind.as_str(), "text" | "pdf" | "markdown" | "web") {
+        if !matches!(
+            kind.as_str(),
+            "text" | "pdf" | "markdown" | "web" | "document"
+        ) {
             return Err(ApiError::validation("导入文件含未知资料类型"));
         }
         let pages: Vec<store::Page> = serde_json::from_value(item["pages"].clone())
             .map_err(|_| ApiError::validation("导入文件缺少有效的 pages 内容"))?;
         crate::api::validate_pages(&pages)?;
+        if kind == "document" && (pages.len() != 1 || pages[0].page.is_some()) {
+            return Err(ApiError::validation("非 PDF 文档不能包含页码"));
+        }
         let content = pages
             .iter()
             .map(|p| p.text.as_str())

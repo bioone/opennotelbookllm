@@ -37,17 +37,23 @@ enum Failure {
     TooLarge,
     Timeout,
     Pdf,
+    Document,
+    EmptyDocument,
 }
 
 impl Failure {
     fn message(self) -> &'static str {
         match self {
             Self::Unreadable => "文件副本无法读取，请重新选择文件",
-            Self::Encoding => "文本不是 UTF-8 编码，请另存为 UTF-8 后重新选择",
+            Self::Encoding => "文本编码无法识别或正文损坏，请另存为 UTF-8 后重新选择",
             Self::Empty => "没有可提取的正文；扫描件需要 OCR，请处理后重新选择文件",
             Self::TooLarge => "文件的大小、页数或正文超出限制，请拆分后重新选择",
             Self::Timeout => "文件解析超时，请拆分文件后重试",
             Self::Pdf => "PDF 无法解析；如果文件已加密，请先解密后重新选择",
+            Self::Document => {
+                "文档无法解析；请确认格式和扩展名一致，解密或另存为标准格式后重新选择"
+            }
+            Self::EmptyDocument => "文档没有可提取的正文；如果只有图片，请先转为文字后重新选择",
         }
     }
 }
@@ -102,7 +108,7 @@ async fn handoff(state: &AppState, job: String, pages: Result<Vec<store::Page>>)
             return Err(ApiError::validation("PDF 页面必须包含真实页码"));
         }
         if asset.kind != "pdf" && (pages.len() != 1 || pages[0].page.is_some()) {
-            return Err(ApiError::validation("纯文本文件不能提交虚构的页码"));
+            return Err(ApiError::validation("非 PDF 文件不能提交虚构的页码"));
         }
         let models = recipe.resume(state).await?;
         Ok::<_, ApiError>((models, pages))

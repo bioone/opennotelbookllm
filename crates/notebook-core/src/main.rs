@@ -1,9 +1,20 @@
 use open_notebook_core::{AppState, api};
 use std::{path::PathBuf, process::ExitCode};
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    match run().await {
+mod document_worker;
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let result = match (args.next().as_deref(), args.next(), args.next()) {
+        (Some("--extract-document"), Some(extension), None) => document_worker::run(&extension),
+        (Some("--data-dir"), Some(path), None) => run_server(PathBuf::from(path)),
+        (Some("--version"), None, None) => {
+            println!("open-notebook-core {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        _ => Err("Usage: open-notebook-core --data-dir <absolute-directory>".into()),
+    };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
@@ -11,16 +22,8 @@ async fn main() -> ExitCode {
         }
     }
 }
-async fn run() -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args().skip(1);
-    let data_dir = match (args.next().as_deref(), args.next(), args.next()) {
-        (Some("--data-dir"), Some(path), None) => PathBuf::from(path),
-        (Some("--version"), None, None) => {
-            println!("open-notebook-core {}", env!("CARGO_PKG_VERSION"));
-            return Ok(());
-        }
-        _ => return Err("Usage: open-notebook-core --data-dir <absolute-directory>".into()),
-    };
+#[tokio::main]
+async fn run_server(data_dir: PathBuf) -> std::result::Result<(), Box<dyn std::error::Error>> {
     if !data_dir.is_absolute() {
         return Err("--data-dir must be an absolute path".into());
     }

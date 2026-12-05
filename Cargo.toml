@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/notebook-core"]
+members = ["crates/notebook-core", "crates/notebook-doc-import"]
 resolver = "2"
 
 [workspace.package]
