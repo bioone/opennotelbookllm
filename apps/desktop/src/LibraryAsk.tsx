@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, request } from './api'
 import type { Note, Notebook, Provider } from './types'
 import type { SearchNoteTarget, SearchTarget } from './LibrarySearch'
+import { askPending as pending, useAskObservation } from './useAskObservation'
 import './library-ask.css'
 
 const base = '/api/search/ask'
@@ -29,7 +30,7 @@ type Receipt = {
   progress: { done: number; total: number }; request: Research; details?: Details; result: Result | null; error: string | null
 }
 type Targets = { onOpenNote: (target: SearchNoteTarget) => void; onOpenSource: (target: SearchTarget) => void }
-const pending = (receipt: Receipt | null) => receipt?.status === 'queued' || receipt?.status === 'running'
+
 const newQuestion = (): Research => ({ question: '', notebook_ids: [] })
 const labels = { source: '资料', note: '笔记', insight: '洞见' } as const
 
@@ -39,12 +40,14 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
   const [form, setForm] = useState(newQuestion)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const [starting, setStarting] = useState(false)
+  const submitting = useRef(false)
+  const [stopping, setStopping] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refresh, setRefresh] = useState(0)
   const [error, setError] = useState('')
-  const [pollError, setPollError] = useState('')
   const running = pending(receipt)
   const currentId = running ? receipt?.id : undefined
+  const observationError = useAskObservation(currentId, setReceipt)
   const provider = providers[0]
   const hasEmbedding = Boolean(provider?.embedding_model && provider.kind !== 'anthropic')
   const missingScope = form.notebook_ids.some(id => !notebooks.some(book => book.id === id))
@@ -61,36 +64,32 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
     return () => { live = false }
   }, [refresh])
 
-  useEffect(() => {
-    if (!currentId) return
-    let live = true
-    const read = async () => {
-      try {
-        const next = await request<Receipt>('GET', `${base}/${currentId}`)
-        if (!live) return
-        setReceipt(next); setPollError('')
-        if (!pending(next)) return
-      } catch (error) {
-        if (!live) return
-        setPollError(`暂时无法读取研究状态，正在重新连接：${errorMessage(error)}`)
-      }
-      timer = setTimeout(read, 650)
-    }
-    let timer = setTimeout(read, 0)
-    return () => { live = false; clearTimeout(timer) }
-  }, [currentId])
-
-  const busy = loading || starting || running
+  const busy = loading || starting || running || stopping
   const canStart = !busy && hasEmbedding && !missingScope && form.question.trim().length > 0
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!canStart) return
+    if (!canStart || submitting.current) return
+    submitting.current = true
     setStarting(true); setError('')
     try {
       const connections = Object.fromEntries(Object.keys(models).flatMap(key => form[key as ModelKey] ? [[key, form[key as ModelKey]]] : []))
       setReceipt(await request<Receipt>('POST', base, { question: form.question.trim(), notebook_ids: form.notebook_ids, ...connections }))
+    } catch (error) {
+      const latest = await request<Receipt | null>('GET', base).catch(() => null)
+      if (latest && (pending(latest) || (latest.id !== receipt?.id && latest.request.question === form.question.trim()))) {
+        setReceipt(latest); setForm(latest.request)
+      } else setError(`${errorMessage(error)} 未自动重发，请确认最近研究状态。`)
+    } finally { submitting.current = false; setStarting(false) }
+  }
+  async function stop() {
+    if (!currentId || stopping) return
+    setStopping(true); setError('')
+    try {
+      await request('POST', `/api/jobs/${currentId}/cancel`, {})
+      const latest = await request<Receipt>('GET', `${base}/${currentId}`)
+      setReceipt(current => current?.id === currentId ? latest : current)
     } catch (error) { setError(errorMessage(error)) }
-    finally { setStarting(false) }
+    finally { setStopping(false) }
   }
   const result = receipt?.result
   const details = result ?? receipt?.details
@@ -122,10 +121,11 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
     </form>
     <div className="library-search-results">
       {error && <div className="error-box"><p role="alert">{error}</p><button className="button secondary" disabled={busy} onClick={() => { setLoading(true); setRefresh(value => value + 1) }}>重新读取状态</button></div>}
-      {pollError && <p role="status">{pollError}</p>}
+      {observationError && <p role="status">{observationError}</p>}
       {receipt && <article className="ask-receipt" aria-label="最近一次研究">
         <h2>{receipt.request.question}</h2>
         {running && <p role="status">{phases[receipt.phase] ?? '正在研究'}{receipt.progress.total > 0 && ` · ${receipt.progress.done}/${receipt.progress.total} 项`}</p>}
+        {running && <button type="button" className="button secondary" disabled={stopping} onClick={() => void stop()}>{stopping ? '正在停止研究…' : '停止研究'}</button>}
         {receipt.status === 'failed' && <p className="error-box" role="alert">{receipt.error} 未保存结果；可修改问题或模型后再次开始。</p>}
         {receipt.status === 'cancelled' && <p role="status">研究已取消，未保存结果。</p>}
         {details && <div className="ask-details">

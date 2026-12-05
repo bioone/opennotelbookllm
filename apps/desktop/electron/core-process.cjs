@@ -72,20 +72,22 @@ class CoreProcess {
     return health
   }
 
-  async request(method, path, body) {
+  async fetchResponse(method, path, serialized, signal) {
     if (this.state !== 'ready' || !this.port) throw new Error(this.error || 'Rust 核心尚未就绪。')
-    let response
     try {
-      response = await fetch(`http://127.0.0.1:${this.port}${path}`, {
+      return await fetch(`http://127.0.0.1:${this.port}${path}`, {
         method,
         headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(180000), redirect: 'error',
+        body: serialized, signal, redirect: 'error',
       })
     } catch (error) {
       if (error.name === 'TimeoutError') throw new Error('请求超过 3 分钟。请检查模型服务，再刷新会话查看是否已经保存。')
       throw new Error('无法连接 Rust 核心，请重新启动应用。')
     }
+  }
+
+  async request(method, path, body) {
+    const response = await this.fetchResponse(method, path, body === undefined ? undefined : JSON.stringify(body), AbortSignal.timeout(180000))
     const payload = await response.json().catch(() => ({error: '后端返回了无效数据。'}))
     if (!response.ok) {
       const error = new Error(payload.error || `请求失败（${response.status}）。`)

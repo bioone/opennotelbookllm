@@ -29,7 +29,7 @@ export async function startCore(existingDirectory) {
 }
 
 const defaultEmbedding = text => [text.includes('抗体')||text.includes('binding')?1:0.1, text.includes('实验')?1:0.2,0.4]
-export async function mockProvider({ reply, beforeEmbed, finishReason, embedding = defaultEmbedding } = {}) {
+export async function mockProvider({ reply, beforeEmbed, stream, finishReason, embedding = defaultEmbedding } = {}) {
   const calls=[]
   const server=createServer(async(req,res)=>{
     try {
@@ -47,6 +47,7 @@ export async function mockProvider({ reply, beforeEmbed, finishReason, embedding
         if (beforeEmbed) await beforeEmbed(body)
         res.end(JSON.stringify({data:body.input.map((text,index)=>({index,embedding:embedding(text,body)}))}))
       } else {
+        if (stream && await stream(body, res)) return
         const content = reply ? await reply(body) : String(latest).includes('BAD_CITATION') ? 'This citation is invalid [999].' : '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
         res.end(JSON.stringify({choices:[{message:{role:'assistant',content},finish_reason:finishReason}],usage:{prompt_tokens:100,completion_tokens:30}}))
       }

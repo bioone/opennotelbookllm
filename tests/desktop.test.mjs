@@ -7,7 +7,8 @@ import { createRequire } from 'node:module'
 import { extractFile } from '../apps/desktop/electron/extract.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
 const require = createRequire(import.meta.url)
-const { validateRequest, trustedRenderer } = require('../apps/desktop/electron/policy.cjs')
+const policy = require('../apps/desktop/electron/policy.cjs')
+const { validateRequest, trustedRenderer } = policy
 const { KeyVault } = require('../apps/desktop/electron/key-vault.cjs')
 
 test('renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize', () => {
@@ -40,6 +41,21 @@ test('IPC verifies both webContents identity and the trusted top-level frame', (
   assert.equal(trustedRenderer({sender:contents,senderFrame:{url:frame.url}},window),false)
   frame.url='https://attacker.test'
   assert.equal(trustedRenderer({sender:contents,senderFrame:frame},window),false)
+})
+
+test('stream IPC uses a separate exact allowlist and does not expose ordinary RPC', () => {
+  const chat = '/api/chat/stream'
+  const source = '/api/notebooks/one/sources/two/chat/sessions/three/messages/stream'
+  const ask = '/api/search/ask/49225a48-3540-4530-a49d-1fee926532f1/events'
+  for (const route of [chat, source]) assert.equal(policy.validateStream('POST', route, { message: '中文' }), '{"message":"中文"}')
+  assert.equal(policy.validateStream('GET', ask), undefined)
+  for (const [method, path, body] of [
+    ['GET', chat], ['POST', ask, {}], ['GET', ask, {}], ['POST', '/api/providers', {}], ['GET', '/api/health'],
+    ['POST', `http://127.0.0.1${chat}`, {}], ['POST', `${source}?test=1`, {}], ['POST', chat, []],
+    ['POST', chat, { message: 'x'.repeat(300 * 1024) }], ['GET', '/api/search/ask/unknown/events'],
+  ]) assert.throws(() => policy.validateStream(method, path, body), Error)
+  assert.throws(() => validateRequest('POST', chat, {}))
+  assert.throws(() => validateRequest('GET', ask))
 })
 
 test('template IPC exposes only CRUD and explicit preview/run actions', () => {

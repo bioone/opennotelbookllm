@@ -3,6 +3,8 @@ use futures_util::StreamExt;
 use serde_json::{Value, json};
 use std::net::{IpAddr, SocketAddr};
 use url::Url;
+mod streaming;
+use crate::live_chat::Feed;
 
 pub fn validate_base_url(value: &str) -> Result<String> {
     let parsed = Url::parse(value).map_err(|_| ApiError::validation("模型服务地址不是有效 URL"))?;
@@ -69,6 +71,13 @@ pub async fn snapshot(state: &AppState, id: Option<String>) -> Result<ProviderSn
     Ok(ProviderSnapshot { info, secret })
 }
 async fn json_response(response: reqwest::Response) -> Result<Value> {
+    check_status(&response)?;
+    let bytes = bounded_bytes(response, 4 * 1024 * 1024).await?;
+    serde_json::from_slice(&bytes).map_err(|_| {
+        ApiError::provider("模型服务未返回有效 JSON，请检查 API 地址是否指向接口而不是网页")
+    })
+}
+fn check_status(response: &reqwest::Response) -> Result<()> {
     let status = response.status();
     if !status.is_success() {
         let explanation = match status.as_u16() {
@@ -84,10 +93,7 @@ async fn json_response(response: reqwest::Response) -> Result<Value> {
             status.as_u16()
         )));
     }
-    let bytes = bounded_bytes(response, 4 * 1024 * 1024).await?;
-    serde_json::from_slice(&bytes).map_err(|_| {
-        ApiError::provider("模型服务未返回有效 JSON，请检查 API 地址是否指向接口而不是网页")
-    })
+    Ok(())
 }
 async fn bounded_bytes(response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
     if response.content_length().is_some_and(|n| n > limit as u64) {
@@ -96,7 +102,7 @@ async fn bounded_bytes(response: reqwest::Response, limit: usize) -> Result<Vec<
     let mut body = Vec::new();
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| ApiError::provider("读取远端响应时连接中断，请重试"))?;
+        let chunk = chunk.map_err(streaming::body_error)?;
         if body.len() + chunk.len() > limit {
             return Err(ApiError::provider("远端响应超过大小限制"));
         }
@@ -106,7 +112,11 @@ async fn bounded_bytes(response: reqwest::Response, limit: usize) -> Result<Vec<
 }
 fn transport_error(error: reqwest::Error) -> ApiError {
     if error.is_timeout() {
-        ApiError::provider("模型服务请求超时（120 秒）；请检查服务状态或缩小上下文后重试")
+        ApiError {
+            status: axum::http::StatusCode::GATEWAY_TIMEOUT,
+            code: "provider_timeout",
+            message: "模型服务请求超时；请检查服务状态或缩小上下文后重试".into(),
+        }
     } else {
         ApiError::provider("无法连接模型服务，请检查地址、代理和本地服务是否已启动")
     }
@@ -129,7 +139,15 @@ pub async fn chat(
     system: &str,
     messages: &[Value],
 ) -> Result<(String, Value)> {
-    request_chat(state, provider, system, messages, false, None).await
+    request_chat(
+        state,
+        provider,
+        system,
+        messages,
+        None,
+        ChatResponse::Buffered,
+    )
+    .await
 }
 
 pub(crate) async fn source_chat(
@@ -139,7 +157,34 @@ pub(crate) async fn source_chat(
     messages: &[Value],
     output_budget: usize,
 ) -> Result<(String, Value)> {
-    request_chat(state, provider, system, messages, true, Some(output_budget)).await
+    request_chat(
+        state,
+        provider,
+        system,
+        messages,
+        Some(output_budget),
+        ChatResponse::Buffered,
+    )
+    .await
+}
+
+pub(crate) async fn chat_stream(
+    state: &AppState,
+    provider: &ProviderSnapshot,
+    system: &str,
+    messages: &[Value],
+    output_budget: Option<usize>,
+    feed: Option<&Feed>,
+) -> Result<(String, Value)> {
+    request_chat(
+        state,
+        provider,
+        system,
+        messages,
+        output_budget,
+        ChatResponse::Stream(feed),
+    )
+    .await
 }
 
 pub(crate) async fn complete_text(
@@ -148,9 +193,12 @@ pub(crate) async fn complete_text(
     system: &str,
     messages: &[Value],
 ) -> Result<String> {
-    Ok(request_chat(state, provider, system, messages, true, None)
-        .await?
-        .0)
+    Ok(chat(state, provider, system, messages).await?.0)
+}
+
+enum ChatResponse<'a> {
+    Buffered,
+    Stream(Option<&'a Feed>),
 }
 
 async fn request_chat(
@@ -158,29 +206,30 @@ async fn request_chat(
     provider: &ProviderSnapshot,
     system: &str,
     messages: &[Value],
-    require_complete: bool,
     output_budget: Option<usize>,
+    response_mode: ChatResponse<'_>,
 ) -> Result<(String, Value)> {
     let secret = provider.secret.clone();
     let model = provider["chat_model"].as_str().unwrap_or_default();
     let kind = provider["kind"].as_str().unwrap_or_default();
     let output_limit = output_budget.unwrap_or(8192);
+    let stream = matches!(response_mode, ChatResponse::Stream(_));
     let request = match kind {
         "anthropic" => state
             .client
             .post(endpoint(provider, "messages"))
             .header("x-api-key", secret)
             .header("anthropic-version", "2023-06-01")
-            .json(&json!({"model":model,"max_tokens":output_limit,"system":system,"messages":messages})),
+            .json(&json!({"model":model,"max_tokens":output_limit,"system":system,"messages":messages,"stream":stream})),
         "ollama" => {
             let mut conversation = vec![json!({"role":"system","content":system})];
             conversation.extend_from_slice(messages);
-            state.client.post(endpoint(provider,"api/chat")).json(&json!({"model":model,"messages":conversation,"stream":false,"options":{"num_predict":output_limit}}))
+            state.client.post(endpoint(provider,"api/chat")).json(&json!({"model":model,"messages":conversation,"stream":stream,"options":{"num_predict":output_limit}}))
         }
         "openai" => {
             let mut conversation = vec![json!({"role":"system","content":system})];
             conversation.extend_from_slice(messages);
-            let mut body = json!({"model":model,"messages":conversation,"stream":false});
+            let mut body = json!({"model":model,"messages":conversation,"stream":stream});
             if let Some(limit) = output_budget {
                 let official = Url::parse(provider["base_url"].as_str().unwrap_or_default())
                     .is_ok_and(|url| url.host_str() == Some("api.openai.com"));
@@ -197,31 +246,16 @@ async fn request_chat(
         }
         _ => return Err(ApiError::validation("不支持此模型提供商类型")),
     };
-    let response = json_response(request.send().await.map_err(transport_error)?).await?;
-    if require_complete {
-        if kind == "openai" && response["choices"][0]["finish_reason"] == "content_filter" {
-            return Err(ApiError::provider(if output_budget.is_some() {
-                "模型服务的内容过滤中止了回答，未保存此次问答"
-            } else {
-                "模型服务的内容过滤中止了回答，未保存不完整的洞见"
-            }));
+    let response = request.send().await.map_err(transport_error)?;
+    if let ChatResponse::Stream(feed) = response_mode {
+        check_status(&response)?;
+        if let Some(protocol) = streaming::Protocol::from_response(kind, &response)? {
+            return streaming::read(response, protocol, feed).await;
         }
-        let truncated = match kind {
-            "anthropic" => matches!(
-                response["stop_reason"].as_str(),
-                Some("max_tokens" | "model_context_window_exceeded")
-            ),
-            "ollama" => response["done_reason"] == "length",
-            _ => response["choices"][0]["finish_reason"] == "length",
-        };
-        if truncated {
-            return Err(ApiError::provider(if output_budget.is_some() {
-                "模型达到输出上限，未保存此次问答；请要求更短的回答或更换模型"
-            } else {
-                "模型达到输出上限，未保存不完整的洞见；请缩短摘要要求或更换模型"
-            }));
-        }
+        // Allow a single explicit JSON response without replaying the request.
     }
+    let response = json_response(response).await?;
+    streaming::check_buffered(kind, &response)?;
     let content = match kind {
         "anthropic" => text_content(&response["content"]),
         "ollama" => text_content(&response["message"]["content"]),

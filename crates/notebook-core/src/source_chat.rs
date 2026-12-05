@@ -54,6 +54,10 @@ pub(crate) fn routes() -> Router<AppState> {
             "/api/notebooks/{notebook_id}/sources/{source_id}/chat/sessions/{session_id}/messages",
             axum::routing::post(answer::send),
         )
+        .route(
+            "/api/notebooks/{notebook_id}/sources/{source_id}/chat/sessions/{session_id}/messages/stream",
+            axum::routing::post(answer::stream),
+        )
 }
 
 #[derive(Serialize)]

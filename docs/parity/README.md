@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Windows 基线 | 构建本地打包产物；文本层 PDF、原件和工作区重启回归 | Windows 对打包后的 Electron、React、Rust 实际启动验证；安装器安装、卸载与签名另外验收 |
 | 0.2 研究核心 | 已完成：笔记检索、按需上下文和引用快照；资料洞见手动和导入流程、文本检索、笔记本聊天资料上下文分级、独立单资料会话、模板管理及试运行 | HTTP 与 Electron 分别验证范围、持久化和桌面操作；不把文本命中当成向量检索或播客覆盖 |
-| 研究流程 | 已实现：全局资料库、资料生命周期、批量初次导入与持久资料任务、全库和多笔记本搜索、三类向量与全量重建、多步 Ask。待补：流式回答与桌面生成取消 | 中英文样本、确定性模型响应、任务/流的中断与失败路径 |
+| 研究流程 | 已实现：全局资料库、资料生命周期、批量初次导入与持久资料任务、全库和多笔记本搜索、三类向量与全量重建、多步 Ask、流式问答及桌面生成取消 | 中英文样本、确定性模型响应、任务/流的中断与失败路径 |
 | 模型和导入生态 | Office/EPUB、OCR、音视频和播客，分阶段补齐供应商与任务级模型 | 逐项验读、转写、播放、真实模型连接，不以设置表单代替功能 |
 | 替换原版 | 专门验收 REST/MCP 合同、原版工作区迁移和正式发行 | 合同重放、源/目标数量、附件、会话与引用核对；目标平台验证升级和回滚 |
 
@@ -53,7 +53,7 @@
 | 原文和洞见引用、失败与并发 | 引用显示本轮快照；被删洞见造成旧证据范围失效，即使该洞见未被引用也不重发该回合。并发闸门、解绑再关联与删除会话时丢弃迟到结果；服务错误和无效编号不会留下半条问答。 |
 | 兼容与迁移 | 前一版 Windows 核心建立的 v4 工作区已实际迁移到 v5 并重启，核对旧引用、模型元数据和独立资料会话。原生 JSON v1–v5 可导入，包含资料会话时才导出 v5。HTTP 验证大体积引用、删除洞见后的快照、精确去重、冲突回滚、未关联资料不带会话、无凭据及导入历史不重发。 |
 
-六个上游操作均有[本地行为入口](../contract.md#endpoints-bearer-authenticated)，但需同时提供笔记本关联，重命名用 `PATCH`、消息为最终 JSON 而非 SSE，引用为编号快照且不提供 LangGraph checkpoint、上游 DTO 或原版备份兼容。使用本机确定性协议 fixture，真实外部模型和安装版手动验收未覆盖。
+六个上游操作均有[本地行为入口](../contract.md#endpoints-bearer-authenticated)，但需同时提供笔记本关联，重命名用 `PATCH`，旧消息路径返回最终 JSON（P11 新增独立 SSE 路径），引用为编号快照且不提供 LangGraph checkpoint、上游 DTO 或原版备份兼容。使用本机确定性协议 fixture，真实外部模型和安装版手动验收未覆盖。
 
 ## 逐项验收：分析模板管理和试运行
 
@@ -146,6 +146,19 @@ P08 不改变 SQLite 或原生 JSON 版本。上游同名 `POST /api/search` 的
 | 桌面进度及保存 | [真实 Electron](../../tests/ui-ask.mjs) 在紧凑窗口选择两本笔记本和汇总模型，观察检索计划、逐项回答、刷新恢复、最终回答和原证据，保存到两本笔记本并回读。HTTP 验证所有目的地预校验、重复保存不重复建笔记及原生备份的证据快照。 |
 | 持久化和兼容 | 使用 SQLite v10 既有任务收据；原生 JSON v1–v6 不带 Ask 收据或凭据，选择保存的回答是常规 `answer` 笔记。强制终止核心后重开核对：阶段保留、问题未重发，SQLite/WAL 不含未完成回答或测试凭据；完成结果才原子发布。 |
 
-[本地 Ask 合同](../contract.md#endpoints-bearer-authenticated)是 HTTP 202 + 轮询，使用本地模型连接 ID 和证据快照，不兼容上游同名 SSE 路由，未实现 `/api/search/ask/simple` 的上游 DTO。内容流、桌面生成取消和超时交互交给 P11；本卡未使用真实付费账户、未手动安装发行包。
+[本地 Ask 合同](../contract.md#endpoints-bearer-authenticated)保留 HTTP 202 与读取收据的路径，P11 新增 SSE 观察。仍使用本地模型连接 ID 和证据快照，不兼容上游同名 SSE 路由，未实现 `/api/search/ask/simple` 的上游 DTO。
+
+## 逐项验收：流式问答、Ask 与取消（P11）
+
+固定上游：[笔记本对话 JSON 执行](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/api/routers/chat.py#L316)、[资料问答事件](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/api/routers/source_chat.py#L367)、[Ask 阶段 SSE](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/api/routers/search.py#L90)、[Ask 前端的空闲超时与停止](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/frontend/src/lib/hooks/use-ask.ts#L39)。上游单资料在生成前发用户事件、生成后整条发送回答和上下文提示；本地先显示临时问题和正文分片，最终显示已校验的引用与截断提示。Ask 保留规划、逐项回答、汇总与结束/失败的可见行为，不发送未校验的 JSON 分片。
+
+| 行为 | 证据与边界 |
+| --- | --- |
+| 真实正文流 | [HTTP/SQLite 分片 fixture](../../tests/streaming.test.mjs) 覆盖 OpenAI 兼容 SSE、Anthropic Messages SSE、Ollama NDJSON，跨 UTF-8、SSE 帧、推理标签的分片。先读正文再放行模型终止事件；独立推理字段和 `<think>` 块不进入预览。只返回一个正常 JSON 时显示最终结果，不再请求。 |
+| 原子保存与失败 | 途中读不到半条问答；异常 EOF、错误事件、畸形负载、截断、范围或原文改变不能发布迟到结果。短 deadline 的[真实模型 HTTP fixture](../../crates/notebook-core/src/live_chat/tests.rs) 验证先读正文再超时、没有回合落库。每次模型 HTTP 最多 120 秒（连接最多 15 秒），不是上游浏览器默认的 10 分钟空闲设置。 |
+| 停止、断线、重复请求 | [真实 Electron](../../tests/ui-streaming.mjs) 验证预览无保存入口、停止后清掉预览且保留问题、重载放弃单资料生成，以及丢失提交确认后用历史记录恢复且不重发；HTTP 验证断开关闭本地模型连接，同会话并发只发一次，已提交的请求 ID 不重发。若停止时完整回合已提交，以回读记录为准，不回滚；已请求模型仍可能计费。 |
+| Ask | 通过 SSE 观察持久任务；状态快照包含已验证的计划和逐项回答，完成才见可保存的结果，快速阶段可合并。刷新/断开观察不重发或取消；显式停止会关闭正在等待的模型请求，且不会保存最终结果。真实 Electron 验证恢复与停止，HTTP 分片验证最终保存、断开观察与重新连接、SQLite/WAL 不含未发布逐项回答或测试凭据。 |
+
+没有改动 SQLite v10 或原生 JSON v1–v6。原 JSON 聊天路径与 Ask 状态读取仍可用；新的[本地流式合同](../contract.md#streaming)不承诺上游接口、事件结构或可续传的逐 token 历史，也未使用真实外部模型账户或手动安装发行包验收。
 
 用 `rust-anything` 对有界、确定的逻辑做 `record → diff → gate`，以保存的输入输出作为证据。模型、工作区状态、队列和迁移用隔离实例与固定模型回复进行端到端验证，Python/PyO3 不进入桌面包。已知限制和本版范围详见[功能对照](../feature-parity.md)与[迁移说明](../architecture-and-migration.md)。

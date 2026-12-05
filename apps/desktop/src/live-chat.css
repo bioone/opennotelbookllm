@@ -1,0 +1,9 @@
+.live-answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block: .35rem .6rem;
+}
+.chat-stop {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

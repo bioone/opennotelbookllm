@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, request } from './api'
+import { LivePreview, canStopTurn, reconcileTurn, useLiveTurn } from './LiveChat'
 import type { Provider, SourceChatCitation, SourceChatSession, SourceChatTurn } from './types'
 
 type Props = {
@@ -17,7 +18,8 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
   const [selected, setSelected] = useState('')
   const [history, setHistory] = useState<{ id: string; turns: SourceChatTurn[] } | null>(null)
   const [question, setQuestion] = useState('')
-  const [pending, setPending] = useState('')
+  const live = useLiveTurn(url)
+  const pending = live.turn
   const [busy, setBusy] = useState(false)
   const operation = useRef(false)
   const thread = useRef<HTMLDivElement>(null)
@@ -65,7 +67,7 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
     operation.current = true; setBusy(true); setError('')
     try { await work() }
     catch (e) { setError(errorMessage(e)) }
-    finally { operation.current = false; setBusy(false); setPending('') }
+    finally { operation.current = false; setBusy(false) }
   }
 
   async function create(title?: string) {
@@ -99,18 +101,28 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
     event.preventDefault()
     const message = question.trim()
     if (!message || !sessions || (session && !turns)) return
-    await run(async () => {
+    await run(() => live.run(message, async turnRun => {
       // Keep the question editable on failure, including a failed first turn.
       const target = session ?? await create(Array.from(message).slice(0, 30).join('').trim())
+      if (!turnRun.current()) return
       setQuestion(message)
-      setPending(message)
-      const { turn } = await request<{ turn: SourceChatTurn }>('POST', `${url}/${target.id}/messages`, { message })
-      setHistory(current => {
-        const existing = current?.id === target.id ? current.turns : []
-        return { id: target.id, turns: existing.some(item => item.id === turn.id) ? existing : [...existing, turn] }
-      })
-      setQuestion('')
-    })
+      try {
+        const { turn } = await turnRun.send<{ turn: SourceChatTurn }>(`${url}/${target.id}/messages/stream`, { message })
+        if (!turnRun.current()) return
+        setHistory(current => {
+          const existing = current?.id === target.id ? current.turns : []
+          return { id: target.id, turns: existing.some(item => item.id === turn.id) ? existing : [...existing, turn] }
+        })
+        setQuestion('')
+      } catch (error) {
+        if (!turnRun.current()) return
+        const recovered = await reconcileTurn(turnRun.id, async () => (await request<{ turns: SourceChatTurn[] }>('GET', `${url}/${target.id}`)).turns, error)
+        if (!turnRun.current()) return
+        if (recovered.rows) setHistory({ id: target.id, turns: recovered.rows })
+        if (recovered.saved) setQuestion('')
+        setError(recovered.notice)
+      }
+    }))
   }
 
   return <section className="source-chat-panel" aria-label="单资料对话">
@@ -148,7 +160,7 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
         {renderAnswer(turn, setCitation)}
         {turn.context_truncated && <p className="form-hint">上下文已按模型预算截断。</p>}
       </article>)}
-      {pending && <p className="form-hint" role="status">正在回答：{pending}</p>}
+      {pending && <article className="source-chat-turn"><p className="source-chat-question"><strong>你</strong> {pending.question}</p><LivePreview turn={pending} /></article>}
     </div>
     {citation && <aside className="source-chat-citation citation-context" aria-label="资料引用快照">
       <div><strong>引用 [{citation.label}]：{citation.kind === 'insight' ? citation.insight_title : citation.source_title}</strong><span>回答生成时的快照</span></div>
@@ -163,6 +175,7 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
         disabled={busy || !sessions || Boolean(session && !turns)} onChange={e => setQuestion(e.target.value)}
         onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} /></label>
       <button className="button primary" disabled={busy || !question.trim() || !sessions || Boolean(session && !turns)}>发送资料问题</button>
+      {pending && <button type="button" className="button secondary" disabled={!canStopTurn(pending)} onClick={live.stop}>停止回答</button>}
     </form>
   </section>
 }

@@ -6,6 +6,7 @@ const fs = require('node:fs/promises')
 const { CoreProcess } = require('./core-process.cjs')
 const { KeyVault } = require('./key-vault.cjs')
 const { createFileImports } = require('./file-imports.cjs')
+const { createLiveStreams } = require('./live-streams.cjs')
 const { validateRequest, trustedRenderer } = require('./policy.cjs')
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'notebook', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
@@ -20,6 +21,7 @@ let core
 let vault
 let quitting = false
 const extractors = new Set()
+const streams = createLiveStreams((...args) => core.fetchResponse(...args))
 const dataDir = path.resolve(process.env.ON_DATA_DIR || path.join(app.getPath('userData'), 'native'))
 
 
@@ -75,6 +77,9 @@ function registerBridge() {
     return result
   })
   register('notebook:pick-import-files', imports.pickFiles)
+  register('notebook:stream-open', streams.open)
+  register('notebook:stream-read', streams.read)
+  register('notebook:stream-close', id => streams.close(id))
   register('notebook:import-files', imports.importFiles)
   register('notebook:export', async notebookId => {
     requireId(notebookId)
@@ -129,6 +134,12 @@ async function createWindow() {
     return { action: 'deny' }
   })
   window.webContents.on('will-navigate', event => event.preventDefault())
+  window.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) streams.closeAll()
+  })
+  window.webContents.on('did-navigate', streams.closeAll)
+  window.webContents.on('render-process-gone', streams.closeAll)
+  window.webContents.once('destroyed', streams.closeAll)
   window.once('ready-to-show', () => window.show())
   window.on('closed', () => { window = null })
   if (developmentUrl) await window.loadURL(developmentUrl)

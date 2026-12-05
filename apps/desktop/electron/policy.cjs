@@ -72,4 +72,16 @@ function trustedRenderer(event, window, developmentUrl) {
   return actual === 'notebook://app/index.html' || actual.startsWith('notebook://app/index.html#')
 }
 
-module.exports = { validateRequest, trustedRenderer }
+const sourceStream = new RegExp(`^${SOURCE_CHAT}/${ID}/messages/stream$`)
+const askStream = new RegExp(`^/api/search/ask/${SOURCE_ID}/events$`)
+function validateStream(method, path, body) {
+  if (typeof path !== 'string' || /[\x00-\x20%?#]/.test(path)) throw new Error('不允许的流式请求。')
+  if (method === 'GET' && askStream.test(path) && body === undefined) return undefined
+  if (method !== 'POST' || !(path === '/api/chat/stream' || sourceStream.test(path)) ||
+      !body || typeof body !== 'object' || Array.isArray(body)) throw new Error('不允许的流式请求。')
+  const json = JSON.stringify(body)
+  if (Buffer.byteLength(json, 'utf8') > 256 * 1024) throw new Error('流式请求内容超过 256 KB。')
+  return json
+}
+
+module.exports = { validateRequest, validateStream, trustedRenderer }

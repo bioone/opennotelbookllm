@@ -3,7 +3,7 @@ ef2ef536f0a22af363c03429333af699f0e643ca,app,GET,/,api/main.py,489,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,auth,GET,/api/auth/status,api/routers/auth.py,14,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,capabilities,GET,/api/capabilities,api/routers/capabilities.py,32,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,chat,POST,/api/chat/context,api/routers/chat.py,404,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,chat,POST,/api/chat/execute,api/routers/chat.py,317,no,unverified
+ef2ef536f0a22af363c03429333af699f0e643ca,chat,POST,/api/chat/execute,api/routers/chat.py,317,no,native_stream_workflow_verified_wire_incompatible
 ef2ef536f0a22af363c03429333af699f0e643ca,chat,GET,/api/chat/sessions,api/routers/chat.py,106,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,chat,POST,/api/chat/sessions,api/routers/chat.py,151,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,chat,DELETE,/api/chat/sessions/{session_id},api/routers/chat.py,296,no,unverified
@@ -77,7 +77,7 @@ ef2ef536f0a22af363c03429333af699f0e643ca,podcasts,GET,/api/podcasts/jobs/{job_id
 ef2ef536f0a22af363c03429333af699f0e643ca,providers,GET,/api/providers,api/routers/providers.py,24,yes,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,notebooks,GET,/api/recently-viewed,api/routers/notebooks.py,163,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search,api/routers/search.py,26,yes,native_behavior_not_wire_compatible
-ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask,api/routers/search.py,141,no,native_workflow_verified_wire_incompatible
+ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask,api/routers/search.py,141,no,native_stream_workflow_verified_wire_incompatible
 ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask/simple,api/routers/search.py,203,no,native_workflow_verified_no_matching_endpoint
 ef2ef536f0a22af363c03429333af699f0e643ca,settings,GET,/api/settings,api/routers/settings.py,23,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,settings,PUT,/api/settings,api/routers/settings.py,51,no,unverified
@@ -93,7 +93,7 @@ ef2ef536f0a22af363c03429333af699f0e643ca,source_chat,POST,/api/sources/{source_i
 ef2ef536f0a22af363c03429333af699f0e643ca,source_chat,DELETE,/api/sources/{source_id}/chat/sessions/{session_id},api/routers/source_chat.py,319,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,source_chat,GET,/api/sources/{source_id}/chat/sessions/{session_id},api/routers/source_chat.py,201,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,source_chat,PUT,/api/sources/{source_id}/chat/sessions/{session_id},api/routers/source_chat.py,268,no,native_behavior_not_wire_compatible
-ef2ef536f0a22af363c03429333af699f0e643ca,source_chat,POST,/api/sources/{source_id}/chat/sessions/{session_id}/messages,api/routers/source_chat.py,433,no,native_behavior_not_wire_compatible
+ef2ef536f0a22af363c03429333af699f0e643ca,source_chat,POST,/api/sources/{source_id}/chat/sessions/{session_id}/messages,api/routers/source_chat.py,433,no,native_stream_workflow_verified_wire_incompatible
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources/{source_id}/download,api/routers/sources.py,1058,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,HEAD,/api/sources/{source_id}/download,api/routers/sources.py,1043,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources/{source_id}/insights,api/routers/sources.py,1317,no,native_behavior_not_wire_compatible

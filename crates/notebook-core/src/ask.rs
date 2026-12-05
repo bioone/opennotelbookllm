@@ -1,4 +1,5 @@
 //! Whole-library research: scoped retrieval, grounded answers and an atomic result.
+mod events;
 mod grounding;
 mod save;
 
@@ -28,6 +29,7 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route(BASE, get(latest).post(start))
         .route("/api/search/ask/{id}", get(detail))
+        .route("/api/search/ask/{id}/events", get(events::subscribe))
         .route("/api/search/ask/{id}/save", post(save::save))
 }
 
@@ -122,8 +124,14 @@ async fn start(
                 return;
             }
         };
+        state.ask_updates.send_replace(());
         let _ = sender.send(Ok(receipt));
-        if let Err(error) = run(&state, &ticket, &input, models).await {
+        let result = tokio::select! {
+            biased;
+            stopped = events::wait_cancel(&state, &ticket.id) => stopped,
+            result = run(&state, &ticket, &input, models) => result,
+        };
+        if let Err(error) = result {
             let job_id = ticket.id.clone();
             if let Err(write_error) = state
                 .db(move |db| store::set_job(db, &job_id, "failed", Some(&error.message)))
@@ -135,6 +143,7 @@ async fn start(
         if let Ok(mut live) = state.ask_live.lock() {
             live.remove(&ticket.id);
         }
+        state.ask_updates.send_replace(());
     });
     Ok((
         StatusCode::ACCEPTED,
@@ -278,7 +287,7 @@ async fn complete(
 ) -> Result<String> {
     let message = json!({"role":"user","content":input.to_string()});
     Ok(
-        providers::source_chat(state, model, system, &[message], 8192)
+        providers::chat_stream(state, model, system, &[message], Some(8192), None)
             .await?
             .0,
     )
@@ -301,6 +310,21 @@ fn show_live(
             json!({"strategy": plan,"answers":answers,"evidence":snapshots(evidence, &citations)}),
         );
     }
+    state.ask_updates.send_replace(());
+}
+
+async fn phase(
+    state: &AppState,
+    ticket: &Ticket,
+    name: &'static str,
+    done: usize,
+    total: usize,
+) -> Result<bool> {
+    let changed = ticket.phase(state, name, done, total).await?;
+    if changed {
+        state.ask_updates.send_replace(());
+    }
+    Ok(changed)
 }
 
 fn references(blocks: &[Block]) -> BTreeSet<usize> {
@@ -348,7 +372,7 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
         .acquire()
         .await
         .map_err(|_| ApiError::internal("后台任务队列不可用"))?;
-    if !jobs::claim(state, ticket).await? || !ticket.phase(state, "planning", 0, 0).await? {
+    if !jobs::claim(state, ticket).await? || !phase(state, ticket, "planning", 0, 0).await? {
         return Ok(());
     }
     let plan = Plan::parse(
@@ -369,7 +393,7 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
     let mut answers = Vec::new();
     show_live(state, ticket, &plan, &answers, &evidence);
     for (index, search) in plan.searches.iter().enumerate() {
-        if !ticket.phase(state, "retrieval", index, total).await? {
+        if !phase(state, ticket, "retrieval", index, total).await? {
             return Ok(());
         }
         let fp = fingerprint.clone();
@@ -411,7 +435,7 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
             let ids = batch.iter().map(|item| item.number).collect();
             let data: Vec<_> = batch.iter().map(Evidence::prompt).collect();
             evidence.extend(batch);
-            if !ticket.phase(state, "answering", index, total).await?
+            if !phase(state, ticket, "answering", index, total).await?
                 || guarded(state, ticket, &scope, &evidence, |_, _| Ok(()))
                     .await?
                     .is_none()
@@ -440,7 +464,7 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
     let (outcome, blocks) = if allowed.is_empty() {
         ("no_evidence", Vec::new())
     } else {
-        if !ticket.phase(state, "synthesis", total, total).await?
+        if !phase(state, ticket, "synthesis", total, total).await?
             || guarded(state, ticket, &scope, &evidence, |_, _| Ok(()))
                 .await?
                 .is_none()
@@ -453,7 +477,7 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
             grounding::parse_reply(&raw, &allowed, "汇总模型", false)?,
         )
     };
-    if !ticket.phase(state, "publish", total, total).await? {
+    if !phase(state, ticket, "publish", total, total).await? {
         return Ok(());
     }
     let result = json!({"outcome":outcome,"strategy":plan,"answers":answers,"blocks":blocks,"citations":snapshots(&evidence,&references(&blocks)),"evidence":snapshots(&evidence,&allowed)});

@@ -462,7 +462,7 @@ pub fn save_turn(
     answer: &str,
     citations: &Value,
 ) -> Result<Value> {
-    save_scoped_turn(db, session_id, question, answer, citations, None)
+    save_scoped_turn(db, session_id, question, answer, citations, None, id())
 }
 
 pub(crate) fn save_scoped_turn(
@@ -472,10 +472,10 @@ pub(crate) fn save_scoped_turn(
     answer: &str,
     citations: &Value,
     scope: Option<&ScopeStamp>,
+    answer_id: String,
 ) -> Result<Value> {
     let chat = session(db, session_id)?;
     let timestamp = now();
-    let answer_id = id();
     let question_id = id();
     let tx = db.transaction()?;
     tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,'user',?3,'[]',?4)",params![question_id,session_id,question,timestamp])?;

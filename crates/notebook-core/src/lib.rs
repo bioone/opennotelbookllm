@@ -6,6 +6,8 @@ mod index_rebuild;
 mod insights;
 mod jobs;
 mod library_search;
+mod live_chat;
+mod notebook_chat;
 pub mod providers;
 mod record_index;
 pub mod retrieval;
@@ -105,6 +107,7 @@ pub struct AppState {
     pub(crate) client: reqwest::Client,
     job_slots: Arc<tokio::sync::Semaphore>,
     ask_live: Arc<Mutex<HashMap<String, Value>>>,
+    ask_updates: tokio::sync::watch::Sender<()>,
     pub(crate) session_locks: Arc<RwLock<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
 }
 impl AppState {
@@ -136,6 +139,7 @@ impl AppState {
             client,
             job_slots: Arc::new(tokio::sync::Semaphore::new(2)),
             ask_live: Default::default(),
+            ask_updates: tokio::sync::watch::channel(()).0,
             session_locks: Arc::new(RwLock::new(HashMap::new())),
         })
     }

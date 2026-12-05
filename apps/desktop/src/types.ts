@@ -41,6 +41,9 @@ export type Runtime = { state: 'ready' | 'error' | 'starting'; version: string; 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 export interface DesktopBridge {
   request<T>(method: HttpMethod, path: string, body?: unknown): Promise<T>
+  openStream(method: 'GET' | 'POST', path: string, body?: unknown): Promise<string>
+  readStream(handle: string): Promise<string | null>
+  closeStream(handle: string): Promise<void>
   pickImportFiles(): Promise<FileSelection | null>
   importFiles(selection: string, options: ImportOptions): Promise<ImportJob[]>
   exportNotebook(notebookId: string): Promise<boolean>

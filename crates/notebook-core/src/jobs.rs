@@ -247,6 +247,7 @@ async fn detail(State(state): State<AppState>, Path(id): Path<String>) -> Result
 
 async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
     let directory = state.assets.clone();
+    let ask_updates = state.ask_updates.clone();
     Ok(Json(
         state
             .db(move |db| {
@@ -265,6 +266,9 @@ async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result
                 };
                 let receipt = store::job(&tx, &id)?;
                 tx.commit()?;
+                if changed != 0 && receipt["kind"] == "ask" {
+                    ask_updates.send_replace(());
+                }
                 if let Some(asset) = asset {
                     source_imports::forget_asset(&directory, &asset);
                 }

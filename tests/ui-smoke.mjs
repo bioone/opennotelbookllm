@@ -9,6 +9,7 @@ import { pdfFixture } from './pdf-fixture.mjs'
 import { exerciseCancelledNoteRead, exerciseLibrarySearch, exerciseRankingChange } from './ui-library-search.mjs'
 import { exerciseLibraryIndex } from './ui-library-index.mjs'
 import { askEmbedding, askReply, exerciseAsk } from './ui-ask.mjs'
+import { exerciseLiveChat, uiLiveFixture } from './ui-streaming.mjs'
 
 const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
@@ -17,7 +18,8 @@ const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
 const primarySourceText = '验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。'
 let pausedInsight, nextInsightBody, pausedIndex, pausedAsk, failEmbedding = false
 let rejectImport = false
-const provider=await mockProvider({ embedding: askEmbedding, beforeEmbed: async body => {
+const liveFixture = uiLiveFixture()
+const provider=await mockProvider({ stream: liveFixture.respond, embedding: askEmbedding, beforeEmbed: async body => {
   if (failEmbedding) throw new Error('fixture: embedding failed')
   if (rejectImport && body.input.some(text => text.includes('P07_RETRY_ITEM_ONLY'))) throw new Error('fixture: the second import needs retry')
   if (pausedIndex && body.input.some(text => text.includes('P09_UI_PAUSE_DOCUMENT'))) await pausedIndex
@@ -754,6 +756,8 @@ try {
     exerciseLibraryIndex(page, withCompactSidebar, value => { pausedIndex = value }))
   await step('Completes scoped multi-step Ask across reload, opens a citation, and saves into two notebooks', () =>
     exerciseAsk(page, withCompactSidebar, value => { pausedAsk = value }))
+  await step('Streams real model fragments in notebook and source chats, stops, reloads and cancels Ask', () =>
+    exerciseLiveChat(page, withCompactSidebar, liveFixture, app, path.join(root, 'apps/desktop/electron/main.cjs')))
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{
     assert.deepEqual(errors,[])

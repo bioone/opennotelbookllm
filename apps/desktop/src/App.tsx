@@ -10,6 +10,8 @@ import remarkGfm from 'remark-gfm'
 import { errorMessage, nativeBridge, request } from './api'
 import { advanceJob, isPendingJob, jobName, jobStatus } from './job-status'
 import { SourceChat } from './SourceChat'
+import { LivePreview, canStopTurn } from './LiveChat'
+import { useNotebookTurn } from './useNotebookTurn'
 import { SourceInsights } from './SourceInsights'
 import { LibraryInsights } from './LibraryInsights'
 import { LibraryNote, type SearchNoteTarget, type SearchTarget } from './LibrarySearch'
@@ -145,7 +147,6 @@ export default function App() {
   const [chatLoading, setChatLoading] = useState(false)
   const [draft, setDraft] = useState('')
   const [chatMode, setChatMode] = useState<'retrieval' | 'context'>('context')
-  const [pending, setPending] = useState<{ notebookId: string; question: string } | null>(null)
   const [chatError, setChatError] = useState('')
   const [transforming, setTransforming] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
@@ -208,6 +209,10 @@ export default function App() {
       return
     }
   }, [])
+
+  const { turn: localPending, stop: stopChat, send: sendChat } = useNotebookTurn(library ? null : activeId, {
+    onSession: setSessionId, onMessages: setMessages, onDraft: setDraft, onError: setChatError, refresh: refreshWorkspace,
+  })
 
   const addInsightNote = useCallback((note: Note) => {
     if (activeRef.current !== note.notebook_id) return
@@ -298,7 +303,7 @@ export default function App() {
   }, [notify, refreshWorkspace])
   const importActivity = useImportActivity(!booting && !fatal, modal?.type === 'import-history', importsPublished)
   const openImportedSource = (sourceId: string) => setModal({ type: 'source', sourceId })
-  useEffect(() => { threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages.length, pending, chatLoading])
+  useEffect(() => { threadEnd.current?.scrollIntoView({ behavior: localPending ? 'instant' : 'smooth', block: 'end' }) }, [messages.length, localPending, chatLoading])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !modal && !booting && !fatal) {
@@ -317,8 +322,7 @@ export default function App() {
   const fullSourceIds = sources.filter(s => sourceContext[s.id] === 'full').map(s => s.id)
   const hasSelection = selected.length > 0 || selectedNotes.size > 0
   const hasEvidence = sources.length > 0 || Boolean(workspace?.notes.length)
-  const isSending = Boolean(pending)
-  const localPending = pending?.notebookId === activeId ? pending : null
+  const isSending = Boolean(localPending)
   const onCitation = (citation: Citation) => {
     if (citation.kind === 'note') setModal({ type: 'note-citation', citation })
     else if (citation.kind === 'insight') {
@@ -344,28 +348,12 @@ export default function App() {
     else notify('该笔记不在当前笔记本，请刷新后重试。', true)
   }
 
-  async function sendMessage(event?: FormEvent) {
+  function sendMessage(event?: FormEvent) {
     event?.preventDefault()
     const question = draft.trim(), notebookId = activeId
     if (!question || !notebookId || workspace?.notebook.id !== notebookId || isSending || !hasSelection || !providerId) return
     const context = Object.fromEntries(selected.map(s => [s.id, sourceContext[s.id]]))
-    const noteIds = [...selectedNotes], selectedProvider = providerId
-    setPending({ notebookId, question }); setDraft(''); setChatError('')
-    try {
-      let targetSession = sessionId
-      if (!targetSession) {
-        const session = await request<Session>('POST', '/api/sessions', { notebook_id: notebookId, title: question.slice(0, 44) })
-        targetSession = session.id
-        if (activeRef.current === notebookId) setSessionId(session.id)
-      }
-      await request('POST', '/api/chat', { session_id: targetSession, message: question, source_context: context, note_ids: noteIds, provider_id: selectedProvider, mode: chatMode })
-      const result = await request<{ session: Session; messages: Message[] }>('GET', `/api/sessions/${targetSession}`)
-      if (activeRef.current === notebookId) setMessages(result.messages)
-      await refreshWorkspace(notebookId)
-    } catch (error) {
-      if (activeRef.current === notebookId) { setChatError(errorMessage(error)); setDraft(question) }
-      else notify(errorMessage(error), true)
-    } finally { setPending(null) }
+    void sendChat(question, sessionId, { source_context: context, note_ids: [...selectedNotes], provider_id: providerId, mode: chatMode })
   }
 
   async function runTransformation(template: Transformation) {
@@ -504,7 +492,7 @@ export default function App() {
                             {message.citations.length > 0 && <div className="citation-list">{message.citations.map(c => <button key={c.label} className="citation-chip" onClick={() => onCitation(c)} title={citationTitle(c)}><span>{c.label}</span>{citationTitle(c)}{citationTag(c) && <small>{citationTag(c)}</small>}</button>)}</div>}
                             {message.role === 'assistant' && <div className="message-actions"><button onClick={() => answerToNote(message)}><BookMarked size={13} />保存为笔记</button><button aria-label="复制回答" onClick={() => void copyMessage(message)}>{copiedId === message.id ? <Check size={13} /> : <Copy size={13} />}{copiedId === message.id ? '已复制' : '复制'}</button></div>}
                           </div></article>)}
-                          {localPending && <><article className="message user"><div className="message-avatar">我</div><div className="message-body"><div className="message-author">你</div><p className="pending-question">{localPending.question}</p></div></article><article className="message assistant pending"><div className="message-avatar"><Sparkles size={15} /></div><div className="message-body"><div className="message-author">研究助手</div><Spinner label="正在阅读资料并组织回答…" /><p className="muted small-text">使用 {currentProvider?.chat_model || '所选模型'}</p></div></article></>}
+                          {localPending && <><article className="message user"><div className="message-avatar">我</div><div className="message-body"><div className="message-author">你</div><p className="pending-question">{localPending.question}</p></div></article><article className="message assistant pending"><div className="message-avatar"><Sparkles size={15} /></div><div className="message-body"><div className="message-author">研究助手 · 未保存</div><LivePreview turn={localPending} /></div></article></>}
                         </div>}
                         <div ref={threadEnd} />
                       </div>
@@ -512,6 +500,7 @@ export default function App() {
                         <form className="composer" onSubmit={sendMessage}><textarea aria-label="向资料提问" placeholder={!hasEvidence ? '添加资料或笔记后，开始你的第一问…' : !hasSelection ? '先设置需要参考的资料或笔记…' : '向选定的资料或笔记提问…'} value={draft} onChange={e => setDraft(e.target.value)} rows={3} disabled={isSending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void sendMessage() } }} />
                           <div className="composer-toolbar"><span className="context-count"><span className="status-dot" />{selected.length} 份资料 · {selectedNotes.size} 条笔记</span>
                             <label className="mode-select"><span className="sr-only">回答方式</span><select value={chatMode} onChange={e => setChatMode(e.target.value as 'retrieval' | 'context')} disabled={isSending}><option value="context">直接使用上下文</option><option value="retrieval">检索所选范围</option></select><ChevronDown size={11} /></label>
+                            {localPending && <button className="button secondary chat-stop" type="button" disabled={!canStopTurn(localPending)} onClick={stopChat}>停止回答</button>}
                             <button className="send-button" type="submit" aria-label="发送问题" title={!providerId ? '先配置对话模型' : !hasSelection ? '先选择资料或笔记' : '发送问题'} disabled={isSending || !draft.trim() || !hasSelection || !providerId}>{isSending ? <Loader2 size={18} className="spin" /> : <ArrowUp size={19} />}</button>
                           </div>
                         </form>

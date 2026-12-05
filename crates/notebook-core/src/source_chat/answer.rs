@@ -2,10 +2,11 @@ use super::{
     INPUT_CEILING, MAX_ANSWER, MAX_CITATIONS, MAX_QUESTION, MAX_TURNS, Turn, insert_turn,
     link_revision, provider_id, session, validate_fields,
 };
-use crate::{ApiError, AppState, Result, id, now, providers, required, retrieval};
+use crate::{ApiError, AppState, Result, live_chat, now, providers, required, retrieval};
 use axum::{
     Json,
     extract::{Path, State},
+    response::{IntoResponse, Response},
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -200,10 +201,35 @@ fn conversation(db: &Connection, sid: &str, scope: &str, budget: usize) -> Resul
 
 pub(super) async fn send(
     State(state): State<AppState>,
-    Path((notebook, source, sid)): Path<(String, String, String)>,
+    Path(path): Path<(String, String, String)>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>> {
-    validate_fields(&body, &["message", "provider_id"])?;
+    run(state, path, body, None).await.map(Json)
+}
+
+pub(super) async fn stream(
+    State(state): State<AppState>,
+    Path(path): Path<(String, String, String)>,
+    Json(body): Json<Value>,
+) -> Response {
+    live_chat::stream_chat(move |feed| run(state, path, body, Some(feed))).into_response()
+}
+
+async fn run(
+    state: AppState,
+    (notebook, source, sid): (String, String, String),
+    body: Value,
+    feed: Option<live_chat::Feed>,
+) -> Result<Value> {
+    validate_fields(
+        &body,
+        if feed.is_some() {
+            &["message", "provider_id", "request_id"]
+        } else {
+            &["message", "provider_id"]
+        },
+    )?;
+    let turn_id = live_chat::turn_id(&body, feed.is_some())?;
     let question = required(&body, "message", MAX_QUESTION)?;
     let override_id = provider_id(&body)?;
     let target = Target {
@@ -221,9 +247,10 @@ pub(super) async fn send(
         })
         .await?;
     let lock = state.session_lock(&format!("source:{}", target.sid)).await;
-    let _guard = lock
-        .try_lock()
+    let guard = lock
+        .try_lock_owned()
         .map_err(|_| ApiError::validation("此会话正在生成回答，请等待完成后再发送"))?;
+    live_chat::phase(feed.as_ref(), "retrieval").await?;
     let provider = providers::snapshot(&state, override_id.or(session_info.provider_id)).await?;
     let budget = Budget::for_provider(&provider);
     if question.len() > budget.question {
@@ -232,11 +259,20 @@ pub(super) async fn send(
             budget.question
         )));
     }
+    live_chat::phase(feed.as_ref(), "answering").await?;
     let (checked, expected) = (target.clone(), identity.clone());
+    let receipt = turn_id.clone();
     let (current, mut messages) = state
         .db(move |db| {
             // The model configuration lookup can await; assemble evidence only after revalidating.
             checked.verify(db, &expected)?;
+            if db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM source_chat_turns WHERE id=?1)",
+                [&receipt],
+                |row| row.get::<_, bool>(0),
+            )? {
+                return Err(live_chat::duplicate());
+            }
             if session(db, &checked.source, &checked.sid)?.turn_count >= MAX_TURNS {
                 return Err(ApiError::validation("此会话已达回合上限，请新建资料对话"));
             }
@@ -247,8 +283,19 @@ pub(super) async fn send(
         .await?;
     let notice = if current.truncated { TRUNCATED } else { "" };
     messages.push(json!({"role":"user","content":format!("{EVIDENCE_HEADER}{}{notice}{QUESTION_HEADER}{question}", current.rendered)}));
-    let (answer, usage) =
-        providers::source_chat(&state, &provider, SYSTEM, &messages, budget.output).await?;
+    let (answer, usage) = if let Some(feed) = &feed {
+        providers::chat_stream(
+            &state,
+            &provider,
+            SYSTEM,
+            &messages,
+            Some(budget.output),
+            Some(feed),
+        )
+        .await?
+    } else {
+        providers::source_chat(&state, &provider, SYSTEM, &messages, budget.output).await?
+    };
     if answer.contains('\0') || answer.chars().count() > MAX_ANSWER {
         return Err(ApiError::provider("模型返回了无法保存的文本"));
     }
@@ -256,8 +303,10 @@ pub(super) async fn send(
         .into_iter()
         .map(|label| current.snapshots[label - 1].clone())
         .collect();
+    live_chat::phase(feed.as_ref(), "publish").await?;
     let turn = state
         .db(move |db| {
+            let _guard = guard;
             let tx = db.transaction()?;
             target.verify(&tx, &identity)?;
             if evidence(&tx, &target.source, budget.evidence)?.scope != current.scope {
@@ -265,8 +314,9 @@ pub(super) async fn send(
                     "资料或洞见已改变，未保存本次问答，请重试",
                 ));
             }
+            live_chat::ensure_connected(feed.as_ref())?;
             let turn = Turn {
-                id: id(),
+                id: turn_id,
                 question,
                 answer,
                 citations,
@@ -282,5 +332,5 @@ pub(super) async fn send(
             Ok(turn)
         })
         .await?;
-    Ok(Json(json!({"turn":turn,"usage":usage})))
+    Ok(json!({"turn":turn,"usage":usage}))
 }
