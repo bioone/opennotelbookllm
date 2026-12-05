@@ -65,7 +65,7 @@ const BUILTINS: [(&str, &str, &str, &str, &str, bool); 6] = [
 const SELECT: &str =
     "SELECT id,name,title,description,prompt,apply_default,provider_id FROM transformations";
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct Transformation {
     pub id: String,
     name: String,

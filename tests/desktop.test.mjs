@@ -83,6 +83,15 @@ test('job IPC permits status, cancel and retry only at their exact native method
   assert.throws(() => validateRequest('DELETE', job))
 })
 
+test('renderer can submit web/text batches and settings, but cannot hand off files or see staging keys', () => {
+  assert.doesNotThrow(() => validateRequest('GET', '/api/source-imports'))
+  assert.doesNotThrow(() => validateRequest('POST', '/api/source-imports', { items: [{ kind: 'web', url: 'https://example.com/' }] }))
+  assert.doesNotThrow(() => validateRequest('PATCH', '/api/source-import-settings', { default_embedding_option: 'ask' }))
+  assert.throws(() => validateRequest('POST', '/api/source-imports', { items: [{ kind: 'file', asset: 'forged.pdf' }] }))
+  assert.throws(() => validateRequest('GET', '/api/source-imports/job-id/file'))
+  assert.throws(() => validateRequest('POST', '/api/source-imports/job-id/file', { pages: [] }))
+})
+
 test('key vault persists only encrypted bytes, rehydrates, and removes deleted credentials', async () => {
   const dir = await mkdtemp(path.join(tmpdir(),'on-vault-'))
   const file = path.join(dir,'secrets.json')

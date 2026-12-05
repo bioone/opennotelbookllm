@@ -5,8 +5,9 @@ const SOURCE_ID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
 const SOURCE_FILTERS = new Set(['q', 'kind', 'notebook_id', 'limit', 'offset'])
 const SOURCE_CHAT = `/api/notebooks/${ID}/sources/${ID}/chat/sessions`
 const rules = [
-  ['GET', '^/api/(?:health|notebooks|providers|sources|transformations)$'],
-  ['POST', '^/api/(?:notebooks|sources|search|notes|sessions|chat|providers|transformations|import)$'],
+  ['GET', '^/api/(?:health|notebooks|providers|sources|transformations|source-imports|source-import-settings)$'],
+  ['POST', '^/api/(?:notebooks|sources|search|notes|sessions|chat|providers|transformations|import|source-imports)$'],
+  ['PATCH', '^/api/source-import-settings$'],
   ['PATCH', `^/api/(?:notebooks|notes|transformations)/${ID}$`],
   ['DELETE', `^/api/(?:notebooks|notes|sessions|providers|transformations)/${ID}$`],
   ['GET', `^/api/notebooks/${ID}/(?:workspace|export)$`],
@@ -15,6 +16,7 @@ const rules = [
   ['PATCH', `^/api/sources/${SOURCE_ID}$`],
   ['DELETE', `^/api/sources/${SOURCE_ID}$`],
   ['GET', `^/api/sources/${SOURCE_ID}/reprocess$`],
+  ['GET', `^/api/sources/${SOURCE_ID}/insights$`],
   ['POST', `^/api/sources/${SOURCE_ID}/(?:notebooks|reprocess)$`],
   ['POST', `^/api/jobs/${ID}/(?:cancel|retry)$`],
   ['POST', `^/api/transformations/${ID}/(?:run|preview)$`],
@@ -47,6 +49,10 @@ function validateRequest(method, path, body) {
     }
   }
   if (body !== undefined && (body === null || typeof body !== 'object' || Array.isArray(body))) throw new Error('请求内容必须是对象。')
+  if (method === 'POST' && path === '/api/source-imports' && (!Array.isArray(body?.items) ||
+      !body.items.every(item => item?.kind === 'web' || item?.kind === 'text'))) {
+    throw new Error('文件导入必须使用系统选择器。')
+  }
   const json = body === undefined ? undefined : JSON.stringify(body)
   const limit = path === '/api/import' && method === 'POST' ? 256 : 32
   if (json && Buffer.byteLength(json, 'utf8') > limit * 1024 * 1024) throw new Error(`请求内容超过 ${limit} MB，请分批导入。`)

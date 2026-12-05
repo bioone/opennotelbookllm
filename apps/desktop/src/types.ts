@@ -20,11 +20,19 @@ export type SourceChatSession = { id: string; source_id: string; title: string; 
 export type SourceChatTurn = { id: string; question: string; answer: string; citations: SourceChatCitation[]; context_truncated: boolean; created_at: string }
 export type Job = {
   id: string; kind: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
-  phase: 'legacy' | 'queued' | 'prepare' | 'fetch' | 'provider' | 'publish' | 'done'
+  phase: 'legacy' | 'queued' | 'extract' | 'prepare' | 'fetch' | 'provider' | 'publish' | 'done'
   progress: { done: number; total: number }; error: string | null
   source_id: string | null; notebook_id: string | null; created_at: string; updated_at: string
-  retryable: boolean; retry_of: string | null; result: { changed: boolean } | null
+  retryable: boolean; retry_of: string | null; result: { changed?: boolean } | null
 }
+export type ImportJob = Omit<Job, 'result'> & {
+  batch_id: string; position: number; label: string;
+  result: { source_id: string; created: boolean } | null
+}
+export type EmbeddingMode = 'ask' | 'always' | 'never'
+export type ImportSettings = { default_embedding_option: EmbeddingMode }
+export type FileSelection = { id: string; names: string[] }
+export type ImportOptions = { notebook_ids: string[]; transformation_ids: string[]; embed: boolean; title?: string }
 export type Transformation = { id: string; name: string; title: string; description: string; prompt: string; apply_default: boolean; provider_id: string | null }
 export type SourceInsight = { id: string; source_id: string; title: string; content: string; created_at: string }
 export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[] }
@@ -33,7 +41,8 @@ export type Runtime = { state: 'ready' | 'error' | 'starting'; version: string; 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 export interface DesktopBridge {
   request<T>(method: HttpMethod, path: string, body?: unknown): Promise<T>
-  importFiles(notebookId?: string): Promise<{ imported: Source[]; errors: { name: string; error: string }[]; warnings?: { name: string; error: string }[] }>
+  pickImportFiles(): Promise<FileSelection | null>
+  importFiles(selection: string, options: ImportOptions): Promise<ImportJob[]>
   exportNotebook(notebookId: string): Promise<boolean>
   importNotebook(): Promise<Notebook | null>
   runtime(): Promise<Runtime>

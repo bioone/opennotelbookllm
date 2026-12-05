@@ -112,6 +112,7 @@ test('packaged Windows app imports a two-page PDF, preserves the original, and r
     await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }) }, pdf)
     await page.getByRole('button', { name: '添加资料', exact: true }).click()
     await page.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await page.getByRole('dialog', { name: '添加研究资料' }).getByRole('button', { name: '添加资料', exact: true }).click()
     // Report the import dialog's error rather than hiding parser failures behind a locator timeout.
     try {
       await page.getByRole('button', { name: `资料上下文：${filename}（全文）`, exact: true }).waitFor()

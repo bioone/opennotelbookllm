@@ -11,13 +11,15 @@ import { errorMessage, nativeBridge, request } from './api'
 import { advanceJob, isPendingJob, jobName, jobStatus } from './job-status'
 import { SourceChat } from './SourceChat'
 import { SourceInsights } from './SourceInsights'
+import { ImportReceipts, ImportSettingsForm, ImportWizard, useImportActivity } from './SourceImports'
 import { SourceLibrary, SourceLibraryForm, sourceKind, type LibraryAction } from './SourceLibrary'
 import { TemplateManager, templateProvider } from './TemplateManager'
-import type { Citation, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace } from './types'
+import type { Citation, EmbeddingMode, ImportSettings, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace } from './types'
 
 type ModalState =
   | { type: 'notebook'; notebook?: Notebook }
   | { type: 'import' }
+  | { type: 'import-history' }
   | { type: 'library-form'; action: 'edit' | 'link'; source: Source }
   | { type: 'web-refresh'; source: Source }
   | { type: 'source-snapshot'; citation: SourceCitation }
@@ -123,6 +125,7 @@ export default function App() {
   const [providers, setProviders] = useState<Provider[]>([])
   const [providerId, setProviderId] = useState('')
   const [templates, setTemplates] = useState<Transformation[]>([])
+  const [embeddingMode, setEmbeddingMode] = useState<EmbeddingMode>('ask')
   const [runtime, setRuntime] = useState<Runtime | null>(null)
   const [modal, setModal] = useState<ModalState>(null)
   const closeModal = useCallback(() => setModal(null), [])
@@ -155,14 +158,16 @@ export default function App() {
   const initialize = useCallback(async () => {
     setBooting(true); setFatal('')
     try {
-      const [list, modelList, transformations, state] = await Promise.all([
+      const [list, modelList, transformations, state, importSettings] = await Promise.all([
         request<Notebook[]>('GET', '/api/notebooks'),
         request<Provider[]>('GET', '/api/providers'),
         request<Transformation[]>('GET', '/api/transformations'),
         window.notebook ? window.notebook.runtime() : request<{ version: string }>('GET', '/api/health').then(h => ({ state: 'ready' as const, version: h.version, key_storage: 'memory' as const })),
+        request<ImportSettings>('GET', '/api/source-import-settings'),
       ])
       if (state.state === 'error') throw new Error(state.error || '本机服务启动失败。')
       setNotebooks(list); setProviders(modelList); setTemplates(transformations); setRuntime(state)
+      setEmbeddingMode(importSettings.default_embedding_option)
       setProviderId(modelList.find(p => p.is_default)?.id || modelList[0]?.id || '')
       setActiveId(current => list.some(n => n.id === current) ? current : list.find(n => !n.archived)?.id || null)
     } catch (error) { setFatal(errorMessage(error)) }
@@ -281,6 +286,14 @@ export default function App() {
     setLibraryRevision(revision => revision + 1)
     void refreshWorkspace().catch(() => {})
   }, [refreshWorkspace])
+  const importsPublished = useCallback((count: number) => {
+    localWorkspaceChange.current++
+    setLibraryRevision(current => current + 1)
+    notify(`已添加 ${count} 份资料。`)
+    void refreshWorkspace().catch(() => notify('资料已添加，无法刷新工作区。请重新打开笔记本查看。', true))
+  }, [notify, refreshWorkspace])
+  const importActivity = useImportActivity(!booting && !fatal, modal?.type === 'import-history', importsPublished)
+  const openImportedSource = (sourceId: string) => setModal({ type: 'source', sourceId })
   useEffect(() => { threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages.length, pending, chatLoading])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -420,6 +433,7 @@ export default function App() {
         <button className="sidebar-action" onClick={() => void importNotebook()} disabled={Boolean(fatal) || booting}><Upload size={17} /><span>导入笔记本</span></button>
         <button className="sidebar-action" aria-label="管理分析模板" title="管理分析模板" onClick={() => setModal({ type: 'template' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>管理分析模板</span></button>
         <button className="sidebar-action" onClick={() => setModal({ type: 'provider' })} disabled={Boolean(fatal) || booting}><Settings2 size={17} /><span>模型与设置</span>{providers.length > 0 && <span className="tiny-status" />}</button>
+        <button className="sidebar-action" aria-label="导入记录" title="导入记录" onClick={() => setModal({ type: 'import-history' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>导入记录</span>{importActivity.jobs.some(isPendingJob) && <span className="tiny-status" />}</button>
         <div className="local-status"><span className={`status-dot ${fatal ? 'offline' : ''}`} /><span>{fatal ? '服务未连接' : '本机工作区'}</span><small>v{runtime?.version || '0.1.0'}</small></div>
       </div>
     </aside>
@@ -514,18 +528,20 @@ export default function App() {
 
     {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}<span>{toast.message}</span><button className="icon-button mini" aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}
     {modal?.type === 'notebook' && <NotebookDialog notebook={modal.notebook} onClose={closeModal} onSaved={async notebook => { setNotebooks(await request<Notebook[]>('GET', '/api/notebooks')); setActiveId(notebook.id); setShowArchived(notebook.archived); if (activeRef.current === notebook.id) await refreshWorkspace(notebook.id); closeModal() }} onDelete={notebook => setModal({ type: 'confirm', title: '删除这本笔记本？', description: `“${notebook.name}”的笔记和对话将删除。资料原文和其他笔记本中的关联保留。此操作无法撤销。`, action: async () => { await request('DELETE', `/api/notebooks/${notebook.id}`); const list = await request<Notebook[]>('GET', '/api/notebooks'); setNotebooks(list); setActiveId(list.find(n => !n.archived)?.id || null); notify('笔记本已删除。') } })} />}
-    {modal?.type === 'import' && (activeId || library) && <ImportDialog notebookId={library ? library.target : activeId ?? undefined} templates={templates} providers={providers}
-      onClose={closeModal} onJobAccepted={recordJob}
-      onImported={async count => {
-        if (library) libraryChanged(`已添加 ${count} 份资料。`)
-        else { await refreshWorkspace(activeId); notify(`已添加 ${count} 份资料。`) }
-      }} />}
+    {modal?.type === 'import' && <Modal title="添加研究资料" subtitle="添加文件、网页或文字，选择要关联的笔记本和处理选项。" onClose={closeModal}>
+      <ImportWizard notebooks={notebooks} notebookId={library ? library.target : activeId ?? undefined} templates={templates} providers={providers}
+        mode={embeddingMode} activity={importActivity} onClose={closeModal} onOpen={openImportedSource} />
+    </Modal>}
+    {modal?.type === 'import-history' && <Modal title="导入记录" subtitle="查看逐项进度、错误和重试。重启后不会自动重发模型请求。" onClose={closeModal}>
+      <div className="modal-body"><ImportReceipts activity={importActivity} onOpen={openImportedSource} /></div>
+    </Modal>}
     {modal?.type === 'library-form' && <LibraryDialog key={`${modal.action}:${modal.source.id}`} action={modal.action} source={modal.source}
       notebooks={notebooks} target={library?.target} onClose={closeModal} onSaved={() => libraryChanged(modal.action === 'link' ? '已添加到所选笔记本。' : '资料元数据已保存。')} />}
     {modal?.type === 'source-snapshot' && <Modal title={modal.citation.source_title} subtitle="资料引用快照" onClose={closeModal} wide>
       <div className="modal-body"><SourceSnapshot citation={modal.citation} /><p className="form-hint">当前笔记本中没有这份原文；这里显示回答生成时的证据。</p></div>
     </Modal>}
-    {modal?.type === 'provider' && <ProviderDialog providers={providers} runtime={runtime} onClose={closeModal} onSaved={refreshProviders} />}
+    {modal?.type === 'provider' && <ProviderDialog providers={providers} runtime={runtime} onClose={closeModal} onSaved={refreshProviders}
+      importSettings={<ImportSettingsForm mode={embeddingMode} onSaved={setEmbeddingMode} />} />}
     {modal?.type === 'note-citation' && <NoteCitationDialog citation={modal.citation} note={workspace?.notes.find(note => note.id === modal.citation.note_id)} onOpen={note => setModal({ type: 'note', note })} onClose={closeModal} />}
     {modal?.type === 'insight-citation' && activeId === modal.notebookId && <InsightCitationDialog key={`${modal.citation.source_id}:${modal.citation.insight_id}:${modal.citation.content_hash}`} citation={modal.citation} notebookId={modal.notebookId} onClose={closeModal}
       onOpen={(sourceId, id) => setModal({ type: 'source', sourceId, insight: { id, notebookId: modal.notebookId } })} />}
@@ -635,78 +651,9 @@ function WebRefreshDialog({ source, onClose, onPublished }: { source: Source; on
   </Modal>
 }
 
-const MAX_IMPORT_TEMPLATES = 32
-function ImportDialog({ notebookId, templates, providers, onClose, onImported, onJobAccepted }: {
-  notebookId?: string; templates: Transformation[]; providers: Provider[]; onClose: () => void;
-  onImported: (count: number) => Promise<void>; onJobAccepted: (job: Job) => void
-}) {
-  const [tab, setTab] = useState<'file' | 'text' | 'web'>('file'), [title, setTitle] = useState(''), [content, setContent] = useState(''), [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [result, setResult] = useState(''), [warnings, setWarnings] = useState<string[]>([])
-  const [selection, setSelection] = useState(() => new Set(templates.filter(t => t.apply_default && templateProvider(t, providers)).map(t => t.id)))
-  const choices = [...templates].sort((a, b) => Number(b.apply_default) - Number(a.apply_default))
-  const selectedIds = notebookId ? choices.filter(t => selection.has(t.id) && templateProvider(t, providers)).map(t => t.id) : []
-  const overLimit = selectedIds.length > MAX_IMPORT_TEMPLATES
-
-  async function submit(event?: FormEvent) {
-    event?.preventDefault()
-    if (busy || overLimit) return
-    setBusy(true); setError(''); setResult(''); setWarnings([])
-    try {
-      let imported: Source[]
-      let importWarnings: string[] = []
-      const errors: string[] = []
-      if (tab === 'file') {
-        const data = await nativeBridge().importFiles(notebookId)
-        imported = data.imported
-        errors.push(...data.errors.map(e => `${e.name}：${e.error}`))
-        importWarnings = data.warnings?.map(item => `${item.name}：${item.error}`) ?? []
-      } else {
-        imported = [await request<Source>('POST', '/api/sources', { notebook_id: notebookId, title: title.trim() || (tab === 'web' ? url.trim() : '未命名文本'), kind: tab, ...(tab === 'web' ? { url: url.trim() } : { content }) })]
-      }
-      if (imported.length) {
-        setResult(`已添加 ${imported.length} 份资料。`)
-        // Import and queue acceptance are separate receipts. Refresh is never a
-        // prerequisite for enqueuing or reporting either successful write.
-        if (notebookId && selectedIds.length) {
-          const unique = new Map(imported.map(source => [source.id, source]))
-          for (const source of unique.values()) {
-            try {
-              onJobAccepted(await request<Job>('POST', `/api/notebooks/${notebookId}/sources/${source.id}/insights`, { transformation_ids: selectedIds }))
-            } catch (cause) {
-              errors.push(`${source.title}已导入，但未能启动洞见任务：${errorMessage(cause)}`)
-            }
-          }
-        }
-        try { await onImported(imported.length) }
-        catch (cause) { errors.push(`资料已添加，无法刷新工作区：${errorMessage(cause)}`) }
-      }
-      setWarnings(importWarnings); setError(errors.join('\n'))
-      if (imported.length && !errors.length && !importWarnings.length) onClose()
-    } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
-  }
-  return <Modal title="添加研究资料" subtitle={notebookId ? '将文档、网页与文字收集到这本笔记本。' : '先保存到资料库，稍后可添加到任意笔记本。'} onClose={onClose} locked={busy}><div className="import-tabs" role="tablist" aria-label="资料类型">{([{ id: 'file', label: '上传文件', icon: Upload }, { id: 'text', label: '粘贴文字', icon: FileText }, { id: 'web', label: '网页链接', icon: Globe }] as const).map(item => <button key={item.id} role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} disabled={busy} onClick={() => { setTab(item.id); setError('') }}><item.icon size={16} />{item.label}</button>)}</div><form className="modal-body form" onSubmit={submit}>
-    {notebookId && templates.length > 0 && <fieldset className="import-transformations" disabled={busy}>
-      <legend>添加后生成洞见（可选）</legend>
-      <p>所选模板会分别将每份新导入资料的原文发给下方对应的模型。取消勾选即可只导入，不发送原文。</p>
-      <div className="import-transformation-choices">{choices.map(template => {
-        const provider = templateProvider(template, providers)
-        return <label className="check-label" key={template.id}>
-          <input type="checkbox" aria-label={template.title} disabled={!provider} checked={Boolean(provider) && selection.has(template.id)}
-            onChange={e => { const checked = e.target.checked; setSelection(current => {
-              const next = new Set(current); checked ? next.add(template.id) : next.delete(template.id); return next
-            }) }} />
-          <span>{template.title} <small>· {provider ? `${provider.name} / ${provider.chat_model}` : '无可用模型'}</small></span>
-        </label>
-      })}</div>
-      {overLimit && <ErrorBox>每份资料最多选择 {MAX_IMPORT_TEMPLATES} 个模板。</ErrorBox>}
-    </fieldset>}
-    {tab === 'file' ? <><button type="button" className="file-drop-area" onClick={() => void submit()} disabled={busy || overLimit}><div className="empty-icon"><Upload size={26} /></div><strong>{busy ? '正在读取与整理文件…' : '选择要添加的文件'}</strong><span>支持 PDF、TXT、Markdown，可一次选择多个文件</span><span className="button secondary small-text">{selectedIds.length ? '浏览文件并生成洞见' : '浏览文件'}</span></button><p className="form-hint">PDF 保留提取文本的页码。扫描件需要先进行 OCR；当前版本不会识别扫描图像。</p></> : <><label>资料标题<span className="optional">选填</span><input value={title} onChange={e => setTitle(e.target.value)} placeholder="给资料取一个便于查找的名字" disabled={busy} /></label>{tab === 'text' ? <label>文字内容<textarea required rows={9} placeholder="在这里粘贴文章、阅读摘录或研究材料…" value={content} onChange={e => setContent(e.target.value)} disabled={busy} /></label> : <><label>网页地址<div className="input-with-icon"><Link2 size={16} /><input required type="url" placeholder="https://…" value={url} onChange={e => setUrl(e.target.value)} disabled={busy} /></div></label><p className="form-hint">适用于公开网页。需要登录或依赖网页脚本的内容，建议复制文字后导入。</p></>}</>}
-    {result && <p className="success-message"><CheckCircle2 size={15} />{result}</p>}{warnings.length > 0 && <div className="warning-box"><strong>文字已导入，原文件备份未完全保存</strong>{warnings.map((warning, index) => <p key={index}>{warning}</p>)}<p>阅读与检索可以继续使用已提取的内容。</p></div>}{error && <ErrorBox>{error}</ErrorBox>}<div className="modal-actions"><span className="flex-spacer" /><button type="button" className="button secondary" disabled={busy} onClick={onClose}>关闭</button>{tab !== 'file' && <button className="button primary" disabled={busy || overLimit || (tab === 'text' ? !content.trim() : !url.trim())}>{busy ? <Spinner label="正在添加" /> : selectedIds.length ? '添加资料并生成洞见' : '添加资料'}</button>}</div></form></Modal>
-}
-
 type ProviderForm = { id?: string; name: string; kind: Provider['kind']; base_url: string; chat_model: string; embedding_model: string; is_default: boolean; api_key: string; source_chat_context_tokens: number | null }
 const emptyProvider = (): ProviderForm => ({ name: 'OpenAI 兼容服务', kind: 'openai', base_url: 'https://api.openai.com/v1', chat_model: '', embedding_model: '', is_default: true, api_key: '', source_chat_context_tokens: null })
-function ProviderDialog({ providers, runtime, onClose, onSaved }: { providers: Provider[]; runtime: Runtime | null; onClose: () => void; onSaved: () => Promise<void> }) {
+function ProviderDialog({ providers, runtime, onClose, onSaved, importSettings }: { providers: Provider[]; runtime: Runtime | null; onClose: () => void; onSaved: () => Promise<void>; importSettings: ReactNode }) {
   const [form, setForm] = useState<ProviderForm>(() => providers[0] ? { ...providers[0], api_key: '' } : emptyProvider())
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [deleteConfirm, setDeleteConfirm] = useState(false)
   const existing = providers.find(p => p.id === form.id)
@@ -731,11 +678,27 @@ function ProviderDialog({ providers, runtime, onClose, onSaved }: { providers: P
   }
   return <Modal title="模型与设置" subtitle="选择适合这次研究的模型，或连接你自己的本地服务。" onClose={onClose} wide locked={busy}><div className="provider-layout"><aside className="provider-list"><div className="section-eyebrow">已配置的连接</div>{providers.map(provider => <button key={provider.id} className={provider.id === form.id ? 'active' : ''} onClick={() => { setForm({ ...provider, api_key: '' }); setError(''); setSuccess(''); setDeleteConfirm(false) }} disabled={busy}><span className="provider-avatar">{provider.kind === 'ollama' ? 'O' : provider.kind === 'anthropic' ? 'A' : 'AI'}</span><span><strong>{provider.name}</strong><small>{provider.is_default ? '默认连接' : provider.kind}</small></span></button>)}<button className="new-provider" onClick={() => { setForm({ ...emptyProvider(), is_default: !providers.length }); setError(''); setSuccess(''); setDeleteConfirm(false) }} disabled={busy}><Plus size={16} />添加连接</button></aside><form className="provider-form form" onSubmit={submit}><div className="form-two-columns"><label>连接名称<input required value={form.name} onChange={e => field('name', e.target.value)} placeholder="我的模型服务" /></label><label>服务类型<select value={form.kind} onChange={e => chooseKind(e.target.value as Provider['kind'])}><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option><option value="ollama">Ollama</option></select></label></div><label>服务地址<input required type="url" value={form.base_url} onChange={e => field('base_url', e.target.value)} spellCheck={false} /></label><label>API 密钥<span className="optional">{existing?.has_key ? '已配置，留空保留' : form.kind === 'ollama' ? '本地服务可留空' : ''}</span><input type="password" autoComplete="new-password" value={form.api_key} onChange={e => field('api_key', e.target.value)} placeholder={existing?.has_key ? '留空以保留现有密钥' : '输入服务提供商的 API 密钥'} /></label><div className="key-storage-note"><KeyRound size={14} /><span>{runtime?.key_storage === 'encrypted' ? '密钥由系统加密后保存在当前设备。' : '当前环境未启用系统加密，密钥只保留到应用退出。'}</span></div><div className="form-two-columns"><label>对话模型<input required value={form.chat_model} onChange={e => field('chat_model', e.target.value)} placeholder="填写准确的模型名称" spellCheck={false} /></label><label>向量模型<span className="optional">选填</span><input value={form.embedding_model} onChange={e => field('embedding_model', e.target.value)} placeholder={form.kind === 'anthropic' ? '该服务不提供向量模型' : '用于语义检索的模型'} spellCheck={false} /></label></div><p className="form-hint">向量模型用于语义索引。未配置时仍可使用文本检索；更换向量模型后需要重新建立索引。</p>
     <label>单资料对话模型窗口（token）<span className="optional">选填</span><input type="number" min={2048} max={1048576} step={1} value={form.source_chat_context_tokens ?? ''} placeholder={form.kind === 'ollama' ? '4096（默认）' : '8192（默认）'} onChange={e => field('source_chat_context_tokens', e.target.value === '' ? null : e.target.valueAsNumber)} /></label>
-    <p className="form-hint">按模型实际窗口填写；仅影响单资料对话。较长原文会截断并提示。</p><label className="check-label"><input type="checkbox" checked={form.is_default} onChange={e => field('is_default', e.target.checked)} />作为默认模型连接</label><p className="form-hint privacy-hint">选择云端模型时，回答所需的资料片段会发送到对应的模型服务。</p>{error && <ErrorBox>{error}</ErrorBox>}{success && <p className="success-message"><CheckCircle2 size={15} />{success}</p>}<div className="modal-actions">{form.id && <button type="button" className="text-button danger" disabled={busy} onClick={() => void remove()}><Trash2 size={14} />{deleteConfirm ? '再次点击确认删除' : '删除连接'}</button>}<span className="flex-spacer" /><button className="button primary" disabled={busy}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存配置</>}</button></div></form></div></Modal>
+    <p className="form-hint">按模型实际窗口填写；仅影响单资料对话。较长原文会截断并提示。</p><label className="check-label"><input type="checkbox" checked={form.is_default} onChange={e => field('is_default', e.target.checked)} />作为默认模型连接</label><p className="form-hint privacy-hint">选择云端模型时，回答所需的资料片段会发送到对应的模型服务。</p>{error && <ErrorBox>{error}</ErrorBox>}{success && <p className="success-message"><CheckCircle2 size={15} />{success}</p>}<div className="modal-actions">{form.id && <button type="button" className="text-button danger" disabled={busy} onClick={() => void remove()}><Trash2 size={14} />{deleteConfirm ? '再次点击确认删除' : '删除连接'}</button>}<span className="flex-spacer" /><button className="button primary" disabled={busy}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存配置</>}</button></div></form></div>{importSettings}</Modal>
 }
 
 function SourceSnapshot({ citation }: { citation: SourceCitation }) {
   return <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong>{citation.page !== null && <span>第 {citation.page} 页</span>}</div><blockquote>{citation.content}</blockquote></div>
+}
+
+function LibraryInsights({ sourceId }: { sourceId: string }) {
+  const [entries, setEntries] = useState<SourceInsight[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    request<SourceInsight[]>('GET', `/api/sources/${sourceId}/insights`).then(items => { if (live) setEntries(items) })
+      .catch(cause => { if (live) setError(errorMessage(cause)) })
+    return () => { live = false }
+  }, [sourceId])
+  if (error) return <ErrorBox>{error}</ErrorBox>
+  if (!entries) return <Spinner label="正在读取洞见…" />
+  return <div className="reader-content">{entries.length ? entries.map(item => <details key={item.id} className="reader-chunk">
+    <summary><strong>{item.title}</strong></summary><Markdown>{item.content}</Markdown>
+  </details>) : <p className="form-hint">这份资料还没有洞见。</p>}</div>
 }
 
 function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
@@ -753,7 +716,7 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
     <div className="reader-toolbar"><span>{view === 'insights' ? '资料洞见' : view === 'chat' ? '单资料对话' : '原文内容'}</span><div className="segmented">
       <button aria-pressed={view === 'chunks'} className={view === 'chunks' ? 'active' : ''} onClick={() => setView('chunks')}>分段</button>
       <button aria-pressed={view === 'full'} className={view === 'full' ? 'active' : ''} onClick={() => setView('full')}>全文</button>
-      {notebookId && <button aria-pressed={view === 'insights'} className={view === 'insights' ? 'active' : ''} onClick={() => setView('insights')}>洞见</button>}
+      <button aria-pressed={view === 'insights'} className={view === 'insights' ? 'active' : ''} onClick={() => setView('insights')}>洞见</button>
       {notebookId && <button aria-pressed={view === 'chat'} className={view === 'chat' ? 'active' : ''} onClick={() => { setChatOpened(true); setView('chat') }}>资料对话</button>}
     </div></div>
     {chatOpened && notebookId && <div className="reader-content" hidden={view !== 'chat'}><SourceChat key={`${notebookId}:${sourceId}`} notebookId={notebookId} sourceId={sourceId} providers={providers}
@@ -761,6 +724,7 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
       hasLiveExcerpt={text => detail.content.startsWith(text)}
       openOriginal={item => { if (item.kind === 'insight' && item.insight_id) { setFocusedInsight(item.insight_id); setView('insights') } else { setView('full') } }} /></div>}
     {view === 'chat' && notebookId ? null : view === 'insights' && notebookId ? <SourceInsights key={`${notebookId}:${focusedInsight ?? ''}`} notebookId={notebookId} sourceId={sourceId} initialInsightId={focusedInsight} providers={providers} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
+      : view === 'insights' ? <LibraryInsights sourceId={sourceId} />
       : <div className="reader-content">{view === 'full' ? <div className="source-full-text">{detail.content}</div> : detail.chunks.map(chunk => <section className={`reader-chunk ${chunk.id === focusId ? 'highlighted' : ''}`} id={`reader-${chunk.id}`} key={chunk.id}><div className="chunk-label"><span>{chunk.page !== null ? `第 ${chunk.page} 页` : '文本资料'}</span><small>片段 {chunk.ordinal + 1}</small></div><p>{chunk.content}</p></section>)}</div>}
   </>}{!detail && citation && <SourceSnapshot citation={citation} />}</div></Modal>
 }

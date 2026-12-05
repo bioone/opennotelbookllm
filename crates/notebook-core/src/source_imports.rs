@@ -1,0 +1,677 @@
+//! Initial source imports stage work outside every library and notebook view.
+mod assets;
+mod files;
+pub(crate) use assets::reconcile;
+
+use crate::{
+    ApiError, AppState, Result, api, id, insights, jobs, now, providers, retrieval, store,
+};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{collections::HashSet, sync::Arc};
+use tokio::sync::oneshot;
+
+const MAX_ITEMS: usize = 50;
+const MAX_RETAINED_INPUTS: i64 = 100;
+const KIND: &str = "source_import";
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/source-imports", get(history).post(start))
+        .route(
+            "/api/source-imports/{id}/file",
+            get(files::file_input).post(files::finish_file),
+        )
+        .route(
+            "/api/source-import-settings",
+            get(settings).patch(update_settings),
+        )
+}
+
+pub(crate) fn migrate(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "CREATE TABLE source_imports (
+            job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            batch_id TEXT NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL,
+            input TEXT, asset_name TEXT
+         );
+         CREATE INDEX idx_source_import_batch ON source_imports(batch_id,position);
+         CREATE INDEX idx_source_import_asset ON source_imports(asset_name) WHERE asset_name IS NOT NULL;
+         CREATE TABLE source_import_settings (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            embedding TEXT NOT NULL CHECK(embedding IN ('ask','always','never'))
+         );
+         INSERT INTO source_import_settings(id,embedding) VALUES(1,'ask');
+         UPDATE schema_meta SET version=9;",
+    )?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Submission {
+    items: Vec<Input>,
+    #[serde(default)]
+    notebook_ids: Vec<String>,
+    #[serde(default)]
+    transformation_ids: Vec<String>,
+    #[serde(default)]
+    embed: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Input {
+    Text {
+        title: String,
+        content: String,
+    },
+    Web {
+        url: String,
+        title: Option<String>,
+    },
+    File {
+        name: String,
+        asset: String,
+        title: Option<String>,
+    },
+    UnreadableFile {
+        name: String,
+    },
+}
+
+impl Input {
+    fn normalize(&mut self, batch: bool, directory: &std::path::Path) -> Result<String> {
+        match self {
+            Self::Text { title, content } => {
+                valid_title(title)?;
+                if content.trim().is_empty()
+                    || content.contains('\0')
+                    || content.chars().count() > 8_000_000
+                {
+                    return Err(ApiError::validation("请输入不超过 800 万字符的有效正文"));
+                }
+                Ok(title.clone())
+            }
+            Self::Web { url, title } => {
+                if url.len() > 8192 || url.chars().any(char::is_control) {
+                    return Err(ApiError::validation("网页地址无效或过长"));
+                }
+                let mut parsed = url::Url::parse(url.trim())
+                    .map_err(|_| ApiError::validation("网页地址无效"))?;
+                providers::validate_web_url(&parsed)?;
+                parsed.set_fragment(None);
+                *url = parsed.to_string();
+                if batch {
+                    *title = None;
+                }
+                if let Some(title) = title {
+                    valid_title(title)?;
+                }
+                Ok(title.clone().unwrap_or_else(|| web_label(&parsed)))
+            }
+            Self::File { name, asset, title } => {
+                assets::Asset::parse(asset)?.staged(directory)?;
+                valid_title(name)?;
+                if batch {
+                    *title = None;
+                }
+                if let Some(title) = title {
+                    valid_title(title)?;
+                }
+                Ok(title.clone().unwrap_or_else(|| name.clone()))
+            }
+            Self::UnreadableFile { .. } => Err(ApiError::validation(
+                "无法读取文件；请选择不超过 50 MB 的 PDF、TXT 或 Markdown 后重试",
+            )),
+        }
+    }
+
+    fn asset(&self) -> Option<&str> {
+        match self {
+            Self::File { asset, .. } => Some(asset),
+            _ => None,
+        }
+    }
+
+    fn error_label(&self, position: usize) -> String {
+        match self {
+            Self::File { name, .. } | Self::UnreadableFile { name }
+                if valid_title(name).is_ok() =>
+            {
+                name.clone()
+            }
+            _ => format!("资料 {}", position + 1),
+        }
+    }
+}
+
+fn valid_title(title: &str) -> Result<()> {
+    if title.trim().is_empty() || title.contains('\0') || title.chars().count() > 500 {
+        return Err(ApiError::validation(
+            "资料标题须为 1 至 500 个字符，不能包含空字符",
+        ));
+    }
+    Ok(())
+}
+
+fn web_label(url: &url::Url) -> String {
+    format!("{}{}", url.host_str().unwrap_or("网页资料"), url.path())
+        .chars()
+        .take(500)
+        .collect()
+}
+
+async fn history(State(state): State<AppState>) -> Result<Json<Vec<Value>>> {
+    Ok(Json(state.db(|db| store::list_import_jobs(db)).await?))
+}
+
+#[derive(Deserialize, Serialize)]
+struct Recipe {
+    notebooks: Vec<String>,
+    template_ids: Vec<String>,
+    provider_ids: Vec<String>,
+    embedding_provider_id: Option<String>,
+}
+
+struct Models {
+    runs: insights::Runs,
+    embedding: Option<providers::ProviderSnapshot>,
+}
+
+impl Recipe {
+    async fn prepare(&mut self, state: &AppState) -> Result<insights::Runs> {
+        let runs =
+            insights::prepare(state, self.template_ids.clone(), None, &self.provider_ids).await?;
+        self.provider_ids = runs
+            .iter()
+            .map(|(_, provider)| jobs::resolved_provider_id(provider))
+            .collect::<Result<_>>()?;
+        Ok(runs)
+    }
+
+    async fn resume(&mut self, state: &AppState) -> Result<Arc<Models>> {
+        let embedding = if let Some(model_id) = &self.embedding_provider_id {
+            let provider = providers::snapshot(state, Some(model_id.clone())).await?;
+            jobs::check_embedding_model(&provider)?;
+            Some(provider)
+        } else {
+            None
+        };
+        Ok(Arc::new(Models {
+            runs: self.prepare(state).await?,
+            embedding,
+        }))
+    }
+}
+
+fn validate_ids(ids: &[String], limit: usize) -> Result<()> {
+    let mut seen = HashSet::new();
+    if ids.len() > limit
+        || ids.iter().any(|id| {
+            id.trim().is_empty() || id.len() > 100 || id.contains('\0') || !seen.insert(id)
+        })
+    {
+        return Err(ApiError::validation(
+            "所选笔记本或模板数量超限，或存在无效、重复的 ID",
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum EmbeddingMode {
+    Ask,
+    Always,
+    Never,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Settings {
+    default_embedding_option: EmbeddingMode,
+}
+
+fn embedding_mode(db: &Connection) -> Result<EmbeddingMode> {
+    let value: String = db.query_row(
+        "SELECT embedding FROM source_import_settings WHERE id=1",
+        [],
+        |row| row.get(0),
+    )?;
+    match value.as_str() {
+        "ask" => Ok(EmbeddingMode::Ask),
+        "always" => Ok(EmbeddingMode::Always),
+        "never" => Ok(EmbeddingMode::Never),
+        _ => Err(ApiError::internal("导入 embedding 设置无效")),
+    }
+}
+
+async fn settings(State(state): State<AppState>) -> Result<Json<Settings>> {
+    Ok(Json(Settings {
+        default_embedding_option: state.db(|db| embedding_mode(db)).await?,
+    }))
+}
+
+async fn update_settings(
+    State(state): State<AppState>,
+    Json(settings): Json<Settings>,
+) -> Result<Json<Settings>> {
+    let value = match settings.default_embedding_option {
+        EmbeddingMode::Ask => "ask",
+        EmbeddingMode::Always => "always",
+        EmbeddingMode::Never => "never",
+    };
+    state
+        .db(move |db| {
+            db.execute(
+                "UPDATE source_import_settings SET embedding=?1 WHERE id=1",
+                [value],
+            )?;
+            Ok(())
+        })
+        .await?;
+    Ok(Json(settings))
+}
+
+async fn new_embedding(
+    state: &AppState,
+    choice: Option<bool>,
+) -> Result<Option<providers::ProviderSnapshot>> {
+    let required = match state.db(|db| embedding_mode(db)).await? {
+        EmbeddingMode::Never => return Ok(None),
+        EmbeddingMode::Always => true,
+        EmbeddingMode::Ask if choice == Some(false) => return Ok(None),
+        EmbeddingMode::Ask => choice == Some(true),
+    };
+    let model = async {
+        let provider = providers::snapshot(state, None).await?;
+        jobs::check_embedding_model(&provider)?;
+        Ok::<_, ApiError>(provider)
+    }
+    .await;
+    match model {
+        Ok(provider) => Ok(Some(provider)),
+        Err(error) if !required && error.code == "validation" => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) fn verify_notebooks(db: &Connection, notebooks: &[String]) -> Result<()> {
+    if notebooks.is_empty() {
+        return Ok(());
+    }
+    let available: i64 = db.query_row(
+        "SELECT COUNT(*) FROM notebooks WHERE id IN (SELECT value FROM json_each(?1))",
+        [serde_json::to_string(notebooks)?],
+        |row| row.get(0),
+    )?;
+    if available != notebooks.len() as i64 {
+        return Err(ApiError::missing("选择的笔记本"));
+    }
+    Ok(())
+}
+
+async fn start(
+    State(state): State<AppState>,
+    Json(body): Json<Submission>,
+) -> Result<(StatusCode, Json<Vec<Value>>)> {
+    if body.items.is_empty() || body.items.len() > MAX_ITEMS {
+        return Err(ApiError::validation("一次请选择 1 至 50 份资料"));
+    }
+    validate_ids(&body.notebook_ids, 100)?;
+    validate_ids(&body.transformation_ids, insights::MAX_TEMPLATES_PER_JOB)?;
+
+    let (sender, receiver) = oneshot::channel();
+    tokio::spawn(async move {
+        let _ = sender.send(admit(&state, body).await);
+    });
+    let receipts = receiver
+        .await
+        .map_err(|_| ApiError::internal("资料导入在入队时中断"))??;
+    Ok((StatusCode::ACCEPTED, Json(receipts)))
+}
+
+async fn admit(state: &AppState, body: Submission) -> Result<Vec<Value>> {
+    let embedding = new_embedding(state, body.embed).await?;
+    let mut recipe = Recipe {
+        notebooks: body.notebook_ids,
+        template_ids: body.transformation_ids,
+        provider_ids: Vec::new(),
+        embedding_provider_id: embedding
+            .as_ref()
+            .map(jobs::resolved_provider_id)
+            .transpose()?,
+    };
+    let models = Arc::new(Models {
+        runs: recipe.prepare(state).await?,
+        embedding,
+    });
+    let notebooks = recipe.notebooks.clone();
+    let directory = state.assets.clone();
+    let receipts = state.db(move |db| {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        verify_notebooks(&tx, &recipe.notebooks)?;
+        let retained: i64 = tx.query_row("SELECT COUNT(*) FROM source_imports WHERE input IS NOT NULL", [], |r| r.get(0))?;
+        if retained + body.items.len() as i64 > MAX_RETAINED_INPUTS {
+            return Err(jobs::conflict("导入暂存达到上限；请等待正在处理的资料，或在导入记录中丢弃不再需要的失败项"));
+        }
+        let batch = id();
+        let encoded = serde_json::to_string(&recipe)?;
+        let mut receipts = Vec::with_capacity(body.items.len());
+        let multiple = body.items.len() > 1;
+        for (i, mut item) in body.items.into_iter().enumerate() {
+            let job = id();
+            let normalized = item.normalize(multiple, &directory);
+            let phase = if normalized.is_ok() && item.asset().is_some() { "extract" } else { "queued" };
+            insert_job(&tx, &job, phase, &encoded, None)?;
+            let (label, input, asset) = match normalized {
+                Ok(label) => {
+                    if let Some(asset) = item.asset() {
+                        let reserved: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM source_imports WHERE asset_name=?1)", [asset], |r| r.get(0))?;
+                        if reserved { return Err(jobs::conflict("文件副本已用于另一个导入")); }
+                    }
+                    (label, Some(serde_json::to_string(&item)?), item.asset())
+                },
+                Err(error) => {
+                    store::set_job(&tx, &job, "failed", Some(&error.message))?;
+                    (item.error_label(i), None, None)
+                }
+            };
+            tx.execute("INSERT INTO source_imports(job_id,batch_id,position,label,input,asset_name) VALUES(?1,?2,?3,?4,?5,?6)",
+                params![job,batch,i as i64,label,input,asset])?;
+            receipts.push(store::job(&tx, &job)?);
+        }
+        tx.commit()?;
+        Ok(receipts)
+    }).await?;
+    for receipt in &receipts {
+        if receipt["status"] == "queued" && receipt["phase"] == "queued" {
+            launch(state, receipt, &notebooks, &models, None);
+        }
+    }
+    Ok(receipts)
+}
+
+fn insert_job(
+    db: &Connection,
+    job: &str,
+    phase: &str,
+    recipe: &str,
+    parent: Option<&str>,
+) -> Result<()> {
+    db.execute(
+        "INSERT INTO jobs(id,kind,status,phase,created_at,updated_at,recipe,retry_of)
+        VALUES(?1,?2,'queued',?3,?4,?4,?5,?6)",
+        params![job, KIND, phase, now(), recipe, parent],
+    )?;
+    Ok(())
+}
+
+pub(crate) async fn retry(state: AppState, parent: String) -> Result<(StatusCode, Json<Value>)> {
+    let (sender, receiver) = oneshot::channel();
+    tokio::spawn(async move {
+        let _ = sender.send(readmit(&state, parent).await);
+    });
+    let receipt = receiver
+        .await
+        .map_err(|_| ApiError::internal("资料导入在重试入队时中断"))??;
+    Ok((StatusCode::ACCEPTED, Json(receipt)))
+}
+
+async fn readmit(state: &AppState, parent: String) -> Result<Value> {
+    let previous = parent.clone();
+    let (existing, encoded) = state
+        .db(move |db| {
+            if let Some(receipt) = jobs::retry_receipt(db, &previous)? {
+                return Ok((Some(receipt), None));
+            }
+            if store::job(db, &previous)?["retryable"] != true {
+                return Err(jobs::conflict("只有仍有导入内容的失败任务可重试"));
+            }
+            let lookup: (String, bool) = db.query_row(
+                "SELECT recipe,asset_name IS NOT NULL FROM jobs JOIN source_imports ON id=job_id WHERE id=?1",
+                [&previous], |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            Ok((None, Some(lookup)))
+        })
+        .await?;
+    if let Some(existing) = existing {
+        return Ok(existing);
+    }
+    let (encoded, file) = encoded.ok_or_else(|| ApiError::internal("没有保存导入参数"))?;
+    let mut recipe: Recipe = serde_json::from_str(&encoded)?;
+    let models = if file {
+        None
+    } else {
+        Some(recipe.resume(state).await?)
+    };
+    let notebooks = recipe.notebooks.clone();
+    let (receipt, inserted) = state.db(move |db| {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(receipt) = jobs::retry_receipt(&tx, &parent)? { return Ok((receipt, false)); }
+        verify_notebooks(&tx, &recipe.notebooks)?;
+        let job = id();
+        insert_job(&tx, &job, if file { "extract" } else { "queued" }, &encoded, Some(&parent))?;
+        let copied = tx.execute("INSERT INTO source_imports(job_id,batch_id,position,label,input,asset_name)
+            SELECT ?1,batch_id,position,label,input,asset_name FROM source_imports WHERE job_id=?2 AND input IS NOT NULL",
+            params![job,parent])?;
+        if copied != 1 { return Err(jobs::conflict("导入内容已丢弃")); }
+        discard_input(&tx, &parent)?;
+        let receipt = store::job(&tx, &job)?;
+        tx.commit()?;
+        Ok((receipt, true))
+    }).await?;
+    if inserted && let Some(models) = models {
+        launch(state, &receipt, &notebooks, &models, None);
+    }
+    Ok(receipt)
+}
+
+pub(crate) fn discard_input(db: &Connection, job: &str) -> Result<()> {
+    db.execute(
+        "UPDATE source_imports SET input=NULL WHERE job_id=?1",
+        [job],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn forget_attempt(db: &Connection, job: &str) -> Result<Option<String>> {
+    let asset = db.query_row("SELECT asset_name FROM source_imports WHERE job_id=?1 AND input IS NOT NULL AND asset_name IS NOT NULL",
+        [job], |r| r.get(0)).optional()?;
+    discard_input(db, job)?;
+    Ok(asset)
+}
+
+pub(crate) fn forget_asset(directory: &std::path::Path, name: &str) {
+    if let Ok(asset) = assets::Asset::parse(name) {
+        asset.forget(directory);
+    }
+}
+
+fn launch(
+    state: &AppState,
+    receipt: &Value,
+    notebooks: &[String],
+    models: &Arc<Models>,
+    extracted: Option<Vec<store::Page>>,
+) {
+    let state = state.clone();
+    let job = receipt["id"].as_str().expect("receipt has id").to_owned();
+    let ticket = jobs::Ticket::import(job, notebooks.to_vec());
+    let notebooks = notebooks.to_vec();
+    let models = Arc::clone(models);
+    tokio::spawn(async move {
+        if let Err(error) = run(&state, &ticket, notebooks, models, extracted).await {
+            let job = ticket.id;
+            if let Err(write_error) = state
+                .db(move |db| store::set_job(db, &job, "failed", Some(&error.message)))
+                .await
+            {
+                eprintln!("could not record import failure: {write_error}");
+            }
+        }
+    });
+}
+
+async fn run(
+    state: &AppState,
+    ticket: &jobs::Ticket,
+    notebooks: Vec<String>,
+    models: Arc<Models>,
+    extracted: Option<Vec<store::Page>>,
+) -> Result<()> {
+    let _slot = state
+        .job_slots
+        .acquire()
+        .await
+        .map_err(|_| ApiError::internal("后台任务队列不可用"))?;
+    if !jobs::claim(state, ticket).await? {
+        return Ok(());
+    }
+    let pending = ticket.clone();
+    let input = state
+        .db(move |db| {
+            if !pending.check(db, "running")? {
+                return Ok(None);
+            }
+            let encoded: String = db.query_row(
+                "SELECT input FROM source_imports WHERE job_id=?1",
+                [&pending.id],
+                |r| r.get(0),
+            )?;
+            Ok(Some(serde_json::from_str::<Input>(&encoded)?))
+        })
+        .await?;
+    let Some(input) = input else { return Ok(()) };
+    let (title, pages, kind, url, asset) = match input {
+        Input::Text { title, content } => (title, one_page(content), "text", None, None),
+        Input::Web { url, title } => {
+            if !ticket.phase(state, "fetch", 0, 1).await? {
+                return Ok(());
+            }
+            let fetched = tokio::time::timeout(
+                std::time::Duration::from_secs(60),
+                providers::fetch_web_source(&url),
+            )
+            .await
+            .map_err(|_| ApiError::provider("网页导入超时，请检查链接后重试"))??;
+            let title = title
+                .or_else(|| {
+                    fetched
+                        .title
+                        .map(|t| {
+                            t.chars()
+                                .filter(|c| !c.is_control())
+                                .take(500)
+                                .collect::<String>()
+                        })
+                        .filter(|t| !t.trim().is_empty())
+                })
+                .unwrap_or_else(|| {
+                    url::Url::parse(&fetched.url)
+                        .map(|url| web_label(&url))
+                        .unwrap_or_else(|_| "网页资料".into())
+                });
+            (
+                title,
+                one_page(fetched.text),
+                "web",
+                Some(fetched.url),
+                None,
+            )
+        }
+        Input::File { name, asset, title } => {
+            let asset = assets::Asset::parse(&asset)?;
+            let pages = extracted.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?;
+            (title.unwrap_or(name), pages, asset.kind, None, Some(asset))
+        }
+        Input::UnreadableFile { .. } => return Err(ApiError::internal("无可处理的文件")),
+    };
+    api::validate_pages(&pages)?;
+    let chunks = models
+        .embedding
+        .as_ref()
+        .map(|_| retrieval::chunk_pages("", &title, &pages));
+    let transform_steps = models.runs.len();
+    let total = transform_steps
+        + chunks
+            .as_ref()
+            .map_or(0, |chunks| chunks.len().div_ceil(jobs::EMBED_BATCH));
+    let generated = if transform_steps == 0 {
+        Vec::new()
+    } else {
+        let content = pages
+            .iter()
+            .map(|page| page.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let prompt = insights::prompt_input(&title, &content)?;
+        let Some(output) =
+            insights::collect(state, ticket, models.runs.clone(), prompt, total).await?
+        else {
+            return Ok(());
+        };
+        output
+    };
+    let embeddings = if let (Some(provider), Some(chunks)) = (&models.embedding, chunks) {
+        let Some(vectors) =
+            jobs::collect_embeddings(state, ticket, provider, &chunks, transform_steps, total)
+                .await?
+        else {
+            return Ok(());
+        };
+        Some((providers::fingerprint(provider), chunks, vectors))
+    } else {
+        None
+    };
+    if !ticket.phase(state, "publish", total, total).await? {
+        return Ok(());
+    }
+    let ticket = ticket.clone();
+    let directory = state.assets.clone();
+    state.db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if !ticket.check(&tx, "running")? { return Ok(()); }
+            let job = ticket.id;
+            let db = &tx;
+            let (source, created) =
+                store::insert_library_source_with_id(db, None, &title, kind, pages, url, asset.as_ref().map(|asset| asset.source_id.clone()))?;
+            let source_id = source["id"]
+                .as_str()
+                .ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))?;
+            for notebook in notebooks {
+                store::attach_source(db, &notebook, source_id)?;
+            }
+            if let Some((fingerprint, staged, vectors)) = embeddings {
+                let published = store::source_chunks(db, source_id)?;
+                if !staged
+                    .iter()
+                    .map(|c| (&c.content_hash, c.page, c.ordinal, c.start_char, c.end_char))
+                    .eq(published
+                        .iter()
+                        .map(|c| (&c.content_hash, c.page, c.ordinal, c.start_char, c.end_char)))
+                {
+                    return Err(jobs::conflict("资料的片段版本不同，无法保存本次导入索引"));
+                }
+                jobs::insert_embeddings(db, &fingerprint, &published, vectors)?;
+            }
+            insights::insert_generated(db, &job, source_id, generated)?;
+            discard_input(db, &job)?;
+            let original = asset.as_ref().filter(|_| created).map(|asset| asset.install(&directory)).transpose()?;
+            let result = json!({"source_id":source_id,"created":created}).to_string();
+            db.execute("UPDATE jobs SET source_id=?1,status='completed',phase='done',result=?2,updated_at=?3 WHERE id=?4",
+                params![source_id,result,now(),job])?;
+            tx.commit()?;
+            if let Some(original) = original { original.commit(); }
+            if let Some(asset) = asset { asset.forget(&directory); }
+            Ok(())
+        })
+        .await
+}
+
+fn one_page(text: String) -> Vec<store::Page> {
+    vec![store::Page { page: None, text }]
+}

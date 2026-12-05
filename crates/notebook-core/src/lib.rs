@@ -6,6 +6,7 @@ mod jobs;
 pub mod providers;
 pub mod retrieval;
 mod source_chat;
+mod source_imports;
 mod source_library;
 pub mod store;
 pub mod transfer;
@@ -113,6 +114,7 @@ impl AppState {
         store::initialize(&connection)?;
         let assets = path.with_file_name("assets");
         source_library::retry_file_cleanup(&connection, &assets)?;
+        source_imports::reconcile(&connection, &assets)?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())

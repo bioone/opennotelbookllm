@@ -87,7 +87,11 @@ class CoreProcess {
       throw new Error('无法连接 Rust 核心，请重新启动应用。')
     }
     const payload = await response.json().catch(() => ({error: '后端返回了无效数据。'}))
-    if (!response.ok) throw new Error(payload.error || `请求失败（${response.status}）。`)
+    if (!response.ok) {
+      const error = new Error(payload.error || `请求失败（${response.status}）。`)
+      error.status = response.status
+      throw error
+    }
     return payload
   }
 

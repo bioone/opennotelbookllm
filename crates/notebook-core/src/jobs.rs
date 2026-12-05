@@ -1,7 +1,7 @@
 //! Persistent receipts for source work. Only an explicit submission can start paid work.
 use crate::{
     ApiError, AppState, Result, id, insights, now, optional_text, providers, required,
-    source_library, store,
+    source_imports, source_library, store,
 };
 use axum::{
     Json, Router,
@@ -44,7 +44,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn conflict(message: &str) -> ApiError {
+pub(crate) fn conflict(message: &str) -> ApiError {
     ApiError {
         status: StatusCode::CONFLICT,
         code: "conflict",
@@ -119,17 +119,7 @@ impl Recipe {
         match self {
             Self::Embed { provider_id } => {
                 let provider = providers::snapshot(state, provider_id.clone()).await?;
-                if provider["embedding_model"]
-                    .as_str()
-                    .is_none_or(|m| m.trim().is_empty())
-                {
-                    return Err(ApiError::validation("请先为模型服务配置 embedding 模型"));
-                }
-                if provider["kind"] == "anthropic" {
-                    return Err(ApiError::validation(
-                        "Anthropic 不提供此 embedding 接口，请选择 OpenAI 兼容服务或 Ollama",
-                    ));
-                }
+                check_embedding_model(&provider)?;
                 *provider_id = Some(resolved_provider_id(&provider)?);
                 Ok(Work::Embed(provider))
             }
@@ -162,11 +152,26 @@ impl Recipe {
     }
 }
 
-fn resolved_provider_id(provider: &providers::ProviderSnapshot) -> Result<String> {
+pub(crate) fn resolved_provider_id(provider: &providers::ProviderSnapshot) -> Result<String> {
     provider["id"]
         .as_str()
         .map(str::to_owned)
         .ok_or_else(|| ApiError::internal("任务的模型连接缺少 ID"))
+}
+
+pub(crate) fn check_embedding_model(provider: &providers::ProviderSnapshot) -> Result<()> {
+    if provider["embedding_model"]
+        .as_str()
+        .is_none_or(|m| m.trim().is_empty())
+    {
+        return Err(ApiError::validation("请先为模型服务配置 embedding 模型"));
+    }
+    if provider["kind"] == "anthropic" {
+        return Err(ApiError::validation(
+            "Anthropic 不提供此 embedding 接口，请选择 OpenAI 兼容服务或 Ollama",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) async fn submit_insight(
@@ -241,10 +246,31 @@ async fn detail(State(state): State<AppState>, Path(id): Path<String>) -> Result
 }
 
 async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    Ok(Json(state.db(move |db| {
-        db.execute("UPDATE jobs SET status='cancelled',updated_at=?1 WHERE id=?2 AND status IN ('queued','running')", params![now(),id])?;
-        store::job(db, &id)
-    }).await?))
+    let directory = state.assets.clone();
+    Ok(Json(
+        state
+            .db(move |db| {
+                let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                let changed = tx.execute(
+                    "UPDATE jobs SET status='cancelled',updated_at=?1 WHERE id=?2 AND (
+            status IN ('queued','running') OR (kind='source_import' AND status='failed' AND
+            EXISTS(SELECT 1 FROM source_imports WHERE job_id=?2 AND input IS NOT NULL)))",
+                    params![now(), id],
+                )?;
+                let asset = if changed != 0 {
+                    source_imports::forget_attempt(&tx, &id)?
+                } else {
+                    None
+                };
+                let receipt = store::job(&tx, &id)?;
+                tx.commit()?;
+                if let Some(asset) = asset {
+                    source_imports::forget_asset(&directory, &asset);
+                }
+                Ok(receipt)
+            })
+            .await?,
+    ))
 }
 
 async fn retry(
@@ -255,6 +281,10 @@ async fn retry(
     if !body.as_object().is_some_and(serde_json::Map::is_empty) {
         return Err(ApiError::validation("重试使用已保存的任务选项，不接受参数"));
     }
+    let previous = id.clone();
+    if state.db(move |db| store::job(db, &previous)).await?["kind"] == "source_import" {
+        return source_imports::retry(state, id).await;
+    }
     submit(state, Submission::Retry(id)).await
 }
 
@@ -263,7 +293,7 @@ enum Submission {
     Retry(String),
 }
 
-fn retry_receipt(db: &Connection, parent: &str) -> Result<Option<Value>> {
+pub(crate) fn retry_receipt(db: &Connection, parent: &str) -> Result<Option<Value>> {
     let child: Option<String> = db
         .query_row("SELECT id FROM jobs WHERE retry_of=?1", [parent], |row| {
             row.get(0)
@@ -356,8 +386,7 @@ async fn admit(
     let work = recipe.prepare(state, &target).await?;
     let ticket = Ticket {
         id: id(),
-        target,
-        scope,
+        guard: Guard::Source(target, scope),
     };
     let pending = ticket.clone();
     let (receipt, inserted) = state.db(move |db| {
@@ -365,17 +394,18 @@ async fn admit(
         if let Some(parent) = &retry_of && let Some(receipt) = retry_receipt(&tx, parent)? {
             return Ok((receipt, false));
         }
-        pending.target.verify(&tx, &pending.scope)?;
+        let Guard::Source(ref target, ref scope) = pending.guard else { unreachable!() };
+        target.verify(&tx, scope)?;
         let kind = recipe.kind();
         let active: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM jobs WHERE source_id=?1 AND kind=?2 AND status IN ('queued','running'))",
-            params![pending.target.source_id,kind], |row| row.get(0),
+            params![target.source_id,kind], |row| row.get(0),
         )?;
         if active { return Err(conflict("这份资料已有进行中的同类任务")); }
         tx.execute(
             "INSERT INTO jobs(id,kind,status,phase,source_id,notebook_id,created_at,updated_at,recipe,scope,retry_of)
              VALUES(?1,?2,'queued','queued',?3,?4,?5,?5,?6,?7,?8)",
-            params![pending.id,kind,pending.target.source_id,pending.target.notebook_id,now(),serde_json::to_string(&recipe)?,pending.scope,retry_of],
+            params![pending.id,kind,target.source_id,target.notebook_id,now(),serde_json::to_string(&recipe)?,scope,retry_of],
         )?;
         let receipt = store::job(&tx, &pending.id)?;
         tx.commit()?;
@@ -387,16 +417,38 @@ async fn admit(
 #[derive(Clone)]
 pub(crate) struct Ticket {
     pub(crate) id: String,
-    target: Target,
-    scope: String,
+    guard: Guard,
+}
+
+#[derive(Clone)]
+enum Guard {
+    Source(Target, String),
+    Import(Vec<String>),
 }
 
 impl Ticket {
+    pub(crate) fn import(id: String, notebooks: Vec<String>) -> Self {
+        Self {
+            id,
+            guard: Guard::Import(notebooks),
+        }
+    }
+
+    fn source(&self) -> &Target {
+        let Guard::Source(ref target, _) = self.guard else {
+            unreachable!()
+        };
+        target
+    }
+
     pub(crate) fn check(&self, db: &Connection, status: &str) -> Result<bool> {
         if store::job(db, &self.id)?["status"] != status {
             return Ok(false);
         }
-        self.target.verify(db, &self.scope)?;
+        match &self.guard {
+            Guard::Source(target, scope) => target.verify(db, scope)?,
+            Guard::Import(notebooks) => source_imports::verify_notebooks(db, notebooks)?,
+        }
         Ok(true)
     }
 
@@ -456,11 +508,11 @@ async fn execute(state: &AppState, ticket: &Ticket, work: Work) -> Result<()> {
                 state,
                 ticket,
                 ticket
-                    .target
+                    .source()
                     .notebook_id
                     .as_deref()
                     .ok_or_else(|| ApiError::missing("笔记本"))?,
-                &ticket.target.source_id,
+                &ticket.source().source_id,
                 runs,
             )
             .await
@@ -474,7 +526,7 @@ async fn execute(state: &AppState, ticket: &Ticket, work: Work) -> Result<()> {
     }
 }
 
-async fn claim(state: &AppState, ticket: &Ticket) -> Result<bool> {
+pub(crate) async fn claim(state: &AppState, ticket: &Ticket) -> Result<bool> {
     let task = ticket.clone();
     state
         .db(move |db| {
@@ -503,7 +555,7 @@ async fn run_embedding(
             if !task.check(db, "running")? {
                 return Ok(Vec::new());
             }
-            let chunks = store::source_chunks(db, &task.target.source_id)?;
+            let chunks = store::source_chunks(db, &task.source().source_id)?;
             if chunks.is_empty() {
                 return Err(ApiError::validation("这份资料没有可建立索引的正文"));
             }
@@ -513,37 +565,75 @@ async fn run_embedding(
     if chunks.is_empty() {
         return Ok(());
     }
+    let total = chunks.len().div_ceil(EMBED_BATCH);
+    let Some(embeddings) = collect_embeddings(state, ticket, provider, &chunks, 0, total).await?
+    else {
+        return Ok(());
+    };
+    if !ticket.phase(state, "publish", total, total).await? {
+        return Ok(());
+    }
+    let fingerprint = providers::fingerprint(provider);
+    ticket
+        .publish(state, move |db| {
+            insert_embeddings(db, &fingerprint, &chunks, embeddings)?;
+            Ok(None)
+        })
+        .await
+}
+
+pub(crate) const EMBED_BATCH: usize = 16;
+pub(crate) async fn collect_embeddings(
+    state: &AppState,
+    ticket: &Ticket,
+    provider: &providers::ProviderSnapshot,
+    chunks: &[crate::retrieval::Chunk],
+    offset: usize,
+    total: usize,
+) -> Result<Option<Vec<Vec<f64>>>> {
     let mut embeddings = Vec::with_capacity(chunks.len());
     let mut dimension = None;
-    let batches = chunks.chunks(16);
-    let total = batches.len();
-    for (done, batch) in batches.enumerate() {
+    for (done, batch) in chunks.chunks(EMBED_BATCH).enumerate() {
         let texts = batch.iter().map(|c| c.content.clone()).collect::<Vec<_>>();
-        if !ticket.phase(state, "provider", done, total).await? {
-            return Ok(());
+        if !ticket
+            .phase(state, "provider", done + offset, total)
+            .await?
+        {
+            return Ok(None);
         }
         let vectors = providers::embed(state, provider, &texts).await?;
-        for (chunk, vector) in batch.iter().zip(vectors) {
+        for vector in vectors {
             if dimension.is_some_and(|d| d != vector.len()) {
                 return Err(ApiError::provider(
                     "embedding 服务在同一任务中返回不同向量维度",
                 ));
             }
             dimension = Some(vector.len());
-            embeddings.push((chunk.id.clone(), vector));
+            embeddings.push(vector);
         }
     }
-    if !ticket.phase(state, "publish", total, total).await? {
-        return Ok(());
+    Ok(Some(embeddings))
+}
+
+pub(crate) fn insert_embeddings(
+    db: &Connection,
+    fingerprint: &str,
+    chunks: &[crate::retrieval::Chunk],
+    vectors: Vec<Vec<f64>>,
+) -> Result<()> {
+    if chunks.len() != vectors.len() {
+        return Err(ApiError::internal("资料片段和向量数量不一致"));
     }
-    let fingerprint = providers::fingerprint(provider);
-    ticket.publish(state, move |db| {
-        let mut insert = db.prepare("INSERT INTO embeddings(chunk_id,fingerprint,dimensions,vector) VALUES(?1,?2,?3,?4) ON CONFLICT(chunk_id,fingerprint) DO UPDATE SET dimensions=excluded.dimensions,vector=excluded.vector")?;
-        for (chunk_id, vector) in embeddings {
-            insert.execute(params![chunk_id,fingerprint,vector.len() as i64,serde_json::to_string(&vector)?])?;
-        }
-        Ok(None)
-    }).await
+    let mut insert = db.prepare("INSERT INTO embeddings(chunk_id,fingerprint,dimensions,vector) VALUES(?1,?2,?3,?4) ON CONFLICT(chunk_id,fingerprint) DO UPDATE SET dimensions=excluded.dimensions,vector=excluded.vector")?;
+    for (chunk, vector) in chunks.iter().zip(vectors) {
+        insert.execute(params![
+            chunk.id,
+            fingerprint,
+            vector.len() as i64,
+            serde_json::to_string(&vector)?
+        ])?;
+    }
+    Ok(())
 }
 
 async fn run_refresh<F, Fut>(
@@ -569,7 +659,7 @@ where
     if !ticket.phase(state, "publish", 1, 1).await? {
         return Ok(());
     }
-    let source_id = ticket.target.source_id.clone();
+    let source_id = ticket.source().source_id.clone();
     ticket
         .publish(state, move |db| {
             let changed = source_library::apply_web_text(db, &source_id, &expected, text)?;

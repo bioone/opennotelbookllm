@@ -360,16 +360,35 @@ fn public_address(ip: IpAddr) -> bool {
 /// Fetch public web sources only; providers separately permit localhost for Ollama.
 /// DNS resolution is pinned for each hop, so redirects and DNS rebinding cannot reach local services.
 pub async fn fetch_web(address: &str) -> Result<(String, String)> {
+    let fetched = fetch_web_source(address).await?;
+    Ok((fetched.text, fetched.url))
+}
+
+pub(crate) struct WebContent {
+    pub text: String,
+    pub url: String,
+    pub title: Option<String>,
+}
+
+pub(crate) fn validate_web_url(url: &Url) -> Result<()> {
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(ApiError::validation(
+            "网页资料只接受不含账户或密码的 http(s) 地址",
+        ));
+    }
+    if url.host_str().is_none() {
+        return Err(ApiError::validation("网页地址缺少域名"));
+    }
+    Ok(())
+}
+
+pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
     let mut url = Url::parse(address).map_err(|_| ApiError::validation("网页地址无效"))?;
     for _ in 0..6 {
-        if !matches!(url.scheme(), "http" | "https")
-            || !url.username().is_empty()
-            || url.password().is_some()
-        {
-            return Err(ApiError::validation(
-                "网页资料只接受不含账户或密码的 http(s) 地址",
-            ));
-        }
+        validate_web_url(&url)?;
         let host = url
             .host_str()
             .ok_or_else(|| ApiError::validation("网页地址缺少域名"))?;
@@ -426,8 +445,21 @@ pub async fn fetch_web(address: &str) -> Result<(String, String)> {
         let bytes = bounded_bytes(response, 10 * 1024 * 1024).await?;
         let raw = String::from_utf8(bytes)
             .map_err(|_| ApiError::validation("网页不是 UTF-8 编码，请复制正文后以文本导入"))?;
+        let mut title = None;
         let text = if content_type.contains("html") {
             let html = scraper::Html::parse_document(&raw);
+            let titles = scraper::Selector::parse("title").expect("static selector");
+            title = html
+                .select(&titles)
+                .next()
+                .map(|node| {
+                    node.text()
+                        .collect::<String>()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .filter(|candidate| !candidate.is_empty());
             let selector = scraper::Selector::parse("article, main").expect("static selector");
             let body = scraper::Selector::parse("body").expect("static selector");
             let selected = html
@@ -458,7 +490,11 @@ pub async fn fetch_web(address: &str) -> Result<(String, String)> {
                 "网页没有可提取正文，可能需要 JavaScript 或登录；请复制正文导入",
             ));
         }
-        return Ok((text, url.to_string()));
+        return Ok(WebContent {
+            text,
+            url: url.to_string(),
+            title,
+        });
     }
     Err(ApiError::provider("网页重定向次数过多"))
 }

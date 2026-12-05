@@ -1,0 +1,136 @@
+//! Main-process-only extraction handoff. The renderer never sees an asset key.
+use super::{KIND, Recipe, assets::Asset, launch};
+use crate::{ApiError, AppState, Result, api, now, store};
+use axum::{
+    Json,
+    extract::{Path, State},
+};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::sync::oneshot;
+
+fn waiting_file(db: &Connection, job: &str) -> Result<Option<(String, String)>> {
+    Ok(db.query_row("SELECT asset_name,recipe FROM jobs JOIN source_imports ON jobs.id=job_id
+        WHERE jobs.id=?1 AND kind=?2 AND status='queued' AND phase='extract' AND asset_name IS NOT NULL AND input IS NOT NULL",
+        params![job,KIND], |r| Ok((r.get(0)?,r.get(1)?)))
+        .optional()?)
+}
+
+pub(super) async fn file_input(
+    State(state): State<AppState>,
+    Path(job): Path<String>,
+) -> Result<Json<Option<Value>>> {
+    Ok(Json(
+        state
+            .db(move |db| Ok(waiting_file(db, &job)?.map(|(asset, _)| json!({"asset":asset}))))
+            .await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Failure {
+    Unreadable,
+    Encoding,
+    Empty,
+    TooLarge,
+    Timeout,
+    Pdf,
+}
+
+impl Failure {
+    fn message(self) -> &'static str {
+        match self {
+            Self::Unreadable => "文件副本无法读取，请重新选择文件",
+            Self::Encoding => "文本不是 UTF-8 编码，请另存为 UTF-8 后重新选择",
+            Self::Empty => "没有可提取的正文；扫描件需要 OCR，请处理后重新选择文件",
+            Self::TooLarge => "文件的大小、页数或正文超出限制，请拆分后重新选择",
+            Self::Timeout => "文件解析超时，请拆分文件后重试",
+            Self::Pdf => "PDF 无法解析；如果文件已加密，请先解密后重新选择",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FilePayload {
+    pages: Option<Vec<store::Page>>,
+    error: Option<Failure>,
+}
+
+pub(super) async fn finish_file(
+    State(state): State<AppState>,
+    Path(job): Path<String>,
+    Json(input): Json<FilePayload>,
+) -> Result<Json<Value>> {
+    let payload = match (input.pages, input.error) {
+        (Some(pages), None) => Ok(pages),
+        (None, Some(error)) => Err(ApiError::validation(error.message())),
+        _ => return Err(ApiError::validation("文件解析必须提交页面或错误")),
+    };
+    let (sender, receiver) = oneshot::channel();
+    tokio::spawn(async move {
+        let _ = sender.send(handoff(&state, job, payload).await);
+    });
+    Ok(Json(
+        receiver
+            .await
+            .map_err(|_| ApiError::internal("文件解析交接中断"))??,
+    ))
+}
+
+async fn handoff(state: &AppState, job: String, pages: Result<Vec<store::Page>>) -> Result<Value> {
+    let pending = job.clone();
+    let directory = state.assets.clone();
+    let (waiting, original) = state
+        .db(move |db| {
+            let receipt = store::job(db, &pending)?;
+            Ok((waiting_file(db, &pending)?, receipt))
+        })
+        .await?;
+    let Some((name, encoded)) = waiting else {
+        return Ok(original);
+    };
+    let mut recipe: Recipe = serde_json::from_str(&encoded)?;
+    let prepared = async {
+        let pages = pages?;
+        let asset = Asset::parse(&name)?;
+        asset.staged(&directory)?;
+        api::validate_pages(&pages)?;
+        if asset.kind == "pdf" && pages.iter().any(|p| p.page.is_none()) {
+            return Err(ApiError::validation("PDF 页面必须包含真实页码"));
+        }
+        if asset.kind != "pdf" && (pages.len() != 1 || pages[0].page.is_some()) {
+            return Err(ApiError::validation("纯文本文件不能提交虚构的页码"));
+        }
+        let models = recipe.resume(state).await?;
+        Ok::<_, ApiError>((models, pages))
+    }
+    .await;
+    let error = prepared.as_ref().err().map(|cause| cause.message.clone());
+    let (receipt, accepted) = state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let accepted = if waiting_file(&tx, &job)?.is_none() {
+                false
+            } else if let Some(error) = error {
+                store::set_job(&tx, &job, "failed", Some(&error))?;
+                false
+            } else {
+                tx.execute(
+                    "UPDATE jobs SET phase='queued',updated_at=?1 WHERE id=?2",
+                    params![now(), job],
+                )?;
+                true
+            };
+            let receipt = store::job(&tx, &job)?;
+            tx.commit()?;
+            Ok((receipt, accepted))
+        })
+        .await?;
+    if accepted && let Ok((models, pages)) = prepared {
+        launch(state, &receipt, &recipe.notebooks, &models, Some(pages));
+    }
+    Ok(receipt)
+}

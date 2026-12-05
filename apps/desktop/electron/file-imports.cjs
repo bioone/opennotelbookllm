@@ -1,0 +1,138 @@
+'use strict'
+
+const fs = require('node:fs/promises')
+const { constants } = require('node:fs')
+const { randomUUID } = require('node:crypto')
+const path = require('node:path')
+const { setTimeout: delay } = require('node:timers/promises')
+
+const MAX_BYTES = 50 * 1024 * 1024
+const EXTENSIONS = new Set(['.pdf', '.txt', '.md', '.markdown'])
+const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
+const assetKey = new RegExp(`^${UUID}\\.(pdf|txt|md|markdown)$`)
+const jobId = new RegExp(`^${UUID}$`)
+
+function extractionError(error, filename) {
+  const message = error.message || ''
+  if (/超时/.test(message)) return 'timeout'
+  if (/UTF-8/.test(message)) return 'encoding'
+  if (/没有|扫描件/.test(message)) return 'empty'
+  if (/超过|50 MB/.test(message)) return 'too_large'
+  return filename?.endsWith('.pdf') ? 'pdf' : 'unreadable'
+}
+
+function createFileImports({ dataDir, pick, extract, request }) {
+  let selection, submitting = false
+  let queue = Promise.resolve()
+  const scheduled = new Set()
+
+  async function staging(create = false) {
+    const directory = path.join(dataDir, 'import-staging')
+    if (create) await fs.mkdir(directory, { recursive: true, mode: 0o700 })
+    const expected = path.join(await fs.realpath(dataDir), 'import-staging')
+    if (!(await fs.lstat(directory)).isDirectory() || await fs.realpath(directory) !== expected) {
+      throw new Error('导入暂存目录不可用。')
+    }
+    return directory
+  }
+
+  async function pickFiles() {
+    if (submitting) throw new Error('正在保存当前选择，请稍后再试。')
+    const result = await pick()
+    if (result.canceled || !result.filePaths.length) return null
+    if (result.filePaths.length > 50) throw new Error('一次最多导入 50 个文件。')
+    selection = { id: randomUUID(), paths: result.filePaths }
+    return { id: selection.id, names: selection.paths.map(file => path.basename(file)) }
+  }
+
+  async function importFiles(id, options) {
+    if (submitting || !selection || id !== selection.id) throw new Error('文件选择已失效，请重新选择。')
+    const { notebook_ids, transformation_ids, embed, title } = options || {}
+    const validIds = (values, maximum) => Array.isArray(values) && values.length <= maximum && values.every(v => typeof v === 'string' && v.length <= 100)
+    if (!validIds(notebook_ids, 100) || !validIds(transformation_ids, 32) || typeof embed !== 'boolean' ||
+        (title !== undefined && (typeof title !== 'string' || [...title].length > 500))) throw new Error('导入选项无效。')
+    const files = selection.paths
+    submitting = true
+    const staged = []
+    try {
+      const directory = await staging(true)
+      const items = []
+      for (const filename of files) {
+        const name = path.basename(filename)
+        const extension = path.extname(filename).toLowerCase()
+        const asset = `${randomUUID()}${extension}`
+        const target = path.join(directory, asset)
+        let copied = false
+        try {
+          const info = await fs.stat(filename)
+          if (!EXTENSIONS.has(extension) || !info.isFile() || info.size > MAX_BYTES) throw new Error('unsupported file')
+          await fs.copyFile(filename, target, constants.COPYFILE_EXCL)
+          copied = true
+          if ((await fs.stat(target)).size > MAX_BYTES) throw new Error('oversize file')
+          staged.push(target)
+          items.push({ kind: 'file', asset, name, ...(files.length === 1 && title ? { title } : {}) })
+        } catch {
+          if (copied) await fs.unlink(target).catch(() => {})
+          items.push({ kind: 'unreadable_file', name })
+        }
+      }
+      const jobs = await request('POST', '/api/source-imports', { notebook_ids, transformation_ids, embed, items })
+      selection = undefined
+      for (const job of jobs) {
+        schedule(job)
+        if (job.status === 'failed' && items[job.position]?.asset) {
+          await fs.unlink(path.join(directory, items[job.position].asset)).catch(() => {})
+        }
+      }
+      return jobs
+    } catch (error) {
+      if (error.status >= 400 && error.status < 500) await Promise.all(staged.map(file => fs.unlink(file).catch(() => {})))
+      else {
+        // On a lost response, admission may have committed. Never delete its
+        // staged bytes or automatically resubmit; recover any queued handoffs.
+        selection = undefined
+        void request('GET', '/api/source-imports').then(jobs => jobs.forEach(schedule)).catch(() => {})
+      }
+      throw error
+    } finally { submitting = false }
+  }
+
+  function schedule(job) {
+    if (job?.kind !== 'source_import' || job.status !== 'queued' || job.phase !== 'extract' ||
+        !jobId.test(job.id) || scheduled.has(job.id)) return
+    scheduled.add(job.id)
+    // One detached desktop owner. Do not queue 50 extracted page arrays in
+    // memory; wait for Rust to finish each item before extracting the next.
+    queue = queue.then(() => processFile(job.id)).catch(() => {}).finally(() => scheduled.delete(job.id))
+  }
+
+  async function processFile(id) {
+    const endpoint = `/api/source-imports/${id}/file`
+    const input = await request('GET', endpoint)
+    if (!input) return // e.g. cancelled while waiting for extraction
+    let payload, filename
+    try {
+      if (!assetKey.test(input.asset)) throw new Error('invalid staged key')
+      filename = path.join(await staging(), input.asset)
+      if (!(await fs.lstat(filename)).isFile()) throw new Error('invalid staged file')
+      const extracted = await extract(filename)
+      payload = { pages: extracted.pages ?? [{ page: null, text: extracted.content }] }
+      if (Buffer.byteLength(JSON.stringify(payload)) > 32 * 1024 * 1024) payload = { error: 'too_large' }
+    } catch (error) { payload = { error: extractionError(error, filename) } }
+    let result
+    try { result = await request('POST', endpoint, payload) }
+    catch {
+      // The first handoff may have committed. This only records failure if
+      // Rust still awaits extraction; it cannot undo an accepted handoff.
+      result = await request('POST', endpoint, { error: 'unreadable' })
+    }
+    while (result.status === 'queued' || result.status === 'running') {
+      await delay(350)
+      result = await request('GET', `/api/jobs/${id}`)
+    }
+  }
+
+  return { pickFiles, importFiles, schedule }
+}
+
+module.exports = { createFileImports }

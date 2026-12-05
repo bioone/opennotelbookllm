@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=8 => {}
+        2..=9 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -69,7 +69,10 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
     if version < 8 {
         crate::jobs::migrate(&tx)?;
     }
-    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' WHEN phase IN ('provider','publish') AND kind IN ('embed','insight') THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
+    if version < 9 {
+        crate::source_imports::migrate(&tx)?;
+    }
+    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     tx.commit()?;
     Ok(())
 }
@@ -187,6 +190,17 @@ pub(crate) fn insert_library_source(
     pages: Vec<Page>,
     url: Option<String>,
 ) -> Result<(Value, bool)> {
+    insert_library_source_with_id(db, notebook_id, title, kind, pages, url, None)
+}
+pub(crate) fn insert_library_source_with_id(
+    db: &Connection,
+    notebook_id: Option<&str>,
+    title: &str,
+    kind: &str,
+    pages: Vec<Page>,
+    url: Option<String>,
+    new_id: Option<String>,
+) -> Result<(Value, bool)> {
     if let Some(notebook_id) = notebook_id {
         notebook(db, notebook_id)?;
     }
@@ -210,7 +224,7 @@ pub(crate) fn insert_library_source(
         .map(|p| p.text.as_str())
         .collect::<Vec<_>>()
         .join("\n\n");
-    let source_id = id();
+    let source_id = new_id.unwrap_or_else(id);
     let timestamp = now();
     let chunks = retrieval::chunk_pages(&source_id, title, &pages);
     if chunks.is_empty() {
@@ -515,23 +529,40 @@ fn job_row(row: &Row<'_>) -> rusqlite::Result<Value> {
         .get::<_, Option<String>>(13)?
         .map(|_| source_json(row, 13))
         .transpose()?;
-    Ok(
-        json!({"id":row.get::<_,String>(0)?,"kind":row.get::<_,String>(1)?,"status":row.get::<_,String>(2)?,"error":row.get::<_,Option<String>>(3)?,"source_id":row.get::<_,Option<String>>(4)?,"notebook_id":row.get::<_,Option<String>>(5)?,"created_at":row.get::<_,String>(6)?,"updated_at":row.get::<_,String>(7)?,"phase":row.get::<_,String>(8)?,"progress":{"done":row.get::<_,u32>(9)?,"total":row.get::<_,u32>(10)?},"retry_of":row.get::<_,Option<String>>(11)?,"retryable":row.get::<_,bool>(12)?,"result":result}),
-    )
+    let mut item = json!({"id":row.get::<_,String>(0)?,"kind":row.get::<_,String>(1)?,"status":row.get::<_,String>(2)?,"error":row.get::<_,Option<String>>(3)?,"source_id":row.get::<_,Option<String>>(4)?,"notebook_id":row.get::<_,Option<String>>(5)?,"created_at":row.get::<_,String>(6)?,"updated_at":row.get::<_,String>(7)?,"phase":row.get::<_,String>(8)?,"progress":{"done":row.get::<_,u32>(9)?,"total":row.get::<_,u32>(10)?},"retry_of":row.get::<_,Option<String>>(11)?,"retryable":row.get::<_,bool>(12)?,"result":result});
+    if let Some(batch) = row.get::<_, Option<String>>(14)? {
+        item["batch_id"] = json!(batch);
+        item["position"] = json!(row.get::<_, i64>(15)?);
+        item["label"] = json!(row.get::<_, String>(16)?);
+    }
+    Ok(item)
 }
 const JOB_SELECT: &str = "SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at,phase,progress_done,progress_total,retry_of,
-    status='failed' AND recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind='refresh' OR notebook_id IS NOT NULL),result FROM jobs";
+    status='failed' AND CASE WHEN kind='source_import' THEN si.input IS NOT NULL
+    ELSE recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind='refresh' OR notebook_id IS NOT NULL) END,result,
+    si.batch_id,si.position,si.label FROM jobs LEFT JOIN source_imports si ON si.job_id=jobs.id";
 pub fn job(db: &Connection, job_id: &str) -> Result<Value> {
     db.query_row(&format!("{JOB_SELECT} WHERE id=?1"), [job_id], job_row)
         .optional()?
         .ok_or_else(|| ApiError::missing("任务"))
 }
 pub fn list_jobs(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
-    let mut stmt=db.prepare(&format!("{JOB_SELECT} WHERE notebook_id=?1 ORDER BY status IN ('queued','running') DESC, rowid DESC LIMIT 100"))?;
+    let mut stmt=db.prepare(&format!("{JOB_SELECT} WHERE notebook_id=?1 ORDER BY status IN ('queued','running') DESC, jobs.rowid DESC LIMIT 100"))?;
     Ok(stmt
         .query_map([notebook_id], job_row)?
         .collect::<std::result::Result<_, _>>()?)
 }
+pub(crate) fn list_import_jobs(db: &Connection) -> Result<Vec<Value>> {
+    let mut stmt = db.prepare(&format!(
+        "{JOB_SELECT} WHERE kind='source_import'
+        AND NOT EXISTS (SELECT 1 FROM jobs successor WHERE successor.retry_of=jobs.id)
+        ORDER BY status IN ('queued','running') DESC, si.input IS NOT NULL DESC, jobs.rowid DESC LIMIT 150"
+    ))?;
+    Ok(stmt
+        .query_map([], job_row)?
+        .collect::<std::result::Result<_, _>>()?)
+}
+
 pub fn set_job(db: &Connection, job_id: &str, status: &str, error: Option<&str>) -> Result<()> {
     db.execute(
         "UPDATE jobs SET status=?1,error=?2,updated_at=?3 WHERE id=?4 AND status IN ('queued','running')",

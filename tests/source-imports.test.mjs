@@ -1,0 +1,317 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
+import { mockProvider, startCore } from './fixtures.mjs'
+
+async function finished(request, receipt) {
+  for (let tries = 0; tries < 200; tries++) {
+    const current = await request('GET', `/api/jobs/${receipt.id}`)
+    if (!['queued', 'running'].includes(current.status)) return current
+    await delay(20)
+  }
+  assert.fail(`Import did not finish: ${receipt.id}`)
+}
+
+async function connect(request, model) {
+  await request('POST', '/api/providers', {
+    name: 'Import fixture', kind: 'openai', base_url: model.base_url, chat_model: 'fixture-chat',
+    embedding_model: 'fixture-embed', api_key: 'fixture-import-key-do-not-persist', is_default: true,
+  })
+}
+
+test('an import publishes shared text, chunks, and insights only after all selected work succeeds', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  let failing = true
+  const entered = Promise.withResolvers(), release = Promise.withResolvers()
+  const model = await mockProvider({ reply: async payload => {
+    assert.match(payload.messages.at(-1).content, /Only this item belongs in the request/)
+    if (payload.messages[0].content.includes('Second selected prompt') && failing) {
+      entered.resolve()
+      await release.promise
+      throw Error('fixture failure')
+    }
+    return 'Prepared insight'
+  } })
+  try {
+    const request = app.core.request.bind(app.core)
+    await connect(request, model)
+    const [a, b, excluded] = await Promise.all(['First', 'Second', 'Excluded'].map(name => request('POST', '/api/notebooks', { name })))
+    const [one, two] = await Promise.all(['First selected prompt', 'Second selected prompt'].map(prompt =>
+      request('POST', '/api/transformations', { name: prompt, title: prompt, prompt })))
+    const [receipt] = await request('POST', '/api/source-imports', {
+      items: [{ kind: 'text', title: 'Unpublished item', content: 'Only this item belongs in the request' }],
+      notebook_ids: [a.id, b.id], transformation_ids: [one.id, two.id], embed: false,
+    })
+    await Promise.race([entered.promise, delay(4_000, undefined, { ref: false }).then(() => assert.fail('second transformation not dispatched'))])
+    assert.deepEqual((await request('GET', `/api/jobs/${receipt.id}`)).progress, { done: 1, total: 2 })
+    assert.deepEqual((await request('GET', '/api/sources')).items, [])
+    release.resolve()
+    const failed = await finished(request, receipt)
+    assert.equal(failed.status, 'failed')
+    assert.equal(failed.retryable, true)
+    assert.match(failed.error, /Second selected prompt.*HTTP 400/)
+    assert.deepEqual((await request('GET', '/api/sources')).items, [])
+    failing = false
+    const retry = () => request('POST', `/api/jobs/${failed.id}/retry`, {})
+    const [retried, duplicate] = await Promise.all([retry(), retry()])
+    assert.equal(retried.id, duplicate.id)
+    const done = await finished(request, retried)
+    assert.equal(done.status, 'completed', done.error)
+    assert.equal(done.retry_of, failed.id)
+    const { source_id } = done.result
+    const items = (await request('GET', '/api/sources')).items
+    assert.equal(items.length, 1)
+    assert.deepEqual([...items[0].notebook_ids].sort(), [a.id, b.id].sort())
+    assert.equal(items[0].chunk_count, 1)
+    const read = book => request('GET', `/api/notebooks/${book.id}/sources/${source_id}/insights`)
+    assert.deepEqual((await read(a)).map(i => i.title).sort(), [one.title, two.title].sort())
+    assert.deepEqual(await read(b), await read(a))
+    await assert.rejects(read(excluded), /笔记本中的资料/)
+    assert.equal(model.calls.length, 4)
+  } finally { release.resolve(); await app.cleanup(); await model.close() }
+})
+
+test('import embedding honors persisted Ask, Always, and Never without publishing a failed index', { timeout: 15_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  let rejectEmbedding = false
+  const model = await mockProvider({ beforeEmbed: () => {
+    if (rejectEmbedding) throw Error('index rejected')
+  } })
+  t.after(model.close)
+  const request = app.core.request.bind(app.core)
+  const submit = async (title, options = {}) => {
+    const [receipt] = await request('POST', '/api/source-imports', {
+      items: [{ kind: 'text', title, content: `Distinguished fixture: ${title}` }], ...options,
+    })
+    return finished(request, receipt)
+  }
+  assert.deepEqual(await request('GET', '/api/source-import-settings'), { default_embedding_option: 'ask' })
+  assert.equal((await submit('Local-only without a connection')).status, 'completed')
+  await connect(request, model)
+  assert.equal((await submit('Use the Ask default')).status, 'completed')
+  assert.equal((await submit('Explicitly skip', { embed: false })).status, 'completed')
+  assert.equal(model.calls.length, 1)
+  const mode = default_embedding_option => request('PATCH', '/api/source-import-settings', { default_embedding_option })
+  await mode('always')
+  rejectEmbedding = true
+  const failed = await submit('No partial publication', { embed: false })
+  assert.equal(failed.status, 'failed')
+  assert.equal(failed.source_id, null)
+  assert.equal(model.calls.length, 2)
+  assert.equal((await request('GET', '/api/sources')).items.length, 3)
+  await mode('never')
+  assert.equal((await submit('Never overrides true', { embed: true })).status, 'completed')
+  assert.equal(model.calls.length, 2)
+  rejectEmbedding = false
+  const success = await finished(request, await request('POST', `/api/jobs/${failed.id}/retry`, {}))
+  assert.equal(success.status, 'completed', success.error)
+  assert.equal(model.calls.length, 3, 'retry preserves the original embedding choice')
+  assert(model.calls.every(call => call.path === '/v1/embeddings'))
+
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try {
+    assert.deepEqual(db.prepare('SELECT s.title FROM sources s JOIN chunks c ON c.source_id=s.id JOIN embeddings e ON e.chunk_id=c.id ORDER BY s.title').all().map(r => r.title), ['No partial publication', 'Use the Ask default'])
+  } finally { db.close() }
+  assert.deepEqual(await request('GET', '/api/source-import-settings'), { default_embedding_option: 'never' })
+})
+
+test('a link batch keeps per-item receipts and never stores an authenticated web URL', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const privateUrl = 'http://127.0.0.1:1/local'
+  const [privateLink, localText, invalidLink] = await request('POST', '/api/source-imports', {
+    items: [
+      { kind: 'web', url: privateUrl },
+      { kind: 'text', title: 'Unaffected sibling', content: 'One independ­ent item in the batch.' },
+      { kind: 'web', url: 'https://someone:do-not-persist-url-password@example.com' },
+    ], embed: false,
+  })
+  assert.equal(privateLink.batch_id, invalidLink.batch_id)
+  assert.deepEqual([privateLink.position, localText.position, invalidLink.position], [0, 1, 2])
+  const [failed, succeeded, invalid] = await Promise.all([privateLink, localText, invalidLink].map(job => finished(request, job)))
+  assert.equal(failed.status, 'failed')
+  assert.match(failed.error, /本机或内网/)
+  assert.equal(succeeded.status, 'completed')
+  assert.equal(invalid.status, 'failed')
+  assert.match(invalid.error, /账户或密码/)
+  assert.equal(invalid.retryable, false)
+  assert.deepEqual((await request('GET', '/api/sources')).items.map(s => s.title), ['Unaffected sibling'])
+  const history = await request('GET', '/api/source-imports')
+  assert.deepEqual(history.map(j => j.id).sort(), [privateLink.id, localText.id, invalidLink.id].sort())
+  assert(!JSON.stringify(history).includes('do-not-persist-url-password'))
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try {
+    assert.deepEqual(db.prepare('SELECT input FROM source_imports WHERE job_id=?').get(invalid.id).input, null)
+  } finally { db.close() }
+})
+
+test('file import owns a staged snapshot and publishes bytes only with the successful job', { timeout: 15_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  let failing = true
+  const model = await mockProvider({ beforeEmbed: () => { if (failing) throw Error('late index failure') } })
+  t.after(model.close)
+  await connect(request, model)
+  const stage = path.join(app.dataDir, 'import-staging')
+  const assets = path.join(app.dataDir, 'assets')
+  const key = `${randomUUID()}.txt`
+  const original = 'A real file snapshot\r\nThis must be retained byte-for-byte.'
+  await mkdir(stage)
+  await writeFile(path.join(stage, key), original)
+  const [job] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'file', name: 'Selected file.txt', asset: key, title: 'Custom file title' }],
+    embed: true,
+  })
+  assert.equal(job.phase, 'extract')
+  assert.deepEqual((await request('GET', '/api/sources')).items, [])
+  const prepare = async receipt => {
+    const endpoint = `/api/source-imports/${receipt.id}/file`
+    assert.deepEqual(await request('GET', endpoint), { asset: key })
+    return request('POST', endpoint, { pages: [{ page: null, text: original }] })
+  }
+  const failed = await finished(request, await prepare(job))
+  assert.equal(failed.status, 'failed')
+  assert.deepEqual((await request('GET', '/api/sources')).items, [])
+  assert.deepEqual(await readdir(assets).catch(e => e.code === 'ENOENT' ? [] : Promise.reject(e)), [])
+  assert.equal(await readFile(path.join(stage, key), 'utf8'), original)
+  failing = false
+
+  const retry = await request('POST', `/api/jobs/${failed.id}/retry`, {})
+  assert.equal(retry.phase, 'extract')
+  const done = await finished(request, await prepare(retry))
+  assert.equal(done.status, 'completed', done.error)
+  const detail = await request('GET', `/api/sources/${done.source_id}`)
+  assert.equal(detail.source.title, 'Custom file title')
+  assert.equal(detail.content, original)
+  const saved = path.join(assets, `${done.source_id}.txt`)
+  assert.equal(await readFile(saved, 'utf8'), original)
+  assert.deepEqual(await readdir(stage), [])
+  await request('DELETE', `/api/sources/${done.source_id}`)
+  await assert.rejects(readFile(saved), { code: 'ENOENT' })
+})
+
+test('global source reads expose committed insights even without a notebook', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const model = await mockProvider({ reply: () => 'Standalone generated summary' })
+  t.after(model.close)
+  const request = app.core.request.bind(app.core)
+  await connect(request, model)
+  const [receipt] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'text', title: 'Standalone source', content: 'A library-only import with no links.' }],
+    transformation_ids: ['builtin-dense-summary'], embed: false,
+  })
+  const done = await finished(request, receipt)
+  assert.equal(done.status, 'completed', done.error)
+  const detail = await request('GET', `/api/sources/${done.source_id}`)
+  assert.deepEqual(detail.source.notebook_ids, [])
+  const entries = await request('GET', `/api/sources/${done.source_id}/insights`)
+  assert.deepEqual(entries.map(x => [x.title, x.content]), [['Dense Summary', 'Standalone generated summary']])
+})
+
+test('atomic file publication removes the final copy if SQLite rejects the completion', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const asset = `${randomUUID()}.txt`
+  const staged = path.join(app.dataDir, 'import-staging')
+  await mkdir(staged)
+  await writeFile(path.join(staged, asset), 'File saved only after receipt commit.')
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.exec(`CREATE TRIGGER reject_import_commit BEFORE UPDATE ON jobs
+      WHEN NEW.kind='source_import' AND NEW.status='completed' BEGIN SELECT RAISE(ABORT,'fixture completion write failed'); END;`)
+    const [receipt] = await request('POST', '/api/source-imports', { items: [{ kind: 'file', asset, name: 'File receipt.txt' }] })
+    const failed = await finished(request, await request('POST', `/api/source-imports/${receipt.id}/file`, { pages: [{ page: null, text: 'File saved only after receipt commit.' }] }))
+    assert.equal(failed.status, 'failed')
+    assert.equal(failed.retryable, true)
+    assert.equal(failed.phase, 'publish')
+    assert.deepEqual(await readdir(path.join(app.dataDir, 'assets')), [])
+    assert.deepEqual(await readdir(staged), [asset])
+    for (const table of ['sources', 'chunks', 'source_insights', 'embeddings', 'notebook_sources']) {
+      assert.equal(db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count, 0, table)
+    }
+    const cancelled = await request('POST', `/api/jobs/${receipt.id}/cancel`, {})
+    assert.equal(cancelled.status, 'cancelled')
+    assert.equal(cancelled.retryable, false)
+    assert.deepEqual(await readdir(staged), [])
+  } finally { db.close() }
+})
+
+test('reopening after interrupted file processing keeps retry input but removes unpublished originals and never replays a model', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  let reopened
+  const entered = Promise.withResolvers(), release = Promise.withResolvers()
+  const model = await mockProvider({ beforeEmbed: async () => { entered.resolve(); await release.promise } })
+  const request = app.core.request.bind(app.core)
+  try {
+    await connect(request, model)
+    await request('PATCH', '/api/source-import-settings', { default_embedding_option: 'always' })
+    const asset = `${randomUUID()}.txt`, original = 'File snapshot for explicit replay after a crash.'
+    const staged = path.join(app.dataDir, 'import-staging'), assets = path.join(app.dataDir, 'assets')
+    await mkdir(staged)
+    await writeFile(path.join(staged, asset), original)
+    const [receipt] = await request('POST', '/api/source-imports', { items: [{ kind: 'file', asset, name: 'Interrupted.txt' }] })
+    await request('POST', `/api/source-imports/${receipt.id}/file`, { pages: [{ page: null, text: original }] })
+    await entered.promise
+    assert.deepEqual((await request('GET', '/api/sources')).items, [])
+    const exit = once(app.core.child, 'exit')
+    assert(app.core.child.kill('SIGKILL'))
+    await exit
+    release.resolve()
+
+    // Model the narrow crash window after installing an original but before
+    // SQLite commits, without manipulating the process or DB mid-commit.
+    await mkdir(assets)
+    await writeFile(path.join(assets, asset), original)
+    reopened = await startCore(app.dataDir)
+    const read = reopened.core.request.bind(reopened.core)
+    assert.deepEqual(await read('GET', '/api/source-import-settings'), { default_embedding_option: 'always' })
+    const [failed] = await read('GET', '/api/source-imports')
+    assert.equal(failed.id, receipt.id)
+    assert.equal(failed.status, 'failed')
+    assert.equal(failed.retryable, true)
+    assert.match(failed.error, /未自动重试/)
+    assert.deepEqual((await read('GET', '/api/sources')).items, [])
+    assert.equal(model.calls.length, 1)
+    assert.equal(await readFile(path.join(staged, asset), 'utf8'), original)
+    assert.deepEqual(await readdir(assets), [])
+    for (const name of (await readdir(app.dataDir)).filter(name => name.startsWith('notebook.sqlite3'))) {
+      assert(!(await readFile(path.join(app.dataDir, name))).includes(Buffer.from('fixture-import-key-do-not-persist')))
+    }
+    const retry = await read('POST', `/api/jobs/${failed.id}/retry`, {})
+    const done = await finished(read, await read('POST', `/api/source-imports/${retry.id}/file`, { pages: [{ page: null, text: original }] }))
+    assert.equal(done.status, 'completed', done.error)
+    assert.equal(model.calls.length, 2)
+  } finally { release.resolve(); await reopened?.cleanup(); await app.cleanup(); await model.close() }
+})
+
+test('a full retained import queue asks the user to discard before admitting more input', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const submit = count => request('POST', '/api/source-imports', {
+    items: Array.from({ length: count }, (_, index) => ({ kind: 'web', url: `http://127.0.0.1/denied-${index}` })), embed: false,
+  })
+  await assert.rejects(submit(51), /1 至 50/)
+  const groups = [await submit(50), await submit(50)]
+  for (let tries = 0; tries < 200; tries++) {
+    const jobs = await request('GET', '/api/source-imports')
+    if (jobs.every(job => job.status === 'failed')) break
+    await delay(20)
+  }
+  const retryable = (await request('GET', '/api/source-imports')).filter(job => job.retryable)
+  assert.equal(retryable.length, 100)
+  await assert.rejects(submit(1), /丢弃/)
+  await request('POST', `/api/jobs/${groups[0][0].id}/cancel`, {})
+  const [next] = await submit(1)
+  assert.equal((await finished(request, next)).status, 'failed')
+})

@@ -13,8 +13,10 @@ await mkdir(output,{recursive:true})
 const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
 const primarySourceText = '验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。'
 let pausedInsight, nextInsightBody, failEmbedding = false
-const provider=await mockProvider({ beforeEmbed: () => {
+let rejectImport = false
+const provider=await mockProvider({ beforeEmbed: body => {
   if (failEmbedding) throw new Error('fixture: embedding failed')
+  if (rejectImport && body.input.some(text => text.includes('P07_RETRY_ITEM_ONLY'))) throw new Error('fixture: the second import needs retry')
 }, reply: async body => {
   if (body.messages.at(-1).content === 'PLAYGROUND_ONLY_INPUT') return '## 临时结果\n不会保存这段文字。'
   if (body.messages[0].content.includes('你是资料分析助手')) {
@@ -27,7 +29,9 @@ const records=[]
 let app,page
 async function step(name,work){await work();records.push({name,status:'passed'});console.log(`PASS ${name}`)}
 async function skipDefaultTemplate(dialog) {
+  await dialog.getByRole('button', { name: '处理选项', exact: true }).click()
   await dialog.getByRole('checkbox', { name: 'Dense Summary', exact: true }).uncheck()
+  await dialog.getByRole('button', { name: '资料内容', exact: true }).click()
 }
 async function withoutWorkspaceRefresh(work) {
   // Inject a read failure at the IPC boundary without replacing the renderer, core, or mutations.
@@ -90,6 +94,19 @@ try {
     await dialog.getByRole('button',{name:'创建笔记本',exact:true}).click()
     await page.getByRole('heading',{name:'抗体设计 · 文献研究',exact:true}).waitFor()
   })
+  await step('Saves the default import embedding mode through the settings UI', async () => {
+    await page.getByRole('button', { name: '模型与设置', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const mode = dialog.getByRole('combobox', { name: '导入时默认语义索引', exact: true })
+    await mode.waitFor({ timeout: 4000 })
+    assert.equal(await mode.inputValue(), 'ask')
+    await mode.selectOption('never')
+    await dialog.getByRole('button', { name: '保存导入设置', exact: true }).click()
+    await dialog.getByText('导入设置已保存。', { exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    const saved = await page.evaluate(() => window.notebook.request('GET', '/api/source-import-settings'))
+    assert.equal(saved.default_embedding_option, 'never')
+  })
   await step('Manages templates and previews pasted text through the desktop bridge without saving', async () => {
     await page.getByRole('button', { name: '管理分析模板', exact: true }).click({ timeout: 5000 })
     const dialog = page.getByRole('dialog', { name: '管理分析模板' })
@@ -141,6 +158,7 @@ try {
     await dialog.getByRole('tab',{name:'上传文件'}).click()
     await skipDefaultTemplate(dialog)
     await dialog.getByRole('button',{name:/选择要添加的文件/}).click()
+    await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
     await page.getByRole('button', { name: '资料上下文：模型评估记录.md（全文）', exact: true }).waitFor()
     await dialog.waitFor({state:'hidden'})
   })
@@ -153,6 +171,7 @@ try {
     const dialog = page.getByRole('dialog')
     await skipDefaultTemplate(dialog)
     await dialog.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
     try {
       await page.locator('.source-open').filter({ hasText: name }).click({ timeout: 4_000 })
     } catch (error) {
@@ -468,13 +487,18 @@ try {
     await app.evaluate(({ dialog }, filePaths) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths }) }, files)
     await page.getByRole('button', { name: '添加资料', exact: true }).click()
     const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '处理选项', exact: true }).click()
     const dense = dialog.getByRole('checkbox', { name: 'Dense Summary', exact: true })
     await dense.waitFor({ timeout: 5000 })
     assert.equal(await dense.isChecked(), true)
     await dialog.getByRole('checkbox', { name: 'Key Insights', exact: true }).check()
     const previousCalls = provider.calls.length
     const previousNotes = await page.locator('.note-card').count()
+    await dialog.getByRole('button', { name: '资料内容', exact: true }).click()
     await dialog.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
+    await dialog.getByText('已完成 2/2 份 · 处理中 0 · 失败 0', { exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     for (const marker of markers) {
       await page.locator('.source-open').filter({ hasText: `${marker}.txt` }).click()
@@ -515,6 +539,7 @@ try {
     await dialog.getByRole('tab', { name: '粘贴文字' }).click()
     await dialog.getByPlaceholder('给资料取一个便于查找的名字').fill(title)
     await dialog.getByRole('textbox', { name: '文字内容' }).fill('Library fixture with a unique result.')
+    await skipDefaultTemplate(dialog)
     await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     await page.getByRole('combobox', { name: '筛选笔记本' }).selectOption('unlinked')
@@ -557,7 +582,9 @@ try {
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, alternative)
     await page.getByRole('button', { name: '添加资料', exact: true }).click()
     const dialog = page.getByRole('dialog')
+    await skipDefaultTemplate(dialog)
     await dialog.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     await page.getByRole('textbox', { name: '搜索全局资料' }).fill(title)
     await page.getByRole('combobox', { name: '筛选资料类型' }).selectOption('pdf')
@@ -627,6 +654,81 @@ try {
     } finally {
       await window.evaluate((win, size) => win.setContentSize(...size), [width, height])
     }
+  })
+
+  await step('Publishes only successful files, reopens receipts, and retries the failed file into two selected notebooks', async () => {
+    const firstBook = '抗体设计 · 文献研究', secondBook = 'P05 第二笔记本'
+    const firstName = 'P07-success.txt', secondName = 'P07-retry.md'
+    const files = [path.join(dataDir, firstName), path.join(dataDir, secondName)]
+    await writeFile(files[0], 'P07_SUCCESS_ITEM_ONLY')
+    await writeFile(files[1], '# P07_RETRY_ITEM_ONLY')
+    await app.evaluate(({ dialog }, filePaths) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths }) }, files)
+    await page.locator('.notebook-nav-item').filter({ hasText: firstBook }).click()
+    await page.getByRole('heading', { name: firstBook, exact: true }).waitFor()
+    const dialog = page.getByRole('dialog')
+    await page.getByRole('button', { name: '模型与设置', exact: true }).click()
+    const setting = dialog.getByRole('combobox', { name: '导入时默认语义索引', exact: true })
+    assert.equal(await setting.inputValue(), 'never')
+    await setting.selectOption('ask')
+    await dialog.getByRole('button', { name: '保存导入设置', exact: true }).click()
+    await dialog.getByText('导入设置已保存。', { exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    await dialog.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await dialog.getByText('已选择 2 个文件', { exact: true }).waitFor()
+    assert.equal(await dialog.getByPlaceholder('给资料取一个便于查找的名字').count(), 0)
+    await dialog.getByRole('button', { name: '下一步', exact: true }).click()
+    assert.equal(await dialog.getByRole('checkbox', { name: firstBook, exact: true }).isChecked(), true)
+    const secondTarget = dialog.getByRole('checkbox', { name: secondBook, exact: true })
+    assert.equal(await secondTarget.isChecked(), false)
+    await secondTarget.check()
+    await dialog.getByRole('button', { name: '下一步', exact: true }).click()
+    assert.equal(await dialog.getByRole('checkbox', { name: 'Dense Summary', exact: true }).isChecked(), true)
+    assert.equal(await dialog.getByRole('checkbox', { name: '启用语义索引', exact: true }).isChecked(), true)
+    rejectImport = true
+    const firstCall = provider.calls.length
+    try {
+      await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
+      const failed = dialog.getByRole('listitem', { name: secondName, exact: true })
+      await failed.getByText(/模型服务 HTTP 400/).waitFor()
+      await dialog.getByText('已完成 1/2 份 · 处理中 0 · 失败 1', { exact: true }).waitFor()
+      const sources = await page.evaluate(async () => (await window.notebook.request('GET', '/api/sources')).items)
+      assert.equal(sources.some(source => source.title === firstName), true)
+      assert.equal(sources.some(source => source.title === secondName), false)
+      assert.equal(provider.calls.slice(firstCall).length, 4, 'no automatic replay after the failed index')
+      await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+      await page.getByRole('button', { name: '导入记录', exact: true }).click()
+      await failed.getByText(/模型服务 HTTP 400/).waitFor()
+      rejectImport = false
+      await failed.getByRole('button', { name: '重试', exact: true }).click()
+      await failed.getByRole('button', { name: '查看资料', exact: true }).waitFor()
+      const shared = await page.evaluate(async ({ firstName, secondName }) => {
+        const known = await window.notebook.request('GET', '/api/notebooks')
+        return (await window.notebook.request('GET', '/api/sources')).items.filter(s => [firstName, secondName].includes(s.title))
+          .map(s => ({ title: s.title, books: s.notebook_ids.map(id => known.find(b => b.id === id).name).sort(), insights: s.insight_count }))
+      }, { firstName, secondName })
+      assert.deepEqual(shared.map(source => [source.books, source.insights]), Array(2).fill([[firstBook, secondBook].sort(), 1]))
+      assert.equal(provider.calls.slice(firstCall).length, 6, 'retry must only resubmit the failed file')
+      await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    } finally { rejectImport = false }
+  })
+
+  await step('Parses multiple link lines and shows a separate failure receipt for each', async () => {
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('tab', { name: '网页链接', exact: true }).click()
+    await dialog.getByRole('textbox', { name: /网页地址/ }).fill('http://127.0.0.1/test-a\n\nhttp://127.0.0.1/test-b\n')
+    await skipDefaultTemplate(dialog)
+    await dialog.getByRole('button', { name: '处理选项', exact: true }).click()
+    await dialog.getByRole('checkbox', { name: '启用语义索引', exact: true }).uncheck()
+    await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
+    await dialog.getByText('已完成 0/2 份 · 处理中 0 · 失败 2', { exact: true }).waitFor()
+    for (const suffix of ['test-a', 'test-b']) {
+      const row = dialog.getByRole('listitem', { name: `127.0.0.1/${suffix}`, exact: true })
+      await row.getByText(/不能访问本机或内网/).waitFor()
+      await row.getByRole('button', { name: '丢弃暂存', exact: true }).click()
+    }
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   })
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{

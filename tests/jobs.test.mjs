@@ -233,6 +233,8 @@ test('v7 jobs reopen with their original IDs and no fabricated retry options', {
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
     db.exec(`BEGIN;
+      DROP TABLE source_imports;
+      DROP TABLE source_import_settings;
       DROP TABLE jobs;
       CREATE TABLE jobs(id TEXT PRIMARY KEY,kind TEXT NOT NULL,status TEXT NOT NULL,error TEXT,
         source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,
