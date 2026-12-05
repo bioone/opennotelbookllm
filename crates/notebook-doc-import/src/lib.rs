@@ -3,7 +3,10 @@
 #![forbid(unsafe_code)]
 
 mod epub;
+mod odt;
 mod package;
+mod text;
+mod xlsx;
 mod xml;
 
 use xml::parse_xml;
@@ -12,6 +15,8 @@ use xml::parse_xml;
 pub enum Format {
     Docx,
     Epub,
+    Xlsx,
+    Odt,
 }
 
 /// Extract the document's text from its original ZIP bytes.
@@ -20,6 +25,8 @@ pub fn extract(format: Format, bytes: &[u8]) -> Result<String, Error> {
     let text = match format {
         Format::Docx => extract_docx(&mut package),
         Format::Epub => epub::extract(&mut package),
+        Format::Xlsx => xlsx::extract(&mut package),
+        Format::Odt => odt::extract(&mut package),
     }?;
     if text.trim().is_empty() {
         return Err(Error::NoText);
@@ -60,7 +67,10 @@ const TYPES_NS: &str = "http://schemas.openxmlformats.org/package/2006/content-t
 const DOCX_MAIN: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
 
-fn docx_main_part(package: &mut package::Package<'_>) -> Result<String, Error> {
+fn opc_main_part(
+    package: &mut package::Package<'_>,
+    expected_content_type: &str,
+) -> Result<String, Error> {
     let rels = package.read("_rels/.rels")?;
     let rels = parse_xml(&rels)?;
     let root = rels.root_element();
@@ -119,14 +129,14 @@ fn docx_main_part(package: &mut package::Package<'_>) -> Result<String, Error> {
         }
         default.attribute("ContentType")
     };
-    if content_type != Some(DOCX_MAIN) {
+    if content_type != Some(expected_content_type) {
         return Err(Error::InvalidDocument);
     }
     Ok(part)
 }
 
 fn extract_docx(package: &mut package::Package<'_>) -> Result<String, Error> {
-    let path = docx_main_part(package)?;
+    let path = opc_main_part(package, DOCX_MAIN)?;
     let part = package.read(&path)?;
     let xml = parse_xml(&part)?;
     let root = xml.root_element();
