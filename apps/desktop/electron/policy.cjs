@@ -1,6 +1,7 @@
 'use strict'
 
 const ID = '[A-Za-z0-9:_-]{1,160}'
+const SOURCE_CHAT = `/api/notebooks/${ID}/sources/${ID}/chat/sessions`
 const rules = [
   ['GET', '^/api/(?:health|notebooks|providers|transformations)$'],
   ['POST', '^/api/(?:notebooks|sources|search|notes|sessions|chat|providers|transformations|import)$'],
@@ -16,6 +17,10 @@ const rules = [
   ['GET', `^/api/notebooks/${ID}/sources/${ID}/insights(?:/${ID})?$`],
   ['POST', `^/api/notebooks/${ID}/sources/${ID}/insights(?:/${ID}/save-as-note)?$`],
   ['DELETE', `^/api/notebooks/${ID}/sources/${ID}/insights/${ID}$`],
+  ['GET', `^${SOURCE_CHAT}(?:/${ID})?$`],
+  ['POST', `^${SOURCE_CHAT}(?:/${ID}/messages)?$`],
+  ['PATCH', `^${SOURCE_CHAT}/${ID}$`],
+  ['DELETE', `^${SOURCE_CHAT}/${ID}$`],
 ].map(([method, path]) => [method, new RegExp(path)])
 
 function validateRequest(method, path, body) {

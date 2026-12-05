@@ -238,6 +238,16 @@ pub fn context(chunks: &[Chunk]) -> Result<String> {
     Ok(output)
 }
 pub(crate) fn citation_labels(answer: &str, evidence_count: usize) -> Result<Vec<usize>> {
+    let result = parse_citation_labels(answer, evidence_count)?;
+    if result.is_empty() {
+        return Err(ApiError::provider(
+            "模型没有给出要求的 [n] 证据引用，本次回答未保存；请重试或使用更适合遵循指令的模型",
+        ));
+    }
+    Ok(result)
+}
+
+pub(crate) fn parse_citation_labels(answer: &str, evidence_count: usize) -> Result<Vec<usize>> {
     let pattern = regex::Regex::new(r"\[(\d+)\]").expect("static citation regex");
     let mut seen = HashSet::new();
     let mut result = vec![];
@@ -254,11 +264,6 @@ pub(crate) fn citation_labels(answer: &str, evidence_count: usize) -> Result<Vec
             continue;
         }
         result.push(label);
-    }
-    if result.is_empty() {
-        return Err(ApiError::provider(
-            "模型没有给出要求的 [n] 证据引用，本次回答未保存；请重试或使用更适合遵循指令的模型",
-        ));
     }
     Ok(result)
 }

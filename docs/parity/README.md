@@ -5,7 +5,7 @@
 | 顺序 | 交付 | 放行条件 |
 | --- | --- | --- |
 | Windows 基线 | 构建本地打包产物；文本层 PDF、原件和工作区重启回归 | Windows 对打包后的 Electron、React、Rust 实际启动验证；安装器安装、卸载与签名另外验收 |
-| 0.2 研究核心 | 已完成：笔记文本检索、按需上下文和引用快照；资料洞见手动流程、文本检索、笔记本聊天资料上下文分级。待补：洞见向量检索、单资料会话 | HTTP 与 Electron 分别验证范围、持久化和桌面操作；不把文本命中当成向量检索或播客覆盖 |
+| 0.2 研究核心 | 已完成：笔记文本检索、按需上下文和引用快照；资料洞见手动流程、文本检索、笔记本聊天资料上下文分级、独立单资料会话。待补：洞见向量检索 | HTTP 与 Electron 分别验证范围、持久化和桌面操作；不把文本命中当成向量检索或播客覆盖 |
 | 研究流程 | 可恢复的导入和索引任务、全库搜索、多步 Ask、流式回答与取消 | 中英文样本、确定性模型响应、任务/流的中断与失败路径 |
 | 模型和导入生态 | Office/EPUB、OCR、音视频和播客，分阶段补齐供应商与任务级模型 | 逐项验读、转写、播放、真实模型连接，不以设置表单代替功能 |
 | 替换原版 | 专门验收 REST/MCP 合同、原版工作区迁移和正式发行 | 合同重放、源/目标数量、附件、会话与引用核对；目标平台验证升级和回滚 |
@@ -24,7 +24,7 @@
 | 添加资料时选模板并自动生成 | 待补 | 尚未接入导入后台流程 |
 | 文本检索洞见并打开原条目 | 已实现（当前笔记本） | 据[上游搜索指南](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/3-USER-GUIDE/search.md)；本版显式包含洞见，同时匹配标题和正文。上述 HTTP 测试验证归属、空选择、同名条目、解绑/删除、恢复与旧请求；Electron 验证打开所属资料的对应原洞见 |
 | 向量检索洞见 | 待补 | 文本检索不创建洞见向量；与资料混合检索分开 |
-| 「仅洞见」笔记本对话 | 已实现 | 见下方验收；单资料会话和播客仍分别验收 |
+| 「仅洞见」笔记本对话 | 已实现 | 见下方验收；单资料会话为独立流程，不依赖笔记本的上下文选项 |
 
 `POST /api/search` 的[本地合同](../contract.md#endpoints-bearer-authenticated)与上游不等价：上游 `search_sources` 会搜索关联洞见正文，客户端用类型和记录 ID 打开洞见；本版以 `notebook_id` 限定单本笔记本，以 `source_ids` 缩小资料与洞见范围，用 `include_insights: true` 显式启用。`api-baseline.csv` 的同名路由仍不算上游合同兼容。
 
@@ -41,5 +41,18 @@
 | SQLite 升级 | Rust 回归测试覆盖 v1 工作区和不改写引用；本机还用前一版核心写入 v3 工作区，再由新版迁移、重启，核对旧引用可读、旧回合不重发、新范围跨重启有效。 |
 
 这是本地 [`POST /api/chat`](../contract.md#endpoints-bearer-authenticated) 行为交付，不是上游 `/api/chat/context`、`/api/chat/execute` 的线路兼容。保留 50,000 字符预算，超限报错，不切换上游的大上下文模型；未使用真实外部模型账户验证。
+
+## 逐项验收：单资料对话
+
+基线：[用户指南的 Source Chat](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/3-USER-GUIDE/chat-effectively.md#source-chat)、[路由](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/api/routers/source_chat.py)、[上下文组装](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/open_notebook/utils/context_builder.py)。
+
+| 行为 | 已验证的范围 |
+| --- | --- |
+| 创建、重命名、删除、切换、选择会话模型 | [Windows Electron smoke](../../tests/ui-smoke.mjs)覆盖从资料打开、首次问答、重命名、新建、切换、删除和关闭重开；[HTTP/SQLite](../../tests/source-chat.test.mjs)另测本地模型覆盖和服务重启。一个资料跨笔记本关联时共享其会话，只有仍关联的笔记本可读写。 |
+| 单资料取证和超长截断 | HTTP fixture 捕获实际出站请求：只发送选定资料原文与自身洞见，不读其他资料、笔记或笔记本会话。按连接的窗口和输出余量保守估算，截断保留 UTF-8 前缀、可容纳的整条洞见，并在回答中提示。不是上游约 50,000 token 的同一算法。 |
+| 原文和洞见引用、失败与并发 | 引用显示本轮快照；被删洞见造成旧证据范围失效，即使该洞见未被引用也不重发该回合。并发闸门、解绑再关联与删除会话时丢弃迟到结果；服务错误和无效编号不会留下半条问答。 |
+| 兼容与迁移 | 前一版 Windows 核心建立的 v4 工作区已实际迁移到 v5 并重启，核对旧引用、模型元数据和独立资料会话。原生 JSON v1–v5 可导入，包含资料会话时才导出 v5。HTTP 验证大体积引用、删除洞见后的快照、精确去重、冲突回滚、未关联资料不带会话、无凭据及导入历史不重发。 |
+
+六个上游操作均有[本地行为入口](../contract.md#endpoints-bearer-authenticated)，但需同时提供笔记本关联，重命名用 `PATCH`、消息为最终 JSON 而非 SSE，引用为编号快照且不提供 LangGraph checkpoint、上游 DTO 或原版备份兼容。使用本机确定性协议 fixture，真实外部模型和安装版手动验收未覆盖。
 
 用 `rust-anything` 对有界、确定的逻辑做 `record → diff → gate`，以保存的输入输出作为证据。模型、工作区状态、队列和迁移用隔离实例与固定模型回复进行端到端验证，Python/PyO3 不进入桌面包。已知限制和本版范围详见[功能对照](../feature-parity.md)与[迁移说明](../architecture-and-migration.md)。

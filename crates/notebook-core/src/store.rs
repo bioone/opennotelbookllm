@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=4 => {}
+        2..=5 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -56,6 +56,9 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             END;
             UPDATE schema_meta SET version=4;",
         )?;
+    }
+    if version < 5 {
+        crate::source_chat::migrate(&tx)?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='insight' THEN '应用上次退出时洞见尚未完成；请重新生成' ELSE '应用上次退出时任务尚未完成；请手动重新建立索引' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     for (name, prompt) in [
@@ -463,15 +466,31 @@ pub(crate) fn save_scoped_turn(
 }
 fn provider_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
-        json!({"id":row.get::<_,String>(0)?,"name":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"base_url":row.get::<_,String>(3)?,"chat_model":row.get::<_,String>(4)?,"embedding_model":row.get::<_,String>(5)?,"is_default":row.get::<_,bool>(6)?,"has_key":false}),
+        json!({"id":row.get::<_,String>(0)?,"name":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"base_url":row.get::<_,String>(3)?,"chat_model":row.get::<_,String>(4)?,"embedding_model":row.get::<_,String>(5)?,"is_default":row.get::<_,bool>(6)?,"source_chat_context_tokens":row.get::<_,Option<u32>>(7)?,"has_key":false}),
     )
 }
+const PROVIDER_SELECT: &str = "SELECT id,name,kind,base_url,chat_model,embedding_model,is_default,source_chat_context_tokens FROM providers";
 pub fn provider(db: &Connection, provider_id: Option<&str>) -> Result<Value> {
-    let result=match provider_id{Some(id)=>db.query_row("SELECT id,name,kind,base_url,chat_model,embedding_model,is_default FROM providers WHERE id=?1",[id],provider_row).optional()?,None=>db.query_row("SELECT id,name,kind,base_url,chat_model,embedding_model,is_default FROM providers ORDER BY is_default DESC,rowid LIMIT 1",[],provider_row).optional()?};
+    let result = match provider_id {
+        Some(id) => db
+            .query_row(
+                &format!("{PROVIDER_SELECT} WHERE id=?1"),
+                [id],
+                provider_row,
+            )
+            .optional()?,
+        None => db
+            .query_row(
+                &format!("{PROVIDER_SELECT} ORDER BY is_default DESC,rowid LIMIT 1"),
+                [],
+                provider_row,
+            )
+            .optional()?,
+    };
     result.ok_or_else(|| ApiError::validation("请先在模型设置中添加并配置模型服务"))
 }
 pub fn list_providers(db: &Connection) -> Result<Vec<Value>> {
-    let mut stmt=db.prepare("SELECT id,name,kind,base_url,chat_model,embedding_model,is_default FROM providers ORDER BY is_default DESC,rowid")?;
+    let mut stmt = db.prepare(&format!("{PROVIDER_SELECT} ORDER BY is_default DESC,rowid"))?;
     Ok(stmt
         .query_map([], provider_row)?
         .collect::<std::result::Result<_, _>>()?)

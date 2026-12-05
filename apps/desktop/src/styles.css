@@ -353,6 +353,18 @@ label > .optional { position: absolute; right: 0; top: 0; }
 .insight-confirm { border-top: 1px solid #e6ebde; margin-top: 10px; padding-top: 8px; }
 .insight-confirm p { font-size: 11px; flex: 1 1 100%; }
 .reader-loading { padding: 40px; text-align: center; color: #8fa776; font-size: 11px; }
+.source-chat-panel { min-width: 0; display: grid; gap: 12px; padding: 0 3px 8px; overflow-wrap: anywhere; }
+.source-chat-tools { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.source-chat-tools label { min-width: 0; max-width: 100%; display: grid; gap: 4px; color: #5b7048; font-size: 11px; }
+.source-chat-tools select, .source-chat-tools input { max-width: min(100%, 235px); padding: 6px 9px; }
+.source-chat-tools p { flex: 1 1 100%; margin: 0; font-size: 11px; }
+.source-chat-thread { max-height: 255px; overflow-y: auto; min-width: 0; }
+.source-chat-turn { margin-bottom: 8px; padding: 10px; border: 1px solid #e2e9da; border-radius: 8px; background: #fff; }
+.source-chat-question { margin: 0 0 8px; white-space: pre-wrap; }
+.source-chat-question strong { padding-right: 8px; color: #577242; }
+.source-chat-citation.citation-context { margin: 0; }
+.source-chat-citation .source-chat-tools { margin-top: 8px; }
+.source-chat-composer .button { justify-self: end; }
 .citation-context { padding: 15px; border: 1px solid #dbe8c9; border-radius: 8px; background: #f4f9ec; margin: 20px 0 4px; max-height: 190px; overflow-y: auto; flex-shrink: 0; }
 .citation-context > div { display: flex; align-items: center; gap: 7px; color: #789d57; font-size: 10px; }
 .citation-context strong { font-size: 10px; font-weight: 500; }

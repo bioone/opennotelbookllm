@@ -46,6 +46,11 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
                 detail["insights"] = json!(entries);
                 version = version.max(3);
             }
+            let chats = crate::source_chat::backup::export(db, &source_id)?;
+            if !chats.is_empty() {
+                detail["chat_sessions"] = json!(chats);
+                version = 5;
+            }
             json!([notebook_id])
         } else {
             json!([])
@@ -75,9 +80,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=4).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=5).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1/v2/v3/v4 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v5 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -107,6 +112,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let mut linked_source_map = HashMap::new();
     let mut linked_new = HashSet::new();
     let mut unlinked_new = HashSet::new();
+    let mut pending_source_chats = Vec::new();
     for item in sources {
         let source = &item["source"];
         let old_id = required(source, "id", 100)?;
@@ -159,6 +165,22 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 }
             }
         }
+        if let Some(chats) = item.get("chat_sessions") {
+            if version < 5 || !linked {
+                return Err(ApiError::validation(
+                    "资料会话仅可随 v5 备份中已关联的资料导入",
+                ));
+            }
+            let chats = chats
+                .as_array()
+                .ok_or_else(|| ApiError::validation("资料会话备份格式无效"))?;
+            pending_source_chats.push((
+                old_id,
+                new_source_id.clone(),
+                item["content"].as_str().unwrap_or_default(),
+                chats,
+            ));
+        }
         let actual = store::source_chunks(&tx, &new_source_id)?;
         let old_chunks = array(item, "chunks", 100_000)?;
         if old_chunks.len() != actual.len() {
@@ -189,6 +211,9 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 return Err(ApiError::validation("导入文件包含重复分块 ID"));
             }
         }
+    }
+    for (old, new, original, chats) in pending_source_chats {
+        crate::source_chat::backup::restore(&tx, &old, &new, original, chats)?;
     }
     let mut note_map = HashMap::new();
     for note in notes {

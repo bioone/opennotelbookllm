@@ -4,6 +4,7 @@ mod evidence;
 mod insights;
 pub mod providers;
 pub mod retrieval;
+mod source_chat;
 pub mod store;
 pub mod transfer;
 

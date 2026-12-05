@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .merge(crate::source_chat::routes())
         .route("/api/health", get(health))
         .route("/api/notebooks", get(notebooks).post(create_notebook))
         .route(
@@ -679,6 +680,17 @@ async fn save_provider(
     let base = providers::validate_base_url(&required(&body, "base_url", 2048)?)?;
     let model = required(&body, "chat_model", 200)?;
     let embedding = optional_text(&body, "embedding_model", 200)?.unwrap_or_default();
+    let source_window = match body.get("source_chat_context_tokens") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(
+            v.as_i64()
+                .filter(|n| (2048..=1_048_576).contains(n))
+                .ok_or_else(|| {
+                    ApiError::validation("单资料对话的模型窗口必须是 2048 到 1048576 之间的整数")
+                })?,
+        ),
+    };
+    let set_source_window = body.get("source_chat_context_tokens").is_some();
     let is_default = body
         .get("is_default")
         .map(|v| {
@@ -694,7 +706,7 @@ async fn save_provider(
         let count:i64=tx.query_row("SELECT COUNT(*) FROM providers",[],|r|r.get(0))?;
         let default=is_default.unwrap_or(existing.unwrap_or(count==0));
         if default{tx.execute("UPDATE providers SET is_default=0",[])?;}
-        tx.execute("INSERT INTO providers(id,name,kind,base_url,chat_model,embedding_model,is_default) VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,base_url=excluded.base_url,chat_model=excluded.chat_model,embedding_model=excluded.embedding_model,is_default=excluded.is_default",params![pid,name,kind,base,model,embedding,default])?;
+        tx.execute("INSERT INTO providers(id,name,kind,base_url,chat_model,embedding_model,is_default,source_chat_context_tokens) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,base_url=excluded.base_url,chat_model=excluded.chat_model,embedding_model=excluded.embedding_model,is_default=excluded.is_default,source_chat_context_tokens=CASE WHEN ?9 THEN excluded.source_chat_context_tokens ELSE providers.source_chat_context_tokens END",params![pid,name,kind,base,model,embedding,default,source_window,set_source_window])?;
         let result=store::provider(&tx,Some(&pid))?;tx.commit()?;Ok(result)
     }).await?;
     if let Some(key) = secret {

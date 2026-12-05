@@ -37,6 +37,17 @@ test('IPC verifies both webContents identity and the trusted top-level frame', (
   assert.equal(trustedRenderer({sender:contents,senderFrame:frame},window),false)
 })
 
+test('renderer bridge permits only the scoped source chat methods', () => {
+  const list = '/api/notebooks/notebook-1/sources/source-1/chat/sessions'
+  const one = `${list}/session-1`
+  for (const [method, path] of [['GET', list], ['POST', list], ['GET', one], ['PATCH', one], ['DELETE', one], ['POST', `${one}/messages`]]) {
+    assert.doesNotThrow(() => validateRequest(method, path))
+  }
+  for (const [method, path] of [['DELETE', list], ['POST', one], ['GET', `${one}/messages`], ['DELETE', `${one}/messages`], ['GET', `${list}/%2e%2e`], ['GET', '/api/sources/source-1/chat/sessions']]) {
+    assert.throws(() => validateRequest(method, path))
+  }
+})
+
 test('key vault persists only encrypted bytes, rehydrates, and removes deleted credentials', async () => {
   const dir = await mkdtemp(path.join(tmpdir(),'on-vault-'))
   const file = path.join(dir,'secrets.json')
