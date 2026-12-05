@@ -1,0 +1,14 @@
+[package]
+name = "notebook-audio-preprocess"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.87"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+hound = "3.5.1"
+symphonia-bundle-mp3 = { version = "0.6.1", default-features = false, features = ["mp3"] }
+symphonia-core = "0.6.1"
