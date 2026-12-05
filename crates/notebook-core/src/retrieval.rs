@@ -2,7 +2,7 @@ use crate::{ApiError, Result, id, store::Page};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub(crate) const CONTEXT_CHAR_BUDGET: usize = 50_000;
 const CONTEXT_ITEM_OVERHEAD: usize = 100;
@@ -115,7 +115,8 @@ pub fn tokens(text: &str) -> Vec<String> {
     result
 }
 pub fn bm25(chunks: &[Chunk], query: &str, limit: usize) -> Vec<Chunk> {
-    let terms = tokens(query).into_iter().collect::<HashSet<_>>();
+    // Sum in a fixed order so floating-point ties stay stable across page requests.
+    let terms = tokens(query).into_iter().collect::<BTreeSet<_>>();
     if terms.is_empty() || chunks.is_empty() {
         return vec![];
     }

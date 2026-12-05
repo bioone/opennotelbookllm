@@ -3,6 +3,7 @@ pub mod api;
 mod evidence;
 mod insights;
 mod jobs;
+mod library_search;
 pub mod providers;
 pub mod retrieval;
 mod source_chat;

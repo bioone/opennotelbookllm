@@ -18,6 +18,11 @@ test('renderer bridge accepts only scoped API methods and rejects arbitrary URLs
   assert.equal(validateRequest('POST', insights, { transformation_id: 'template-1' }), '{"transformation_id":"template-1"}')
   assert.equal(validateRequest('GET', `${insights}/insight-1`), undefined)
   assert.equal(validateRequest('DELETE', `${insights}/insight-1`), undefined)
+  const libraryInsight = '/api/sources/258668e2-b46a-44e9-861f-eb64309fa964/insights/insight-1'
+  assert.equal(validateRequest('GET', '/api/notes/note-1'), undefined)
+  assert.equal(validateRequest('GET', libraryInsight), undefined)
+  for (const method of ['POST', 'PATCH', 'DELETE']) assert.throws(() => validateRequest(method, libraryInsight))
+  assert.throws(() => validateRequest('GET', `${libraryInsight}/../note-1`))
   assert.equal(validateRequest('POST', `${insights}/insight-1/save-as-note`, {}), '{}')
   assert.throws(() => validateRequest('PATCH', `${insights}/insight-1`, {}))
   assert.throws(() => validateRequest('DELETE', `${insights}/../source-1`))

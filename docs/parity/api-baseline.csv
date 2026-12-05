@@ -65,7 +65,7 @@ ef2ef536f0a22af363c03429333af699f0e643ca,notebooks,POST,/api/notebooks/{notebook
 ef2ef536f0a22af363c03429333af699f0e643ca,notes,GET,/api/notes,api/routers/notes.py,18,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,notes,POST,/api/notes,api/routers/notes.py,56,yes,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,notes,DELETE,/api/notes/{note_id},api/routers/notes.py,190,yes,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,notes,GET,/api/notes/{note_id},api/routers/notes.py,122,no,unverified
+ef2ef536f0a22af363c03429333af699f0e643ca,notes,GET,/api/notes/{note_id},api/routers/notes.py,122,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,notes,PUT,/api/notes/{note_id},api/routers/notes.py,147,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,podcasts,GET,/api/podcasts/episodes,api/routers/podcasts.py,174,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,podcasts,DELETE,/api/podcasts/episodes/{episode_id},api/routers/podcasts.py,404,no,unverified
@@ -76,7 +76,7 @@ ef2ef536f0a22af363c03429333af699f0e643ca,podcasts,POST,/api/podcasts/generate,ap
 ef2ef536f0a22af363c03429333af699f0e643ca,podcasts,GET,/api/podcasts/jobs/{job_id},api/routers/podcasts.py,158,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,providers,GET,/api/providers,api/routers/providers.py,24,yes,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,notebooks,GET,/api/recently-viewed,api/routers/notebooks.py,163,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search,api/routers/search.py,26,yes,unverified
+ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search,api/routers/search.py,26,yes,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask,api/routers/search.py,141,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask/simple,api/routers/search.py,203,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,settings,GET,/api/settings,api/routers/settings.py,23,no,unverified

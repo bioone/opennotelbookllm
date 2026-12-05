@@ -6,6 +6,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { startCore, mockProvider, root, binary } from './fixtures.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
+import { exerciseCancelledNoteRead, exerciseLibrarySearch, exerciseRankingChange } from './ui-library-search.mjs'
 
 const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
@@ -737,6 +738,13 @@ try {
     }
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   })
+
+  await step('Searches the library in compact Electron and opens exact cross-notebook records', () =>
+    exerciseLibrarySearch(page, withCompactSidebar, content => { nextInsightBody = content }))
+  await step('A delayed search result cannot overwrite a newer notebook draft', () =>
+    exerciseCancelledNoteRead(app, page, path.join(root, 'apps/desktop/electron/main.cjs')))
+  await step('Restarts pagination rather than mixing text and vector rankings after provider recovery', () =>
+    exerciseRankingChange(page, value => { failEmbedding = value }))
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{
     assert.deepEqual(errors,[])

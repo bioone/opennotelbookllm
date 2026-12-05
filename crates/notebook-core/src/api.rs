@@ -36,6 +36,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sources/{id}", get(source_detail))
         .route("/api/sources/{id}/insights", get(insights::list_library))
         .route(
+            "/api/sources/{source_id}/insights/{insight_id}",
+            get(insights::get_library),
+        )
+        .route(
             "/api/notebooks/{notebook_id}/sources/{source_id}/insights",
             get(insights::list).post(insights::start),
         )
@@ -51,7 +55,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/notes", post(create_note))
         .route(
             "/api/notes/{id}",
-            axum::routing::patch(update_note).delete(delete_note),
+            get(note_detail).patch(update_note).delete(delete_note),
         )
         .route("/api/sessions", post(create_session))
         .route(
@@ -394,6 +398,14 @@ async fn rank_chunks(
     Ok((retrieval::fuse(sparse, dense, limit), "hybrid".into()))
 }
 async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Result<Json<Value>> {
+    if body.get("notebook_id").is_none()
+        || body.get("mode").and_then(Value::as_str) == Some("vector")
+        || ["notebook_ids", "kinds", "offset"]
+            .iter()
+            .any(|key| body.get(key).is_some())
+    {
+        return crate::library_search::search(&state, &body).await.map(Json);
+    }
     let notebook = required(&body, "notebook_id", 100)?;
     let query = required(&body, "query", 4000)?;
     let selection = source_selection(&body)?;
@@ -469,6 +481,10 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
         .collect::<Vec<_>>();
     Ok(Json(json!({"results":results,"mode":mode})))
 }
+async fn note_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
+    state.db(move |db| store::note(db, &id)).await.map(Json)
+}
+
 async fn create_note(
     State(state): State<AppState>,
     Json(body): Json<Value>,

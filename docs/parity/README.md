@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Windows 基线 | 构建本地打包产物；文本层 PDF、原件和工作区重启回归 | Windows 对打包后的 Electron、React、Rust 实际启动验证；安装器安装、卸载与签名另外验收 |
 | 0.2 研究核心 | 已完成：笔记文本检索、按需上下文和引用快照；资料洞见手动和导入流程、文本检索、笔记本聊天资料上下文分级、独立单资料会话、模板管理及试运行。待补：洞见向量检索 | HTTP 与 Electron 分别验证范围、持久化和桌面操作；不把文本命中当成向量检索或播客覆盖 |
-| 研究流程 | 已实现：全局资料库、资料生命周期、批量初次导入与持久资料任务。待补：跨类型全库检索、多步 Ask、流式回答与取消 | 中英文样本、确定性模型响应、任务/流的中断与失败路径 |
+| 研究流程 | 已实现：全局资料库、资料生命周期、批量初次导入与持久资料任务、全库和多笔记本搜索。待补：笔记/洞见向量、全库重建、多步 Ask、流式回答与取消 | 中英文样本、确定性模型响应、任务/流的中断与失败路径 |
 | 模型和导入生态 | Office/EPUB、OCR、音视频和播客，分阶段补齐供应商与任务级模型 | 逐项验读、转写、播放、真实模型连接，不以设置表单代替功能 |
 | 替换原版 | 专门验收 REST/MCP 合同、原版工作区迁移和正式发行 | 合同重放、源/目标数量、附件、会话与引用核对；目标平台验证升级和回滚 |
 
@@ -26,7 +26,7 @@
 | 向量检索洞见 | 待补 | 文本检索不创建洞见向量；与资料混合检索分开 |
 | 「仅洞见」笔记本对话 | 已实现 | 见下方验收；单资料会话为独立流程，不依赖笔记本的上下文选项 |
 
-`POST /api/search` 的[本地合同](../contract.md#endpoints-bearer-authenticated)与上游不等价：上游 `search_sources` 会搜索关联洞见正文，客户端用类型和记录 ID 打开洞见；本版以 `notebook_id` 限定单本笔记本，以 `source_ids` 缩小资料与洞见范围，用 `include_insights: true` 显式启用。`api-baseline.csv` 的同名路由仍不算上游合同兼容。
+`POST /api/search` 的[当前笔记本请求](../contract.md#endpoints-bearer-authenticated)用 `notebook_id` 限定单本笔记本，以 `source_ids` 缩小资料与洞见范围，并用 `include_insights: true` 显式启用。跨笔记本的搜索入口和合同见下方，不将同名路由视为上游线协议兼容。
 
 ## 逐项验收：笔记本聊天资料上下文
 
@@ -108,5 +108,18 @@
 | 兼容与限度 | SQLite v1–v8 升级到 v9；v1–v6 本地 JSON 不含任务、暂存、原件或模型凭据。失败输入留作显式重试，可丢弃；无法解析的文件可重新选择有效文件。重试从头运行并可能计费。保留原有同类型同正文去重，不替换已有共享原件。本地 Files/URL 提取不是上游引擎矩阵；未使用收费模型账户。 |
 
 本地[接口](../contract.md#endpoints-bearer-authenticated)返回 `source_import` 收据而非上游 multipart/JSON 的 `SourceResponse` 或 `command_id`；原生工作流在整份资料的选定处理完成后才公开原文，上游可先显示已提取正文。`POST /api/sources` 仍保留原有直接入库行为供兼容调用方使用。不将 `GET /api/sources/:id/insights` 的同名路径、局部设置或这套工作流计作上游线协议通过。
+
+## 逐项验收：全库及多笔记本搜索
+
+对照固定提交的[搜索指南](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/3-USER-GUIDE/search.md)、[范围 ADR](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/7-DEVELOPMENT/decisions/ADR-008-notebook-scoped-search.md)和[先分组后排序的数据库函数](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/open_notebook/database/migrations/26.surrealql)。
+
+| 行为 | 可重放证据与边界 |
+| --- | --- |
+| 全库、选多本、按类型筛选 | [Rust HTTP/SQLite](../../tests/library-search.test.mjs) 核对不传/空 `notebook_ids` 的全库行为、多个笔记本取并集、非法/已删除 ID 报错、未关联记录、共享资料和洞见去重、暂存与失败导入不可见。旧 API 的 `source_ids:[]` 和桌面「仅搜索已选资料」仍表示不搜资料。 |
+| 明确的相关性与分页 | 先按范围和类型限定候选，用相关性最高的片段代表每条记录，再排序、统计总数、分页。分数相同按类型和 ID 稳定排序；HTTP 验证 106 条同分记录跨页和重启一致、末页和越界；各页读取当前已提交状态，不冻结正在编辑的库。 |
+| 打开原记录 | [真实 Electron](../../tests/ui-library-search.mjs) 验证窄窗侧栏入口、单项类型、精准页数、定位 PDF 第二页、编辑其他笔记本的原笔记并回读、打开未关联资料的完整洞见，以及取消延迟读取不会覆盖新草稿；HTTP 验证洞见 ID 不能用于错误的父资料。 |
+| 资料向量与回退 | 使用已存在的资料向量和配置指纹，精确余弦排序；HTTP fixture 验证仅发送搜索词、解绑后不返回旧资料、失败时回退、未配置或无索引时不调用模型、凭据不入库。Electron 在模型恢复后明确提示从第一页重开，不混用文本和向量的页码。笔记、洞见仍只有文本搜索；向量扩展及全量重建不算本卡通过。 |
+
+无 SQLite 或原生 JSON 版本变更。上游同名 `POST /api/search` 的 `type`、`search_sources`、`search_notes`、`search_type` 和上游记录 ID 不等于本地 `mode`、`kinds`、`offset` 与记录 DTO；上游的 `total_count` 在固定版本中仅计返回条数。新本地 `GET /api/notes/:id` 的字段与上游 `note_type`、`created`、`updated` 不同，仅记录原生行为证据，不宣称线路兼容。不含 Ask 或真实外部模型验收。
 
 用 `rust-anything` 对有界、确定的逻辑做 `record → diff → gate`，以保存的输入输出作为证据。模型、工作区状态、队列和迁移用隔离实例与固定模型回复进行端到端验证，Python/PyO3 不进入桌面包。已知限制和本版范围详见[功能对照](../feature-parity.md)与[迁移说明](../architecture-and-migration.md)。

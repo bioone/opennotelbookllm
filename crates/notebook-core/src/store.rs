@@ -265,7 +265,7 @@ pub(crate) fn insert_chunks(db: &Connection, chunks: Vec<retrieval::Chunk>) -> R
     }
     Ok(())
 }
-fn chunk_row(row: &Row<'_>) -> rusqlite::Result<retrieval::Chunk> {
+pub(crate) fn chunk_row(row: &Row<'_>) -> rusqlite::Result<retrieval::Chunk> {
     Ok(retrieval::Chunk {
         id: row.get(0)?,
         source_id: row.get(1)?,
@@ -279,7 +279,7 @@ fn chunk_row(row: &Row<'_>) -> rusqlite::Result<retrieval::Chunk> {
         score: None,
     })
 }
-const CHUNK_SELECT: &str = "SELECT c.id,c.source_id,s.title,c.content,c.page,c.ordinal,c.start_char,c.end_char,c.content_hash FROM chunks c JOIN sources s ON s.id=c.source_id";
+pub(crate) const CHUNK_SELECT: &str = "SELECT c.id,c.source_id,s.title,c.content,c.page,c.ordinal,c.start_char,c.end_char,c.content_hash FROM chunks c JOIN sources s ON s.id=c.source_id";
 pub fn source_chunks(db: &Connection, source_id: &str) -> Result<Vec<retrieval::Chunk>> {
     let mut stmt = db.prepare(&format!(
         "{CHUNK_SELECT} WHERE c.source_id=?1 ORDER BY c.ordinal"

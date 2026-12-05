@@ -61,10 +61,7 @@ impl Target {
 
     fn insight(&self, db: &Connection, insight_id: &str) -> Result<Insight> {
         self.ensure_linked(db)?;
-        db.query_row(
-            "SELECT id,source_id,title,content,created_at FROM source_insights WHERE source_id=?1 AND id=?2",
-            params![self.source_id, insight_id], row,
-        ).optional()?.ok_or_else(|| ApiError::missing("资料洞见"))
+        for_source_entry(db, &self.source_id, insight_id)
     }
 }
 
@@ -106,6 +103,13 @@ fn row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Insight> {
         content: row.get(3)?,
         created_at: row.get(4)?,
     })
+}
+
+fn for_source_entry(db: &Connection, source_id: &str, insight_id: &str) -> Result<Insight> {
+    db.query_row(
+        "SELECT id,source_id,title,content,created_at FROM source_insights WHERE source_id=?1 AND id=?2",
+        params![source_id, insight_id], row,
+    ).optional()?.ok_or_else(|| ApiError::missing("资料洞见"))
 }
 
 pub(crate) fn for_source(db: &Connection, source_id: &str) -> Result<Vec<Insight>> {
@@ -243,6 +247,16 @@ pub(crate) fn restore(
         insert(db, &insight)?;
     }
     Ok(insight.id)
+}
+
+pub(crate) async fn get_library(
+    State(state): State<AppState>,
+    Path((source_id, insight_id)): Path<(String, String)>,
+) -> Result<Json<Insight>> {
+    state
+        .db(move |db| for_source_entry(db, &source_id, &insight_id))
+        .await
+        .map(Json)
 }
 
 pub(crate) async fn list_library(
