@@ -19,6 +19,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::source_chat::routes())
         .merge(crate::source_library::routes())
         .merge(crate::jobs::routes())
+        .merge(crate::index_rebuild::routes())
         .merge(crate::source_imports::routes())
         .route("/api/health", get(health))
         .route("/api/notebooks", get(notebooks).post(create_notebook))

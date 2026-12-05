@@ -88,6 +88,16 @@ test('job IPC permits status, cancel and retry only at their exact native method
   assert.throws(() => validateRequest('DELETE', job))
 })
 
+test('renderer can read and start a full index rebuild only on the exact native route', () => {
+  const index = '/api/search/index'
+  assert.equal(validateRequest('GET', index), undefined)
+  assert.equal(validateRequest('POST', index, {}), '{}')
+  assert.throws(() => validateRequest('PATCH', index, {}))
+  assert.throws(() => validateRequest('DELETE', index))
+  assert.throws(() => validateRequest('POST', `${index}/retry`, {}))
+  assert.throws(() => validateRequest('GET', `${index}?provider_id=other`))
+})
+
 test('renderer can submit web/text batches and settings, but cannot hand off files or see staging keys', () => {
   assert.doesNotThrow(() => validateRequest('GET', '/api/source-imports'))
   assert.doesNotThrow(() => validateRequest('POST', '/api/source-imports', { items: [{ kind: 'web', url: 'https://example.com/' }] }))

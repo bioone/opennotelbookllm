@@ -258,6 +258,7 @@ async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result
                     params![now(), id],
                 )?;
                 let asset = if changed != 0 {
+                    tx.execute("DELETE FROM index_work WHERE job_id=?1", [&id])?;
                     source_imports::forget_attempt(&tx, &id)?
                 } else {
                     None
@@ -282,8 +283,11 @@ async fn retry(
         return Err(ApiError::validation("重试使用已保存的任务选项，不接受参数"));
     }
     let previous = id.clone();
-    if state.db(move |db| store::job(db, &previous)).await?["kind"] == "source_import" {
-        return source_imports::retry(state, id).await;
+    let job = state.db(move |db| store::job(db, &previous)).await?;
+    match job["kind"].as_str() {
+        Some("source_import") => return source_imports::retry(state, id).await,
+        Some("index_rebuild") => return crate::index_rebuild::retry(state, id).await,
+        _ => {}
     }
     submit(state, Submission::Retry(id)).await
 }
@@ -424,9 +428,16 @@ pub(crate) struct Ticket {
 enum Guard {
     Source(Target, String),
     Import(Vec<String>),
+    Index,
 }
 
 impl Ticket {
+    pub(crate) fn index(id: String) -> Self {
+        Self {
+            id,
+            guard: Guard::Index,
+        }
+    }
     pub(crate) fn import(id: String, notebooks: Vec<String>) -> Self {
         Self {
             id,
@@ -448,6 +459,7 @@ impl Ticket {
         match &self.guard {
             Guard::Source(target, scope) => target.verify(db, scope)?,
             Guard::Import(notebooks) => source_imports::verify_notebooks(db, notebooks)?,
+            Guard::Index => {}
         }
         Ok(true)
     }

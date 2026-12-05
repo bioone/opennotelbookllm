@@ -7,17 +7,19 @@ import assert from 'node:assert/strict'
 import { startCore, mockProvider, root, binary } from './fixtures.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
 import { exerciseCancelledNoteRead, exerciseLibrarySearch, exerciseRankingChange } from './ui-library-search.mjs'
+import { exerciseLibraryIndex } from './ui-library-index.mjs'
 
 const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
 await mkdir(output,{recursive:true})
 const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
 const primarySourceText = '验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。'
-let pausedInsight, nextInsightBody, failEmbedding = false
+let pausedInsight, nextInsightBody, pausedIndex, failEmbedding = false
 let rejectImport = false
-const provider=await mockProvider({ beforeEmbed: body => {
+const provider=await mockProvider({ beforeEmbed: async body => {
   if (failEmbedding) throw new Error('fixture: embedding failed')
   if (rejectImport && body.input.some(text => text.includes('P07_RETRY_ITEM_ONLY'))) throw new Error('fixture: the second import needs retry')
+  if (pausedIndex && body.input.some(text => text.includes('P09_UI_PAUSE_DOCUMENT'))) await pausedIndex
 }, reply: async body => {
   if (body.messages.at(-1).content === 'PLAYGROUND_ONLY_INPUT') return '## 临时结果\n不会保存这段文字。'
   if (body.messages[0].content.includes('你是资料分析助手')) {
@@ -745,6 +747,8 @@ try {
     exerciseCancelledNoteRead(app, page, path.join(root, 'apps/desktop/electron/main.cjs')))
   await step('Restarts pagination rather than mixing text and vector rankings after provider recovery', () =>
     exerciseRankingChange(page, value => { failEmbedding = value }))
+  await step('Rebuilds the index in compact Electron, reopens progress and follows a semantic note hit', () =>
+    exerciseLibraryIndex(page, withCompactSidebar, value => { pausedIndex = value }))
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{
     assert.deepEqual(errors,[])

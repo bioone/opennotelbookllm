@@ -9,6 +9,18 @@ const { CoreProcess } = require('../apps/desktop/electron/core-process.cjs')
 export const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 export const binary=process.env.ON_CORE_BIN||path.join(root,'target/debug',`open-notebook-core${process.platform==='win32'?'.exe':''}`)
 
+// Only for isolated tests that construct an older on-disk schema using DDL.
+export const removeV10Index = `
+  DROP TABLE index_work;
+  DROP TRIGGER new_note_index_revision;
+  DROP TRIGGER new_insight_index_revision;
+  DROP TRIGGER invalidate_note_index;
+  DROP TRIGGER invalidate_insight_index;
+  DROP TABLE record_embeddings;
+  ALTER TABLE notes DROP COLUMN index_revision;
+  ALTER TABLE source_insights DROP COLUMN index_revision;
+`
+
 export async function startCore(existingDirectory) {
   const dataDir=existingDirectory||await mkdtemp(path.join(tmpdir(),'on-native-test-'))
   const core=new CoreProcess(binary,dataDir)
@@ -16,7 +28,8 @@ export async function startCore(existingDirectory) {
   return {core,dataDir,cleanup:async()=>{await core.stop();if(!existingDirectory)await rm(dataDir,{recursive:true,force:true})}}
 }
 
-export async function mockProvider({ reply, beforeEmbed, finishReason } = {}) {
+const defaultEmbedding = text => [text.includes('抗体')||text.includes('binding')?1:0.1, text.includes('实验')?1:0.2,0.4]
+export async function mockProvider({ reply, beforeEmbed, finishReason, embedding = defaultEmbedding } = {}) {
   const calls=[]
   const server=createServer(async(req,res)=>{
     try {
@@ -32,8 +45,7 @@ export async function mockProvider({ reply, beforeEmbed, finishReason } = {}) {
       res.setHeader('content-type','application/json')
       if(req.url.endsWith('/embeddings')) {
         if (beforeEmbed) await beforeEmbed(body)
-        const embedding = text => [text.includes('抗体')||text.includes('binding')?1:0.1, text.includes('实验')?1:0.2,0.4]
-        res.end(JSON.stringify({data:body.input.map((text,index)=>({index,embedding:embedding(text)}))}))
+        res.end(JSON.stringify({data:body.input.map((text,index)=>({index,embedding:embedding(text,body)}))}))
       } else {
         const content = reply ? await reply(body) : String(latest).includes('BAD_CITATION') ? 'This citation is invalid [999].' : '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
         res.end(JSON.stringify({choices:[{message:{role:'assistant',content},finish_reason:finishReason}],usage:{prompt_tokens:100,completion_tokens:30}}))

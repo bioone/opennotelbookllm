@@ -7,6 +7,8 @@ const SOURCE_CHAT = `/api/notebooks/${ID}/sources/${ID}/chat/sessions`
 const rules = [
   ['GET', '^/api/(?:health|notebooks|providers|sources|transformations|source-imports|source-import-settings)$'],
   ['POST', '^/api/(?:notebooks|sources|search|notes|sessions|chat|providers|transformations|import|source-imports)$'],
+  ['GET', '^/api/search/index$'],
+  ['POST', '^/api/search/index$'],
   ['PATCH', '^/api/source-import-settings$'],
   ['PATCH', `^/api/(?:notebooks|notes|transformations)/${ID}$`],
   ['DELETE', `^/api/(?:notebooks|notes|sessions|providers|transformations)/${ID}$`],

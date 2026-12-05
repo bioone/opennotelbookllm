@@ -29,8 +29,8 @@ ef2ef536f0a22af363c03429333af699f0e643ca,credentials,POST,/api/credentials/{cred
 ef2ef536f0a22af363c03429333af699f0e643ca,credentials,POST,/api/credentials/{credential_id}/register-models,api/routers/credentials.py,465,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,credentials,POST,/api/credentials/{credential_id}/test,api/routers/credentials.py,427,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,embedding,POST,/api/embed,api/routers/embedding.py,17,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,embedding_rebuild,POST,/api/embeddings/rebuild,api/routers/embedding_rebuild.py,20,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,embedding_rebuild,GET,/api/embeddings/rebuild/{command_id}/status,api/routers/embedding_rebuild.py,129,no,unverified
+ef2ef536f0a22af363c03429333af699f0e643ca,embedding_rebuild,POST,/api/embeddings/rebuild,api/routers/embedding_rebuild.py,20,no,native_behavior_not_wire_compatible
+ef2ef536f0a22af363c03429333af699f0e643ca,embedding_rebuild,GET,/api/embeddings/rebuild/{command_id}/status,api/routers/embedding_rebuild.py,129,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,episode_profiles,GET,/api/episode-profiles,api/routers/episode_profiles.py,99,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,episode_profiles,POST,/api/episode-profiles,api/routers/episode_profiles.py,167,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,episode_profiles,DELETE,/api/episode-profiles/{profile_id},api/routers/episode_profiles.py,242,no,unverified

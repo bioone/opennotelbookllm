@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { mockProvider, startCore } from './fixtures.mjs'
+import { mockProvider, removeV10Index, startCore } from './fixtures.mjs'
 
 const endpoint = (source) => `/api/sources/${source.id}`
 const workspace = (book) => `/api/notebooks/${book.id}/workspace`
@@ -216,7 +216,7 @@ test('cleanup refuses a redirected workspace assets directory', async t => {
   assert.equal(await readFile(userFile, 'utf8'), 'retain this')
 })
 
-test('a v6 SQLite workspace reopens as v9 without changing its source IDs, links, chunks or originals', async t => {
+test('a v6 SQLite workspace reopens as v10 without changing its source IDs, links, chunks or originals', async t => {
   const app = await startCore()
   t.after(app.cleanup)
   const request = app.core.request.bind(app.core)
@@ -233,7 +233,7 @@ test('a v6 SQLite workspace reopens as v9 without changing its source IDs, links
   // Reconstruct the exact v6 table shape with SQLite's DDL, not a mocked migration call.
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.exec(`BEGIN; DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
+    db.exec(`BEGIN; ${removeV10Index} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
       DROP INDEX idx_notebook_sources_reverse; ALTER TABLE sources DROP COLUMN updated_at;
       ALTER TABLE sources DROP COLUMN topics; ALTER TABLE sources DROP COLUMN evidence_revision;
       DROP TABLE source_imports; DROP TABLE source_import_settings;
@@ -246,6 +246,6 @@ test('a v6 SQLite workspace reopens as v9 without changing its source IDs, links
     assert.equal(await readFile(file, 'utf8'), before.content)
   } finally { await opened.cleanup() }
   const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
-  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 9) }
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 10) }
   finally { check.close() }
 })

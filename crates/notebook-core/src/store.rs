@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=9 => {}
+        2..=10 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -72,7 +72,10 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
     if version < 9 {
         crate::source_imports::migrate(&tx)?;
     }
-    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
+    if version < 10 {
+        crate::record_index::migrate(&tx)?;
+    }
+    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     tx.commit()?;
     Ok(())
 }
@@ -539,6 +542,7 @@ fn job_row(row: &Row<'_>) -> rusqlite::Result<Value> {
 }
 const JOB_SELECT: &str = "SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at,phase,progress_done,progress_total,retry_of,
     status='failed' AND CASE WHEN kind='source_import' THEN si.input IS NOT NULL
+    WHEN kind='index_rebuild' THEN recipe IS NOT NULL
     ELSE recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind='refresh' OR notebook_id IS NOT NULL) END,result,
     si.batch_id,si.position,si.label FROM jobs LEFT JOIN source_imports si ON si.job_id=jobs.id";
 pub fn job(db: &Connection, job_id: &str) -> Result<Value> {

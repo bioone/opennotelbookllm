@@ -90,7 +90,7 @@ export async function exerciseLibrarySearch(page, withCompactSidebar, setInsight
     await summary(0)
     await section.getByRole('checkbox', { name: '检索范围甲', exact: true }).check()
     await section.getByRole('combobox', { name: '检索方式', exact: true }).selectOption('vector')
-    await section.getByRole('button', { name: '搜索', exact: true }).click()
+    await only('资料')
     await section.getByText(/尚未建立语义索引，本次使用文本检索/).waitFor()
     await summary(1)
     assert(await section.evaluate(element => element.scrollWidth <= element.clientWidth))

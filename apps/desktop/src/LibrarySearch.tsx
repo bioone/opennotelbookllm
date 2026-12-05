@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ChevronRight, FileText, Search } from 'lucide-react'
 import { errorMessage, request } from './api'
-import type { Note, Notebook } from './types'
+import type { Note, Notebook, Provider } from './types'
 import { searchFallback } from './search-messages'
+import { LibraryIndex } from './LibraryIndex'
 import './library-search.css'
 
 const PAGE_SIZE = 10
@@ -23,17 +24,18 @@ type Reply = { query: Query; revision: number; page?: Page; error?: string; rest
 
 const rankingKey = (page: Page) => page.mode === 'vector' ? page.ranking_id ?? 'vector' : 'text'
 
-export function LibrarySearch({ notebooks, revision, onOpenSource, onOpenNote }: {
+export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSource, onOpenNote }: {
   notebooks: Notebook[]; revision: number; onOpenSource: (target: SearchTarget) => void; onOpenNote: (target: SearchNoteTarget) => void;
+  defaultProvider?: Provider;
 }) {
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>('text')
   const [notebookIds, setNotebookIds] = useState<string[]>([])
-  const [textKinds, setTextKinds] = useState<Kind[]>(['source', 'insight', 'note'])
+  const [selection, setSelection] = useState<Kind[]>(['source', 'insight', 'note'])
   const [query, show] = useState<Query | null>(null)
   const [reply, setReply] = useState<Reply>()
 
-  const selection = mode === 'text' ? textKinds : ['source'] as Kind[]
+
   // Do not repeat a possible billable embedding because an unrelated import finished.
   const searchRevision = query?.mode === 'vector' ? 0 : revision
   const current = reply && reply.query === query && reply.revision === searchRevision ? reply : undefined
@@ -72,21 +74,22 @@ export function LibrarySearch({ notebooks, revision, onOpenSource, onOpenNote }:
   return <section className="source-library library-search" aria-labelledby="library-search-heading">
     <header className="library-header"><div><p className="eyebrow">我的研究空间</p><h1 id="library-search-heading">全库搜索</h1>
       <p>查找资料、洞见和笔记。搜索不依赖当前笔记本的对话选择，也不会改变它。</p></div></header>
+    <LibraryIndex provider={defaultProvider} />
     <form onSubmit={submit}>
       <div className="search-input-row"><Search size={19} /><input aria-label="搜索关键词" value={text} maxLength={4000}
         placeholder="输入关键词、术语或一个问题…" onChange={event => { setText(event.target.value); show(null) }} />
         <button className="button primary" disabled={!text.trim() || waiting}>搜索</button></div>
       <div className="library-search-filters">
         <fieldset><legend>结果类型</legend>{(Object.keys(kinds) as Kind[]).map(kind => <label className="check-label" key={kind}>
-          <input type="checkbox" checked={selection.includes(kind)} disabled={mode === 'vector'} onChange={event => {
-            setTextKinds(event.target.checked ? [...textKinds, kind] : textKinds.filter(item => item !== kind)); show(null)
+          <input type="checkbox" checked={selection.includes(kind)} onChange={event => {
+            setSelection(event.target.checked ? [...selection, kind] : selection.filter(item => item !== kind)); show(null)
           }} />{kinds[kind]}
         </label>)}</fieldset>
         <label className="library-search-mode">检索方式 <select value={mode} onChange={event => { setMode(event.target.value as Mode); show(null) }}>
           <option value="text">文本检索</option><option value="vector">向量检索</option>
         </select></label>
       </div>
-      {mode === 'vector' && <p className="form-hint">向量检索只匹配已建立索引的资料，并向配置的模型发送搜索词；笔记与洞见请用文本检索。</p>}
+      {mode === 'vector' && <p className="form-hint">向量检索只匹配当前向量模型已索引的正文，模型只收到搜索词。要查找未索引的记录，请切换到文本检索。</p>}
       <details className="library-search-scope">
         <summary><strong>按笔记本筛选</strong><span>{notebookIds.length ? `已选 ${notebookIds.length} 本` : '全库 · 含未关联资料'}</span></summary>
         <p className="form-hint">选择最多 50 本笔记本，匹配其中任一本；不选则搜索全库。</p>

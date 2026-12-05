@@ -145,7 +145,7 @@ test('vector pages use only current in-scope indexed sources and send only the q
   await Promise.all([embed(first, a), embed(peer, b), embed(foreign, excluded)])
   const calls = provider.calls.length
   await assert.rejects(search({ notebook_ids: [a.id, 'unknown'] }), error => error.status === 404)
-  await assert.rejects(search({ kinds: ['note'] }), error => error.status === 400)
+  assert.equal((await search({ kinds: ['note'] })).mode, 'text_fallback_no_index')
   assert.equal((await search({ kinds: [] })).total_count, 0)
   assert.equal(provider.calls.length, calls)
   const firstPage = await search({ limit: 1 })

@@ -10,3 +10,7 @@
 .library-search-scope .text-button{margin-top:8px}
 .library-search .search-result strong{font-size:14px}
 .library-search .search-result p{overflow-wrap:anywhere}
+.library-index{width:100%;max-width:940px;border:1px solid var(--border,#e5e7e2);border-radius:8px;padding:10px 12px;margin-bottom:16px;overflow-wrap:anywhere}
+.library-index-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.library-index p{margin:6px 0}
+.library-index progress{width:min(100%,320px);accent-color:var(--accent,#40775d)}

@@ -1,32 +1,14 @@
 //! Record-level library search. Independent of the notebook chat selection and its chunk limits.
-use crate::{ApiError, AppState, Result, providers, required, retrieval, store};
+use crate::{ApiError, AppState, Result, providers, record_index, required, retrieval, store};
+use record_index::{Kind, SOURCE_SCOPE};
 use retrieval::Chunk;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 const MAX_NOTEBOOKS: usize = 50;
-const SOURCE_SCOPE: &str = "(?1 IS NULL OR s.id IN (
-    SELECT source_id FROM notebook_sources WHERE notebook_id IN (SELECT value FROM json_each(?1))
-))";
 const NO_INDEX: &str = "text_fallback_no_index";
 const DIMENSION_MISMATCH: &str = "text_fallback_index_dimension_mismatch";
-
-#[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd)]
-enum Kind {
-    Insight,
-    Note,
-    Source,
-}
-impl Kind {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Source => "source",
-            Self::Note => "note",
-            Self::Insight => "insight",
-        }
-    }
-}
 
 struct Options {
     notebooks: BTreeSet<String>,
@@ -80,23 +62,16 @@ impl Options {
                 .filter(|items| items.len() <= 3)
                 .ok_or_else(|| ApiError::validation("kinds 必须是最多 3 项的列表"))?
                 .iter()
-                .map(|value| match value.as_str() {
-                    Some("source") => Ok(Kind::Source),
-                    Some("note") => Ok(Kind::Note),
-                    Some("insight") => Ok(Kind::Insight),
-                    _ => Err(ApiError::validation("kinds 仅接受 source、note、insight")),
+                .map(|value| {
+                    value
+                        .as_str()
+                        .and_then(Kind::parse)
+                        .ok_or_else(|| ApiError::validation("kinds 仅接受 source、note、insight"))
                 })
                 .collect::<Result<HashSet<_>>>()?
-        } else if vector {
-            HashSet::from([Kind::Source])
         } else {
-            HashSet::from([Kind::Source, Kind::Insight, Kind::Note])
+            HashSet::from(Kind::ALL)
         };
-        if vector && kinds.iter().any(|kind| *kind != Kind::Source) {
-            return Err(ApiError::validation(
-                "向量检索仅支持已建立索引的资料；检索笔记或洞见请选择文本",
-            ));
-        }
         Ok(Self {
             notebooks,
             kinds,
@@ -206,14 +181,8 @@ impl Candidates {
         if content.trim().is_empty() {
             content.clone_from(&title);
         }
-        let page = store::Page {
-            page: None,
-            text: content,
-        };
-        for mut chunk in retrieval::chunk_pages(id, &title, &[page]) {
-            chunk.id = format!("{}:{id}:{:010}", kind.name(), chunk.ordinal);
-            self.chunks.push(chunk);
-        }
+        self.chunks
+            .extend(record_index::passages(kind, id, &title, content));
     }
 
     fn page(&self, ranked: Vec<Chunk>, options: &Options, mode: &str) -> Value {
@@ -272,13 +241,7 @@ enum Ranking {
 
 async fn vector_ranking(state: &AppState, options: &Options, query: &str) -> Result<Ranking> {
     let provider = match providers::snapshot(state, None).await {
-        Ok(provider)
-            if provider["embedding_model"]
-                .as_str()
-                .is_some_and(|s| !s.is_empty()) =>
-        {
-            provider
-        }
+        Ok(provider) if crate::jobs::check_embedding_model(&provider).is_ok() => provider,
         Ok(_) => return Ok(Ranking::Text("text_fallback_no_embedding_model")),
         Err(error) if error.code == "validation" => {
             return Ok(Ranking::Text("text_fallback_no_embedding_model"));
@@ -288,18 +251,20 @@ async fn vector_ranking(state: &AppState, options: &Options, query: &str) -> Res
     let fingerprint = providers::fingerprint(&provider);
     let fp = fingerprint.clone();
     let notebooks = options.notebooks.clone();
+    let kinds = options.kinds.clone();
     let has_index = state
         .db(move |db| {
             let selection = checked_scope(db, &notebooks)?;
-            Ok(db.query_row(
-                &format!(
-                    "SELECT EXISTS(SELECT 1 FROM embeddings e
-            JOIN chunks c ON c.id=e.chunk_id JOIN sources s ON s.id=c.source_id
-            WHERE s.status='ready' AND {SOURCE_SCOPE} AND e.fingerprint=?2)"
-                ),
-                params![selection, fp],
-                |row| row.get::<_, bool>(0),
-            )?)
+            for kind in Kind::ALL.into_iter().filter(|kind| kinds.contains(kind)) {
+                if db.query_row(
+                    &format!("SELECT EXISTS(SELECT 1 {})", kind.indexed_from()),
+                    params![selection, fp],
+                    |row| row.get::<_, bool>(0),
+                )? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
         })
         .await?;
     if !has_index {
@@ -317,43 +282,88 @@ async fn vector_ranking(state: &AppState, options: &Options, query: &str) -> Res
     }
 }
 
-fn vector_chunks(
+fn vector_candidates(
     db: &Connection,
+    options: &Options,
     selection: Option<&str>,
     fingerprint: &str,
     query: &[f64],
-) -> Result<std::result::Result<Vec<Chunk>, &'static str>> {
-    let mut stmt = db.prepare(&format!(
-        "SELECT scoped.*, e.vector, e.dimensions FROM ({} WHERE s.status='ready' AND {SOURCE_SCOPE}) scoped
-         JOIN embeddings e ON e.chunk_id=scoped.id WHERE e.fingerprint=?2",
-        store::CHUNK_SELECT
-    ))?;
-    let mut rows = stmt.query(params![selection, fingerprint])?;
+) -> Result<std::result::Result<Candidates, &'static str>> {
     let mut indexed = false;
-    let mut ranked = Vec::new();
-    while let Some(row) = rows.next()? {
-        indexed = true;
-        let raw: String = row.get(9)?;
-        let dimensions: i64 = row.get(10)?;
-        let vector: Vec<f64> = serde_json::from_str(&raw)?;
-        if vector.len() != query.len() || dimensions != vector.len() as i64 {
-            return Ok(Err(DIMENSION_MISMATCH));
-        }
-        if let Some(score) = retrieval::cosine(&vector, query).filter(|score| *score >= 0.2) {
-            let mut chunk = store::chunk_row(row)?;
+    let mut candidates = Candidates::default();
+    for kind in Kind::ALL
+        .into_iter()
+        .filter(|kind| options.kinds.contains(kind))
+    {
+        let projection = match kind {
+            Kind::Source => {
+                "c.id,c.source_id,s.title,c.content,c.page,c.ordinal,c.start_char,c.end_char,c.content_hash,e.vector,e.dimensions"
+            }
+            Kind::Note => {
+                "n.id,n.title,e.content,e.ordinal,n.notebook_id,NULL,NULL,NULL,e.revision,e.vector,e.dimensions"
+            }
+            Kind::Insight => {
+                "i.id,i.title,e.content,e.ordinal,s.id,s.title,NULL,NULL,e.revision,e.vector,e.dimensions"
+            }
+        };
+        let mut stmt = db.prepare(&format!("SELECT {projection} {}", kind.indexed_from()))?;
+        let mut rows = stmt.query(params![selection, fingerprint])?;
+        while let Some(row) = rows.next()? {
+            indexed = true;
+            let raw: String = row.get(9)?;
+            let dimensions: i64 = row.get(10)?;
+            let Ok(vector) = serde_json::from_str::<Vec<f64>>(&raw) else {
+                return Ok(Err(DIMENSION_MISMATCH));
+            };
+            if vector.len() != query.len() || dimensions != vector.len() as i64 {
+                return Ok(Err(DIMENSION_MISMATCH));
+            }
+            let Some(score) = retrieval::cosine(&vector, query).filter(|score| *score >= 0.2)
+            else {
+                continue;
+            };
+            let mut chunk = if kind == Kind::Source {
+                store::chunk_row(row)?
+            } else {
+                let id: String = row.get(0)?;
+                match kind {
+                    Kind::Note => {
+                        candidates.notebook_by_note.insert(id.clone(), row.get(4)?);
+                    }
+                    Kind::Insight => {
+                        candidates
+                            .source_by_insight
+                            .insert(id.clone(), (row.get(4)?, row.get(5)?));
+                    }
+                    Kind::Source => unreachable!(),
+                }
+                let ordinal = row.get(3)?;
+                Chunk {
+                    id: record_index::passage_id(kind, &id, ordinal),
+                    source_id: id,
+                    source_title: row.get(1)?,
+                    content: row.get(2)?,
+                    ordinal,
+                    page: None,
+                    start_char: 0,
+                    end_char: 0,
+                    content_hash: row.get(8)?,
+                    score: None,
+                }
+            };
             chunk.score = Some(score);
-            ranked.push(chunk);
+            candidates.chunks.push(chunk);
         }
     }
     if !indexed {
         return Ok(Err(NO_INDEX));
     }
-    Ok(Ok(ranked))
+    Ok(Ok(candidates))
 }
 
 enum Snapshot {
     Text(Candidates, &'static str),
-    Vector(Vec<Chunk>, String),
+    Vector(Candidates, String),
 }
 
 pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
@@ -372,14 +382,10 @@ pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
             let mode = match ranking {
                 Ranking::Text(mode) => mode,
                 Ranking::Vector { fingerprint, query } => {
-                    match vector_chunks(db, selection, &fingerprint, &query)? {
-                        Ok(ranked) => {
-                            // An offset from another model or query vector cannot continue this ranking.
-                            let ranking_id = retrieval::hash(&format!(
-                                "{fingerprint}\n{}",
-                                serde_json::to_string(&query)?
-                            ));
-                            return Ok((options, Snapshot::Vector(ranked, ranking_id)));
+                    match vector_candidates(db, &options, selection, &fingerprint, &query)? {
+                        Ok(candidates) => {
+                            let seed = format!("{fingerprint}\n{}", serde_json::to_string(&query)?);
+                            return Ok((options, Snapshot::Vector(candidates, seed)));
                         }
                         Err(fallback) => fallback,
                     }
@@ -395,14 +401,26 @@ pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
             let ranked = retrieval::bm25(&candidates.chunks, &query, usize::MAX);
             candidates.page(ranked, &options, mode)
         }
-        Snapshot::Vector(mut ranked, ranking_id) => {
+        Snapshot::Vector(mut candidates, seed) => {
+            use sha2::{Digest, Sha256};
+            let mut ranked = std::mem::take(&mut candidates.chunks);
             ranked.sort_unstable_by(|a, b| {
                 b.score
                     .unwrap_or_default()
                     .total_cmp(&a.score.unwrap_or_default())
                     .then(a.id.cmp(&b.id))
             });
-            let mut page = Candidates::default().page(ranked, &options, "vector");
+            // Reject mixed offset pages when a rebuild or deletion changes the ranking.
+            let mut digest = Sha256::new();
+            digest.update(seed);
+            for chunk in &ranked {
+                digest.update(chunk.id.as_bytes());
+                digest.update([0]);
+                digest.update(chunk.content_hash.as_bytes());
+                digest.update(chunk.score.unwrap_or_default().to_bits().to_le_bytes());
+            }
+            let ranking_id = format!("{:x}", digest.finalize());
+            let mut page = candidates.page(ranked, &options, "vector");
             page["ranking_id"] = json!(ranking_id);
             page
         }

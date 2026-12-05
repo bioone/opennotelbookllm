@@ -66,7 +66,7 @@ async fn web_refresh_keeps_shared_identity_and_portable_snapshots_but_replaces_l
         let chunk = &store::source_chunks(db, &src)?[0];
         db.execute("INSERT INTO embeddings VALUES(?1,'fixture',1,'[1]')", [&chunk.id])?;
         db.execute("INSERT INTO jobs(id,kind,status,source_id,notebook_id,created_at,updated_at) VALUES('refresh-job','embed','running',?1,?2,?3,?3)", params![src,first,now()])?;
-        db.execute("INSERT INTO source_insights VALUES('old-insight',?1,'Derived','Old insight',?2)", params![src,now()])?;
+        db.execute("INSERT INTO source_insights(id,source_id,title,content,created_at) VALUES('old-insight',?1,'Derived','Old insight',?2)", params![src,now()])?;
         let sid = id();
         db.execute("INSERT INTO source_chat_sessions(id,source_id,title,created_at,updated_at,instance) VALUES(?1,?2,'Session',?3,?3,?4)", params![sid,src,now(),id()])?;
         let cited = json!([{"label":1,"kind":"source_excerpt","source_id":src,"source_title":"Lighthouse","page":null,"content":OLD,"content_hash":retrieval::hash(OLD)}]);
