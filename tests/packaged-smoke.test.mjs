@@ -114,7 +114,7 @@ test('packaged Windows app imports a two-page PDF, preserves the original, and r
     await page.getByRole('button', { name: /选择要添加的文件/ }).click()
     // Report the import dialog's error rather than hiding parser failures behind a locator timeout.
     try {
-      await page.getByRole('checkbox', { name: `选择资料 ${filename}`, exact: true }).waitFor()
+      await page.getByRole('button', { name: `资料上下文：${filename}（全文）`, exact: true }).waitFor()
     } catch (error) {
       const details = await page.getByRole('dialog').innerText({ timeout: 1_000 }).catch(() => '')
       throw new Error(`Packaged PDF did not appear. ${details}`, { cause: error })
@@ -132,7 +132,7 @@ test('packaged Windows app imports a two-page PDF, preserves the original, and r
     await close(closing)
     page = await launch()
     await page.getByRole('heading', { name: title, exact: true }).waitFor()
-    await page.getByRole('checkbox', { name: `选择资料 ${filename}`, exact: true }).waitFor()
+    await page.getByRole('button', { name: `资料上下文：${filename}（全文）`, exact: true }).waitFor()
     await verifyPdf(page)
     assert.equal(await sha256(savedAsset), originalHash)
   } finally {

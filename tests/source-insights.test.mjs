@@ -28,6 +28,194 @@ async function waitForJob(request, job) {
   throw new Error(`洞见任务未完成：${job.id}`)
 }
 
+test('notebook chat sends and cites only the requested source context', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  const provider = await mockProvider({ reply: body => {
+    if (body.messages[0].content.includes('你是资料分析助手')) return analysis
+    const match = body.messages.at(-1).content.match(/\[(\d+)\] INSIGHT:/)
+    return `Evidence [${match?.[1] ?? 1}]`
+  } })
+  try {
+    const { request, a, b, source, another, template } = await seed(app.core, provider)
+    const foreign = await request('POST', '/api/sources', { notebook_id: b.id, title: 'Foreign', kind: 'text', content: 'FOREIGN_TEXT_321' })
+    const job = await waitForJob(request, await request('POST', insights(a, source), { transformation_id: template.id }))
+    assert.equal(job.status, 'completed', job.error)
+    const [entry] = await request('GET', insights(a, source))
+    const session = await request('POST', '/api/sessions', { notebook_id: a.id })
+    const ask = (source_context, other = {}) => request('POST', '/api/chat', { session_id: session.id, message: '校准依据是什么？', source_context, ...other })
+
+    const result = await ask({ [source.id]: 'insights', [another.id]: 'excluded' })
+    const onlyInsight = JSON.stringify(provider.calls.at(-1).body)
+    assert(onlyInsight.includes(analysis.replace('\n', '\\n')))
+    assert(!onlyInsight.includes(content) && !onlyInsight.includes(unrelated))
+    const citation = result.message.citations[0]
+    assert.deepEqual([citation.kind, citation.source_id, citation.insight_id, citation.source_title, citation.insight_title, citation.content, citation.page],
+      ['insight', source.id, entry.id, source.title, entry.title, entry.content, null])
+
+    await ask({ [source.id]: 'full' })
+    const full = provider.calls.at(-1).body.messages.at(-1).content
+    assert(full.includes(content) && full.includes(analysis) && !full.includes(unrelated))
+    const count = provider.calls.length
+    await assert.rejects(ask({ [foreign.id]: 'full' }), /资料/)
+    await assert.rejects(ask({ [another.id]: 'insights' }), /洞见/)
+    await assert.rejects(ask({ [source.id]: 'mispelled' }), /source_context/)
+    await assert.rejects(ask({ [source.id]: 'insights' }, { source_ids: [source.id] }), /source_context/)
+    await assert.rejects(ask({ [source.id]: 'excluded' }), /证据/)
+    assert.equal(provider.calls.length, count)
+  } finally { await app.cleanup(); await provider.close() }
+})
+
+test('backup round-trips a near-budget insight citation without restoring unlinked raw text', { timeout: 15_000 }, async () => {
+  const app = await startCore(), clean = await startCore()
+  const snapshot = `${'观'.repeat(49_000)}\n只保留回答时的洞见。`
+  const provider = await mockProvider({ reply: body => body.messages[0].content.includes('你是资料分析助手') ? snapshot : 'Evidence [1]' })
+  try {
+    const { request, a, source, template } = await seed(app.core, provider)
+    const url = insights(a, source)
+    const job = await waitForJob(request, await request('POST', url, { transformation_id: template.id }))
+    assert.equal(job.status, 'completed', job.error)
+    const [entry] = await request('GET', url)
+    const session = await request('POST', '/api/sessions', { notebook_id: a.id })
+    const answer = await request('POST', '/api/chat', { session_id: session.id, message: '列出洞见', source_context: { [source.id]: 'insights' } })
+    const original = answer.message.citations[0]
+    assert.equal(original.content, snapshot)
+
+    const backup = () => request('GET', `/api/notebooks/${a.id}/export`)
+    const restore = async bundle => {
+      const nb = await clean.core.request('POST', '/api/import', { bundle })
+      const ws = await clean.core.request('GET', `/api/notebooks/${nb.id}/workspace`)
+      const history = await clean.core.request('GET', `/api/sessions/${ws.sessions[0].id}`)
+      return { ws, citation: history.messages[1].citations[0] }
+    }
+    const linked = await backup()
+    assert.equal(linked.version, 4)
+    const restored = await restore(linked)
+    const mappedSource = restored.ws.sources.find(s => s.title === source.title)
+    assert.notEqual(mappedSource.id, source.id)
+    assert.deepEqual(restored.citation, { ...original, source_id: mappedSource.id })
+    assert.equal((await clean.core.request('GET', `${insights(restored.ws.notebook, mappedSource)}/${entry.id}`)).content, snapshot)
+    await clean.core.request('POST', '/api/providers', { name: 'Restored fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true })
+    await clean.core.request('POST', '/api/chat', { session_id: restored.ws.sessions[0].id, message: '导入后再问', source_context: { [mappedSource.id]: 'insights' } })
+    assert(!provider.calls.at(-1).body.messages.some(message => message.role === 'assistant'), 'backup history is readable but has no prompt provenance')
+
+    await request('DELETE', `${url}/${entry.id}`)
+    const deleted = await restore(await backup())
+    assert.deepEqual(deleted.citation, { ...original, source_id: mappedSource.id, insight_id: null })
+    await request('DELETE', `/api/notebooks/${a.id}/sources/${source.id}`)
+    const unlinked = await backup()
+    assert(!JSON.stringify(unlinked).includes(content), 'a snapshot alone must not export unlinked original text')
+    assert.deepEqual((await restore(unlinked)).citation, { ...original, source_id: null, insight_id: null })
+
+    const corrupt = structuredClone(linked)
+    corrupt.sessions[0].messages[1].citations[0].content += '改'
+    const before = await clean.core.request('GET', '/api/notebooks')
+    await assert.rejects(restore(corrupt), /洞见引用/)
+    assert.deepEqual(await clean.core.request('GET', '/api/notebooks'), before)
+  } finally { await app.cleanup(); await clean.cleanup(); await provider.close() }
+})
+
+test('a source removed and reattached during hybrid ranking invalidates the outgoing turn and old history', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  const entered = Promise.withResolvers(), resume = Promise.withResolvers()
+  const question = 'WAIT_FOR_CONTEXT_RANKING'
+  const previous = 'PRE_RELINK_TURN_42'
+  const provider = await mockProvider({
+    beforeEmbed: async body => { if (body.input[0] === question) { entered.resolve(); await resume.promise } },
+    reply: body => body.messages.at(-1).content.includes(previous) ? `${previous} [1]` : 'Evidence [1]',
+  })
+  try {
+    const { request, a, source } = await seed(app.core, provider)
+    await request('POST', '/api/providers', { name: 'Hybrid fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', embedding_model: 'fixture-embed', is_default: true })
+    const job = await waitForJob(request, await request('POST', `/api/sources/${source.id}/embed`, { notebook_id: a.id }))
+    assert.equal(job.status, 'completed', job.error)
+    const session = await request('POST', '/api/sessions', { notebook_id: a.id })
+    const ask = (message, mode) => request('POST', '/api/chat', { session_id: session.id, message, mode, source_context: { [source.id]: 'full' } })
+    await ask(previous, 'context')
+    const chatCalls = () => provider.calls.filter(call => call.path.endsWith('/chat/completions'))
+    const count = chatCalls().length
+    const pending = ask(question, 'retrieval').then(() => null, error => error)
+    await Promise.race([entered.promise, pending.then(error => { throw new Error('query did not enter embedding', { cause: error }) })])
+    assert.deepEqual(provider.calls.at(-1).body.input, [question], 'query embedding receives no raw evidence or history')
+    const link = `/api/notebooks/${a.id}/sources/${source.id}`
+    await request('DELETE', link)
+    await request('POST', link, {})
+    resume.resolve()
+    assert.match((await pending)?.message ?? '', /范围|改变|更新/)
+    assert.equal(chatCalls().length, count, 'no stale chat dispatch after reattaching the same ID')
+    assert.equal((await request('GET', `/api/sessions/${session.id}`)).messages.length, 2)
+    await ask('再次核对校准资料', 'context')
+    assert(!JSON.stringify(chatCalls().at(-1).body).includes(previous))
+  } finally { resume.resolve(); await app.cleanup(); await provider.close() }
+})
+
+test('excluded or downgraded source evidence cannot leak through uncited history', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  const provider = await mockProvider({ reply: body => {
+    if (body.messages[0].content.includes('你是资料分析助手')) return analysis
+    const prompt = body.messages.at(-1).content
+    const label = prompt.match(/\[(\d+)\] SOURCE: 潮位计/)?.[1] ?? 1
+    if (prompt.includes('测试未引用资料')) return `${unrelated} [${label}]`
+    if (prompt.includes('测试原文回显')) return `${content} [${label}]`
+    return `Evidence [${label}]`
+  } })
+  try {
+    const { request, a, source, another, template } = await seed(app.core, provider)
+    const job = await waitForJob(request, await request('POST', insights(a, source), { transformation_id: template.id }))
+    assert.equal(job.status, 'completed', job.error)
+    const session = await request('POST', '/api/sessions', { notebook_id: a.id })
+    const ask = (message, source_context) => request('POST', '/api/chat', { session_id: session.id, message, source_context })
+    const both = { [source.id]: 'full', [another.id]: 'full' }
+    const { message } = await ask('测试未引用资料', both)
+    assert.deepEqual(message.citations.map(c => c.source_id), [source.id])
+    await ask('此处保留同样的资料上下文', both)
+    assert(provider.calls.at(-1).body.messages.some(m => m.role === 'assistant' && m.content.includes(unrelated)))
+    await ask('测试原文回显', { [source.id]: 'full', [another.id]: 'excluded' })
+    assert(!JSON.stringify(provider.calls.at(-1).body).includes(unrelated))
+    await request('DELETE', `/api/notebooks/${a.id}/sources/${another.id}`)
+    await ask('改用洞见，再次核对', { [source.id]: 'insights' })
+    const prompt = JSON.stringify(provider.calls.at(-1).body)
+    assert(!prompt.includes(content) && !prompt.includes(unrelated) && !prompt.includes('测试原文回显'))
+    assert.equal((await request('GET', `/api/sessions/${session.id}`)).messages.length, 8)
+  } finally { await app.cleanup(); await provider.close() }
+})
+
+test('removing an uncited insight during generation keeps the existing snapshot but drops stale history', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  const entered = Promise.withResolvers(), resume = Promise.withResolvers()
+  const removedMarker = 'REMOVED_INSIGHT_792'
+  let output = removedMarker
+  const provider = await mockProvider({ reply: async body => {
+    if (body.messages[0].content.includes('你是资料分析助手')) return output
+    const prompt = body.messages.at(-1).content
+    if (prompt.includes('等待模型响应再删除')) { entered.resolve(); await resume.promise }
+    const label = prompt.match(/\[(\d+)\] INSIGHT: 潮位计 · 保留洞见/)?.[1]
+    return `${prompt.includes(removedMarker) ? removedMarker : 'Current'} [${label}]`
+  } })
+  try {
+    const { request, a, source, template } = await seed(app.core, provider)
+    const url = insights(a, source)
+    assert.equal((await waitForJob(request, await request('POST', url, { transformation_id: template.id }))).status, 'completed')
+    const [removed] = await request('GET', url)
+    output = 'KEEP_INSIGHT_180'
+    const keepTemplate = await request('POST', '/api/transformations', { name: '保留洞见', prompt: '核对剩余内容。' })
+    assert.equal((await waitForJob(request, await request('POST', url, { transformation_id: keepTemplate.id }))).status, 'completed')
+    const session = await request('POST', '/api/sessions', { notebook_id: a.id })
+    const ask = message => request('POST', '/api/chat', { session_id: session.id, message, source_context: { [source.id]: 'insights' } })
+    const { message } = await ask('记录当前洞见证据')
+    assert.match(message.content, /REMOVED_INSIGHT_792/)
+    assert.deepEqual(message.citations.map(c => c.content), ['KEEP_INSIGHT_180'])
+    const pending = assert.rejects(ask('等待模型响应再删除'), /范围|改变|更新/)
+    await Promise.race([entered.promise, pending.then(() => { throw new Error('generation failed before the fixture received the prompt') })])
+    try { await request('DELETE', `${url}/${removed.id}`) } finally { resume.resolve() }
+    await pending
+    const { messages } = await request('GET', `/api/sessions/${session.id}`)
+    assert.equal(messages.length, 2)
+    assert.deepEqual(messages[1].citations, message.citations)
+    await ask('读取当前洞见')
+    assert(!JSON.stringify(provider.calls.at(-1).body).includes(removedMarker))
+  } finally { resume.resolve(); await app.cleanup(); await provider.close() }
+})
+
 test('a transformation produces a source-owned insight rather than a notebook note', { timeout: 15_000 }, async () => {
   const app = await startCore()
   const provider = await mockProvider({ reply: () => analysis })

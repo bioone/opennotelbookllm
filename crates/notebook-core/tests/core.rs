@@ -217,17 +217,31 @@ fn version_one_workspace_upgrades_without_rewriting_displayed_history() {
         INSERT INTO schema_meta VALUES(1);
         CREATE TABLE notebooks(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL,archived INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
         INSERT INTO notebooks VALUES('nb','历史工作区','',0,'t','t');
+        CREATE TABLE sources(id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL,url TEXT,content TEXT NOT NULL,pages TEXT NOT NULL,content_hash TEXT NOT NULL UNIQUE,status TEXT NOT NULL DEFAULT 'ready',created_at TEXT NOT NULL);
+        INSERT INTO sources(id,title,kind,content,pages,content_hash,created_at) VALUES('old-source','旧资料','text','原文','[]','fixture-digest','t');
+        CREATE TABLE notebook_sources(notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,PRIMARY KEY(notebook_id,source_id));
+        INSERT INTO notebook_sources VALUES('nb','old-source');
         CREATE TABLE sessions(id TEXT PRIMARY KEY,notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,title TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
         INSERT INTO sessions VALUES('s','nb','旧会话','t','t');
         CREATE TABLE messages(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,role TEXT NOT NULL,content TEXT NOT NULL,citations TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
         INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES('legacy','s','assistant','既有回答 [1]', '[{\"label\":1}]','2026-01-01T00:00:00Z');")
         .unwrap();
     store::initialize(&db).unwrap();
+    let chat_revision = || -> String {
+        db.query_row("SELECT chat_revision FROM notebook_sources WHERE notebook_id='nb' AND source_id='old-source'", [], |r| r.get(0)).unwrap()
+    };
+    let migrated_revision = chat_revision();
+    assert!(!migrated_revision.is_empty());
     store::initialize(&db).unwrap();
+    assert_eq!(
+        chat_revision(),
+        migrated_revision,
+        "restart must not invalidate known links"
+    );
     let version: i64 = db
         .query_row("SELECT version FROM schema_meta", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     let original = &store::messages(&db, "s").unwrap()[0];
     assert_eq!(original["content"], "既有回答 [1]");
     assert_eq!(original["citations"][0]["label"], 1);

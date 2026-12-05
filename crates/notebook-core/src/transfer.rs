@@ -11,12 +11,16 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         .collect::<HashSet<_>>();
     let mut all_sources = linked.clone();
     let mut sessions = vec![];
+    let mut version = 2;
     for session in store::list_sessions(db, notebook_id)? {
         let messages = store::messages(db, session["id"].as_str().unwrap_or_default())?;
         for message in &messages {
             if let Some(citations) = message["citations"].as_array() {
                 for citation in citations {
-                    if let Some(id) = citation["source_id"].as_str() {
+                    if citation["kind"] == "insight" {
+                        // The snapshot stands alone; do not export unrelated raw source data.
+                        version = 4;
+                    } else if let Some(id) = citation["source_id"].as_str() {
                         all_sources.insert(id.to_owned());
                     }
                 }
@@ -27,7 +31,6 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
     let mut ids = all_sources.into_iter().collect::<Vec<_>>();
     ids.sort();
     let mut sources = vec![];
-    let mut version = 2;
     for source_id in ids {
         let mut detail = store::source_detail(db, &source_id)?;
         let raw: String =
@@ -41,7 +44,7 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
             let entries = insights::for_source(db, &source_id)?;
             if !entries.is_empty() {
                 detail["insights"] = json!(entries);
-                version = 3;
+                version = version.max(3);
             }
             json!([notebook_id])
         } else {
@@ -69,12 +72,12 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
     Ok(result)
 }
 /// Import is one transaction. New IDs avoid collisions; exact source duplicates are safely relinked.
-/// Source citations match a real chunk. Note citations retain their immutable excerpt even after edits or deletion.
+/// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=3).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=4).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1/v2/v3 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1/v2/v3/v4 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -100,7 +103,8 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     )?;
     let mut chunk_map = HashMap::<String, crate::retrieval::Chunk>::new();
     let mut old_sources = HashSet::new();
-    let mut old_insights = HashSet::new();
+    let mut old_insights = HashMap::new();
+    let mut linked_source_map = HashMap::new();
     let mut linked_new = HashSet::new();
     let mut unlinked_new = HashSet::new();
     for item in sources {
@@ -138,16 +142,19 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             .unwrap_or(true);
         if linked {
             linked_new.insert(new_source_id.clone());
+            linked_source_map.insert(old_id.clone(), new_source_id.clone());
         } else {
             unlinked_new.insert(new_source_id.clone());
         }
         if item.get("insights").is_some() {
             if version < 3 || !linked {
-                return Err(ApiError::validation("洞见仅可随 v3 备份中已关联的资料导入"));
+                return Err(ApiError::validation(
+                    "洞见仅可随 v3 或更新备份中已关联的资料导入",
+                ));
             }
             for entry in array(item, "insights", insights::MAX_PER_SOURCE)? {
                 let entry_id = insights::restore(&tx, &old_id, &new_source_id, entry)?;
-                if !old_insights.insert(entry_id) {
+                if old_insights.insert(entry_id, old_id.clone()).is_some() {
                     return Err(ApiError::validation("导入文件包含重复洞见 ID"));
                 }
             }
@@ -229,6 +236,18 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                     rewritten.push(restore_note_citation(citation, label, &note_map)?);
                     continue;
                 }
+                if citation["kind"] == "insight" {
+                    if version < 4 {
+                        return Err(ApiError::validation("洞见引用需要 v4 备份"));
+                    }
+                    rewritten.push(restore_insight_citation(
+                        citation,
+                        label,
+                        &linked_source_map,
+                        &old_insights,
+                    )?);
+                    continue;
+                }
                 let old_id = required(citation, "chunk_id", 100)?;
                 let chunk = chunk_map
                     .get(&old_id)
@@ -277,5 +296,34 @@ fn restore_note_citation(
     Ok(
         json!({"label":label,"kind":"note","note_id":note_id,"note_title":title,
         "note_revision":revision,"page":null,"content":text,"content_hash":digest}),
+    )
+}
+
+fn restore_insight_citation(
+    citation: &Value,
+    label: u64,
+    sources: &HashMap<String, String>,
+    insights: &HashMap<String, String>,
+) -> Result<Value> {
+    let source_title = required(citation, "source_title", 500)?;
+    let insight_title = required(citation, "insight_title", 200)?;
+    // An entire cited insight is one budgeted context item, not a 1,400-character chunk.
+    let text = citation["content"]
+        .as_str()
+        .filter(|text| {
+            !text.trim().is_empty() && text.chars().count() <= retrieval::CONTEXT_CHAR_BUDGET
+        })
+        .ok_or_else(|| ApiError::validation("洞见引用快照内容无效"))?;
+    let digest = required(citation, "content_hash", 64)?;
+    if digest != retrieval::hash(text) || !citation["page"].is_null() {
+        return Err(ApiError::validation("洞见引用快照校验失败，导入已回滚"));
+    }
+    let old_source = optional_text(citation, "source_id", 100)?;
+    let source_id = old_source.as_ref().and_then(|id| sources.get(id));
+    let insight_id = optional_text(citation, "insight_id", 100)?
+        .filter(|id| source_id.is_some() && insights.get(id) == old_source.as_ref());
+    Ok(
+        json!({"label":label,"kind":"insight","source_id":source_id,"source_title":source_title,
+        "insight_id":insight_id,"insight_title":insight_title,"page":null,"content":text,"content_hash":digest}),
     )
 }

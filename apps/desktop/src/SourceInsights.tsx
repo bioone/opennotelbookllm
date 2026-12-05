@@ -134,6 +134,7 @@ export function SourceInsights({ notebookId, sourceId, initialInsightId, provide
       setDeleting(null)
       setItems(items => items?.filter(item => item.id !== insight.id) ?? null)
       setRevision(value => value + 1)
+      syncStudio()
     })
   }
 

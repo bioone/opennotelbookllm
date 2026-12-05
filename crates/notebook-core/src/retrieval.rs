@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
-const CONTEXT_CHAR_BUDGET: usize = 50_000;
+pub(crate) const CONTEXT_CHAR_BUDGET: usize = 50_000;
 const CONTEXT_ITEM_OVERHEAD: usize = 100;
 // Every possible citation refers to a distinct item in a budgeted context.
 pub(crate) const MAX_CITATIONS_PER_TURN: usize = CONTEXT_CHAR_BUDGET / CONTEXT_ITEM_OVERHEAD;
@@ -226,7 +226,9 @@ pub fn context(chunks: &[Chunk]) -> Result<String> {
     }
     let mut output = String::new();
     for (index, c) in chunks.iter().enumerate() {
-        let kind = if crate::evidence::is_note(c) {
+        let kind = if crate::evidence::is_insight(c) {
+            "INSIGHT"
+        } else if crate::evidence::is_note(c) {
             "NOTE"
         } else {
             "SOURCE"

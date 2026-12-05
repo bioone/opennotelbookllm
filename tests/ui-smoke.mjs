@@ -11,6 +11,7 @@ const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
 await mkdir(output,{recursive:true})
 const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
+const primarySourceText = '验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。'
 let pausedInsight, nextInsightBody
 const provider=await mockProvider({ reply: async body => {
   if (body.messages[0].content.includes('你是资料分析助手')) {
@@ -72,11 +73,10 @@ try {
     const dialog=page.getByRole('dialog')
     await dialog.getByRole('tab',{name:'粘贴文字'}).click()
     await dialog.getByPlaceholder('给资料取一个便于查找的名字').fill('抗体设计：实验验证与筛选')
-    await dialog.locator('textarea').fill('验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。')
+    await dialog.locator('textarea').fill(primarySourceText)
     await dialog.getByRole('button',{name:'添加资料',exact:true}).click()
     await dialog.waitFor({state:'hidden'})
-    await page.getByRole('checkbox',{name:'选择资料 抗体设计：实验验证与筛选',exact:true}).waitFor()
-    assert.equal(await page.getByRole('checkbox',{name:'选择资料 抗体设计：实验验证与筛选',exact:true}).isChecked(),true)
+    await page.getByRole('button', { name: '资料上下文：抗体设计：实验验证与筛选（全文）', exact: true }).waitFor()
   })
   await step('Native file picker routes a real Markdown file through extraction and Rust persistence',async()=>{
     const filename=path.join(dataDir,'模型评估记录.md')
@@ -86,7 +86,7 @@ try {
     const dialog=page.getByRole('dialog')
     await dialog.getByRole('tab',{name:'上传文件'}).click()
     await dialog.getByRole('button',{name:/选择要添加的文件/}).click()
-    await page.getByRole('checkbox',{name:'选择资料 模型评估记录.md',exact:true}).waitFor()
+    await page.getByRole('button', { name: '资料上下文：模型评估记录.md（全文）', exact: true }).waitFor()
     await dialog.waitFor({state:'hidden'})
   })
   await step('Electron utility process imports a real PDF and preserves the second page', async () => {
@@ -151,7 +151,7 @@ try {
     assert.equal(await page.getByRole('textbox', { name: '笔记正文' }).inputValue(), original)
     await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
 
-    await page.getByRole('checkbox', { name: '选择全部', exact: true }).uncheck()
+    await page.getByRole('combobox', { name: '批量设置资料上下文' }).selectOption('excluded')
     const selection = page.getByRole('checkbox', { name: `将笔记 ${title} 加入对话`, exact: true })
     assert.equal(await selection.isChecked(), false, 'notes must be excluded by default')
     await selection.check()
@@ -235,7 +235,7 @@ try {
     await generate(sourceTitle, '同一资料的另一条洞见', 2)
     await generate('双页研究资料.pdf', '未选资料的同名洞见', 1)
 
-    await page.getByRole('checkbox', { name: `选择资料 ${sourceTitle}`, exact: true }).check()
+    await page.getByRole('button', { name: `资料上下文：${sourceTitle}（排除）`, exact: true }).click()
     await page.getByRole('button', { name: '搜索资料', exact: true }).last().click()
     assert.equal(await dialog.getByRole('checkbox', { name: /仅搜索已选资料/ }).isChecked(), true)
     assert.equal(await dialog.getByRole('checkbox', { name: '包含笔记', exact: true }).isChecked(), true)
@@ -263,6 +263,71 @@ try {
     assert.equal(await dialog.locator('details[open]').count(), 1)
     assert.equal(await dialog.getByRole('heading', { name: '同一资料的另一条洞见', exact: true }).isVisible(), false)
     await close()
+  })
+
+  await step('Controls per-source and bulk context and opens a persistent insight citation', async () => {
+    const title = '模型评估记录.md'
+    const pdf = '双页研究资料.pdf'
+    const plain = '抗体设计：实验验证与筛选'
+    const level = (source, context) => page.getByRole('button', { name: `资料上下文：${source}（${context}）`, exact: true })
+    await page.reload()
+    const bulk = page.getByRole('combobox', { name: '批量设置资料上下文' })
+    await bulk.waitFor({ timeout: 4_000 })
+    await level(title, '仅洞见').waitFor()
+    await level(plain, '全文').waitFor()
+    await bulk.selectOption('excluded')
+    await level(plain, '排除').waitFor()
+    assert.equal(await page.getByRole('button', { name: '发送问题', exact: true }).isDisabled(), true)
+    await bulk.selectOption('full')
+    await level(title, '全文').waitFor()
+    await bulk.selectOption('insights')
+    await level(plain, '排除').waitFor()
+    await level(pdf, '仅洞见').click()
+    await level(pdf, '全文').click()
+    await level(pdf, '排除').waitFor()
+
+    await page.getByRole('button', { name: '新建对话', exact: true }).click()
+    await page.getByRole('textbox', { name: '向资料提问' }).fill('请仅根据洞见回答。')
+    await page.getByRole('button', { name: '发送问题', exact: true }).click()
+    const ref = page.getByRole('button', { name: /查看引用 1：.*摘要/ })
+    await ref.click()
+    const prompt = provider.calls.at(-1).body.messages.at(-1).content
+    assert.match(prompt, /UI_INSIGHT_SHARED_74/)
+    assert(!prompt.includes('不同来源的证据不能混用') && !prompt.includes('未选资料的同名洞见') && !prompt.includes('结构预测给出候选构象'))
+    const dialog = page.getByRole('dialog')
+    const snapshot = dialog.locator('.citation-context blockquote')
+    const original = await snapshot.innerText()
+    assert.match(original, /UI_INSIGHT_SHARED_74/)
+    await dialog.getByRole('button', { name: '打开当前洞见', exact: true }).click()
+    const current = dialog.locator('details[open]')
+    await current.getByText(/UI_INSIGHT_SHARED_74/).waitFor()
+    await current.getByRole('button', { name: '删除洞见', exact: true }).click()
+    await current.getByRole('button', { name: '确认删除洞见', exact: true }).click()
+    await current.waitFor({ state: 'detached' })
+    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    await ref.click()
+    await dialog.getByText('当前洞见不可用', { exact: false }).waitFor()
+    assert.equal(await snapshot.innerText(), original)
+    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
+
+  await step('Does not silently send an excluded source again when the same source is relinked', async () => {
+    const title = '抗体设计：实验验证与筛选'
+    const excluded = page.getByRole('button', { name: `资料上下文：${title}（排除）`, exact: true })
+    await excluded.waitFor()
+    await page.locator('.source-open').filter({ hasText: title }).hover()
+    await page.getByRole('button', { name: `移除资料 ${title}`, exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '确认移出', exact: true }).click()
+    await excluded.waitFor({ state: 'detached' })
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    await dialog.getByRole('tab', { name: '粘贴文字' }).click()
+    await dialog.getByPlaceholder('给资料取一个便于查找的名字').fill(title)
+    await dialog.locator('textarea').fill(primarySourceText)
+    await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await excluded.waitFor({ timeout: 4_000 })
   })
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{

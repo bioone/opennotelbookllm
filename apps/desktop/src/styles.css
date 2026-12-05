@@ -80,13 +80,14 @@ svg { flex-shrink: 0; }
 .add-source-button:hover { border-color: #b3c9a4; background: #eef3e6; }
 .source-selection { display: flex; justify-content: space-between; align-items: center; padding: 22px 19px 13px; font-size: 9px; color: #97a08e; }
 .check-label { display: flex !important; align-items: center; flex-direction: row !important; gap: 8px !important; font-size: 11px; font-weight: 450 !important; color: #74816e; }
-.source-selection .check-label { font-size: 9px; }
-.source-selection input { width: 12px; height: 12px; }
+.source-context-menu { max-width: 100%; border: 1px solid #d9e2d1; border-radius: 6px; padding: 4px 7px; background: #f6f8f1; color: #486343; font: inherit; }
 .source-list { padding: 0 10px 14px; overflow-y: auto; flex: 1; }
 .source-card { position: relative; display: flex; gap: 8px; align-items: center; border-radius: 7px; padding: 12px 9px; margin-bottom: 4px; transition: background .15s; }
 .source-card:hover { background: #f1f5e9; }
 .source-card.selected { background: #f5f8ef; }
-.source-check { width: 12px !important; height: 12px !important; }
+.source-context-level { flex: 0 0 44px; min-height: 26px; border: 1px solid #d9e2d1; border-radius: 5px; background: #eef4e7; color: #486343; font-size: 10px; white-space: nowrap; }
+.source-context-level.insights { background: #f5eedf; border-color: #e9ddc4; color: #705a35; }
+.source-context-level.excluded { background: transparent; color: #626e5c; }
 .source-open { display: flex; gap: 8px; padding: 0; text-align: left; align-items: center; min-width: 0; flex: 1; }
 .file-type { width: 28px; height: 34px; display: grid; place-items: center; border-radius: 5px; background: #edf1e6; color: #849778; }
 .file-type.pdf { background: #f5eee5; color: #ab8f6b; }
@@ -401,8 +402,8 @@ label > .optional { position: absolute; right: 0; top: 0; }
 /* Keep the quiet palette readable at normal desktop display density. */
 .notebook-nav-item > span, .sidebar-action, .source-copy strong { font-size: 12px; }
 .pane-heading h2 { font-size: 13px; }
-.source-copy small, .source-selection, .source-selection .check-label { font-size: 10px; }
-.source-copy small, .source-selection, .source-selection .check-label, .studio-section-title,
+.source-copy small, .source-selection { font-size: 10px; }
+.source-copy small, .source-selection, .studio-section-title,
 .studio-badge, .note-card-label, .composer-meta, .source-footer, .studio-footer { color: #819175; }
 .source-footer, .studio-footer { font-size: 9px; }
 .pane-empty h3, .notes-empty h3 { font-size: 12px; }

@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2 | 3 => {}
+        2..=4 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -42,6 +42,20 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
         tx.execute_batch("CREATE TABLE source_insights(id TEXT PRIMARY KEY,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,title TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL);
             CREATE INDEX idx_insights_source ON source_insights(source_id,created_at);
             UPDATE schema_meta SET version=3;")?;
+    }
+    if version < 4 {
+        // A relink must not revive history from an earlier membership, even if its
+        // source ID and contents are unchanged. SQLite rowids may be reused.
+        tx.execute_batch(
+            "ALTER TABLE notebook_sources ADD COLUMN chat_revision TEXT NOT NULL DEFAULT '';
+            UPDATE notebook_sources SET chat_revision=lower(hex(randomblob(16)));
+            CREATE TRIGGER set_chat_link_revision AFTER INSERT ON notebook_sources
+            WHEN NEW.chat_revision='' BEGIN
+                UPDATE notebook_sources SET chat_revision=lower(hex(randomblob(16)))
+                WHERE notebook_id=NEW.notebook_id AND source_id=NEW.source_id;
+            END;
+            UPDATE schema_meta SET version=4;",
+        )?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='insight' THEN '应用上次退出时洞见尚未完成；请重新生成' ELSE '应用上次退出时任务尚未完成；请手动重新建立索引' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     for (name, prompt) in [
@@ -108,10 +122,12 @@ pub fn touch(db: &Connection, notebook_id: &str) -> Result<()> {
 }
 fn source_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
-        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?}),
+        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?}),
     )
 }
-const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.status,s.content_hash,s.created_at,(SELECT COUNT(*) FROM chunks WHERE source_id=s.id) FROM sources s";
+const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.status,s.content_hash,s.created_at,
+    (SELECT COUNT(*) FROM chunks WHERE source_id=s.id),
+    (SELECT COUNT(*) FROM source_insights WHERE source_id=s.id) FROM sources s";
 pub fn source(db: &Connection, source_id: &str) -> Result<Value> {
     let mut result = db
         .query_row(
@@ -309,23 +325,6 @@ pub(crate) fn scoped_notes(
     Ok(query
         .query_map([notebook_id], row)?
         .collect::<std::result::Result<_, _>>()?)
-}
-
-pub(crate) fn verify_chat_scope(
-    db: &Connection,
-    notebook_id: &str,
-    source_ids: Option<&[String]>,
-    note_ids: &[String],
-    expected: &ScopeStamp,
-) -> Result<()> {
-    let sources = scoped_chunks(db, notebook_id, source_ids)?;
-    let notes = scoped_notes(db, notebook_id, Some(note_ids))?;
-    if ScopeStamp::capture(&sources, &notes) != *expected {
-        return Err(ApiError::validation(
-            "资料范围或笔记内容已改变，未保存本次回答，请重试",
-        ));
-    }
-    Ok(())
 }
 
 fn note_row(row: &Row<'_>) -> rusqlite::Result<Value> {

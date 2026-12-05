@@ -101,16 +101,21 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         params![scope, message["id"].as_str().unwrap()],
     )
     .unwrap();
-    // These are the only schema additions in v3. Leave the original v2 rows in place.
-    db.execute_batch("DROP TABLE source_insights; UPDATE schema_meta SET version=2;")
-        .unwrap();
+    // Remove the v3/v4 additions to model a v2 workspace with its original rows.
+    db.execute_batch(
+        "DROP TRIGGER set_chat_link_revision;
+        ALTER TABLE notebook_sources DROP COLUMN chat_revision;
+        DROP TABLE source_insights;
+        UPDATE schema_meta SET version=2;",
+    )
+    .unwrap();
     store::initialize(&db).unwrap();
     store::initialize(&db).unwrap();
     assert_eq!(
         db.query_row("SELECT version FROM schema_meta", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
-        3
+        4
     );
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM source_insights", [], |row| row

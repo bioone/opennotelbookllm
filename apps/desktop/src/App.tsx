@@ -9,7 +9,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { errorMessage, nativeBridge, request } from './api'
 import { SourceInsights } from './SourceInsights'
-import type { Citation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceDetail, Transformation, Workspace } from './types'
+import type { Citation, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceInsight, Transformation, Workspace } from './types'
 
 type ModalState =
   | { type: 'notebook'; notebook?: Notebook }
@@ -17,6 +17,7 @@ type ModalState =
   | { type: 'provider' }
   | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind'] }
   | { type: 'note-citation'; citation: NoteCitation }
+  | { type: 'insight-citation'; citation: InsightCitation; notebookId: string }
   | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId: string } }
   | { type: 'search' }
   | { type: 'template' }
@@ -26,7 +27,26 @@ type Toast = { message: string; error?: boolean }
 const formatDate = (value: string) => new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(new Date(value))
 const sourceKind = { text: '文本', pdf: 'PDF', markdown: 'Markdown', web: '网页' }
 const noteKind = { manual: '我的笔记', answer: '对话摘录', transformation: '分析成果' }
-const citationTitle = (citation: Citation) => citation.kind === 'note' ? citation.note_title : citation.source_title
+const citationTitle = (citation: Citation) => citation.kind === 'note' ? citation.note_title : citation.kind === 'insight' ? citation.insight_title : citation.source_title
+const citationTag = (citation: Citation) => citation.kind === 'note' ? '笔记' : citation.kind === 'insight' ? '洞见' : citation.page === null ? '' : `第 ${citation.page} 页`
+const contextLabel: Record<SourceContextLevel, string> = { excluded: '排除', insights: '仅洞见', full: '全文' }
+type SourceContext = Record<string, SourceContextLevel>
+
+function syncSourceContext(sources: Source[], current: SourceContext = {}): SourceContext {
+  // Keep choices for temporarily absent IDs until the notebook is reopened.
+  // A late refresh or a relink of the same source must not reset an exclusion.
+  const updated = Object.fromEntries(sources.map(source => {
+    const level = current[source.id] ?? (source.insight_count > 0 ? 'insights' : 'full')
+    // Losing the last insight must never silently include raw text.
+    return [source.id, level === 'insights' && !source.insight_count ? 'excluded' : level]
+  }))
+  return { ...current, ...updated }
+}
+
+function nextContext(source: Source, current: SourceContextLevel): SourceContextLevel {
+  if (current === 'full') return 'excluded'
+  return current === 'excluded' && source.insight_count > 0 ? 'insights' : 'full'
+}
 const searchFallback: Record<string, string> = {
   text_fallback_no_embedding_model: '尚未配置向量模型，本次使用文本检索。可以在模型设置中添加向量模型。',
   text_fallback_no_index: '所选资料尚未建立语义索引，本次使用文本检索。可通过资料旁的索引按钮开始处理。',
@@ -88,7 +108,7 @@ export default function App() {
   const activeRef = useRef<string | null>(null)
   activeRef.current = activeId
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [sourceContext, setSourceContext] = useState<SourceContext>({})
   const [selectedNotes, setSelectedNotes] = useState<Set<string>>(new Set())
   const [providers, setProviders] = useState<Provider[]>([])
   const [providerId, setProviderId] = useState('')
@@ -107,7 +127,7 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([])
   const [chatLoading, setChatLoading] = useState(false)
   const [draft, setDraft] = useState('')
-  const [chatMode, setChatMode] = useState<'retrieval' | 'context'>('retrieval')
+  const [chatMode, setChatMode] = useState<'retrieval' | 'context'>('context')
   const [pending, setPending] = useState<{ notebookId: string; question: string } | null>(null)
   const [chatError, setChatError] = useState('')
   const [transforming, setTransforming] = useState<string | null>(null)
@@ -154,7 +174,7 @@ export default function App() {
   }, [])
 
   const localWorkspaceChange = useRef(0)
-  const refreshWorkspace = useCallback(async (id = activeRef.current, addedIds: string[] = []) => {
+  const refreshWorkspace = useCallback(async (id = activeRef.current) => {
     if (!id) return
     for (;;) {
       const revision = localWorkspaceChange.current
@@ -164,7 +184,7 @@ export default function App() {
       setNotebooks(list)
       if (activeRef.current !== id) return
       setWorkspace(data)
-      setSelected(current => new Set([...current, ...addedIds].filter(sourceId => data.sources.some(s => s.id === sourceId))))
+      setSourceContext(current => syncSourceContext(data.sources, current))
       setSelectedNotes(current => new Set([...current].filter(noteId => data.notes.some(note => note.id === noteId))))
       return
     }
@@ -192,13 +212,13 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false
-    setWorkspace(null); setSelected(new Set()); setSelectedNotes(new Set()); setDraft(''); setChatError(''); setWorkspaceError('')
+    setWorkspace(null); setSourceContext({}); setSelectedNotes(new Set()); setDraft(''); setChatError(''); setWorkspaceError('')
     void loadSession(null)
     if (!activeId) return
     setWorkspaceLoading(true)
     request<Workspace>('GET', `/api/notebooks/${activeId}/workspace`).then(async data => {
       if (cancelled) return
-      setWorkspace(data); setSelected(new Set(data.sources.map(s => s.id)))
+      setWorkspace(data); setSourceContext(syncSourceContext(data.sources))
       await loadSession(data.sessions[0]?.id || null)
     }).catch(error => { if (!cancelled) setWorkspaceError(errorMessage(error)) }).finally(() => { if (!cancelled) setWorkspaceLoading(false) })
     return () => { cancelled = true }
@@ -221,13 +241,23 @@ export default function App() {
 
   const currentProvider = providers.find(p => p.id === providerId)
   const sources = workspace?.sources || []
-  const hasSelection = selected.size > 0 || selectedNotes.size > 0
+  const selected = sources.filter(s => sourceContext[s.id] === 'insights' || sourceContext[s.id] === 'full')
+  const fullSourceIds = sources.filter(s => sourceContext[s.id] === 'full').map(s => s.id)
+  const hasSelection = selected.length > 0 || selectedNotes.size > 0
   const hasEvidence = sources.length > 0 || Boolean(workspace?.notes.length)
   const isSending = Boolean(pending)
   const localPending = pending?.notebookId === activeId ? pending : null
-  const onCitation = (citation: Citation) => setModal(citation.kind === 'note'
-    ? { type: 'note-citation', citation }
-    : { type: 'source', sourceId: citation.source_id, citation })
+  const onCitation = (citation: Citation) => {
+    if (citation.kind === 'note') setModal({ type: 'note-citation', citation })
+    else if (citation.kind === 'insight') {
+      if (activeId) setModal({ type: 'insight-citation', citation, notebookId: activeId })
+    } else setModal({ type: 'source', sourceId: citation.source_id, citation })
+  }
+
+  function setAllSourceContext(level: SourceContextLevel) {
+    const updates = Object.fromEntries(sources.map(source => [source.id, level === 'insights' && !source.insight_count ? 'excluded' : level]))
+    setSourceContext(current => ({ ...current, ...updates }))
+  }
 
   const openSearchHit = (item: SearchHit) => {
     if (item.kind === 'insight') {
@@ -243,8 +273,9 @@ export default function App() {
   async function sendMessage(event?: FormEvent) {
     event?.preventDefault()
     const question = draft.trim(), notebookId = activeId
-    if (!question || !notebookId || isSending || !hasSelection || !providerId) return
-    const sourceIds = [...selected], noteIds = [...selectedNotes], selectedProvider = providerId
+    if (!question || !notebookId || workspace?.notebook.id !== notebookId || isSending || !hasSelection || !providerId) return
+    const context = Object.fromEntries(selected.map(s => [s.id, sourceContext[s.id]]))
+    const noteIds = [...selectedNotes], selectedProvider = providerId
     setPending({ notebookId, question }); setDraft(''); setChatError('')
     try {
       let targetSession = sessionId
@@ -253,7 +284,7 @@ export default function App() {
         targetSession = session.id
         if (activeRef.current === notebookId) setSessionId(session.id)
       }
-      await request('POST', '/api/chat', { session_id: targetSession, message: question, source_ids: sourceIds, note_ids: noteIds, provider_id: selectedProvider, mode: chatMode })
+      await request('POST', '/api/chat', { session_id: targetSession, message: question, source_context: context, note_ids: noteIds, provider_id: selectedProvider, mode: chatMode })
       const result = await request<{ session: Session; messages: Message[] }>('GET', `/api/sessions/${targetSession}`)
       if (activeRef.current === notebookId) setMessages(result.messages)
       await refreshWorkspace(notebookId)
@@ -265,11 +296,11 @@ export default function App() {
 
   async function runTransformation(template: Transformation) {
     const notebookId = activeId
-    if (!notebookId || !selected.size) { notify('先在资料栏选择需要分析的资料。', true); return }
+    if (!notebookId || !fullSourceIds.length) { notify('先将需要分析原文的资料设为「全文」。', true); return }
     if (!providerId) { setModal({ type: 'provider' }); return }
     setTransforming(template.id)
     try {
-      const note = await request<Note>('POST', `/api/transformations/${template.id}/run`, { notebook_id: notebookId, source_ids: [...selected], provider_id: providerId })
+      const note = await request<Note>('POST', `/api/transformations/${template.id}/run`, { notebook_id: notebookId, source_ids: fullSourceIds, provider_id: providerId })
       await refreshWorkspace(notebookId)
       if (activeRef.current === notebookId) setModal({ type: 'note', note })
       notify('分析已完成，并保存为笔记。')
@@ -300,7 +331,7 @@ export default function App() {
     catch { notify('未能访问剪贴板，请手动选择并复制文字。', true) }
   }
   function answerToNote(message: Message) {
-    const references = message.citations.length ? `\n\n---\n\n### 证据引用\n\n${message.citations.map(c => `[${c.label}] ${citationTitle(c)}${c.kind === 'note' ? ' · 笔记' : c.page === null ? '' : ` · 第 ${c.page} 页`}\n\n> ${c.content.replace(/\n/g, '\n> ')}`).join('\n\n')}` : ''
+    const references = message.citations.length ? `\n\n---\n\n### 证据引用\n\n${message.citations.map(c => `[${c.label}] ${citationTitle(c)}${citationTag(c) ? ` · ${citationTag(c)}` : ''}\n\n> ${c.content.replace(/\n/g, '\n> ')}`).join('\n\n')}` : ''
     setModal({ type: 'note', initial: message.content + references, title: '对话摘录', kind: 'answer' })
   }
 
@@ -327,35 +358,60 @@ export default function App() {
           : !activeId ? <div className="full-state welcome-state"><div className="welcome-art"><div className="art-page back"><Layers size={22} /></div><div className="art-page front"><BookOpen size={35} /><span /><span /><span /></div><span className="art-star"><Sparkles size={22} /></span></div><p className="eyebrow">让资料成为知识</p><h1>为下一个好问题，<br />建立一本笔记。</h1><p>把文档、网页和想法放在一起。<br />带着来源提问，把发现留在自己的研究空间。</p><button className="button primary large" onClick={() => setModal({ type: 'notebook' })}><Plus size={18} />创建第一本笔记本</button><button className="text-button" onClick={() => void importNotebook()}><Upload size={15} />导入已有笔记本</button></div>
             : workspaceLoading ? <div className="full-state"><Spinner label="正在打开笔记本…" /></div>
               : workspaceError ? <div className="full-state"><ErrorBox>{workspaceError}</ErrorBox><button className="button secondary" onClick={() => setWorkspaceReload(value => value + 1)}>重新载入</button></div>
-                : workspace && <>
+                : workspace?.notebook.id === activeId && <>
                   <header className="workspace-header"><div className="notebook-heading"><div className="breadcrumb"><BookMarked size={13} />我的研究空间<ChevronRight size={12} /><span>笔记本</span></div><button className="notebook-title-button" onClick={() => setModal({ type: 'notebook', notebook: workspace.notebook })}><h1>{workspace.notebook.name}</h1><Pencil size={14} /></button><p>{workspace.notebook.description || '收集资料，提出问题，留下自己的发现。'}</p></div><div className="header-actions"><button className="button secondary compact" onClick={() => setModal({ type: 'search' })}><Search size={15} /><span>搜索资料</span><kbd>⌘ K</kbd></button><button className="icon-button export-button" title="导出笔记本" aria-label="导出笔记本" onClick={() => void exportNotebook()}><Download size={18} /></button></div></header>
                   <div className="workspace-grid">
                     <section className="sources-pane pane" aria-label="资料">
                       <div className="pane-heading"><h2>资料<span className="count-badge">{sources.length}</span></h2><button className="icon-button small" aria-label="搜索资料" title="搜索资料" onClick={() => setModal({ type: 'search' })}><Search size={16} /></button></div>
                       <div className="pane-padding"><button className="add-source-button" onClick={() => setModal({ type: 'import' })}><Plus size={17} />添加资料</button></div>
-                      {sources.length > 0 ? <><div className="source-selection"><label className="check-label"><input type="checkbox" checked={selected.size === sources.length} onChange={e => setSelected(e.target.checked ? new Set(sources.map(s => s.id)) : new Set())} />选择全部</label><span>{selected.size} 已选</span></div><div className="source-list">{sources.map(source => {
+                      {sources.length > 0 ? <><div className="source-selection">
+                        <select className="source-context-menu" aria-label="批量设置资料上下文" value="" disabled={isSending} onChange={e => setAllSourceContext(e.target.value as SourceContextLevel)}>
+                          <option value="" disabled>上下文 ▾</option><option value="insights">全部设为仅洞见</option><option value="full">全部设为全文</option><option value="excluded">排除所有资料</option>
+                        </select><span>{selected.length} 已选</span>
+                      </div><div className="source-list">{sources.map(source => {
                         const job = workspace.jobs.find(j => j.kind === 'embed' && j.source_id === source.id && (j.status === 'running' || j.status === 'queued'))
-                        return <div className={`source-card ${selected.has(source.id) ? 'selected' : ''}`} key={source.id}>
-                          <input className="source-check" type="checkbox" aria-label={`选择资料 ${source.title}`} checked={selected.has(source.id)} onChange={e => setSelected(old => { const next = new Set(old); e.target.checked ? next.add(source.id) : next.delete(source.id); return next })} />
+                        const level = sourceContext[source.id] ?? 'excluded'
+                        return <div className={`source-card ${level !== 'excluded' ? 'selected' : ''}`} key={source.id}>
+                          <button className={`source-context-level ${level}`} aria-label={`资料上下文：${source.title}（${contextLabel[level]}）`} title={`当前：${contextLabel[level]}；点击切换为${contextLabel[nextContext(source, level)]}`} disabled={isSending} onClick={() => setSourceContext(old => ({ ...old, [source.id]: nextContext(source, old[source.id] ?? 'excluded') }))}>{contextLabel[level]}</button>
                           <button className="source-open" onClick={() => setModal({ type: 'source', sourceId: source.id })}><span className={`file-type ${source.kind}`}><SourceGlyph kind={source.kind} /></span><span className="source-copy"><strong title={source.title}>{source.title}</strong><small>{sourceKind[source.kind]}<span>·</span>{source.chunk_count} 个片段</small></span></button>
                           <div className="source-actions"><button className="icon-button mini" aria-label={`为 ${source.title} 建立语义索引`} title={job ? '索引处理中' : '建立语义索引'} disabled={Boolean(job)} onClick={() => void embedSource(source)}>{job ? <Loader2 size={13} className="spin" /> : <Layers size={13} />}</button><button className="icon-button mini" aria-label={`移除资料 ${source.title}`} title="从笔记本移除" onClick={() => setModal({ type: 'confirm', title: '从笔记本移出资料？', confirmLabel: '确认移出', description: `“${source.title}”将从当前笔记本移除，其他笔记本里的关联会保留。`, action: async () => { await request('DELETE', `/api/notebooks/${activeId}/sources/${source.id}`); await refreshWorkspace(); notify('资料已从此笔记本移除。') } })}><X size={13} /></button></div>
                         </div>
                       })}</div></> : <div className="pane-empty source-empty"><div className="empty-icon"><FolderOpen size={27} strokeWidth={1.4} /></div><h3>你的研究，从资料开始</h3><p>添加 PDF、文字或网页，<br />让每一次提问都有据可循。</p><div className="file-formats"><span>PDF</span><span>TXT / MD</span><span>网页</span></div></div>}
-                      <div className="source-footer"><CheckCircle2 size={14} /><span>{sources.length ? '只使用勾选的资料回答与分析' : '资料保存在当前设备'}</span></div>
+                      <div className="source-footer"><CheckCircle2 size={14} /><span>{sources.length ? '仅洞见不发送原文；工作室分析使用全文资料' : '资料保存在当前设备'}</span></div>
                     </section>
 
                     <section className="chat-pane pane" aria-label="对话">
                       <div className="pane-heading chat-heading"><h2><MessageSquare size={16} />对话</h2><div className="chat-session-controls"><label className="session-select"><span className="sr-only">选择对话</span><select aria-label="选择对话" value={sessionId || ''} disabled={isSending} onChange={e => void loadSession(e.target.value || null)}><option value="">新的对话</option>{workspace.sessions.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select><ChevronDown size={12} /></label><button className="icon-button small" aria-label="新建对话" title="新建对话" disabled={isSending} onClick={() => void loadSession(null)}><Plus size={17} /></button></div></div>
                       <div className="chat-thread" aria-live="polite">
-                        {chatLoading ? <div className="chat-loading"><Spinner label="载入对话…" /></div> : !messages.length && !localPending ? <div className="chat-welcome"><div className="research-symbol"><Sparkles size={28} strokeWidth={1.4} /></div><p className="eyebrow">与资料一起思考</p><h2>{hasEvidence ? '从一个问题开始探索' : '让研究更进一步'}</h2><p>{hasEvidence ? `已选 ${selected.size} 份资料和 ${selectedNotes.size} 条笔记。提出问题，追溯证据。` : '先添加资料或新建笔记，\n再勾选希望模型参考的内容。'}</p>{sources.length > 0 && <div className="question-suggestions"><button onClick={() => setDraft('请根据所选资料，总结主要观点，并为每个观点标明引用。')}><BookOpen size={15} /><span>这些资料的主要观点是什么？</span><ChevronRight size={14} /></button><button onClick={() => setDraft('请比较所选资料的共同点、分歧和证据，标明引用。')}><Layers size={15} /><span>它们有哪些共识与分歧？</span><ChevronRight size={14} /></button><button onClick={() => setDraft('请从所选资料中列出值得继续研究的问题，并区分资料支持的事实与推测。')}><ListChecks size={15} /><span>还有哪些问题值得继续研究？</span><ChevronRight size={14} /></button></div>}</div> : <div className="messages">{messages.map(message => <article key={message.id} className={`message ${message.role}`}><div className="message-avatar">{message.role === 'assistant' ? <Sparkles size={15} /> : '我'}</div><div className="message-body"><div className="message-author">{message.role === 'assistant' ? '研究助手' : '你'}</div><Markdown citations={message.citations} onCitation={onCitation}>{message.content}</Markdown>{message.citations.length > 0 && <div className="citation-list">{message.citations.map(c => <button key={`${c.label}-${c.kind === 'note' ? c.note_id : c.chunk_id}`} className="citation-chip" onClick={() => onCitation(c)} title={citationTitle(c)}><span>{c.label}</span>{citationTitle(c)}{c.kind === 'note' ? <small>笔记</small> : c.page !== null && <small>p.{c.page}</small>}</button>)}</div>}{message.role === 'assistant' && <div className="message-actions"><button onClick={() => answerToNote(message)}><BookMarked size={13} />保存为笔记</button><button aria-label="复制回答" onClick={() => void copyMessage(message)}>{copiedId === message.id ? <Check size={13} /> : <Copy size={13} />}{copiedId === message.id ? '已复制' : '复制'}</button></div>}</div></article>)}{localPending && <><article className="message user"><div className="message-avatar">我</div><div className="message-body"><div className="message-author">你</div><p className="pending-question">{localPending.question}</p></div></article><article className="message assistant pending"><div className="message-avatar"><Sparkles size={15} /></div><div className="message-body"><div className="message-author">研究助手</div><Spinner label="正在阅读资料并组织回答…" /><p className="muted small-text">使用 {currentProvider?.chat_model || '所选模型'}</p></div></article></>}</div>}
+                        {chatLoading ? <div className="chat-loading"><Spinner label="载入对话…" /></div> : !messages.length && !localPending ? <div className="chat-welcome">
+                          <div className="research-symbol"><Sparkles size={28} strokeWidth={1.4} /></div><p className="eyebrow">与资料一起思考</p><h2>{hasEvidence ? '从一个问题开始探索' : '让研究更进一步'}</h2>
+                          <p>{hasEvidence ? `已选 ${selected.length} 份资料和 ${selectedNotes.size} 条笔记。提出问题，追溯证据。` : '先添加资料或新建笔记，\n再设置希望模型参考的上下文。'}</p>
+                          {sources.length > 0 && <div className="question-suggestions"><button onClick={() => setDraft('请根据所选资料，总结主要观点，并为每个观点标明引用。')}><BookOpen size={15} /><span>这些资料的主要观点是什么？</span><ChevronRight size={14} /></button><button onClick={() => setDraft('请比较所选资料的共同点、分歧和证据，标明引用。')}><Layers size={15} /><span>它们有哪些共识与分歧？</span><ChevronRight size={14} /></button><button onClick={() => setDraft('请从所选资料中列出值得继续研究的问题，并区分资料支持的事实与推测。')}><ListChecks size={15} /><span>还有哪些问题值得继续研究？</span><ChevronRight size={14} /></button></div>}
+                        </div> : <div className="messages">{messages.map(message => <article key={message.id} className={`message ${message.role}`}>
+                          <div className="message-avatar">{message.role === 'assistant' ? <Sparkles size={15} /> : '我'}</div>
+                          <div className="message-body"><div className="message-author">{message.role === 'assistant' ? '研究助手' : '你'}</div>
+                            <Markdown citations={message.citations} onCitation={onCitation}>{message.content}</Markdown>
+                            {message.citations.length > 0 && <div className="citation-list">{message.citations.map(c => <button key={c.label} className="citation-chip" onClick={() => onCitation(c)} title={citationTitle(c)}><span>{c.label}</span>{citationTitle(c)}{citationTag(c) && <small>{citationTag(c)}</small>}</button>)}</div>}
+                            {message.role === 'assistant' && <div className="message-actions"><button onClick={() => answerToNote(message)}><BookMarked size={13} />保存为笔记</button><button aria-label="复制回答" onClick={() => void copyMessage(message)}>{copiedId === message.id ? <Check size={13} /> : <Copy size={13} />}{copiedId === message.id ? '已复制' : '复制'}</button></div>}
+                          </div></article>)}
+                          {localPending && <><article className="message user"><div className="message-avatar">我</div><div className="message-body"><div className="message-author">你</div><p className="pending-question">{localPending.question}</p></div></article><article className="message assistant pending"><div className="message-avatar"><Sparkles size={15} /></div><div className="message-body"><div className="message-author">研究助手</div><Spinner label="正在阅读资料并组织回答…" /><p className="muted small-text">使用 {currentProvider?.chat_model || '所选模型'}</p></div></article></>}
+                        </div>}
                         <div ref={threadEnd} />
                       </div>
-                      <div className="composer-area">{chatError && <ErrorBox>{chatError}</ErrorBox>}<form className="composer" onSubmit={sendMessage}><textarea aria-label="向资料提问" placeholder={!hasEvidence ? '添加资料或笔记后，开始你的第一问…' : !hasSelection ? '先勾选需要参考的资料或笔记…' : '向勾选的资料或笔记提问…'} value={draft} onChange={e => setDraft(e.target.value)} rows={3} disabled={isSending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void sendMessage() } }} /><div className="composer-toolbar"><span className="context-count"><span className="status-dot" />{selected.size} 份资料 · {selectedNotes.size} 条笔记</span><label className="mode-select"><span className="sr-only">回答方式</span><select value={chatMode} onChange={e => setChatMode(e.target.value as 'retrieval' | 'context')} disabled={isSending}><option value="retrieval">检索证据</option><option value="context">全文上下文</option></select><ChevronDown size={11} /></label><button className="send-button" type="submit" aria-label="发送问题" title={!providerId ? '先配置对话模型' : !hasSelection ? '先选择资料或笔记' : '发送问题'} disabled={isSending || !draft.trim() || !hasSelection || !providerId}>{isSending ? <Loader2 size={18} className="spin" /> : <ArrowUp size={19} />}</button></div></form><div className="composer-meta">{providers.length > 0 ? <label className="model-select"><Circle size={7} fill="currentColor" /><span className="sr-only">对话模型</span><select aria-label="对话模型" value={providerId} onChange={e => setProviderId(e.target.value)} disabled={isSending}>{providers.map(p => <option key={p.id} value={p.id}>{p.name} · {p.chat_model}</option>)}</select><ChevronDown size={11} /></label> : <button className="connect-model" onClick={() => setModal({ type: 'provider' })}><Settings2 size={13} />连接一个模型，开始对话</button>}<span>回答请以原始资料为准</span></div></div>
+                      <div className="composer-area">{chatError && <ErrorBox>{chatError}</ErrorBox>}
+                        <form className="composer" onSubmit={sendMessage}><textarea aria-label="向资料提问" placeholder={!hasEvidence ? '添加资料或笔记后，开始你的第一问…' : !hasSelection ? '先设置需要参考的资料或笔记…' : '向选定的资料或笔记提问…'} value={draft} onChange={e => setDraft(e.target.value)} rows={3} disabled={isSending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void sendMessage() } }} />
+                          <div className="composer-toolbar"><span className="context-count"><span className="status-dot" />{selected.length} 份资料 · {selectedNotes.size} 条笔记</span>
+                            <label className="mode-select"><span className="sr-only">回答方式</span><select value={chatMode} onChange={e => setChatMode(e.target.value as 'retrieval' | 'context')} disabled={isSending}><option value="context">直接使用上下文</option><option value="retrieval">检索所选范围</option></select><ChevronDown size={11} /></label>
+                            <button className="send-button" type="submit" aria-label="发送问题" title={!providerId ? '先配置对话模型' : !hasSelection ? '先选择资料或笔记' : '发送问题'} disabled={isSending || !draft.trim() || !hasSelection || !providerId}>{isSending ? <Loader2 size={18} className="spin" /> : <ArrowUp size={19} />}</button>
+                          </div>
+                        </form>
+                        <div className="composer-meta">{providers.length > 0 ? <label className="model-select"><Circle size={7} fill="currentColor" /><span className="sr-only">对话模型</span><select aria-label="对话模型" value={providerId} onChange={e => setProviderId(e.target.value)} disabled={isSending}>{providers.map(p => <option key={p.id} value={p.id}>{p.name} · {p.chat_model}</option>)}</select><ChevronDown size={11} /></label> : <button className="connect-model" onClick={() => setModal({ type: 'provider' })}><Settings2 size={13} />连接一个模型，开始对话</button>}<span>回答请以原始资料为准</span></div>
+                      </div>
                     </section>
 
                     <section className="studio-pane pane" aria-label="工作室">
                       <div className="pane-heading"><h2>工作室</h2><span className="studio-badge">把发现留下来</span></div>
-                      <div className="studio-scroll"><div className="studio-section-title"><span>从资料生成</span><button className="icon-button mini" aria-label="创建分析模板" title="创建分析模板" onClick={() => setModal({ type: 'template' })}><Plus size={14} /></button></div><div className="transformation-list">{templates.map((template, i) => <button className={`transformation-card tone-${i % 3}`} key={template.id} disabled={Boolean(transforming) || !selected.size} onClick={() => void runTransformation(template)}><span className="transformation-icon">{transforming === template.id ? <Loader2 size={20} className="spin" /> : i % 3 === 0 ? <BookOpen size={20} /> : i % 3 === 1 ? <ListChecks size={20} /> : <Layers size={20} />}</span><span><strong>{template.name}</strong><small>{transforming === template.id ? '正在分析所选资料…' : i === 0 ? '提炼核心内容与关键观点' : i === 1 ? '梳理概念，建立学习路径' : i === 2 ? '发现共识、差异与联系' : '使用自定义分析模板'}</small></span><ChevronRight size={14} /></button>)}{!templates.length && <p className="muted small-text">创建一个模板，复用你的分析方法。</p>}</div>
+                      <div className="studio-scroll"><div className="studio-section-title"><span>从资料生成</span><button className="icon-button mini" aria-label="创建分析模板" title="创建分析模板" onClick={() => setModal({ type: 'template' })}><Plus size={14} /></button></div><div className="transformation-list">{templates.map((template, i) => <button className={`transformation-card tone-${i % 3}`} key={template.id} disabled={Boolean(transforming) || !fullSourceIds.length} onClick={() => void runTransformation(template)}><span className="transformation-icon">{transforming === template.id ? <Loader2 size={20} className="spin" /> : i % 3 === 0 ? <BookOpen size={20} /> : i % 3 === 1 ? <Layers size={20} /> : <ListChecks size={20} />}</span><span><strong>{template.name}</strong><small>{transforming === template.id ? '正在分析所选资料…' : i === 0 ? '提炼核心内容与关键观点' : i === 1 ? '梳理概念，建立学习路径' : i === 2 ? '发现共识、差异与联系' : '使用自定义分析模板'}</small></span><ChevronRight size={14} /></button>)}{!templates.length && <p className="muted small-text">创建一个模板，复用你的分析方法。</p>}</div>
                         <div className="studio-section-title notes-title"><span>笔记<span>{workspace.notes.length}</span></span><button className="text-button small-text" onClick={() => setModal({ type: 'note' })}><Plus size={14} />新建</button></div>
                         {workspace.notes.length ? <div className="notes-list">{workspace.notes.map(note => <div className="note-entry" key={note.id}><button className="note-card" onClick={() => setModal({ type: 'note', note })}><div className="note-card-label"><FileText size={14} /><span>{noteKind[note.kind]}</span><small>{formatDate(note.updated_at)}</small></div><strong>{note.title || '未命名笔记'}</strong><p>{note.content.replace(/[#*_>`\[\]]/g, '').slice(0, 150)}</p></button><label className="check-label note-context-toggle"><input type="checkbox" aria-label={`将笔记 ${note.title} 加入对话`} checked={selectedNotes.has(note.id)} disabled={isSending} onChange={event => { const checked = event.target.checked; setSelectedNotes(current => { const next = new Set(current); checked ? next.add(note.id) : next.delete(note.id); return next }) }} />加入对话</label></div>)}</div> : <div className="notes-empty"><Pencil size={23} strokeWidth={1.4} /><h3>好想法，值得记下来</h3><p>写一条笔记，或将对话中的<br />发现保存到这里。</p><button className="text-button" onClick={() => setModal({ type: 'note' })}><Plus size={14} />写下第一条笔记</button></div>}
                         {workspace.jobs.length > 0 && <div className="jobs-section"><div className="studio-section-title"><span>最近任务</span>{hasRunningJobs && <Loader2 size={13} className="spin" />}</div>{workspace.jobs.slice(0, 4).map(job => <div className={`job-item ${job.status}`} key={job.id}>{job.status === 'running' || job.status === 'queued' ? <Loader2 size={13} className="spin" /> : job.status === 'completed' ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}<div><strong>{job.kind === 'embed' ? '语义索引' : job.kind === 'insight' ? '资料洞见' : '资料处理'}</strong><small>{({ queued: '等待中', running: '处理中', completed: '已完成', failed: '失败', cancelled: '已取消' })[job.status]}</small>{job.error && <p>{job.error}</p>}</div>{(job.status === 'running' || job.status === 'queued') && <button className="icon-button mini" aria-label="取消任务" onClick={() => void request('POST', `/api/jobs/${job.id}/cancel`).then(() => refreshWorkspace()).catch(error => notify(errorMessage(error), true))}><X size={12} /></button>}</div>)}</div>}
@@ -367,15 +423,17 @@ export default function App() {
 
     {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}<span>{toast.message}</span><button className="icon-button mini" aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}
     {modal?.type === 'notebook' && <NotebookDialog notebook={modal.notebook} onClose={closeModal} onSaved={async notebook => { setNotebooks(await request<Notebook[]>('GET', '/api/notebooks')); setActiveId(notebook.id); setShowArchived(notebook.archived); if (activeRef.current === notebook.id) await refreshWorkspace(notebook.id); closeModal() }} onDelete={notebook => setModal({ type: 'confirm', title: '删除这本笔记本？', description: `“${notebook.name}”的笔记和对话将删除。资料原文和其他笔记本中的关联保留。此操作无法撤销。`, action: async () => { await request('DELETE', `/api/notebooks/${notebook.id}`); const list = await request<Notebook[]>('GET', '/api/notebooks'); setNotebooks(list); setActiveId(list.find(n => !n.archived)?.id || null); notify('笔记本已删除。') } })} />}
-    {modal?.type === 'import' && activeId && <ImportDialog notebookId={activeId} onClose={closeModal} onImported={async ids => { await refreshWorkspace(activeId, ids); notify(`已添加 ${ids.length} 份资料。`) }} />}
+    {modal?.type === 'import' && activeId && <ImportDialog notebookId={activeId} onClose={closeModal} onImported={async ids => { await refreshWorkspace(activeId); notify(`已添加 ${ids.length} 份资料。`) }} />}
     {modal?.type === 'provider' && <ProviderDialog providers={providers} runtime={runtime} onClose={closeModal} onSaved={refreshProviders} />}
     {modal?.type === 'note-citation' && <NoteCitationDialog citation={modal.citation} note={workspace?.notes.find(note => note.id === modal.citation.note_id)} onOpen={note => setModal({ type: 'note', note })} onClose={closeModal} />}
+    {modal?.type === 'insight-citation' && activeId === modal.notebookId && <InsightCitationDialog key={`${modal.citation.source_id}:${modal.citation.insight_id}:${modal.citation.content_hash}`} citation={modal.citation} notebookId={modal.notebookId} onClose={closeModal}
+      onOpen={(sourceId, id) => setModal({ type: 'source', sourceId, insight: { id, notebookId: modal.notebookId } })} />}
     {modal?.type === 'source' && (!modal.insight || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} onClose={closeModal}
       notebookId={modal.insight?.notebookId ?? (activeId && workspace?.notebook.id === activeId && sources.some(source => source.id === modal.sourceId) ? activeId : undefined)}
       providerId={providerId} templates={templates} insightJob={workspace?.jobs.find(job => job.kind === 'insight' && job.source_id === modal.sourceId)}
       onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordInsightJob} onInsightNoteSaved={addInsightNote} />}
     {modal?.type === 'note' && activeId && <NoteDialog notebookId={activeId} note={modal.note} initial={modal.initial} initialTitle={modal.title} kind={modal.kind} onClose={closeModal} onSaved={async () => { await refreshWorkspace(); closeModal(); notify('笔记已保存。') }} onDelete={note => setModal({ type: 'confirm', title: '删除这条笔记？', description: `“${note.title}”将永久删除。`, action: async () => { await request('DELETE', `/api/notes/${note.id}`); await refreshWorkspace(); notify('笔记已删除。') } })} />}
-    {modal?.type === 'search' && activeId && <SearchDialog key={activeId} notebookId={activeId} selectedIds={[...selected]} onClose={closeModal} onOpen={openSearchHit} />}
+    {modal?.type === 'search' && activeId && <SearchDialog key={activeId} notebookId={activeId} selectedIds={selected.map(s => s.id)} onClose={closeModal} onOpen={openSearchHit} />}
     {modal?.type === 'template' && <TemplateDialog onClose={closeModal} onSaved={async () => { setTemplates(await request<Transformation[]>('GET', '/api/transformations')); closeModal(); notify('分析模板已保存。') }} />}
     {modal?.type === 'confirm' && <ConfirmDialog title={modal.title} description={modal.description} confirmLabel={modal.confirmLabel} action={modal.action} onClose={closeModal} />}
   </div>
@@ -482,6 +540,26 @@ function NoteCitationDialog({ citation, note, onOpen, onClose }: { citation: Not
       <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong><span>笔记</span></div><blockquote>{citation.content}</blockquote></div>
       <p className="form-hint">{note ? '这是回答生成时的证据。此后编辑笔记不会改变这段引用。' : '当前笔记不可用，仍可查看回答生成时保留的片段。'}</p>
       <div className="modal-actions"><span className="flex-spacer" />{note && <button className="button secondary" onClick={() => onOpen(note)}>打开当前笔记</button>}<button className="button primary" onClick={onClose}>完成</button></div>
+    </div>
+  </Modal>
+}
+
+function InsightCitationDialog({ citation, notebookId, onOpen, onClose }: { citation: InsightCitation; notebookId: string; onOpen: (sourceId: string, insightId: string) => void; onClose: () => void }) {
+  const { source_id: sourceId, insight_id: insightId } = citation
+  const [status, setStatus] = useState<'loading' | 'live' | 'unavailable'>(sourceId && insightId ? 'loading' : 'unavailable')
+  useEffect(() => {
+    if (!sourceId || !insightId) return
+    let current = true
+    request<SourceInsight>('GET', `/api/notebooks/${notebookId}/sources/${sourceId}/insights/${insightId}`)
+      .then(() => { if (current) setStatus('live') })
+      .catch(() => { if (current) setStatus('unavailable') })
+    return () => { current = false }
+  }, [notebookId, sourceId, insightId])
+  return <Modal title={citation.insight_title} subtitle={`${citation.source_title} · 洞见引用快照`} onClose={onClose} wide>
+    <div className="modal-body">
+      <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong><span>洞见</span></div><blockquote>{citation.content}</blockquote></div>
+      <p className="form-hint">{status === 'loading' ? '正在检查当前洞见…' : status === 'live' ? '这里显示的是回答生成时的洞见。' : '当前洞见不可用，仍可查看回答生成时的快照。'}</p>
+      <div className="modal-actions"><span className="flex-spacer" />{status === 'live' && sourceId && insightId && <button className="button secondary" onClick={() => onOpen(sourceId, insightId)}>打开当前洞见</button>}<button className="button primary" onClick={onClose}>完成</button></div>
     </div>
   </Modal>
 }

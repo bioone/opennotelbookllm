@@ -539,10 +539,9 @@ const SYSTEM: &str = "你是研究资料助手。请主要使用用户语言作�
 async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Result<Json<Value>> {
     let session_id = required(&body, "session_id", 100)?;
     let question = required(&body, "message", 20_000)?;
-    let selection = source_selection(&body)?;
-    let note_ids = evidence::note_selection(&body)?.unwrap_or_default();
+    let selection = evidence::ChatSelection::parse(&body)?;
     let provider_id = optional_text(&body, "provider_id", 100)?;
-    let mode = optional_text(&body, "mode", 20)?.unwrap_or_else(|| "retrieval".into());
+    let mode = optional_text(&body, "mode", 20)?.unwrap_or_else(|| selection.default_mode().into());
     if !matches!(mode.as_str(), "retrieval" | "context") {
         return Err(ApiError::validation("对话模式无效"));
     }
@@ -551,9 +550,16 @@ async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Result<
         .try_lock()
         .map_err(|_| ApiError::validation("此会话正在生成回答，请等待完成后再发送"))?;
     let sid = session_id.clone();
-    let selected_sources = selection.clone();
-    let selected_notes = note_ids.clone();
-    let (notebook_id, history, mut candidates, notes) = state
+    let selected = selection.clone();
+    let (
+        notebook_id,
+        history,
+        evidence::ChatEvidence {
+            candidates,
+            scope,
+            insight_origins,
+        },
+    ) = state
         .db(move |db| {
             let session = store::session(db, &sid)?;
             let notebook = session["notebook_id"]
@@ -561,13 +567,11 @@ async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Result<
                 .unwrap_or_default()
                 .to_owned();
             let history = store::recent_prompt_history(db, &sid)?;
-            let chunks = store::scoped_chunks(db, &notebook, selected_sources.as_deref())?;
-            let notes = store::scoped_notes(db, &notebook, Some(&selected_notes))?;
-            Ok((notebook, history, chunks, notes))
+            let evidence = evidence::chat_evidence(db, &notebook, &selected, true)?;
+            Ok((notebook, history, evidence))
         })
         .await?;
-    let scope = evidence::ScopeStamp::capture(&candidates, &notes);
-    evidence::append_notes(&mut candidates, notes);
+
     let (chunks, retrieval_mode) = if mode == "context" {
         (candidates, "context".into())
     } else {
@@ -614,26 +618,25 @@ async fn chat(State(state): State<AppState>, Json(body): Json<Value>) -> Result<
         json!({"role":"user","content":format!("本次证据：\n{context}\n\n我的问题：{question}")}),
     );
     // Hybrid ranking can await a remote embedding. Recheck the scoped evidence after that wait,
-    // before dispatching any note excerpts or history to the chat model.
-    let (nb, sid, sources, notes, expected) = (
+    // before dispatching evidence or history to the chat model.
+    let (nb, sid, selected, expected) = (
         notebook_id.clone(),
         session_id.clone(),
         selection.clone(),
-        note_ids.clone(),
         scope.clone(),
     );
     state
         .db(move |db| {
             store::session(db, &sid)?;
-            store::verify_chat_scope(db, &nb, sources.as_deref(), &notes, &expected)
+            evidence::verify_chat_scope(db, &nb, &selected, &expected)
         })
         .await?;
     let (answer, usage) = providers::chat(&state, &provider, SYSTEM, &conversation).await?;
-    let citations = evidence::citations(&answer, &chunks, &scope)?;
+    let citations = evidence::citations(&answer, &chunks, &scope, &insight_origins)?;
     let message = state
         .db(move |db| {
-            // Membership and note revisions may change while the provider is generating.
-            store::verify_chat_scope(db, &notebook_id, selection.as_deref(), &note_ids, &scope)?;
+            // Membership and evidence revisions may change while the provider is generating.
+            evidence::verify_chat_scope(db, &notebook_id, &selection, &scope)?;
             store::save_scoped_turn(
                 db,
                 &session_id,
