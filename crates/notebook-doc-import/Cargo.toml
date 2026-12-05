@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "notebook-doc-import"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+percent-encoding = "2.3"
+quick-xml = "0.42"
+rawzip = "0.5.3"
+roxmltree = { version = "0.21.2", default-features = false, features = ["std"] }
+thiserror = "2"
+
+[dev-dependencies]
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
