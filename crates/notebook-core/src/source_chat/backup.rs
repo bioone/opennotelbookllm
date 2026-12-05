@@ -24,7 +24,7 @@ pub(crate) fn restore(
     db: &Connection,
     old_source: &str,
     new_source: &str,
-    original: &str,
+    original: Option<&str>,
     entries: &[Value],
 ) -> Result<()> {
     if entries.len() > MAX_SESSIONS as usize {
@@ -123,7 +123,7 @@ fn restore_turn(
     db: &Connection,
     old_source: &str,
     new_source: &str,
-    original: &str,
+    original: Option<&str>,
     value: &Value,
 ) -> Result<Turn> {
     let answer = required(value, "answer", MAX_ANSWER)?;
@@ -151,7 +151,11 @@ fn restore_turn(
         let mut result = json!({"label":label,"source_id":new_source,"source_title":source_title,
             "page":null,"content":text,"content_hash":hash});
         match cite["kind"].as_str() {
-            Some("source_excerpt") if label == 1 && original.starts_with(&text) => {
+            // v6 allows a previous revision. Owner and digest are checked above;
+            // restored turns never regain a trusted scope for model history.
+            Some("source_excerpt")
+                if label == 1 && original.is_none_or(|current| current.starts_with(&text)) =>
+            {
                 result["kind"] = json!("source_excerpt");
             }
             Some("insight") if label > 1 => {

@@ -1,15 +1,20 @@
 'use strict'
 
 const ID = '[A-Za-z0-9:_-]{1,160}'
+const SOURCE_ID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
+const SOURCE_FILTERS = new Set(['q', 'kind', 'notebook_id', 'limit', 'offset'])
 const SOURCE_CHAT = `/api/notebooks/${ID}/sources/${ID}/chat/sessions`
 const rules = [
-  ['GET', '^/api/(?:health|notebooks|providers|transformations)$'],
+  ['GET', '^/api/(?:health|notebooks|providers|sources|transformations)$'],
   ['POST', '^/api/(?:notebooks|sources|search|notes|sessions|chat|providers|transformations|import)$'],
   ['PATCH', `^/api/(?:notebooks|notes|transformations)/${ID}$`],
   ['DELETE', `^/api/(?:notebooks|notes|sessions|providers|transformations)/${ID}$`],
   ['GET', `^/api/notebooks/${ID}/(?:workspace|export)$`],
   ['GET', `^/api/(?:sources|sessions|jobs|transformations)/${ID}$`],
   ['POST', `^/api/sources/${ID}/embed$`],
+  ['PATCH', `^/api/sources/${SOURCE_ID}$`],
+  ['DELETE', `^/api/sources/${SOURCE_ID}$`],
+  ['POST', `^/api/sources/${SOURCE_ID}/(?:notebooks|reprocess)$`],
   ['POST', `^/api/jobs/${ID}/cancel$`],
   ['POST', `^/api/transformations/${ID}/(?:run|preview)$`],
   ['POST', `^/api/notebooks/${ID}/sources/${ID}$`],
@@ -24,10 +29,22 @@ const rules = [
 ].map(([method, path]) => [method, new RegExp(path)])
 
 function validateRequest(method, path, body) {
-  if (typeof method !== 'string' || typeof path !== 'string' || !rules.some(([m, r]) => m === method && r.test(path))) {
+  if (typeof method !== 'string' || typeof path !== 'string') throw new Error('不允许的应用请求。')
+  const listQuery = method === 'GET' && path.startsWith('/api/sources?')
+  const route = listQuery ? '/api/sources' : path
+  if (!rules.some(([m, r]) => m === method && r.test(route))) {
     throw new Error('不允许的应用请求。')
   }
-  if (path.includes('%') || path.includes('..') || path.includes('?') || path.includes('#')) throw new Error('请求路径无效。')
+  if (/[\x00-\x20%?#]/.test(route) || route.includes('..')) throw new Error('请求路径无效。')
+  if (listQuery) {
+    const query = path.slice(route.length + 1)
+    if (query.length > 4096 || /[^A-Za-z0-9%+&=_.~*-]|%(?![a-fA-F0-9]{2})/.test(query)) throw new Error('资料筛选参数无效。')
+    const seen = new Set()
+    for (const [key] of new URLSearchParams(query)) {
+      if (!SOURCE_FILTERS.has(key) || seen.has(key)) throw new Error('资料筛选参数无效。')
+      seen.add(key)
+    }
+  }
   if (body !== undefined && (body === null || typeof body !== 'object' || Array.isArray(body))) throw new Error('请求内容必须是对象。')
   const json = body === undefined ? undefined : JSON.stringify(body)
   const limit = path === '/api/import' && method === 'POST' ? 256 : 32

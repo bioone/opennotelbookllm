@@ -1,0 +1,354 @@
+//! Global library. Notebook membership remains a separate many-to-many relation.
+use crate::{ApiError, AppState, Result, api, id, now, providers, required, retrieval, store};
+use axum::{
+    Json, Router,
+    extract::{Path, Query, State},
+    routing::{get, patch, post},
+};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[cfg(test)]
+mod tests;
+
+pub(crate) fn migrate(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "ALTER TABLE sources ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';
+        ALTER TABLE sources ADD COLUMN topics TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE sources ADD COLUMN evidence_revision TEXT NOT NULL DEFAULT '';
+        UPDATE sources SET updated_at=created_at;
+        CREATE INDEX idx_sources_updated ON sources(updated_at DESC,id);
+        CREATE INDEX idx_notebook_sources_reverse ON notebook_sources(source_id,notebook_id);
+        CREATE TABLE pending_source_file_cleanup(source_id TEXT PRIMARY KEY);
+        UPDATE schema_meta SET version=7;",
+    )?;
+    Ok(())
+}
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/sources", get(list))
+        .route("/api/sources/{id}", patch(update).delete(remove))
+        .route("/api/sources/{id}/notebooks", post(link))
+        .route("/api/sources/{id}/reprocess", post(reprocess))
+}
+
+#[derive(PartialEq, Eq)]
+struct WebRevision {
+    url: String,
+    hash: String,
+    revision: String,
+}
+
+fn web_revision(db: &Connection, source_id: &str) -> Result<WebRevision> {
+    let (kind, url, hash, revision): (String, Option<String>, String, String) = db
+        .query_row(
+            "SELECT kind,url,content_hash,evidence_revision FROM sources WHERE id=?1",
+            [source_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::missing("资料"))?;
+    let url = url
+        .filter(|value| !value.trim().is_empty() && kind == "web")
+        .ok_or_else(|| ApiError::validation("只能重新处理有原始链接的网页资料"))?;
+    Ok(WebRevision {
+        url,
+        hash,
+        revision,
+    })
+}
+
+async fn reprocess(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    if !body.as_object().is_some_and(serde_json::Map::is_empty) {
+        return Err(ApiError::validation("重新处理只使用已保存链接，不接受参数"));
+    }
+    Ok(Json(
+        refresh_web(&state, source_id, |url| async move {
+            providers::fetch_web(&url).await.map(|(text, _)| text)
+        })
+        .await?,
+    ))
+}
+
+async fn refresh_web<F, Fut>(state: &AppState, source_id: String, fetch: F) -> Result<Value>
+where
+    F: FnOnce(String) -> Fut,
+    Fut: std::future::Future<Output = Result<String>>,
+{
+    let input = source_id.clone();
+    let expected = state.db(move |db| web_revision(db, &input)).await?;
+    // Reuse the public-only page fetch; do not send model credentials or trigger paid work.
+    let text = tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        fetch(expected.url.clone()),
+    )
+    .await
+    .map_err(|_| ApiError::provider("网页刷新超时；原资料未改动"))??;
+    state
+        .db(move |db| replace_web_text(db, &source_id, &expected, text))
+        .await
+}
+
+fn replace_web_text(
+    db: &mut Connection,
+    source_id: &str,
+    expected: &WebRevision,
+    text: String,
+) -> Result<Value> {
+    let pages = [store::Page { page: None, text }];
+    api::validate_pages(&pages)?;
+    let encoded = serde_json::to_string(&pages)?;
+    let hash = retrieval::hash(&format!("web\n{encoded}"));
+    let tx = db.transaction()?;
+    let conflict = |message: &str| ApiError {
+        status: axum::http::StatusCode::CONFLICT,
+        code: "conflict",
+        message: message.into(),
+    };
+    if web_revision(&tx, source_id)? != *expected {
+        return Err(conflict("资料在刷新期间发生变化，请重新打开后再试"));
+    }
+    if hash == expected.hash {
+        return Ok(json!({"changed":false,"source":store::source(&tx,source_id)?}));
+    }
+    let duplicate: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sources WHERE content_hash=?1)",
+        [&hash],
+        |row| row.get(0),
+    )?;
+    if duplicate {
+        return Err(conflict("新正文与另一份资料重复；未合并，也未改动原资料"));
+    }
+    let source = store::source(&tx, source_id)?;
+    let chunks = retrieval::chunk_pages(
+        source_id,
+        source["title"].as_str().unwrap_or_default(),
+        &pages,
+    );
+    tx.execute("UPDATE jobs SET status='cancelled',error='网页内容已重新处理',updated_at=?1 WHERE source_id=?2 AND status IN ('queued','running')", params![now(),source_id])?;
+    tx.execute("DELETE FROM chunks WHERE source_id=?1", [source_id])?;
+    tx.execute(
+        "DELETE FROM source_insights WHERE source_id=?1",
+        [source_id],
+    )?;
+    tx.execute("UPDATE sources SET content=?1,pages=?2,content_hash=?3,updated_at=?4,evidence_revision=?5,status='ready' WHERE id=?6",
+        params![pages[0].text, encoded, hash, now(), id(), source_id])?;
+    store::insert_chunks(&tx, chunks)?;
+    let source = store::source(&tx, source_id)?;
+    tx.commit()?;
+    Ok(json!({"changed":true,"source":source}))
+}
+
+/// These are fixed, workspace-owned filenames, not paths from a request or backup.
+fn remove_originals(assets: &std::path::Path, source_id: &str) -> bool {
+    use std::{fs, io::ErrorKind::NotFound};
+    if !assets.is_absolute() || source_id.len() != 36 || uuid::Uuid::parse_str(source_id).is_err() {
+        return false;
+    }
+    match fs::symlink_metadata(assets) {
+        Err(error) if error.kind() == NotFound => return true,
+        Ok(meta) if meta.file_type().is_dir() => {}
+        _ => return false,
+    }
+    let contained = assets
+        .parent()
+        .and_then(|dir| dir.canonicalize().ok())
+        .zip(assets.canonicalize().ok())
+        .is_some_and(|(base, actual)| base.join("assets") == actual);
+    if !contained {
+        return false;
+    }
+    let mut done = true;
+    for extension in ["pdf", "txt", "md", "markdown"] {
+        let file = assets.join(format!("{source_id}.{extension}"));
+        match fs::symlink_metadata(&file) {
+            Ok(meta) if meta.file_type().is_file() => done &= fs::remove_file(file).is_ok(),
+            Err(error) if error.kind() == NotFound => {}
+            _ => done = false,
+        }
+    }
+    done
+}
+
+pub(crate) fn retry_file_cleanup(db: &Connection, assets: &std::path::Path) -> Result<()> {
+    let ids = db
+        .prepare("SELECT source_id FROM pending_source_file_cleanup")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    for source_id in ids {
+        if remove_originals(assets, &source_id) {
+            db.execute(
+                "DELETE FROM pending_source_file_cleanup WHERE source_id=?1",
+                [&source_id],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+async fn remove(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+) -> Result<Json<Value>> {
+    let assets = state.assets.clone();
+    Ok(Json(state.db(move |db| {
+        let tx = db.transaction()?;
+        store::source(&tx, &source_id)?;
+        tx.execute("UPDATE notebooks SET updated_at=?1 WHERE id IN (SELECT notebook_id FROM notebook_sources WHERE source_id=?2)", params![now(),source_id])?;
+        tx.execute("UPDATE jobs SET status='cancelled',error='关联资料已全局删除',updated_at=?1 WHERE source_id=?2 AND status IN ('queued','running')", params![now(),source_id])?;
+        tx.execute("INSERT INTO pending_source_file_cleanup(source_id) VALUES(?1)", [&source_id])?;
+        tx.execute("DELETE FROM sources WHERE id=?1", [&source_id])?;
+        tx.commit()?;
+        let cleanup_pending = !remove_originals(&assets, &source_id)
+            || db.execute("DELETE FROM pending_source_file_cleanup WHERE source_id=?1", [&source_id]).is_err();
+        Ok(json!({"ok":true,"cleanup_pending":cleanup_pending}))
+    }).await?))
+}
+
+pub(crate) fn topics(value: &Value) -> Result<Vec<String>> {
+    let invalid = || ApiError::validation("主题必须是最多 30 条、每条 80 个字符以内的非空文本");
+    let items = value
+        .as_array()
+        .filter(|items| items.len() <= 30)
+        .ok_or_else(invalid)?;
+    let mut unique = Vec::with_capacity(items.len());
+    for entry in items {
+        let topic = entry
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.contains('\0') && s.chars().count() <= 80)
+            .ok_or_else(invalid)?;
+        if !unique.iter().any(|s| s == topic) {
+            unique.push(topic.to_owned());
+        }
+    }
+    Ok(unique)
+}
+
+async fn update(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    if !body.as_object().is_some_and(|fields| {
+        !fields.is_empty()
+            && fields
+                .keys()
+                .all(|key| matches!(key.as_str(), "title" | "topics"))
+    }) {
+        return Err(ApiError::validation("仅可编辑资料标题和主题"));
+    }
+    let title = body
+        .get("title")
+        .map(|_| required(&body, "title", 500).map(|v| v.trim().to_owned()))
+        .transpose()?;
+    let topics = body
+        .get("topics")
+        .map(|v| -> Result<_> { Ok(serde_json::to_string(&topics(v)?)?) })
+        .transpose()?;
+    Ok(Json(state.db(move |db| {
+        let tx = db.transaction()?;
+        store::source(&tx, &source_id)?;
+        tx.execute("UPDATE sources SET evidence_revision=CASE WHEN ?1 IS NOT NULL AND title<>?1 THEN ?3 ELSE evidence_revision END,
+            title=COALESCE(?1,title),topics=COALESCE(?2,topics),updated_at=?4 WHERE id=?5",
+            params![title, topics, id(), now(), source_id])?;
+        let source = store::source(&tx, &source_id)?;
+        tx.commit()?;
+        Ok(source)
+    }).await?))
+}
+
+async fn link(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let invalid = || ApiError::validation("请选择 1 到 100 个有效笔记本");
+    let items = body["notebook_ids"]
+        .as_array()
+        .filter(|v| (1..=100).contains(&v.len()))
+        .ok_or_else(invalid)?;
+    let ids = items
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .filter(|id| !id.is_empty() && id.len() <= 160 && !id.contains('\0'))
+                .map(str::to_owned)
+                .ok_or_else(invalid)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Json(
+        state
+            .db(move |db| {
+                let tx = db.transaction()?;
+                store::source(&tx, &source_id)?;
+                for notebook_id in ids {
+                    store::notebook(&tx, &notebook_id)?;
+                    store::attach_source(&tx, &notebook_id, &source_id)?;
+                }
+                let source = store::source(&tx, &source_id)?;
+                tx.commit()?;
+                Ok(source)
+            })
+            .await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Filter {
+    q: Option<String>,
+    kind: Option<String>,
+    notebook_id: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+}
+
+async fn list(
+    State(state): State<AppState>,
+    query: std::result::Result<Query<Filter>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<Value>> {
+    let Query(filter) = query.map_err(|_| ApiError::validation("资料筛选参数无效"))?;
+    let q = filter.q.as_deref().unwrap_or_default().trim();
+    let limit = filter.limit.unwrap_or(50);
+    let offset = filter.offset.unwrap_or_default();
+    if q.chars().count() > 200
+        || q.contains('\0')
+        || !(1..=100).contains(&limit)
+        || filter
+            .kind
+            .as_deref()
+            .is_some_and(|kind| !matches!(kind, "text" | "pdf" | "markdown" | "web"))
+        || filter
+            .notebook_id
+            .as_ref()
+            .is_some_and(|id| id.is_empty() || id.len() > 160 || id.contains('\0'))
+    {
+        return Err(ApiError::validation("资料筛选参数无效"));
+    }
+    let query = q.to_ascii_lowercase();
+    Ok(Json(state.db(move |db| {
+        let mut statement = db.prepare(&format!("{} WHERE
+            (?1='' OR instr(lower(s.title),?1)>0 OR instr(lower(COALESCE(s.url,'')),?1)>0
+             OR EXISTS(SELECT 1 FROM json_each(s.topics) WHERE instr(lower(value),?1)>0)
+             OR instr(lower(s.content),?1)>0)
+            AND (?2 IS NULL OR s.kind=?2)
+            AND (?3 IS NULL OR (?3='unlinked' AND NOT EXISTS(SELECT 1 FROM notebook_sources WHERE source_id=s.id))
+                OR EXISTS(SELECT 1 FROM notebook_sources WHERE notebook_id=?3 AND source_id=s.id))
+            ORDER BY s.updated_at DESC,s.id LIMIT ?4 OFFSET ?5", store::SOURCE_SELECT))?;
+        let mut items: Vec<_> = statement.query_map(
+            params![query, filter.kind, filter.notebook_id, limit + 1, offset], store::source_row,
+        )?.collect::<std::result::Result<_, _>>()?;
+        let next_offset = if items.len() > limit as usize {
+            items.pop();
+            offset.checked_add(limit)
+        } else { None };
+        Ok(json!({"items": items, "next_offset": next_offset}))
+    }).await?))
+}

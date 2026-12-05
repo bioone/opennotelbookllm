@@ -1,0 +1,194 @@
+use super::*;
+use crate::transfer;
+use axum::http::{HeaderMap, StatusCode};
+
+const OLD: &str = "The original lighthouse report recorded nine signals.";
+const NEW: &str = "The refreshed report records improved visibility.";
+
+// The live route uses the public-only fetcher; this test deliberately supplies
+// the transport for an isolated HTTP fixture, never a runtime allowlist override.
+async fn fixture_fetch(url: String) -> Result<String> {
+    Ok(reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
+        .get(url)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .text()
+        .await
+        .unwrap())
+}
+
+#[tokio::test]
+async fn web_refresh_keeps_shared_identity_and_portable_snapshots_but_replaces_live_evidence() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/lighthouse", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            Router::new().route(
+                "/lighthouse",
+                get(|headers: HeaderMap| async move {
+                    assert!(!headers.contains_key("authorization"));
+                    NEW
+                }),
+            ),
+        )
+        .await
+        .unwrap();
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let state = AppState::open(&dir.path().join("notebook.sqlite3"), "x".repeat(32)).unwrap();
+    let saved_url = url.clone();
+    let (src, first, second) = state.db(move |db| {
+        let first = store::create_notebook(db, "First", "")?["id"].as_str().unwrap().to_owned();
+        let second = store::create_notebook(db, "Second", "")?["id"].as_str().unwrap().to_owned();
+        let source = store::insert_source(db, &first, "Lighthouse", "web", vec![store::Page{page:None,text:OLD.into()}], Some(saved_url))?;
+        let src = source["id"].as_str().unwrap().to_owned();
+        store::attach_source(db, &second, &src)?;
+        let chunk = &store::source_chunks(db, &src)?[0];
+        db.execute("INSERT INTO embeddings VALUES(?1,'fixture',1,'[1]')", [&chunk.id])?;
+        db.execute("INSERT INTO jobs VALUES('refresh-job','embed','running',NULL,?1,?2,?3,?3)", params![src,first,now()])?;
+        db.execute("INSERT INTO source_insights VALUES('old-insight',?1,'Derived','Old insight',?2)", params![src,now()])?;
+        let sid = id();
+        db.execute("INSERT INTO source_chat_sessions(id,source_id,title,created_at,updated_at,instance) VALUES(?1,?2,'Session',?3,?3,?4)", params![sid,src,now(),id()])?;
+        let cited = json!([{"label":1,"kind":"source_excerpt","source_id":src,"source_title":"Lighthouse","page":null,"content":OLD,"content_hash":retrieval::hash(OLD)}]);
+        db.execute("INSERT INTO source_chat_turns(id,session_id,question,answer,citations,context_truncated,created_at) VALUES(?1,?2,'Question','Answer [1]',?3,0,?4)", params![id(),sid,cited.to_string(),now()])?;
+        let session = store::create_session(db, &first, "Notebook session")?["id"].as_str().unwrap().to_owned();
+        let cited = json!([{"label":1,"chunk_id":chunk.id,"source_id":src,"source_title":chunk.source_title,"page":null,"content":OLD,"content_hash":chunk.content_hash}]);
+        for (role, text, citations) in [("user", "Question", "[]".to_owned()), ("assistant", "Answer [1]", cited.to_string())] {
+            db.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,?3,?4,?5,?6)", params![id(),session,role,text,citations,now()])?;
+        }
+        Ok((src,first,second))
+    }).await.unwrap();
+
+    let updated = refresh_web(&state, src.clone(), fixture_fetch)
+        .await
+        .unwrap();
+    assert_eq!(updated["changed"], true);
+    assert_eq!(updated["source"]["id"], src);
+    assert_eq!(updated["source"]["url"], url);
+    let unchanged = refresh_web(&state, src.clone(), fixture_fetch)
+        .await
+        .unwrap();
+    assert_eq!(unchanged["changed"], false);
+    assert_eq!(unchanged["source"], updated["source"]);
+    state
+        .db(move |db| {
+            assert_eq!(store::source_detail(db, &src)?["content"], NEW);
+            assert_eq!(store::source_chunks(db, &src)?[0].content, NEW);
+            assert_eq!(store::list_sources(db, &second)?[0]["id"], src);
+            assert_eq!(store::job(db, "refresh-job")?["status"], "cancelled");
+            for table in ["embeddings", "source_insights"] {
+                assert_eq!(
+                    db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row
+                        .get::<_, i64>(0))?,
+                    0
+                );
+            }
+            let bundle = transfer::export(db, &first)?;
+            assert_eq!(bundle["version"], 6);
+            assert_eq!(
+                bundle["sources"][0]["chat_sessions"][0]["turns"][0]["citations"][0]["content"],
+                OLD
+            );
+            let snapshot = &bundle["sessions"][0]["messages"][1]["citations"][0];
+            assert_eq!(snapshot["content"], OLD);
+            assert!(snapshot["chunk_id"].is_null());
+            let mut fresh = Connection::open_in_memory()?;
+            store::initialize(&fresh)?;
+            let imported = transfer::import(&mut fresh, &bundle)?;
+            let exported = transfer::export(&fresh, imported["id"].as_str().unwrap())?;
+            assert_eq!(
+                exported["sources"][0]["chat_sessions"][0]["turns"][0]["citations"][0]["content"],
+                OLD
+            );
+            assert_eq!(
+                exported["sessions"][0]["messages"][1]["citations"][0],
+                *snapshot
+            );
+            assert_eq!(
+                fresh.query_row(
+                    "SELECT COUNT(*) FROM source_chat_turns WHERE evidence_scope IS NOT NULL",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )?,
+                0
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
+    server.abort();
+}
+
+#[test]
+fn duplicate_refresh_and_late_replies_leave_the_database_unchanged() {
+    let mut db = Connection::open_in_memory().unwrap();
+    store::initialize(&db).unwrap();
+    let book = store::create_notebook(&db, "Book", "").unwrap();
+    let book = book["id"].as_str().unwrap();
+    let make = |db: &mut Connection, text: &str| {
+        store::insert_source(
+            db,
+            book,
+            text,
+            "web",
+            vec![store::Page {
+                page: None,
+                text: text.into(),
+            }],
+            Some("https://example.org/".into()),
+        )
+        .unwrap()
+    };
+    let source = make(&mut db, OLD);
+    let unrelated = make(&mut db, NEW);
+    let source_id = source["id"].as_str().unwrap();
+    let unrelated_id = unrelated["id"].as_str().unwrap();
+    let old_revision = web_revision(&db, source_id).unwrap();
+    assert_eq!(
+        replace_web_text(&mut db, source_id, &old_revision, NEW.into())
+            .unwrap_err()
+            .status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        store::source_detail(&db, source_id).unwrap()["content"],
+        OLD
+    );
+    assert_eq!(
+        store::source_detail(&db, unrelated_id).unwrap()["content"],
+        NEW
+    );
+    replace_web_text(
+        &mut db,
+        source_id,
+        &old_revision,
+        "First completed update.".into(),
+    )
+    .unwrap();
+    assert_eq!(
+        replace_web_text(&mut db, source_id, &old_revision, "Stale update.".into())
+            .unwrap_err()
+            .status,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        store::source_detail(&db, source_id).unwrap()["content"],
+        "First completed update."
+    );
+    let latest = web_revision(&db, source_id).unwrap();
+    db.execute("DELETE FROM sources WHERE id=?1", [source_id])
+        .unwrap();
+    assert_eq!(
+        replace_web_text(&mut db, source_id, &latest, "Late update.".into())
+            .unwrap_err()
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}

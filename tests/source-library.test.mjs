@@ -1,0 +1,235 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdir, readFile, rmdir, symlink, writeFile } from 'node:fs/promises'
+import { DatabaseSync } from 'node:sqlite'
+import path from 'node:path'
+import { mockProvider, startCore } from './fixtures.mjs'
+
+const endpoint = (source) => `/api/sources/${source.id}`
+const workspace = (book) => `/api/notebooks/${book.id}/workspace`
+const membership = (book, source) => `/api/notebooks/${book.id}/sources/${source.id}`
+const create = (request, book, fields) => request('POST', '/api/sources', { notebook_id: book.id, ...fields })
+
+test('global library searches and pages across notebooks, including unlinked sources', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const a = await request('POST', '/api/notebooks', { name: 'A' })
+  const b = await request('POST', '/api/notebooks', { name: 'B' })
+  const kept = await create(request, a, { title: '资料 研究 Unicode', content: 'literal 100% result' })
+  const other = await create(request, b, { title: '网页', kind: 'web', url: 'https://example.org', content: '研究另一份资料' })
+  assert.equal((await request('GET', `/api/sources?notebook_id=${b.id}`)).items[0].id, other.id)
+  const page = await request('GET', '/api/sources?limit=1')
+  assert.equal(page.items.length, 1)
+  assert.equal(page.next_offset, 1)
+  const next = await request('GET', '/api/sources?limit=1&offset=1')
+  assert.notEqual(page.items[0].id, next.items[0].id)
+  assert.equal(next.next_offset, null)
+  assert.deepEqual((await request('GET', '/api/sources?q=unicode&kind=text')).items.map(s => s.id), [kept.id])
+  assert.deepEqual((await request('GET', '/api/sources?q=100%25')).items.map(s => s.id), [kept.id])
+  assert(!('content' in page.items[0]))
+  await assert.rejects(request('GET', '/api/sources?kind=unknown'))
+  await request('DELETE', membership(a, kept))
+  assert.deepEqual((await request('GET', '/api/sources?notebook_id=unlinked')).items.map(s => s.id), [kept.id])
+  assert.deepEqual((await request('GET', endpoint(kept))).source.notebook_ids, [])
+  assert.deepEqual((await request('GET', workspace(a))).sources, [])
+})
+
+test('bulk linking is atomic and idempotent; metadata is shared without replacing content', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const books = await Promise.all(['A', 'B', 'C'].map(name => request('POST', '/api/notebooks', { name })))
+  const [a,b,c] = books
+  const source = await create(request, a, { title: 'Old title', content: 'Original material for all notebooks.' })
+  const links = `${endpoint(source)}/notebooks`
+  await assert.rejects(request('POST', links, { notebook_ids: [b.id, 'missing-target'] }), /笔记本/)
+  assert.deepEqual((await request('GET', workspace(b))).sources, [])
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const shared = await request('POST', links, { notebook_ids: [b.id, c.id, b.id] })
+    assert.deepEqual(shared.notebook_ids, books.map(book => book.id).sort())
+  }
+  const next = await request('PATCH', endpoint(source), { title: 'New title', topics: ['  研究分类 ', 'draft', 'draft'] })
+  assert.deepEqual(next.topics, ['研究分类', 'draft'])
+  assert.equal(next.content_hash, source.content_hash)
+  assert.equal((await request('GET', `/api/sources?q=${encodeURIComponent('研究分类')}`)).items[0].id, source.id)
+  for (const book of books) {
+    assert.equal((await request('GET', workspace(book))).sources[0].title, 'New title')
+  }
+  await assert.rejects(request('PATCH', endpoint(source), { title: ' ', topics: [] }))
+  await assert.rejects(request('PATCH', endpoint(source), { topics: ['\0'] }))
+  await assert.rejects(request('PATCH', endpoint(source), { title: 'Rejected together', api_key: 'fixture-only' }), /仅可编辑/)
+  assert.deepEqual((await request('GET', endpoint(source))).source.topics, next.topics)
+  assert.equal((await request('GET', endpoint(source))).source.title, 'New title')
+  assert.equal((await request('GET', endpoint(source))).content, 'Original material for all notebooks.')
+  await request('DELETE', membership(a, source))
+  assert.deepEqual((await request('GET', endpoint(source))).source.notebook_ids, [b.id,c.id].sort())
+})
+
+test('undoing a title edit does not replay invalidated history in either chat mode', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider()
+  t.after(provider.close)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: 'A' })
+  const source = await create(request, book, { title: 'Mode history', content: 'Evidence from an isolated source.' })
+  await request('POST', '/api/providers', { name: 'Fixture', base_url: provider.base_url, kind: 'openai', chat_model: 'fixture', is_default: true })
+  const scoped = `/api/notebooks/${book.id}/sources/${source.id}/chat/sessions`
+  const solo = await request('POST', scoped, { title: 'Source chat' })
+  const notebook = await request('POST', '/api/sessions', { notebook_id: book.id, title: 'Notebook chat' })
+  await request('POST', `${scoped}/${solo.id}/messages`, { message: 'P05_OLD_SOURCE_TURN' })
+  await request('POST', '/api/chat', { session_id: notebook.id, message: 'P05_OLD_NOTEBOOK_TURN', mode: 'context' })
+  await request('PATCH', endpoint(source), { title: 'Temporary title' })
+  await request('PATCH', endpoint(source), { title: source.title })
+  await request('POST', `${scoped}/${solo.id}/messages`, { message: 'Follow-up source question' })
+  await request('POST', '/api/chat', { session_id: notebook.id, message: 'Follow-up notebook question', mode: 'context' })
+  for (const call of provider.calls.slice(-2)) assert(!/P05_OLD_/.test(JSON.stringify(call.body.messages)))
+  assert.equal((await request('GET', `${scoped}/${solo.id}`)).turns[0].question, 'P05_OLD_SOURCE_TURN')
+  assert.equal((await request('GET', `/api/sessions/${notebook.id}`)).messages[0].content, 'P05_OLD_NOTEBOOK_TURN')
+})
+
+test('native backup restores topics on a fresh source without overwriting an existing shared copy', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: 'A' })
+  const source = await create(request, book, { title: 'Keep metadata', content: 'Unique backup content.' })
+  await request('PATCH', endpoint(source), { topics: ['backup topic'] })
+  const bundle = await request('GET', `/api/notebooks/${book.id}/export`)
+  await request('PATCH', endpoint(source), { topics: ['local topic'] })
+  await request('POST', '/api/import', { bundle })
+  assert.deepEqual((await request('GET', endpoint(source))).source.topics, ['local topic'])
+  await request('DELETE', endpoint(source))
+  const restored = await request('POST', '/api/import', { bundle })
+  assert.deepEqual((await request('GET', workspace(restored))).sources[0].topics, ['backup topic'])
+})
+
+test('global deletion preserves historical evidence and removes only owned local originals', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider()
+  t.after(provider.close)
+  const request = app.core.request.bind(app.core)
+  const a = await request('POST', '/api/notebooks', { name: 'A' })
+  const b = await request('POST', '/api/notebooks', { name: 'B' })
+  const source = await create(request, a, { title: 'Original title', kind: 'pdf', pages: [{ page: 1, text: 'Distinct historical research evidence.' }] })
+  const other = await create(request, b, { title: 'Other source', content: 'Independent material.' })
+  await request('POST', `${endpoint(source)}/notebooks`, { notebook_ids: [b.id] })
+  await request('POST', '/api/providers', { name: 'Fixture', base_url: provider.base_url, kind: 'openai', chat_model: 'fixture', is_default: true })
+  const session = await request('POST', '/api/sessions', { notebook_id: b.id, title: 'Historical turn' })
+  const note = await request('POST', '/api/notes', { notebook_id: b.id, title: 'Independent note', content: 'Retained when a source is deleted.' })
+  const scoped = `/api/notebooks/${b.id}/sources/${source.id}/chat/sessions`
+  const solo = await request('POST', scoped, { title: 'Source-owned turn' })
+  await request('POST', '/api/chat', { session_id: session.id, message: 'Distinct historical research evidence?', source_ids: [source.id], mode: 'context' })
+  await request('PATCH', endpoint(source), { title: 'Renamed after answer' })
+  const archive = await mkdir(path.join(app.dataDir, 'assets'), { recursive: true }).then(() => path.join(app.dataDir, 'assets'))
+  const owned = path.join(archive, `${source.id}.pdf`)
+  const locked = path.join(archive, `${source.id}.txt`)
+  const untouched = path.join(archive, `${other.id}.txt`)
+  const external = path.join(app.dataDir, `${source.id}.pdf`)
+  await writeFile(owned, 'owned bytes')
+  await mkdir(locked) // a non-regular entry must not be removed recursively
+  await writeFile(untouched, 'other bytes')
+  await writeFile(external, 'user bytes')
+  await request('DELETE', membership(a, source))
+  assert.equal(await readFile(owned, 'utf8'), 'owned bytes')
+  assert.deepEqual(await request('DELETE', endpoint(source)), { ok: true, cleanup_pending: true })
+  await assert.rejects(request('GET', endpoint(source)), /资料不存在/)
+  await assert.rejects(readFile(owned), { code: 'ENOENT' })
+  assert.equal(await readFile(untouched, 'utf8'), 'other bytes')
+  assert.equal(await readFile(external, 'utf8'), 'user bytes')
+  assert.deepEqual((await request('GET', workspace(b))).sources.map(s => s.id), [other.id])
+  assert.deepEqual((await request('GET', workspace(b))).notes.map(item => item.id), [note.id])
+  await assert.rejects(request('GET', `${scoped}/${solo.id}`), /不存在|未关联/)
+  const saved = (await request('GET', `/api/sessions/${session.id}`)).messages[1].citations[0]
+  assert.equal(saved.content, 'Distinct historical research evidence.')
+  assert.equal(saved.source_title, 'Original title')
+  const backup = await request('GET', `/api/notebooks/${b.id}/export`)
+  assert.equal(backup.version, 6)
+  assert(!backup.sources.some(item => item.source.id === source.id))
+  const restored = await request('POST', '/api/import', { bundle: backup })
+  const imported = (await request('GET', workspace(restored))).sessions[0]
+  assert.deepEqual((await request('GET', `/api/sessions/${imported.id}`)).messages[1].citations[0], { ...saved, source_id: null, chunk_id: null })
+  const bad = structuredClone(backup)
+  bad.sessions[0].messages[1].citations[0].content = 'tampered'
+  await assert.rejects(request('POST', '/api/import', { bundle: bad }), /引用/)
+  await rmdir(locked)
+  await writeFile(locked, 'file released for retry')
+  await app.core.stop()
+  const reopened = await startCore(app.dataDir)
+  try { await assert.rejects(readFile(locked), { code: 'ENOENT' }) }
+  finally { await reopened.cleanup() }
+})
+
+test('web refresh uses the saved URL, rejects private destinations, and preserves committed content on failure', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: 'A' })
+  const source = await create(request, book, { kind: 'web', title: 'Offline copy', content: 'Committed text', url: 'http://127.0.0.1:9/' })
+  const before = await request('GET', endpoint(source))
+  await assert.rejects(request('POST', `${endpoint(source)}/reprocess`, { url: 'https://example.org' }), /不接受参数/)
+  await assert.rejects(request('POST', `${endpoint(source)}/reprocess`, {}), /内网地址/)
+  assert.deepEqual(await request('GET', endpoint(source)), before)
+  const text = await create(request, book, { title: 'Text', content: 'Not a web source' })
+  await assert.rejects(request('POST', `${endpoint(text)}/reprocess`, {}), /网页/)
+})
+
+test('import into the global library does not require a notebook', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const item = await request('POST', '/api/sources', { title: '未归档的资料', content: 'Library-only material' })
+  const duplicate = await request('POST', '/api/sources', { title: 'Duplicate', content: 'Library-only material' })
+  assert.equal(duplicate.id, item.id)
+  assert.deepEqual(item.notebook_ids, [])
+  assert.deepEqual(await request('GET', '/api/notebooks'), [])
+  await assert.rejects(request('POST', '/api/sources', { notebook_id: 'missing', title: 'Not allowed', content: 'Library-only material' }), /笔记本/)
+})
+
+test('cleanup refuses a redirected workspace assets directory', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const source = await request('POST', '/api/sources', { title: 'No redirect', content: 'A workspace record, not a path.' })
+  const elsewhere = path.join(app.dataDir, 'outside-assets')
+  await mkdir(elsewhere)
+  const userFile = path.join(elsewhere, `${source.id}.txt`)
+  await writeFile(userFile, 'retain this')
+  await symlink(elsewhere, path.join(app.dataDir, 'assets'), process.platform === 'win32' ? 'junction' : 'dir')
+  assert.deepEqual(await request('DELETE', endpoint(source)), { ok: true, cleanup_pending: true })
+  assert.equal(await readFile(userFile, 'utf8'), 'retain this')
+})
+
+test('a v6 SQLite workspace reopens as v7 without changing its source IDs, links, chunks or originals', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const a = await request('POST', '/api/notebooks', { name: 'A' })
+  const b = await request('POST', '/api/notebooks', { name: 'B' })
+  const source = await create(request, a, { title: 'Pre-upgrade source', content: 'Previously stored content.' })
+  await request('POST', `${endpoint(source)}/notebooks`, { notebook_ids: [b.id] })
+  const before = await request('GET', endpoint(source))
+  const assets = path.join(app.dataDir, 'assets')
+  await mkdir(assets)
+  const file = path.join(assets, `${source.id}.txt`)
+  await writeFile(file, before.content)
+  await app.core.stop()
+  // Reconstruct the exact v6 table shape with SQLite's DDL, not a mocked migration call.
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.exec(`BEGIN; DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
+      DROP INDEX idx_notebook_sources_reverse; ALTER TABLE sources DROP COLUMN updated_at;
+      ALTER TABLE sources DROP COLUMN topics; ALTER TABLE sources DROP COLUMN evidence_revision;
+      UPDATE schema_meta SET version=6; COMMIT;`)
+  } finally { db.close() }
+  const opened = await startCore(app.dataDir)
+  try {
+    assert.deepEqual(await opened.core.request('GET', endpoint(source)), before)
+    assert.equal(await readFile(file, 'utf8'), before.content)
+  } finally { await opened.cleanup() }
+  const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 7) }
+  finally { check.close() }
+})

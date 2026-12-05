@@ -108,9 +108,9 @@ struct Evidence {
 }
 
 fn evidence(db: &Connection, source: &str, budget: usize) -> Result<Evidence> {
-    let (title, raw, raw_capped): (String, String, bool) = db.query_row(
-        "SELECT title,substr(content,1,?2),length(content)>?2 FROM sources WHERE id=?1 AND status='ready'",
-        params![source, INPUT_CEILING as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    let (title, raw, raw_capped, revision): (String, String, bool, String) = db.query_row(
+        "SELECT title,substr(content,1,?2),length(content)>?2,evidence_revision FROM sources WHERE id=?1 AND status='ready'",
+        params![source, INPUT_CEILING as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     ).optional()?.ok_or_else(|| ApiError::missing("可用资料"))?;
     let raw_header = evidence_header(1, "SOURCE", &title);
     let raw_overhead = raw_header.len() + END_EVIDENCE.len();
@@ -165,7 +165,7 @@ fn evidence(db: &Connection, source: &str, budget: usize) -> Result<Evidence> {
         json!({"label":1,"kind":"source_excerpt","source_id":source,"source_title":title,
         "page":null,"content":text,"content_hash":retrieval::hash(text)}),
     );
-    let scope = retrieval::hash(&serde_json::to_string(&(&snapshots, truncated))?);
+    let scope = retrieval::hash(&(revision + &serde_json::to_string(&(&snapshots, truncated))?));
     Ok(Evidence {
         rendered,
         snapshots,

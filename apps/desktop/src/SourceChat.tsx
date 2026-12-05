@@ -8,9 +8,10 @@ type Props = {
   providers: Provider[]
   renderAnswer: (turn: SourceChatTurn, open: (citation: SourceChatCitation) => void) => ReactNode
   openOriginal: (citation: SourceChatCitation) => void
+  hasLiveExcerpt: (text: string) => boolean
 }
 
-export function SourceChat({ notebookId, sourceId, providers, renderAnswer, openOriginal }: Props) {
+export function SourceChat({ notebookId, sourceId, providers, renderAnswer, openOriginal, hasLiveExcerpt }: Props) {
   const url = `/api/notebooks/${notebookId}/sources/${sourceId}/chat/sessions`
   const [sessions, setSessions] = useState<SourceChatSession[] | null>(null)
   const [selected, setSelected] = useState('')
@@ -153,7 +154,7 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
       <div><strong>引用 [{citation.label}]：{citation.kind === 'insight' ? citation.insight_title : citation.source_title}</strong><span>回答生成时的快照</span></div>
       <blockquote>{citation.content}</blockquote>
       <div className="source-chat-tools">
-        {(citation.kind === 'source_excerpt' || citation.insight_id) && <button type="button" className="text-button" onClick={() => openOriginal(citation)}>查看{citation.kind === 'insight' ? '原洞见' : '完整原文'}</button>}
+        {(citation.kind === 'source_excerpt' ? hasLiveExcerpt(citation.content) : citation.insight_id) && <button type="button" className="text-button" onClick={() => openOriginal(citation)}>查看{citation.kind === 'insight' ? '原洞见' : '完整原文'}</button>}
         <button type="button" className="text-button" onClick={() => setCitation(null)}>关闭引用</button>
       </div>
     </aside>}

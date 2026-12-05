@@ -59,6 +59,17 @@ test('renderer bridge permits only the scoped source chat methods', () => {
   }
 })
 
+test('library IPC allows only encoded list filters and UUID-scoped mutations', () => {
+  const item = '/api/sources/49225a48-3540-4530-a49d-1fee926532f1'
+  assert.doesNotThrow(() => validateRequest('GET', '/api/sources?q=%E7%A0%94%E7%A9%B6+100%25&kind=text'))
+  for (const path of ['/api/sources?q=x&q=y','/api/sources?url=x','/api/sources?q=%u0000','/api/sources?q=x#x','/api/sources/../providers?q=x']) {
+    assert.throws(() => validateRequest('GET', path))
+  }
+  for (const [method, route] of [['PATCH', item], ['DELETE', item], ['POST', `${item}/reprocess`], ['POST', `${item}/notebooks`]]) {
+    assert.doesNotThrow(() => validateRequest(method, route, method === 'DELETE' ? undefined : {}))
+  }
+})
+
 test('key vault persists only encrypted bytes, rehydrates, and removes deleted credentials', async () => {
   const dir = await mkdtemp(path.join(tmpdir(),'on-vault-'))
   const file = path.join(dir,'secrets.json')

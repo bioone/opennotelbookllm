@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Windows 基线 | 构建本地打包产物；文本层 PDF、原件和工作区重启回归 | Windows 对打包后的 Electron、React、Rust 实际启动验证；安装器安装、卸载与签名另外验收 |
 | 0.2 研究核心 | 已完成：笔记文本检索、按需上下文和引用快照；资料洞见手动和导入流程、文本检索、笔记本聊天资料上下文分级、独立单资料会话、模板管理及试运行。待补：洞见向量检索 | HTTP 与 Electron 分别验证范围、持久化和桌面操作；不把文本命中当成向量检索或播客覆盖 |
-| 研究流程 | 可恢复的导入和索引任务、全库搜索、多步 Ask、流式回答与取消 | 中英文样本、确定性模型响应、任务/流的中断与失败路径 |
+| 研究流程 | 已实现：全局资料库和资料生命周期。待补：持久任务、跨类型全库检索、多步 Ask、流式回答与取消 | 中英文样本、确定性模型响应、任务/流的中断与失败路径 |
 | 模型和导入生态 | Office/EPUB、OCR、音视频和播客，分阶段补齐供应商与任务级模型 | 逐项验读、转写、播放、真实模型连接，不以设置表单代替功能 |
 | 替换原版 | 专门验收 REST/MCP 合同、原版工作区迁移和正式发行 | 合同重放、源/目标数量、附件、会话与引用核对；目标平台验证升级和回滚 |
 
@@ -68,5 +68,19 @@
 | 旧数据 | SQLite v5→v6 实际用前一版 Windows 核心建库再升级、重启。保持旧模板 ID、名称、提示和其他工作区记录；同名旧模板优先且不会变成默认，删除/改名的内置模板不会在重启时恢复。原生笔记本 JSON 仍为 v1–v5，不携带全局模板。 |
 
 本地[接口](../contract.md#endpoints-bearer-authenticated)与上游不等价：同名 GET/POST 的响应字段、模型 ID 和错误形状不同；更新用 `PATCH`，试运行用 `POST /api/transformations/:id/preview` 而非 `/execute`，删除返回 `{ok:true}`。资料洞见入口带笔记本关联且批量版本返回同一资料的任务收据，不是上游 DTO。全局共享转换提示词、专用转换默认模型组和大上下文模型自动路由不在本轮范围。使用本机确定性 OpenAI 兼容 HTTP fixture；未实测真实外部模型。
+
+## 逐项验收：全局资料库与资料生命周期
+
+固定上游：[添加资料指南](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/docs/3-USER-GUIDE/adding-sources.md)、[资料路由](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/api/routers/sources.py)、[笔记本关联路由](https://github.com/lfnovo/open-notebook/blob/ef2ef536f0a22af363c03429333af699f0e643ca/api/routers/notebooks.py)。
+
+| 行为 | 可重放验收证据 |
+| --- | --- |
+| 全库浏览、搜索、筛选、未关联导入 | [真实 Electron](../../tests/ui-smoke.mjs) 和 [Rust HTTP/SQLite](../../tests/source-library.test.mjs)：关键词、类型和笔记本筛选、分页、未关联导入；匹配资料，不混入笔记、洞见或向量召回。 |
+| 共享关联和元数据 | HTTP 验证多目标原子失败与幂等、标题和主题对所有笔记本生效、内容不被替换；Electron 走真实 IPC。原生备份恢复新资料的主题但不覆盖已有共享元数据。 |
+| 移出与全局删除 | Electron 验证移出仍保留另一笔记本、全局删除有单独确认和取消。HTTP 验证历史引用快照、篡改回滚、未触及的文件、重定向目录拒绝与重启后回收；Electron 导入 PDF 后比较原件和副本字节，确认只回收应用副本。 |
+| 链接重新处理 | [Rust 事务测试](../../crates/notebook-core/src/source_library/tests.rs) 用本机 HTTP 正文验证共享 ID、旧索引/洞见失效、原文快照、无变化/重复/过期响应；实际 HTTP 路由用生产网络规则拒绝本机链接，失败保留原数据。无登录网页或脚本渲染、不自动调用模型或恢复任务。 |
+| 旧数据 | v6 SQLite 表结构的隔离工作区升级到 v7，重开核对旧资料 ID、关联、片段和本地副本；v1–v5 原生 JSON 仍可读，v6 的孤立引用和旧摘录可导入但不会用于历史提示。 |
+
+[本地合同](../contract.md#endpoints-bearer-authenticated)与上游 REST 不等价：列表的筛选和封装、ID、错误与删除收据不同；元数据用 `PATCH`，多目标关联用本地批量接口，刷新为 `/reprocess` 而不是上游命令 `/retry`。现有 `rust_v0_1_same_method_path` 列保持初版统计。Web 正文和模型使用隔离的确定性 fixture，不代表真实供应商或安装版的完整覆盖。
 
 用 `rust-anything` 对有界、确定的逻辑做 `record → diff → gate`，以保存的输入输出作为证据。模型、工作区状态、队列和迁移用隔离实例与固定模型回复进行端到端验证，Python/PyO3 不进入桌面包。已知限制和本版范围详见[功能对照](../feature-parity.md)与[迁移说明](../architecture-and-migration.md)。

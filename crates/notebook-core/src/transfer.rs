@@ -1,5 +1,5 @@
 use crate::{ApiError, Result, id, insights, now, optional_text, required, retrieval, store};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -13,15 +13,26 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
     let mut sessions = vec![];
     let mut version = 2;
     for session in store::list_sessions(db, notebook_id)? {
-        let messages = store::messages(db, session["id"].as_str().unwrap_or_default())?;
-        for message in &messages {
-            if let Some(citations) = message["citations"].as_array() {
+        let mut messages = store::messages(db, session["id"].as_str().unwrap_or_default())?;
+        for message in &mut messages {
+            if let Some(citations) = message["citations"].as_array_mut() {
                 for citation in citations {
                     if citation["kind"] == "insight" {
                         // The snapshot stands alone; do not export unrelated raw source data.
-                        version = 4;
-                    } else if let Some(id) = citation["source_id"].as_str() {
-                        all_sources.insert(id.to_owned());
+                        version = version.max(4);
+                    } else if citation["kind"] != "note" {
+                        let live: Option<String> = db.query_row(
+                            "SELECT source_id FROM chunks WHERE id=?1 AND source_id=?2 AND content_hash=?3",
+                            params![citation["chunk_id"].as_str(), citation["source_id"].as_str(), citation["content_hash"].as_str()],
+                            |row| row.get(0),
+                        ).optional()?;
+                        if let Some(id) = live {
+                            all_sources.insert(id);
+                        } else {
+                            citation["source_id"] = Value::Null;
+                            citation["chunk_id"] = Value::Null;
+                            version = 6;
+                        }
                     }
                 }
             }
@@ -41,6 +52,12 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         detail["linked"] = json!(linked.contains(&source_id));
         // A backup of one notebook must not reveal IDs of other notebooks sharing a source.
         detail["source"]["notebook_ids"] = if linked.contains(&source_id) {
+            if detail["source"]["topics"]
+                .as_array()
+                .is_some_and(|topics| !topics.is_empty())
+            {
+                version = 6;
+            }
             let entries = insights::for_source(db, &source_id)?;
             if !entries.is_empty() {
                 detail["insights"] = json!(entries);
@@ -48,11 +65,28 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
             }
             let chats = crate::source_chat::backup::export(db, &source_id)?;
             if !chats.is_empty() {
+                let original = detail["content"].as_str().unwrap_or_default();
+                if chats
+                    .iter()
+                    .filter_map(|chat| chat["turns"].as_array())
+                    .flatten()
+                    .filter_map(|turn| turn["citations"].as_array())
+                    .flatten()
+                    .any(|cite| {
+                        cite["kind"] == "source_excerpt"
+                            && cite["content"]
+                                .as_str()
+                                .is_some_and(|text| !original.starts_with(text))
+                    })
+                {
+                    version = 6;
+                }
                 detail["chat_sessions"] = json!(chats);
-                version = 5;
+                version = version.max(5);
             }
             json!([notebook_id])
         } else {
+            detail["source"]["topics"] = json!([]);
             json!([])
         };
         sources.push(detail);
@@ -80,9 +114,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=5).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=6).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1–v5 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v6 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -136,7 +170,8 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             return Err(ApiError::validation("导入文件的正文与页面内容不一致"));
         }
         let url = optional_text(source, "url", 8192)?;
-        let inserted = store::insert_source_inner(&tx, notebook_id, &title, &kind, pages, url)?;
+        let (inserted, fresh) =
+            store::insert_library_source(&tx, Some(notebook_id), &title, &kind, pages, url)?;
         let new_source_id = inserted["id"].as_str().unwrap_or_default().to_owned();
         let linked = item
             .get("linked")
@@ -147,6 +182,17 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             .transpose()?
             .unwrap_or(true);
         if linked {
+            if version >= 6
+                && let Some(value) = source.get("topics")
+            {
+                let topics = crate::source_library::topics(value)?;
+                if fresh {
+                    tx.execute(
+                        "UPDATE sources SET topics=?1 WHERE id=?2",
+                        params![serde_json::to_string(&topics)?, new_source_id],
+                    )?;
+                }
+            }
             linked_new.insert(new_source_id.clone());
             linked_source_map.insert(old_id.clone(), new_source_id.clone());
         } else {
@@ -168,7 +214,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         if let Some(chats) = item.get("chat_sessions") {
             if version < 5 || !linked {
                 return Err(ApiError::validation(
-                    "资料会话仅可随 v5 备份中已关联的资料导入",
+                    "资料会话仅可随 v5 或更新备份中已关联的资料导入",
                 ));
             }
             let chats = chats
@@ -213,7 +259,13 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         }
     }
     for (old, new, original, chats) in pending_source_chats {
-        crate::source_chat::backup::restore(&tx, &old, &new, original, chats)?;
+        crate::source_chat::backup::restore(
+            &tx,
+            &old,
+            &new,
+            (version < 6).then_some(original),
+            chats,
+        )?;
     }
     let mut note_map = HashMap::new();
     for note in notes {
@@ -273,6 +325,23 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                     )?);
                     continue;
                 }
+                if version >= 6
+                    && citation.get("chunk_id").is_some_and(Value::is_null)
+                    && citation.get("source_id").is_some_and(Value::is_null)
+                {
+                    let title = required(citation, "source_title", 500)?;
+                    let text = required(citation, "content", 1400)?;
+                    let hash = required(citation, "content_hash", 64)?;
+                    let page = &citation["page"];
+                    if hash != retrieval::hash(&text)
+                        || !(page.is_null()
+                            || page.as_i64().is_some_and(|p| (1..=100_000).contains(&p)))
+                    {
+                        return Err(ApiError::validation("资料引用快照校验失败，导入已回滚"));
+                    }
+                    rewritten.push(json!({"label":label,"chunk_id":null,"source_id":null,"source_title":title,"page":page,"content":text,"content_hash":hash}));
+                    continue;
+                }
                 let old_id = required(citation, "chunk_id", 100)?;
                 let chunk = chunk_map
                     .get(&old_id)
@@ -282,7 +351,8 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 {
                     return Err(ApiError::validation("引用原文校验失败，导入已回滚"));
                 }
-                rewritten.push(json!({"label":label,"chunk_id":chunk.id,"source_id":chunk.source_id,"source_title":chunk.source_title,"page":chunk.page,"content":chunk.content,"content_hash":chunk.content_hash}));
+                let title = required(citation, "source_title", 500)?;
+                rewritten.push(json!({"label":label,"chunk_id":chunk.id,"source_id":chunk.source_id,"source_title":title,"page":chunk.page,"content":chunk.content,"content_hash":chunk.content_hash}));
             }
             tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![id(),new_session,role,content,serde_json::to_string(&rewritten)?,now()])?;
         }

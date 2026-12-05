@@ -1,5 +1,5 @@
 export type Notebook = { id: string; name: string; description: string; archived: boolean; created_at: string; updated_at: string; source_count: number; note_count: number }
-export type Source = { id: string; title: string; kind: 'text' | 'pdf' | 'markdown' | 'web'; url: string | null; status: 'ready' | 'failed'; chunk_count: number; insight_count: number; content_hash: string; created_at: string; notebook_ids: string[] }
+export type Source = { id: string; title: string; kind: 'text' | 'pdf' | 'markdown' | 'web'; url: string | null; status: 'ready' | 'failed'; chunk_count: number; insight_count: number; content_hash: string; created_at: string; updated_at: string; notebook_ids: string[]; topics: string[] }
 export type SourceContextLevel = 'excluded' | 'insights' | 'full'
 export type Chunk = { kind?: 'source'; id: string; source_id: string; source_title: string; content: string; page: number | null; ordinal: number; start_char: number; end_char: number; content_hash: string; score?: number }
 export type NoteSearchHit = { kind: 'note'; id: string; note_id: string; note_title: string; content: string; content_hash: string; start_char: number; end_char: number; score?: number }
@@ -8,7 +8,7 @@ export type SearchHit = Chunk | NoteSearchHit | InsightSearchHit
 export type Note = { id: string; notebook_id: string; title: string; content: string; kind: 'manual' | 'answer' | 'transformation'; created_at: string; updated_at: string }
 export type Session = { id: string; notebook_id: string; title: string; created_at: string; updated_at: string }
 type CitationSnapshot = { label: number; content: string; content_hash: string }
-export type SourceCitation = CitationSnapshot & { kind?: 'source'; chunk_id: string; source_id: string; source_title: string; page: number | null }
+export type SourceCitation = CitationSnapshot & { kind?: 'source'; chunk_id: string | null; source_id: string | null; source_title: string; page: number | null }
 export type NoteCitation = CitationSnapshot & { kind: 'note'; note_id: string | null; note_title: string; note_revision: string; page: null }
 export type InsightCitation = CitationSnapshot & { kind: 'insight'; source_id: string | null; source_title: string; insight_id: string | null; insight_title: string; page: null }
 export type Citation = SourceCitation | NoteCitation | InsightCitation
@@ -27,7 +27,7 @@ export type Runtime = { state: 'ready' | 'error' | 'starting'; version: string; 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
 export interface DesktopBridge {
   request<T>(method: HttpMethod, path: string, body?: unknown): Promise<T>
-  importFiles(notebookId: string): Promise<{ imported: Source[]; errors: { name: string; error: string }[]; warnings?: { name: string; error: string }[] }>
+  importFiles(notebookId?: string): Promise<{ imported: Source[]; errors: { name: string; error: string }[]; warnings?: { name: string; error: string }[] }>
   exportNotebook(notebookId: string): Promise<boolean>
   importNotebook(): Promise<Notebook | null>
   runtime(): Promise<Runtime>

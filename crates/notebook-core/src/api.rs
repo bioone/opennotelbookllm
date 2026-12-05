@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(crate::source_chat::routes())
+        .merge(crate::source_library::routes())
         .route("/api/health", get(health))
         .route("/api/notebooks", get(notebooks).post(create_notebook))
         .route(
@@ -183,7 +184,10 @@ async fn create_source(
     State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>> {
-    let notebook_id = required(&body, "notebook_id", 100)?;
+    let notebook_id = body
+        .get("notebook_id")
+        .map(|_| required(&body, "notebook_id", 100))
+        .transpose()?;
     let title = required(&body, "title", 500)?;
     let kind = optional_text(&body, "kind", 20)?.unwrap_or_else(|| "text".into());
     if !matches!(kind.as_str(), "text" | "pdf" | "markdown" | "web") {
@@ -220,7 +224,19 @@ async fn create_source(
     validate_pages(&pages)?;
     Ok(Json(
         state
-            .db(move |db| store::insert_source(db, &notebook_id, &title, &kind, pages, url))
+            .db(move |db| {
+                let tx = db.transaction()?;
+                let (source, _) = store::insert_library_source(
+                    &tx,
+                    notebook_id.as_deref(),
+                    &title,
+                    &kind,
+                    pages,
+                    url,
+                )?;
+                tx.commit()?;
+                Ok(source)
+            })
             .await?,
     ))
 }

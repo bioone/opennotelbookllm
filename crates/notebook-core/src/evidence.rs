@@ -108,7 +108,7 @@ pub(crate) fn chat_evidence(
         .as_ref()
         .map(|ids| ids.iter().collect::<HashSet<_>>());
     let mut stmt = db.prepare(
-        "SELECT s.id,s.title,s.content_hash,ns.chat_revision FROM sources s JOIN notebook_sources ns ON ns.source_id=s.id
+        "SELECT s.id,s.title,s.content_hash,ns.chat_revision || s.evidence_revision FROM sources s JOIN notebook_sources ns ON ns.source_id=s.id
          WHERE ns.notebook_id=?1 ORDER BY s.created_at,s.id",
     )?;
     let sources = stmt

@@ -10,12 +10,15 @@ import remarkGfm from 'remark-gfm'
 import { errorMessage, nativeBridge, request } from './api'
 import { SourceChat } from './SourceChat'
 import { SourceInsights } from './SourceInsights'
+import { SourceLibrary, SourceLibraryForm, sourceKind, type LibraryAction } from './SourceLibrary'
 import { TemplateManager, templateProvider } from './TemplateManager'
 import type { Citation, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace } from './types'
 
 type ModalState =
   | { type: 'notebook'; notebook?: Notebook }
   | { type: 'import' }
+  | { type: 'library-form'; action: 'edit' | 'link'; source: Source }
+  | { type: 'source-snapshot'; citation: SourceCitation }
   | { type: 'provider' }
   | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind'] }
   | { type: 'note-citation'; citation: NoteCitation }
@@ -27,7 +30,7 @@ type ModalState =
   | null
 type Toast = { message: string; error?: boolean }
 const formatDate = (value: string) => new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(new Date(value))
-const sourceKind = { text: '文本', pdf: 'PDF', markdown: 'Markdown', web: '网页' }
+
 const noteKind = { manual: '我的笔记', answer: '对话摘录', transformation: '分析成果' }
 const citationTitle = (citation: Citation | SourceExcerptCitation) => citation.kind === 'note' ? citation.note_title : citation.kind === 'insight' ? citation.insight_title : citation.source_title
 const citationTag = (citation: Citation) => citation.kind === 'note' ? '笔记' : citation.kind === 'insight' ? '洞见' : citation.page === null ? '' : `第 ${citation.page} 页`
@@ -108,6 +111,8 @@ function Markdown<C extends Citation | SourceExcerptCitation = Citation>({ child
 export default function App() {
   const [notebooks, setNotebooks] = useState<Notebook[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [library, setLibrary] = useState<{ target?: string } | null>(null)
+  const [libraryRevision, setLibraryRevision] = useState(0)
   const activeRef = useRef<string | null>(null)
   activeRef.current = activeId
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
@@ -227,6 +232,30 @@ export default function App() {
     return () => { cancelled = true }
   }, [activeId, loadSession, workspaceReload])
 
+  function libraryChanged(message: string, warning = false) {
+    localWorkspaceChange.current++
+    setLibraryRevision(revision => revision + 1)
+    notify(message, warning)
+    // A successful write must not be offered for replay if only the refresh fails.
+    void refreshWorkspace().catch(() => notify(`${message} 笔记本未刷新，请重新打开。`, true))
+  }
+
+  function libraryAction(action: LibraryAction, source: Source) {
+    if (action === 'edit' || action === 'link') { setModal({ type: 'library-form', action, source }); return }
+    const path = `/api/sources/${source.id}`
+    if (action === 'delete') {
+      setModal({ type: 'confirm', title: '从全局资料库删除？', confirmLabel: '确认全局删除', description: `“${source.title}”将从所有笔记本移除，原文、本地文件副本、索引、洞见和单资料对话将删除。不会删除你导入前的文件；笔记本对话中的引用快照保留。此操作无法撤销。`, action: async () => {
+        const result = await request<{ cleanup_pending: boolean }>('DELETE', path)
+        libraryChanged(result.cleanup_pending ? '资料已删除。本地文件副本未完全回收，重启时将重试。' : '资料已从全局资料库删除。', result.cleanup_pending)
+      } })
+    } else {
+      setModal({ type: 'confirm', title: '重新获取网页正文？', confirmLabel: '确认重新处理', description: `将重新访问“${source.title}”的已保存链接。如果正文改变，将替换所有笔记本中的原文，清除旧索引和洞见；已保存的笔记和引用快照保持不变。本操作不会调用模型。`, action: async () => {
+        const result = await request<{ changed: boolean }>('POST', `${path}/reprocess`, {})
+        libraryChanged(result.changed ? '网页正文已更新；可在笔记本中重新建立语义索引。' : '网页正文没有变化。')
+      } })
+    }
+  }
+
   const hasRunningJobs = workspace?.jobs.some(j => j.status === 'running' || j.status === 'queued') || false
   useEffect(() => {
     if (!hasRunningJobs || !activeId) return
@@ -236,11 +265,11 @@ export default function App() {
   useEffect(() => { threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages.length, pending, chatLoading])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && activeRef.current) { event.preventDefault(); setModal({ type: 'search' }) }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && activeRef.current && !library) { event.preventDefault(); setModal({ type: 'search' }) }
     }
     window.addEventListener('keydown', keydown)
     return () => window.removeEventListener('keydown', keydown)
-  }, [])
+  }, [library])
 
   const currentProvider = providers.find(p => p.id === providerId)
   const sources = workspace?.sources || []
@@ -254,7 +283,9 @@ export default function App() {
     if (citation.kind === 'note') setModal({ type: 'note-citation', citation })
     else if (citation.kind === 'insight') {
       if (activeId) setModal({ type: 'insight-citation', citation, notebookId: activeId })
-    } else setModal({ type: 'source', sourceId: citation.source_id, citation })
+    } else if (citation.source_id && sources.some(source => source.id === citation.source_id)) {
+      setModal({ type: 'source', sourceId: citation.source_id, citation })
+    } else setModal({ type: 'source-snapshot', citation })
   }
 
   function setAllSourceContext(level: SourceContextLevel) {
@@ -347,8 +378,9 @@ export default function App() {
     <aside className="sidebar" aria-label="笔记本导航">
       <div className="brand"><div className="brand-symbol"><BookOpen size={23} strokeWidth={1.6} /></div><div className="brand-text"><strong>Open Notebook</strong><span>你的个人研究空间</span></div></div>
       <button className="new-notebook" onClick={() => setModal({ type: 'notebook' })} disabled={Boolean(fatal) || booting}><Plus size={17} /><span>新建笔记本</span></button>
+      <button className={`sidebar-action library-nav ${library ? 'active' : ''}`} aria-label="打开全局资料库" aria-current={library ? 'page' : undefined} onClick={() => setLibrary({})} disabled={Boolean(fatal) || booting}><FolderOpen size={17} /><span>全局资料库</span></button>
       <div className="nav-section-heading"><span>{showArchived ? '已归档' : '我的笔记本'}</span><span>{visibleNotebooks.length}</span></div>
-      <nav className="notebook-nav">{visibleNotebooks.map(notebook => <button key={notebook.id} title={notebook.name} className={`notebook-nav-item ${notebook.id === activeId ? 'active' : ''}`} onClick={() => setActiveId(notebook.id)} aria-current={notebook.id === activeId ? 'page' : undefined}>
+      <nav className="notebook-nav">{visibleNotebooks.map(notebook => <button key={notebook.id} title={notebook.name} className={`notebook-nav-item ${!library && notebook.id === activeId ? 'active' : ''}`} onClick={() => { setActiveId(notebook.id); setLibrary(null) }} aria-current={!library && notebook.id === activeId ? 'page' : undefined}>
         <NotebookIcon size={17} /><span>{notebook.name}</span><small>{notebook.source_count}</small>
       </button>)}{!visibleNotebooks.length && !booting && <p className="sidebar-empty">{showArchived ? '还没有归档笔记本' : '从一个研究主题开始'}</p>}</nav>
       <div className="sidebar-bottom">
@@ -363,6 +395,8 @@ export default function App() {
     <main className="main-area">
       {booting ? <div className="full-state"><div className="welcome-mark"><BookOpen size={38} /></div><Spinner label="正在打开你的研究空间…" /></div>
         : fatal ? <div className="full-state"><div className="welcome-mark error-mark"><AlertCircle size={36} /></div><h1>暂时无法连接工作区</h1><p>{fatal}</p><button className="button primary" onClick={() => void initialize()}><RotateCw size={16} />重新连接</button></div>
+          : library ? <SourceLibrary notebooks={notebooks} target={notebooks.find(book => book.id === library.target)} revision={libraryRevision}
+            onImport={() => setModal({ type: 'import' })} onOpen={source => setModal({ type: 'source', sourceId: source.id })} onAction={libraryAction} />
           : !activeId ? <div className="full-state welcome-state"><div className="welcome-art"><div className="art-page back"><Layers size={22} /></div><div className="art-page front"><BookOpen size={35} /><span /><span /><span /></div><span className="art-star"><Sparkles size={22} /></span></div><p className="eyebrow">让资料成为知识</p><h1>为下一个好问题，<br />建立一本笔记。</h1><p>把文档、网页和想法放在一起。<br />带着来源提问，把发现留在自己的研究空间。</p><button className="button primary large" onClick={() => setModal({ type: 'notebook' })}><Plus size={18} />创建第一本笔记本</button><button className="text-button" onClick={() => void importNotebook()}><Upload size={15} />导入已有笔记本</button></div>
             : workspaceLoading ? <div className="full-state"><Spinner label="正在打开笔记本…" /></div>
               : workspaceError ? <div className="full-state"><ErrorBox>{workspaceError}</ErrorBox><button className="button secondary" onClick={() => setWorkspaceReload(value => value + 1)}>重新载入</button></div>
@@ -371,7 +405,7 @@ export default function App() {
                   <div className="workspace-grid">
                     <section className="sources-pane pane" aria-label="资料">
                       <div className="pane-heading"><h2>资料<span className="count-badge">{sources.length}</span></h2><button className="icon-button small" aria-label="搜索资料" title="搜索资料" onClick={() => setModal({ type: 'search' })}><Search size={16} /></button></div>
-                      <div className="pane-padding"><button className="add-source-button" onClick={() => setModal({ type: 'import' })}><Plus size={17} />添加资料</button></div>
+                      <div className="pane-padding source-entry-actions"><button className="add-source-button" onClick={() => setModal({ type: 'import' })}><Plus size={17} />添加资料</button><button className="text-button" onClick={() => setLibrary({ target: activeId })}>添加已有资料</button></div>
                       {sources.length > 0 ? <><div className="source-selection">
                         <select className="source-context-menu" aria-label="批量设置资料上下文" value="" disabled={isSending} onChange={e => setAllSourceContext(e.target.value as SourceContextLevel)}>
                           <option value="" disabled>上下文 ▾</option><option value="insights">全部设为仅洞见</option><option value="full">全部设为全文</option><option value="excluded">排除所有资料</option>
@@ -438,9 +472,17 @@ export default function App() {
 
     {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}<span>{toast.message}</span><button className="icon-button mini" aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}
     {modal?.type === 'notebook' && <NotebookDialog notebook={modal.notebook} onClose={closeModal} onSaved={async notebook => { setNotebooks(await request<Notebook[]>('GET', '/api/notebooks')); setActiveId(notebook.id); setShowArchived(notebook.archived); if (activeRef.current === notebook.id) await refreshWorkspace(notebook.id); closeModal() }} onDelete={notebook => setModal({ type: 'confirm', title: '删除这本笔记本？', description: `“${notebook.name}”的笔记和对话将删除。资料原文和其他笔记本中的关联保留。此操作无法撤销。`, action: async () => { await request('DELETE', `/api/notebooks/${notebook.id}`); const list = await request<Notebook[]>('GET', '/api/notebooks'); setNotebooks(list); setActiveId(list.find(n => !n.archived)?.id || null); notify('笔记本已删除。') } })} />}
-    {modal?.type === 'import' && activeId && <ImportDialog notebookId={activeId} templates={templates} providers={providers}
+    {modal?.type === 'import' && (activeId || library) && <ImportDialog notebookId={library ? library.target : activeId ?? undefined} templates={templates} providers={providers}
       onClose={closeModal} onJobAccepted={recordInsightJob}
-      onImported={async count => { await refreshWorkspace(activeId); notify(`已添加 ${count} 份资料。`) }} />}
+      onImported={async count => {
+        if (library) libraryChanged(`已添加 ${count} 份资料。`)
+        else { await refreshWorkspace(activeId); notify(`已添加 ${count} 份资料。`) }
+      }} />}
+    {modal?.type === 'library-form' && <LibraryDialog key={`${modal.action}:${modal.source.id}`} action={modal.action} source={modal.source}
+      notebooks={notebooks} target={library?.target} onClose={closeModal} onSaved={() => libraryChanged(modal.action === 'link' ? '已添加到所选笔记本。' : '资料元数据已保存。')} />}
+    {modal?.type === 'source-snapshot' && <Modal title={modal.citation.source_title} subtitle="资料引用快照" onClose={closeModal} wide>
+      <div className="modal-body"><SourceSnapshot citation={modal.citation} /><p className="form-hint">当前笔记本中没有这份原文；这里显示回答生成时的证据。</p></div>
+    </Modal>}
     {modal?.type === 'provider' && <ProviderDialog providers={providers} runtime={runtime} onClose={closeModal} onSaved={refreshProviders} />}
     {modal?.type === 'note-citation' && <NoteCitationDialog citation={modal.citation} note={workspace?.notes.find(note => note.id === modal.citation.note_id)} onOpen={note => setModal({ type: 'note', note })} onClose={closeModal} />}
     {modal?.type === 'insight-citation' && activeId === modal.notebookId && <InsightCitationDialog key={`${modal.citation.source_id}:${modal.citation.insight_id}:${modal.citation.content_hash}`} citation={modal.citation} notebookId={modal.notebookId} onClose={closeModal}
@@ -471,16 +513,34 @@ function NotebookDialog({ notebook, onClose, onSaved, onDelete }: { notebook?: N
   return <Modal title={notebook ? '笔记本设置' : '新的研究，从这里开始'} subtitle={notebook ? '给你的研究空间一个清晰的主题。' : '一个主题，一组资料，一本持续生长的笔记。'} onClose={onClose} locked={busy}><form className="modal-body form" onSubmit={submit}><label>笔记本名称<input autoFocus required maxLength={160} placeholder="例如：抗体设计文献研究" value={name} onChange={e => setName(e.target.value)} /></label><label>研究说明<span className="optional">选填</span><textarea rows={3} placeholder="你想探索什么？记录这次研究的目标。" value={description} onChange={e => setDescription(e.target.value)} /></label>{notebook && <label className="check-label"><input type="checkbox" checked={archived} onChange={e => setArchived(e.target.checked)} />归档此笔记本</label>}{error && <ErrorBox>{error}</ErrorBox>}<div className="modal-actions">{notebook && <button type="button" className="text-button danger" disabled={busy} onClick={() => onDelete(notebook)}><Trash2 size={15} />删除笔记本</button>}<span className="flex-spacer" /><button type="button" className="button secondary" disabled={busy} onClick={onClose}>取消</button><button className="button primary" disabled={busy || !name.trim()}>{busy ? <Spinner label="保存中" /> : notebook ? '保存设置' : '创建笔记本'}</button></div></form></Modal>
 }
 
+function LibraryDialog({ action, source, notebooks, target, onClose, onSaved }: {
+  action: 'edit' | 'link'; source: Source; notebooks: Notebook[]; target?: string; onClose: () => void; onSaved: () => void;
+}) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const edit = action === 'edit'
+  async function save(body: object) {
+    setBusy(true); setError('')
+    try {
+      await request(edit ? 'PATCH' : 'POST', `/api/sources/${source.id}${edit ? '' : '/notebooks'}`, body)
+      onSaved(); onClose()
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+  return <Modal title={edit ? '编辑元数据' : '添加到笔记本'} subtitle={edit ? '标题与主题的修改会反映到所有关联笔记本。' : source.title} onClose={onClose} locked={busy}>
+    <SourceLibraryForm action={action} source={source} notebooks={notebooks} target={target} busy={busy} error={error} onCancel={onClose} onSubmit={save} />
+  </Modal>
+}
+
 const MAX_IMPORT_TEMPLATES = 32
 function ImportDialog({ notebookId, templates, providers, onClose, onImported, onJobAccepted }: {
-  notebookId: string; templates: Transformation[]; providers: Provider[]; onClose: () => void;
+  notebookId?: string; templates: Transformation[]; providers: Provider[]; onClose: () => void;
   onImported: (count: number) => Promise<void>; onJobAccepted: (job: Job) => void
 }) {
   const [tab, setTab] = useState<'file' | 'text' | 'web'>('file'), [title, setTitle] = useState(''), [content, setContent] = useState(''), [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [result, setResult] = useState(''), [warnings, setWarnings] = useState<string[]>([])
   const [selection, setSelection] = useState(() => new Set(templates.filter(t => t.apply_default && templateProvider(t, providers)).map(t => t.id)))
   const choices = [...templates].sort((a, b) => Number(b.apply_default) - Number(a.apply_default))
-  const selectedIds = choices.filter(t => selection.has(t.id) && templateProvider(t, providers)).map(t => t.id)
+  const selectedIds = notebookId ? choices.filter(t => selection.has(t.id) && templateProvider(t, providers)).map(t => t.id) : []
   const overLimit = selectedIds.length > MAX_IMPORT_TEMPLATES
 
   async function submit(event?: FormEvent) {
@@ -503,7 +563,7 @@ function ImportDialog({ notebookId, templates, providers, onClose, onImported, o
         setResult(`已添加 ${imported.length} 份资料。`)
         // Import and queue acceptance are separate receipts. Refresh is never a
         // prerequisite for enqueuing or reporting either successful write.
-        if (selectedIds.length) {
+        if (notebookId && selectedIds.length) {
           const unique = new Map(imported.map(source => [source.id, source]))
           for (const source of unique.values()) {
             try {
@@ -520,8 +580,8 @@ function ImportDialog({ notebookId, templates, providers, onClose, onImported, o
       if (imported.length && !errors.length && !importWarnings.length) onClose()
     } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
-  return <Modal title="添加研究资料" subtitle="将文档、网页与文字收集到这本笔记本。" onClose={onClose} locked={busy}><div className="import-tabs" role="tablist" aria-label="资料类型">{([{ id: 'file', label: '上传文件', icon: Upload }, { id: 'text', label: '粘贴文字', icon: FileText }, { id: 'web', label: '网页链接', icon: Globe }] as const).map(item => <button key={item.id} role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} disabled={busy} onClick={() => { setTab(item.id); setError('') }}><item.icon size={16} />{item.label}</button>)}</div><form className="modal-body form" onSubmit={submit}>
-    {templates.length > 0 && <fieldset className="import-transformations" disabled={busy}>
+  return <Modal title="添加研究资料" subtitle={notebookId ? '将文档、网页与文字收集到这本笔记本。' : '先保存到资料库，稍后可添加到任意笔记本。'} onClose={onClose} locked={busy}><div className="import-tabs" role="tablist" aria-label="资料类型">{([{ id: 'file', label: '上传文件', icon: Upload }, { id: 'text', label: '粘贴文字', icon: FileText }, { id: 'web', label: '网页链接', icon: Globe }] as const).map(item => <button key={item.id} role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} disabled={busy} onClick={() => { setTab(item.id); setError('') }}><item.icon size={16} />{item.label}</button>)}</div><form className="modal-body form" onSubmit={submit}>
+    {notebookId && templates.length > 0 && <fieldset className="import-transformations" disabled={busy}>
       <legend>添加后生成洞见（可选）</legend>
       <p>所选模板会分别将每份新导入资料的原文发给下方对应的模型。取消勾选即可只导入，不发送原文。</p>
       <div className="import-transformation-choices">{choices.map(template => {
@@ -570,6 +630,10 @@ function ProviderDialog({ providers, runtime, onClose, onSaved }: { providers: P
     <p className="form-hint">按模型实际窗口填写；仅影响单资料对话。较长原文会截断并提示。</p><label className="check-label"><input type="checkbox" checked={form.is_default} onChange={e => field('is_default', e.target.checked)} />作为默认模型连接</label><p className="form-hint privacy-hint">选择云端模型时，回答所需的资料片段会发送到对应的模型服务。</p>{error && <ErrorBox>{error}</ErrorBox>}{success && <p className="success-message"><CheckCircle2 size={15} />{success}</p>}<div className="modal-actions">{form.id && <button type="button" className="text-button danger" disabled={busy} onClick={() => void remove()}><Trash2 size={14} />{deleteConfirm ? '再次点击确认删除' : '删除连接'}</button>}<span className="flex-spacer" /><button className="button primary" disabled={busy}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存配置</>}</button></div></form></div></Modal>
 }
 
+function SourceSnapshot({ citation }: { citation: SourceCitation }) {
+  return <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong>{citation.page !== null && <span>第 {citation.page} 页</span>}</div><blockquote>{citation.content}</blockquote></div>
+}
+
 function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
   sourceId: string; citation?: SourceCitation; chunkId?: string; initialInsightId?: string; onClose: () => void; notebookId?: string;
   providers: Provider[]; templates: Transformation[]; insightJob?: Job; onWorkspaceChange: (notebookId: string) => Promise<void>; onInsightJobChanged: (job: Job) => void; onInsightNoteSaved: (note: Note) => void
@@ -581,7 +645,7 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
   useEffect(() => { let cancel = false; request<SourceDetail>('GET', `/api/sources/${sourceId}`).then(data => { if (!cancel) setDetail(data) }).catch(e => { if (!cancel) setError(errorMessage(e)) }); return () => { cancel = true } }, [sourceId])
   useEffect(() => { if (detail && focusId && view === 'chunks') document.getElementById(`reader-${focusId}`)?.scrollIntoView({ block: 'center' }) }, [detail, focusId, view])
   return <Modal title={detail?.source.title || '查看资料'} subtitle={detail ? `${sourceKind[detail.source.kind]} · ${detail.chunks.length} 个片段 · 提取文本` : '正在读取资料…'} onClose={onClose} wide><div className="source-reader">{error && <ErrorBox>{error}</ErrorBox>}{!detail && !error && <div className="reader-loading"><Spinner label="读取原文…" /></div>}{detail && <>
-    {citation && <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong>{citation.page !== null && <span>第 {citation.page} 页</span>}</div><blockquote>{citation.content}</blockquote>{!detail.chunks.some(c => c.id === citation.chunk_id && c.content_hash === citation.content_hash) && <p className="citation-warning">当前资料版本与引用快照不一致。以上保留的是回答生成时的证据。</p>}</div>}
+    {citation && <><SourceSnapshot citation={citation} />{!detail.chunks.some(c => c.id === citation.chunk_id && c.content_hash === citation.content_hash) && <p className="citation-warning">当前资料版本与引用快照不一致。以上保留的是回答生成时的证据。</p>}</>}
     <div className="reader-toolbar"><span>{view === 'insights' ? '资料洞见' : view === 'chat' ? '单资料对话' : '原文内容'}</span><div className="segmented">
       <button aria-pressed={view === 'chunks'} className={view === 'chunks' ? 'active' : ''} onClick={() => setView('chunks')}>分段</button>
       <button aria-pressed={view === 'full'} className={view === 'full' ? 'active' : ''} onClick={() => setView('full')}>全文</button>
@@ -590,10 +654,11 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
     </div></div>
     {chatOpened && notebookId && <div className="reader-content" hidden={view !== 'chat'}><SourceChat key={`${notebookId}:${sourceId}`} notebookId={notebookId} sourceId={sourceId} providers={providers}
       renderAnswer={(turn, open) => <Markdown citations={turn.citations} onCitation={open}>{turn.answer}</Markdown>}
+      hasLiveExcerpt={text => detail.content.startsWith(text)}
       openOriginal={item => { if (item.kind === 'insight' && item.insight_id) { setFocusedInsight(item.insight_id); setView('insights') } else { setView('full') } }} /></div>}
     {view === 'chat' && notebookId ? null : view === 'insights' && notebookId ? <SourceInsights key={`${notebookId}:${focusedInsight ?? ''}`} notebookId={notebookId} sourceId={sourceId} initialInsightId={focusedInsight} providers={providers} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : <div className="reader-content">{view === 'full' ? <div className="source-full-text">{detail.content}</div> : detail.chunks.map(chunk => <section className={`reader-chunk ${chunk.id === focusId ? 'highlighted' : ''}`} id={`reader-${chunk.id}`} key={chunk.id}><div className="chunk-label"><span>{chunk.page !== null ? `第 ${chunk.page} 页` : '文本资料'}</span><small>片段 {chunk.ordinal + 1}</small></div><p>{chunk.content}</p></section>)}</div>}
-  </>}</div></Modal>
+  </>}{!detail && citation && <SourceSnapshot citation={citation} />}</div></Modal>
 }
 
 function NoteDialog({ notebookId, note, initial, initialTitle, kind, onClose, onSaved, onDelete }: { notebookId: string; note?: Note; initial?: string; initialTitle?: string; kind?: Note['kind']; onClose: () => void; onSaved: () => Promise<void>; onDelete: (n: Note) => void }) {

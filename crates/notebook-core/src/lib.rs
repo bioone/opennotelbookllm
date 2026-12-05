@@ -5,6 +5,7 @@ mod insights;
 pub mod providers;
 pub mod retrieval;
 mod source_chat;
+mod source_library;
 pub mod store;
 pub mod transfer;
 mod transformations;
@@ -91,6 +92,7 @@ impl From<serde_json::Error> for ApiError {
 #[derive(Clone)]
 pub struct AppState {
     pub(crate) connection: Arc<Mutex<Connection>>,
+    pub(crate) assets: std::path::PathBuf,
     pub(crate) keys: Arc<RwLock<HashMap<String, String>>>,
     pub(crate) token: Arc<String>,
     pub(crate) provider_config_lock: Arc<RwLock<()>>,
@@ -107,6 +109,8 @@ impl AppState {
         let connection = Connection::open(path)?;
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
         store::initialize(&connection)?;
+        let assets = path.with_file_name("assets");
+        source_library::retry_file_cleanup(&connection, &assets)?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_secs(120))
@@ -115,6 +119,7 @@ impl AppState {
             .map_err(|_| ApiError::internal("无法初始化 HTTP 客户端"))?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            assets,
             keys: Arc::new(RwLock::new(HashMap::new())),
             token: Arc::new(token),
             provider_config_lock: Arc::new(RwLock::new(())),

@@ -20,6 +20,13 @@ let vault
 let quitting = false
 const extractors = new Set()
 const dataDir = path.resolve(process.env.ON_DATA_DIR || path.join(app.getPath('userData'), 'native'))
+// Keep original-file publication and global deletion in the same desktop write lane.
+let sourceFileWrites = Promise.resolve()
+function withSourceFiles(write) {
+  const result = sourceFileWrites.then(write)
+  sourceFileWrites = result.catch(() => {})
+  return result
+}
 
 function register(channel, callback) {
   ipcMain.handle(channel, async (event, ...args) => {
@@ -62,13 +69,16 @@ function registerBridge() {
   register('notebook:runtime', () => ({ state: core.state, version: app.getVersion(), error: core.error, key_storage: vault.available ? 'encrypted' : 'memory' }))
   register('notebook:request', async (method, requestPath, body) => {
     validateRequest(method, requestPath, body)
+    if (method === 'DELETE' && requestPath.startsWith('/api/sources/')) {
+      return withSourceFiles(() => core.request(method, requestPath, body))
+    }
     const result = await core.request(method, requestPath, body)
     if (method === 'POST' && requestPath === '/api/providers' && Object.hasOwn(body || {}, 'api_key')) await vault.set(result.id, body.api_key)
     if (method === 'DELETE' && requestPath.startsWith('/api/providers/')) await vault.set(requestPath.split('/').at(-1), '')
     return result
   })
   register('notebook:import-files', async notebookId => {
-    requireId(notebookId)
+    if (notebookId !== undefined) requireId(notebookId)
     const picked = await dialog.showOpenDialog(window, { title: '添加研究资料', properties: ['openFile', 'multiSelections'], filters: [{ name: '研究资料', extensions: ['pdf', 'txt', 'md', 'markdown'] }] })
     if (picked.canceled) return { imported: [], errors: [], warnings: [] }
     if (picked.filePaths.length > 20) throw new Error('一次最多导入 20 个文件。')
@@ -76,16 +86,21 @@ function registerBridge() {
     for (const filename of picked.filePaths) {
       try {
         const extracted = await extract(filename)
-        const source = await core.request('POST', '/api/sources', { notebook_id: notebookId, ...extracted })
-        imported.push(source)
-        // Preserve original bytes for recovery; native bundles export extracted content only.
-        try {
-          const assets = path.join(dataDir, 'assets')
-          await fs.mkdir(assets, { recursive: true, mode: 0o700 })
-          await fs.copyFile(filename, path.join(assets, `${requireId(source.id)}${path.extname(filename).toLowerCase()}`))
-        } catch {
-          warnings.push({name:path.basename(filename),error:'资料文本及页码已导入，但原文件本地副本未保存。请保留原文件。'})
-        }
+        await withSourceFiles(async () => {
+          const source = await core.request('POST', '/api/sources', { notebook_id: notebookId, ...extracted })
+          imported.push(source)
+          // Preserve the first original, even when an identical extraction is linked again.
+          try {
+            const assets = path.join(dataDir, 'assets')
+            await fs.mkdir(assets, { recursive: true, mode: 0o700 })
+            if (await fs.realpath(assets) !== path.join(await fs.realpath(dataDir), 'assets')) throw new Error('Invalid assets directory')
+            const target = path.join(assets, `${requireId(source.id)}${path.extname(filename).toLowerCase()}`)
+            try { await fs.copyFile(filename, target, require('node:fs').constants.COPYFILE_EXCL) }
+            catch (error) { if (error.code !== 'EEXIST' || !(await fs.lstat(target)).isFile()) throw error }
+          } catch {
+            warnings.push({name:path.basename(filename),error:'资料文本及页码已导入，但原文件本地副本未保存。请保留原文件。'})
+          }
+        })
       } catch (error) { errors.push({ name: path.basename(filename), error: error.message || '导入失败。' }) }
     }
     return { imported, errors, warnings }

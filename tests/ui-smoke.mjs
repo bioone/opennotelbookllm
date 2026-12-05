@@ -1,6 +1,6 @@
 import { _electron as electron } from 'playwright'
 import { createRequire } from 'node:module'
-import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
@@ -469,6 +469,127 @@ try {
       assert(matching.every(call => !call.body.messages.at(-1).content.includes(markers.find(other => other !== marker))))
     }
     assert.equal(await page.locator('.note-card').count(), previousNotes)
+  })
+
+  await step('Manages library-only and shared sources through the real desktop bridge', async () => {
+    const title = 'P05 独立资料生命周期'
+    const originalBook = await page.locator('.notebook-nav-item.active').getAttribute('title')
+    const second = 'P05 第二笔记本'
+    await page.getByRole('button', { name: '新建笔记本' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox').first().fill(second)
+    await dialog.getByRole('button', { name: '创建笔记本', exact: true }).click()
+    await page.getByRole('heading', { name: second, exact: true }).waitFor()
+    await page.getByRole('button', { name: '打开全局资料库', exact: true }).click({ timeout: 5000 })
+    await page.getByRole('heading', { name: '全局资料库', exact: true }).waitFor()
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    await dialog.getByRole('tab', { name: '粘贴文字' }).click()
+    await dialog.getByPlaceholder('给资料取一个便于查找的名字').fill(title)
+    await dialog.getByRole('textbox', { name: '文字内容' }).fill('Library fixture with a unique result.')
+    await dialog.getByRole('button', { name: '添加资料', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('combobox', { name: '筛选笔记本' }).selectOption('unlinked')
+    await page.getByRole('textbox', { name: '搜索全局资料' }).fill('unique result')
+    const row = page.getByRole('article', { name: title })
+    await row.waitFor()
+    await row.getByRole('button', { name: '编辑元数据' }).click()
+    await dialog.getByRole('textbox', { name: '主题' }).fill('P05 主题')
+    await dialog.getByRole('button', { name: '保存元数据' }).click()
+    await row.getByText('P05 主题', { exact: true }).waitFor()
+    await row.getByRole('button', { name: '添加到笔记本' }).click()
+    await dialog.getByRole('checkbox', { name: originalBook, exact: true }).check()
+    await dialog.getByRole('checkbox', { name: second, exact: true }).check()
+    await dialog.getByRole('button', { name: '确认添加', exact: true }).click()
+    await row.waitFor({ state: 'hidden' })
+    await page.locator('.notebook-nav-item').filter({ hasText: second }).click()
+    await page.getByRole('button', { name: `移除资料 ${title}`, exact: true }).click()
+    await dialog.getByRole('button', { name: '确认移出' }).click()
+    await page.getByRole('button', { name: '打开全局资料库', exact: true }).click()
+    await page.getByRole('textbox', { name: '搜索全局资料' }).fill('P05 主题')
+    await row.getByText(originalBook, { exact: true }).waitFor()
+    assert.equal(await row.getByText(second, { exact: true }).count(), 0)
+    await row.getByRole('button', { name: '全局删除' }).click()
+    await dialog.getByText(/无法撤销/).waitFor()
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await row.waitFor()
+    await row.getByRole('button', { name: '全局删除' }).click()
+    await dialog.getByRole('button', { name: '确认全局删除' }).click()
+    await row.waitFor({ state: 'hidden' })
+    await page.getByRole('heading', { name: '全局资料库', exact: true }).waitFor()
+  })
+
+  await step('Keeps the first PDF copy, then reclaims it on global deletion without losing the citation or user files', async () => {
+    const title = '双页研究资料.pdf'
+    const second = 'P05 第二笔记本'
+    const original = path.join(dataDir, title)
+    const alternative = path.join(dataDir, 'same-extraction.pdf')
+    const alternateBytes = Buffer.concat([pdfFixture(), Buffer.from('\n% alternate original with the same extracted pages\n')])
+    await writeFile(alternative, alternateBytes)
+    await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }) }, alternative)
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('textbox', { name: '搜索全局资料' }).fill(title)
+    await page.getByRole('combobox', { name: '筛选资料类型' }).selectOption('pdf')
+    const list = await page.evaluate(async () => (await window.notebook.request('GET', '/api/sources?kind=pdf')).items)
+    assert.equal(list.length, 1)
+    assert.equal(list[0].title, title)
+    const copy = path.join(dataDir, 'assets', `${list[0].id}.pdf`)
+    assert.deepEqual(await readFile(copy), await readFile(original))
+    const row = page.getByRole('article', { name: title })
+    await row.getByRole('button', { name: '添加到笔记本' }).click()
+    await dialog.getByRole('checkbox', { name: second, exact: true }).check()
+    await dialog.getByRole('button', { name: '确认添加' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    const secondBook = page.locator('.notebook-nav-item').filter({ hasText: second })
+    await secondBook.click()
+    await page.locator('.source-open').getByText(title, { exact: true }).waitFor()
+    await page.getByRole('combobox', { name: '批量设置资料上下文' }).selectOption('full')
+    await page.getByRole('textbox', { name: '向资料提问' }).fill('请引用这份 PDF 的原文。')
+    await page.getByRole('button', { name: '发送问题', exact: true }).click()
+    const bookmark = page.locator('.citation-chip').filter({ hasText: title })
+    await bookmark.waitFor()
+    await page.getByRole('button', { name: '打开全局资料库', exact: true }).click()
+    await page.getByRole('textbox', { name: '搜索全局资料' }).fill(title)
+    await row.getByRole('button', { name: '全局删除' }).click()
+    await dialog.getByRole('button', { name: '确认全局删除' }).click()
+    await page.getByText('没有符合条件的资料', { exact: true }).waitFor()
+    await assert.rejects(readFile(copy), { code: 'ENOENT' })
+    assert.deepEqual(await readFile(original), pdfFixture())
+    assert.deepEqual(await readFile(alternative), alternateBytes)
+    await secondBook.click()
+    await bookmark.click()
+    await dialog.getByText('资料引用快照', { exact: true }).waitFor()
+    await dialog.locator('blockquote').waitFor()
+    await dialog.getByRole('button', { name: '关闭窗口' }).click()
+  })
+
+  await step('Shows a refresh failure while leaving the saved web copy readable', async () => {
+    const title = 'P05 网页缓存验收'
+    const text = 'Previous local web text remains readable.'
+    await page.evaluate(({ title, text }) => window.notebook.request('POST', '/api/sources', {
+      title, kind: 'web', content: text, url: 'http://127.0.0.1:9/'
+    }), { title, text })
+    const window = await app.browserWindow(page)
+    const [width, height] = await window.evaluate(win => win.getContentSize())
+    try {
+      await window.evaluate((win, height) => win.setContentSize(1000, height), height)
+      await page.getByRole('button', { name: '打开全局资料库', exact: true }).click()
+      await page.getByRole('textbox', { name: '搜索全局资料' }).fill(title)
+      const row = page.getByRole('article', { name: title })
+      await row.getByRole('button', { name: '重新处理链接' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('button', { name: '确认重新处理', exact: true }).click()
+      await dialog.getByText(/不能访问本机或内网/).waitFor()
+      await dialog.getByRole('button', { name: '取消', exact: true }).click()
+      await row.getByRole('button', { name: title, exact: true }).click()
+      await dialog.getByText(text, { exact: true }).waitFor()
+      await dialog.getByRole('button', { name: '关闭窗口' }).click()
+      assert(await page.locator('.source-library').evaluate(el => el.scrollWidth <= el.clientWidth))
+    } finally {
+      await window.evaluate((win, size) => win.setContentSize(...size), [width, height])
+    }
   })
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{

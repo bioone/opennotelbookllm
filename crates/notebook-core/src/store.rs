@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=6 => {}
+        2..=7 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -62,6 +62,9 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
     }
     if version < 6 {
         transformations::migrate(&tx)?;
+    }
+    if version < 7 {
+        crate::source_library::migrate(&tx)?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='insight' THEN '应用上次退出时洞见尚未完成；请重新生成' ELSE '应用上次退出时任务尚未完成；请手动重新建立索引' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     tx.commit()?;
@@ -107,31 +110,34 @@ pub fn touch(db: &Connection, notebook_id: &str) -> Result<()> {
     )?;
     Ok(())
 }
-fn source_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+pub(crate) fn source_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
-        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?}),
+        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?,"updated_at":row.get::<_,String>(9)?,"topics":source_json(row,10)?,"notebook_ids":source_json(row,11)?}),
     )
 }
-const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.status,s.content_hash,s.created_at,
-    (SELECT COUNT(*) FROM chunks WHERE source_id=s.id),
-    (SELECT COUNT(*) FROM source_insights WHERE source_id=s.id) FROM sources s";
-pub fn source(db: &Connection, source_id: &str) -> Result<Value> {
-    let mut result = db
-        .query_row(
-            &format!("{SOURCE_SELECT} WHERE s.id=?1"),
-            [source_id],
-            source_row,
+fn source_json(row: &Row<'_>, column: usize) -> rusqlite::Result<Value> {
+    serde_json::from_str(&row.get::<_, String>(column)?).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(
+            column,
+            rusqlite::types::Type::Text,
+            Box::new(error),
         )
-        .optional()?
-        .ok_or_else(|| ApiError::missing("资料"))?;
-    let mut stmt = db.prepare(
-        "SELECT notebook_id FROM notebook_sources WHERE source_id=?1 ORDER BY notebook_id",
-    )?;
-    let ids = stmt
-        .query_map([source_id], |r| r.get::<_, String>(0))?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    result["notebook_ids"] = json!(ids);
-    Ok(result)
+    })
+}
+pub(crate) const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.status,s.content_hash,s.created_at,
+    (SELECT COUNT(*) FROM chunks WHERE source_id=s.id),
+    (SELECT COUNT(*) FROM source_insights WHERE source_id=s.id),
+    s.updated_at,s.topics,
+    (SELECT json_group_array(notebook_id) FROM (SELECT notebook_id FROM notebook_sources WHERE source_id=s.id ORDER BY notebook_id))
+    FROM sources s";
+pub fn source(db: &Connection, source_id: &str) -> Result<Value> {
+    db.query_row(
+        &format!("{SOURCE_SELECT} WHERE s.id=?1"),
+        [source_id],
+        source_row,
+    )
+    .optional()?
+    .ok_or_else(|| ApiError::missing("资料"))
 }
 pub fn list_sources(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
     let mut statement = db.prepare(
@@ -166,19 +172,21 @@ pub fn insert_source(
     url: Option<String>,
 ) -> Result<Value> {
     let tx = db.transaction()?;
-    let result = insert_source_inner(&tx, notebook_id, title, kind, pages, url)?;
+    let (result, _) = insert_library_source(&tx, Some(notebook_id), title, kind, pages, url)?;
     tx.commit()?;
     Ok(result)
 }
-pub fn insert_source_inner(
+pub(crate) fn insert_library_source(
     db: &Connection,
-    notebook_id: &str,
+    notebook_id: Option<&str>,
     title: &str,
     kind: &str,
     pages: Vec<Page>,
     url: Option<String>,
-) -> Result<Value> {
-    notebook(db, notebook_id)?;
+) -> Result<(Value, bool)> {
+    if let Some(notebook_id) = notebook_id {
+        notebook(db, notebook_id)?;
+    }
     let encoded = serde_json::to_string(&pages)?;
     let hash = retrieval::hash(&format!("{kind}\n{encoded}"));
     let existing = db
@@ -189,12 +197,10 @@ pub fn insert_source_inner(
         )
         .optional()?;
     if let Some(source_id) = existing {
-        db.execute(
-            "INSERT OR IGNORE INTO notebook_sources(notebook_id,source_id) VALUES(?1,?2)",
-            params![notebook_id, source_id],
-        )?;
-        touch(db, notebook_id)?;
-        return source(db, &source_id);
+        if let Some(notebook_id) = notebook_id {
+            attach_source(db, notebook_id, &source_id)?;
+        }
+        return Ok((source(db, &source_id)?, false));
     }
     let content = pages
         .iter()
@@ -209,16 +215,38 @@ pub fn insert_source_inner(
             "资料中没有可检索的文字；扫描版 PDF 需要先进行 OCR",
         ));
     }
-    db.execute("INSERT INTO sources(id,title,kind,url,content,pages,content_hash,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![source_id,title,kind,url,content,encoded,hash,timestamp])?;
-    db.execute(
-        "INSERT INTO notebook_sources(notebook_id,source_id) VALUES(?1,?2)",
-        params![notebook_id, source_id],
-    )?;
-    for c in chunks {
-        db.execute("INSERT INTO chunks(id,source_id,content,page,ordinal,start_char,end_char,content_hash) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![c.id,c.source_id,c.content,c.page,c.ordinal,c.start_char,c.end_char,c.content_hash])?;
+    db.execute("INSERT INTO sources(id,title,kind,url,content,pages,content_hash,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",params![source_id,title,kind,url,content,encoded,hash,timestamp])?;
+    insert_chunks(db, chunks)?;
+    if let Some(notebook_id) = notebook_id {
+        attach_source(db, notebook_id, &source_id)?;
     }
-    touch(db, notebook_id)?;
-    source(db, &source_id)
+    Ok((source(db, &source_id)?, true))
+}
+pub(crate) fn attach_source(db: &Connection, notebook_id: &str, source_id: &str) -> Result<()> {
+    if db.execute(
+        "INSERT OR IGNORE INTO notebook_sources(notebook_id,source_id) VALUES(?1,?2)",
+        params![notebook_id, source_id],
+    )? > 0
+    {
+        touch(db, notebook_id)?;
+    }
+    Ok(())
+}
+pub(crate) fn insert_chunks(db: &Connection, chunks: Vec<retrieval::Chunk>) -> Result<()> {
+    let mut statement = db.prepare("INSERT INTO chunks(id,source_id,content,page,ordinal,start_char,end_char,content_hash) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)")?;
+    for c in chunks {
+        statement.execute(params![
+            c.id,
+            c.source_id,
+            c.content,
+            c.page,
+            c.ordinal,
+            c.start_char,
+            c.end_char,
+            c.content_hash
+        ])?;
+    }
+    Ok(())
 }
 fn chunk_row(row: &Row<'_>) -> rusqlite::Result<retrieval::Chunk> {
     Ok(retrieval::Chunk {
