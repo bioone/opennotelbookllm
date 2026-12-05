@@ -1,5 +1,6 @@
 //! Native Open Notebook desktop service. No Python or external database runtime.
 pub mod api;
+mod ask;
 mod evidence;
 mod index_rebuild;
 mod insights;
@@ -103,6 +104,7 @@ pub struct AppState {
     pub(crate) provider_config_lock: Arc<RwLock<()>>,
     pub(crate) client: reqwest::Client,
     job_slots: Arc<tokio::sync::Semaphore>,
+    ask_live: Arc<Mutex<HashMap<String, Value>>>,
     pub(crate) session_locks: Arc<RwLock<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
 }
 impl AppState {
@@ -133,6 +135,7 @@ impl AppState {
             provider_config_lock: Arc::new(RwLock::new(())),
             client,
             job_slots: Arc::new(tokio::sync::Semaphore::new(2)),
+            ask_live: Default::default(),
             session_locks: Arc::new(RwLock::new(HashMap::new())),
         })
     }

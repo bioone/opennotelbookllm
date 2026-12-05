@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .merge(crate::ask::routes())
         .merge(crate::source_chat::routes())
         .merge(crate::source_library::routes())
         .merge(crate::jobs::routes())

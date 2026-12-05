@@ -24,9 +24,9 @@ type Reply = { query: Query; revision: number; page?: Page; error?: string; rest
 
 const rankingKey = (page: Page) => page.mode === 'vector' ? page.ranking_id ?? 'vector' : 'text'
 
-export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSource, onOpenNote }: {
+export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSource, onOpenNote, action }: {
   notebooks: Notebook[]; revision: number; onOpenSource: (target: SearchTarget) => void; onOpenNote: (target: SearchNoteTarget) => void;
-  defaultProvider?: Provider;
+  defaultProvider?: Provider; action?: ReactNode;
 }) {
   const [text, setText] = useState('')
   const [mode, setMode] = useState<Mode>('text')
@@ -73,7 +73,7 @@ export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSour
 
   return <section className="source-library library-search" aria-labelledby="library-search-heading">
     <header className="library-header"><div><p className="eyebrow">我的研究空间</p><h1 id="library-search-heading">全库搜索</h1>
-      <p>查找资料、洞见和笔记。搜索不依赖当前笔记本的对话选择，也不会改变它。</p></div></header>
+      <p>查找资料、洞见和笔记。搜索不依赖当前笔记本的对话选择，也不会改变它。</p></div>{action}</header>
     <LibraryIndex provider={defaultProvider} />
     <form onSubmit={submit}>
       <div className="search-input-row"><Search size={19} /><input aria-label="搜索关键词" value={text} maxLength={4000}

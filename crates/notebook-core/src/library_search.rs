@@ -36,15 +36,7 @@ impl Options {
         if let Some(value) = body.get("notebook_id") {
             notebooks.insert(notebook_id(value)?);
         }
-        if let Some(value) = body.get("notebook_ids") {
-            let list = value
-                .as_array()
-                .filter(|items| items.len() <= MAX_NOTEBOOKS)
-                .ok_or_else(|| ApiError::validation("notebook_ids 必须是最多 50 项的列表"))?;
-            for id in list {
-                notebooks.insert(notebook_id(id)?);
-            }
-        }
+        notebooks.extend(notebook_scope(body)?);
         if notebooks.len() > MAX_NOTEBOOKS {
             return Err(ApiError::validation("最多可搜索 50 本选定的笔记本"));
         }
@@ -82,7 +74,23 @@ impl Options {
     }
 }
 
-fn checked_scope(db: &Connection, notebooks: &BTreeSet<String>) -> Result<Option<String>> {
+pub(crate) fn notebook_scope(body: &Value) -> Result<BTreeSet<String>> {
+    match body.get("notebook_ids") {
+        None => Ok(BTreeSet::new()),
+        Some(value) => value
+            .as_array()
+            .filter(|items| items.len() <= MAX_NOTEBOOKS)
+            .ok_or_else(|| ApiError::validation("notebook_ids 必须是最多 50 项的列表"))?
+            .iter()
+            .map(notebook_id)
+            .collect(),
+    }
+}
+
+pub(crate) fn checked_scope(
+    db: &Connection,
+    notebooks: &BTreeSet<String>,
+) -> Result<Option<String>> {
     for id in notebooks {
         store::notebook(db, id)?;
     }
@@ -255,16 +263,12 @@ async fn vector_ranking(state: &AppState, options: &Options, query: &str) -> Res
     let has_index = state
         .db(move |db| {
             let selection = checked_scope(db, &notebooks)?;
-            for kind in Kind::ALL.into_iter().filter(|kind| kinds.contains(kind)) {
-                if db.query_row(
-                    &format!("SELECT EXISTS(SELECT 1 {})", kind.indexed_from()),
-                    params![selection, fp],
-                    |row| row.get::<_, bool>(0),
-                )? {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
+            has_vectors(
+                db,
+                selection.as_deref(),
+                &fp,
+                Kind::ALL.into_iter().filter(|kind| kinds.contains(kind)),
+            )
         })
         .await?;
     if !has_index {
@@ -280,6 +284,24 @@ async fn vector_ranking(state: &AppState, options: &Options, query: &str) -> Res
         }),
         Err(_) => Ok(Ranking::Text("text_fallback_embedding_error")),
     }
+}
+
+pub(crate) fn has_vectors(
+    db: &Connection,
+    scope: Option<&str>,
+    fingerprint: &str,
+    kinds: impl IntoIterator<Item = Kind>,
+) -> Result<bool> {
+    for kind in kinds {
+        if db.query_row(
+            &format!("SELECT EXISTS(SELECT 1 {})", kind.indexed_from()),
+            params![scope, fingerprint],
+            |row| row.get::<_, bool>(0),
+        )? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn vector_candidates(
@@ -361,6 +383,45 @@ fn vector_candidates(
     Ok(Ok(candidates))
 }
 
+/// Ask uses the same indexed, scoped results, without a text fallback.
+pub(crate) fn ask_hits(
+    db: &Connection,
+    scope: Option<&str>,
+    fingerprint: &str,
+    query: &[f64],
+) -> Result<Vec<Value>> {
+    let options = Options {
+        notebooks: BTreeSet::new(),
+        kinds: HashSet::from(Kind::ALL),
+        vector: true,
+        limit: 10,
+        offset: 0,
+    };
+    match vector_candidates(db, &options, scope, fingerprint, query)? {
+        Ok(mut candidates) => {
+            let mut ranked = std::mem::take(&mut candidates.chunks);
+            sort_vector_hits(&mut ranked);
+            match candidates.page(ranked, &options, "vector")["results"].take() {
+                Value::Array(results) => Ok(results),
+                _ => Err(ApiError::internal("Ask 检索结果格式无效")),
+            }
+        }
+        Err(NO_INDEX) => Ok(Vec::new()),
+        Err(_) => Err(ApiError::provider(
+            "Ask 的索引与当前向量模型维度不一致，请重建索引",
+        )),
+    }
+}
+
+fn sort_vector_hits(ranked: &mut [Chunk]) {
+    ranked.sort_unstable_by(|a, b| {
+        b.score
+            .unwrap_or_default()
+            .total_cmp(&a.score.unwrap_or_default())
+            .then(a.id.cmp(&b.id))
+    });
+}
+
 enum Snapshot {
     Text(Candidates, &'static str),
     Vector(Candidates, String),
@@ -404,12 +465,7 @@ pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
         Snapshot::Vector(mut candidates, seed) => {
             use sha2::{Digest, Sha256};
             let mut ranked = std::mem::take(&mut candidates.chunks);
-            ranked.sort_unstable_by(|a, b| {
-                b.score
-                    .unwrap_or_default()
-                    .total_cmp(&a.score.unwrap_or_default())
-                    .then(a.id.cmp(&b.id))
-            });
+            sort_vector_hits(&mut ranked);
             // Reject mixed offset pages when a rebuild or deletion changes the ranking.
             let mut digest = Sha256::new();
             digest.update(seed);

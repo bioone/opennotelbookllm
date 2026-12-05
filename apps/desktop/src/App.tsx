@@ -12,7 +12,8 @@ import { advanceJob, isPendingJob, jobName, jobStatus } from './job-status'
 import { SourceChat } from './SourceChat'
 import { SourceInsights } from './SourceInsights'
 import { LibraryInsights } from './LibraryInsights'
-import { LibraryNote, LibrarySearch, type SearchNoteTarget, type SearchTarget } from './LibrarySearch'
+import { LibraryNote, type SearchNoteTarget, type SearchTarget } from './LibrarySearch'
+import { LibraryResearch } from './LibraryResearch'
 import { NotebookSearch } from './NotebookSearch'
 import { ImportReceipts, ImportSettingsForm, ImportWizard, useImportActivity } from './SourceImports'
 import { SourceLibrary, SourceLibraryForm, sourceKind, type LibraryAction } from './SourceLibrary'
@@ -461,7 +462,7 @@ export default function App() {
     <main className="main-area">
       {booting ? <div className="full-state"><div className="welcome-mark"><BookOpen size={38} /></div><Spinner label="正在打开你的研究空间…" /></div>
         : fatal ? <div className="full-state"><div className="welcome-mark error-mark"><AlertCircle size={36} /></div><h1>暂时无法连接工作区</h1><p>{fatal}</p><button className="button primary" onClick={() => void initialize()}><RotateCw size={16} />重新连接</button></div>
-          : library?.kind === 'search' ? <LibrarySearch notebooks={notebooks} revision={libraryRevision} defaultProvider={providers[0]} onOpenSource={openLibrarySource} onOpenNote={openLibraryNote} />
+          : library?.kind === 'search' ? <LibraryResearch notebooks={notebooks} revision={libraryRevision} providers={providers} onOpenSource={openLibrarySource} onOpenNote={openLibraryNote} onSaved={webPublished} />
           : library?.kind === 'sources' ? <SourceLibrary notebooks={notebooks} target={notebooks.find(book => book.id === libraryTarget)} revision={libraryRevision}
             onImport={() => setModal({ type: 'import' })} onOpen={source => setModal({ type: 'source', sourceId: source.id })} onAction={libraryAction} />
           : !activeId ? <div className="full-state welcome-state"><div className="welcome-art"><div className="art-page back"><Layers size={22} /></div><div className="art-page front"><BookOpen size={35} /><span /><span /><span /></div><span className="art-star"><Sparkles size={22} /></span></div><p className="eyebrow">让资料成为知识</p><h1>为下一个好问题，<br />建立一本笔记。</h1><p>把文档、网页和想法放在一起。<br />带着来源提问，把发现留在自己的研究空间。</p><button className="button primary large" onClick={() => setModal({ type: 'notebook' })}><Plus size={18} />创建第一本笔记本</button><button className="text-button" onClick={() => void importNotebook()}><Upload size={15} />导入已有笔记本</button></div>

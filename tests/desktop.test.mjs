@@ -88,6 +88,18 @@ test('job IPC permits status, cancel and retry only at their exact native method
   assert.throws(() => validateRequest('DELETE', job))
 })
 
+test('Ask IPC allows exact research and save methods only', () => {
+  const ask = '/api/search/ask'
+  const id = '49225a48-3540-4530-a49d-1fee926532f1'
+  assert.doesNotThrow(() => validateRequest('GET', ask))
+  assert.doesNotThrow(() => validateRequest('POST', ask, { question: 'Where?' }))
+  assert.doesNotThrow(() => validateRequest('GET', `${ask}/${id}`))
+  assert.doesNotThrow(() => validateRequest('POST', `${ask}/${id}/save`, { notebook_ids: ['book'] }))
+  for (const [method, route] of [['POST', `${ask}/simple`], ['GET', `${ask}/${id}/save`], ['GET', `${ask}/%2e%2e`], ['POST', `${ask}/${id}/other`], ['DELETE', `${ask}/${id}`]]) {
+    assert.throws(() => validateRequest(method, route))
+  }
+})
+
 test('renderer can read and start a full index rebuild only on the exact native route', () => {
   const index = '/api/search/index'
   assert.equal(validateRequest('GET', index), undefined)

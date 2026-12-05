@@ -1,0 +1,19 @@
+.library-ask .library-header{flex-wrap:wrap}
+.ask-question,.ask-models label{display:grid;gap:5px;min-width:0;font-weight:600}
+.ask-question{margin-bottom:14px}
+.ask-question textarea,.ask-models select{width:100%;padding:8px;border:1px solid var(--border,#e5e7e2);border-radius:7px;color:inherit;background:var(--surface,#fff);font:inherit}
+.ask-question textarea{min-height:88px;resize:vertical}
+.ask-models{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin-top:9px}
+.ask-form>.form-hint,.ask-receipt{overflow-wrap:anywhere}
+.ask-receipt{margin-top:20px}
+.ask-receipt h2{font-size:20px}
+.ask-details{margin:12px 0;padding:12px;border:1px solid var(--border,#e5e7e2);border-radius:8px}
+.ask-details h3{margin-top:0}
+.ask-details li p{margin:2px 0 8px}
+.ask-block{margin:10px 0;line-height:1.55}
+.ask-block p,.ask-evidence blockquote{white-space:pre-wrap}
+.ask-receipt summary{cursor:pointer}
+.ask-evidence{margin:4px 0;padding-left:8px;border-left:2px solid var(--border,#e5e7e2)}
+.ask-evidence blockquote{margin:6px 0;color:var(--muted)}
+.ask-save{margin:18px 0 0}
+.ask-save>.button{margin-top:10px}

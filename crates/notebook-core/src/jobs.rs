@@ -429,9 +429,16 @@ enum Guard {
     Source(Target, String),
     Import(Vec<String>),
     Index,
+    Ask(std::collections::BTreeSet<String>),
 }
 
 impl Ticket {
+    pub(crate) fn ask(id: String, notebooks: std::collections::BTreeSet<String>) -> Self {
+        Self {
+            id,
+            guard: Guard::Ask(notebooks),
+        }
+    }
     pub(crate) fn index(id: String) -> Self {
         Self {
             id,
@@ -460,6 +467,9 @@ impl Ticket {
             Guard::Source(target, scope) => target.verify(db, scope)?,
             Guard::Import(notebooks) => source_imports::verify_notebooks(db, notebooks)?,
             Guard::Index => {}
+            Guard::Ask(notebooks) => {
+                crate::library_search::checked_scope(db, notebooks)?;
+            }
         }
         Ok(true)
     }

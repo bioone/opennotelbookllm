@@ -9,6 +9,8 @@ const rules = [
   ['POST', '^/api/(?:notebooks|sources|search|notes|sessions|chat|providers|transformations|import|source-imports)$'],
   ['GET', '^/api/search/index$'],
   ['POST', '^/api/search/index$'],
+  ['GET', `^/api/search/ask(?:/${SOURCE_ID})?$`],
+  ['POST', `^/api/search/ask(?:/${SOURCE_ID}/save)?$`],
   ['PATCH', '^/api/source-import-settings$'],
   ['PATCH', `^/api/(?:notebooks|notes|transformations)/${ID}$`],
   ['DELETE', `^/api/(?:notebooks|notes|sessions|providers|transformations)/${ID}$`],

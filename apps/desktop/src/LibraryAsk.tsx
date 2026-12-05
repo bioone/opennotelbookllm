@@ -1,0 +1,197 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { errorMessage, request } from './api'
+import type { Note, Notebook, Provider } from './types'
+import type { SearchNoteTarget, SearchTarget } from './LibrarySearch'
+import './library-ask.css'
+
+const base = '/api/search/ask'
+const models = { strategy_provider_id: '规划模型', answer_provider_id: '逐项回答模型', final_provider_id: '汇总模型' } as const
+const phases: Record<string, string> = {
+  queued: '正在排队', prepare: '正在准备', planning: '正在规划研究', retrieval: '正在检索证据',
+  answering: '正在生成逐项回答', synthesis: '正在汇总', publish: '正在保存结果',
+}
+type ModelKey = keyof typeof models
+type Research = { question: string; notebook_ids: string[] } & Partial<Record<ModelKey, string | null>>
+type Block = { text: string; citations: number[] }
+type Evidence = { ref: number; title: string; content: string; id: string } & (
+  { kind: 'source'; chunk_id: string; page: number | null } |
+  { kind: 'insight'; source_id: string } |
+  { kind: 'note'; notebook_id: string }
+)
+type Details = {
+  strategy: { reasoning: string; searches: { term: string; instructions: string }[] }
+  answers: { term: string; blocks: Block[] }[]
+  evidence: Evidence[]
+}
+type Result = Details & { outcome: 'answered' | 'no_evidence'; blocks: Block[]; citations: Evidence[] }
+type Receipt = {
+  id: string; status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed'; phase: string
+  progress: { done: number; total: number }; request: Research; details?: Details; result: Result | null; error: string | null
+}
+type Targets = { onOpenNote: (target: SearchNoteTarget) => void; onOpenSource: (target: SearchTarget) => void }
+const pending = (receipt: Receipt | null) => receipt?.status === 'queued' || receipt?.status === 'running'
+const newQuestion = (): Research => ({ question: '', notebook_ids: [] })
+const labels = { source: '资料', note: '笔记', insight: '洞见' } as const
+
+export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, onOpenSource }: Targets & {
+  notebooks: Notebook[]; providers: Provider[]; action: ReactNode; onSaved: () => void
+}) {
+  const [form, setForm] = useState(newQuestion)
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [refresh, setRefresh] = useState(0)
+  const [error, setError] = useState('')
+  const [pollError, setPollError] = useState('')
+  const running = pending(receipt)
+  const currentId = running ? receipt?.id : undefined
+  const provider = providers[0]
+  const hasEmbedding = Boolean(provider?.embedding_model && provider.kind !== 'anthropic')
+  const missingScope = form.notebook_ids.some(id => !notebooks.some(book => book.id === id))
+
+  useEffect(() => {
+    let live = true
+    request<Receipt | null>('GET', base).then(previous => {
+      if (!live) return
+      setReceipt(previous)
+      if (previous) setForm(previous.request)
+      setError('')
+    }).catch(error => { if (live) setError(errorMessage(error)) })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [refresh])
+
+  useEffect(() => {
+    if (!currentId) return
+    let live = true
+    const read = async () => {
+      try {
+        const next = await request<Receipt>('GET', `${base}/${currentId}`)
+        if (!live) return
+        setReceipt(next); setPollError('')
+        if (!pending(next)) return
+      } catch (error) {
+        if (!live) return
+        setPollError(`暂时无法读取研究状态，正在重新连接：${errorMessage(error)}`)
+      }
+      timer = setTimeout(read, 650)
+    }
+    let timer = setTimeout(read, 0)
+    return () => { live = false; clearTimeout(timer) }
+  }, [currentId])
+
+  const busy = loading || starting || running
+  const canStart = !busy && hasEmbedding && !missingScope && form.question.trim().length > 0
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!canStart) return
+    setStarting(true); setError('')
+    try {
+      const connections = Object.fromEntries(Object.keys(models).flatMap(key => form[key as ModelKey] ? [[key, form[key as ModelKey]]] : []))
+      setReceipt(await request<Receipt>('POST', base, { question: form.question.trim(), notebook_ids: form.notebook_ids, ...connections }))
+    } catch (error) { setError(errorMessage(error)) }
+    finally { setStarting(false) }
+  }
+  const result = receipt?.result
+  const details = result ?? receipt?.details
+  const targets = { onOpenNote, onOpenSource }
+  return <section className="source-library library-search library-ask" aria-labelledby="library-ask-heading">
+    <header className="library-header"><div><p className="eyebrow">我的研究空间</p><h1 id="library-ask-heading">全库 Ask</h1>
+      <p>先规划检索，再逐项查证，最后汇总。仅使用当前向量模型已索引的资料、洞见和笔记。</p></div>{action}</header>
+    <form className="ask-form" onSubmit={submit}>
+      <label className="ask-question">研究问题<textarea value={form.question} maxLength={4000} disabled={busy} placeholder="你想从资料中查证什么？"
+        onChange={event => setForm({ ...form, question: event.target.value })}
+        onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /></label>
+      <fieldset className="library-search-scope" disabled={busy}><legend>研究范围</legend>
+        <p className="form-hint">不选笔记本则检索全库（含未关联资料）；选择后只检索这些笔记本。最多 50 本。</p>
+        <BookChoices notebooks={notebooks} ids={form.notebook_ids} onChange={notebook_ids => setForm({ ...form, notebook_ids })} />
+        {missingScope && <p className="error-box">部分已选笔记本不存在，请重新选择范围。</p>}
+        {form.notebook_ids.length > 0 && <button type="button" className="text-button" onClick={() => setForm({ ...form, notebook_ids: [] })}>清除研究范围</button>}
+      </fieldset>
+      <details className="library-search-scope"><summary>高级模型选择</summary><div className="ask-models">
+        {(Object.entries(models) as [ModelKey, string][]).map(([key, label]) => <label key={key}>{label}<select value={form[key] ?? ''} disabled={busy}
+          onChange={event => setForm({ ...form, [key]: event.target.value })}>
+          <option value="">默认连接{provider ? ` · ${provider.name}` : ''}</option>
+          {form[key] && !providers.some(item => item.id === form[key] && item.chat_model) && <option value={form[key]}>连接已不可用</option>}
+          {providers.filter(item => item.chat_model).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>)}
+      </div></details>
+      {!hasEmbedding && <p className="form-hint">请先在「模型与设置」为默认连接配置向量模型，再为资料建立索引。</p>}
+      <button className="button primary" disabled={!canStart}>开始研究</button>
+      <p className="form-hint">规划模型收到问题；向量模型只收到检索词；回答和汇总使用选定范围的证据。问题和已完成结果会留在本机。</p>
+    </form>
+    <div className="library-search-results">
+      {error && <div className="error-box"><p role="alert">{error}</p><button className="button secondary" disabled={busy} onClick={() => { setLoading(true); setRefresh(value => value + 1) }}>重新读取状态</button></div>}
+      {pollError && <p role="status">{pollError}</p>}
+      {receipt && <article className="ask-receipt" aria-label="最近一次研究">
+        <h2>{receipt.request.question}</h2>
+        {running && <p role="status">{phases[receipt.phase] ?? '正在研究'}{receipt.progress.total > 0 && ` · ${receipt.progress.done}/${receipt.progress.total} 项`}</p>}
+        {receipt.status === 'failed' && <p className="error-box" role="alert">{receipt.error} 未保存结果；可修改问题或模型后再次开始。</p>}
+        {receipt.status === 'cancelled' && <p role="status">研究已取消，未保存结果。</p>}
+        {details && <div className="ask-details">
+          <h3>检索计划</h3><p>{details.strategy.reasoning}</p>
+          <ol>{details.strategy.searches.map(item => <li key={item.term}><strong>{item.term}</strong><p>{item.instructions}</p></li>)}</ol>
+          {details.answers.length > 0 && <details open><summary>逐项回答（{details.answers.length}）</summary>
+            {details.answers.map(item => <div key={item.term} aria-label={`检索词：${item.term}`}>
+              {item.blocks.length ? <Blocks blocks={item.blocks} evidence={details.evidence} {...targets} /> : <p>{item.term}：没有找到支持回答的证据。</p>}
+            </div>)}
+          </details>}
+        </div>}
+        {result?.outcome === 'no_evidence' && <p role="status">选定范围内没有足够证据，未生成汇总。可尝试调整范围、重建索引或改写问题。</p>}
+        {result?.outcome === 'answered' && <div className="ask-details">
+          <h3>最终回答</h3><Blocks blocks={result.blocks} evidence={result.citations} {...targets} />
+          <SaveAnswer key={receipt.id} id={receipt.id} notebooks={notebooks} onSaved={onSaved} onOpenNote={onOpenNote} />
+        </div>}
+      </article>}
+    </div>
+  </section>
+}
+
+function BookChoices({ notebooks, ids, onChange }: { notebooks: Notebook[]; ids: string[]; onChange: (ids: string[]) => void }) {
+  return <div className="library-notebook-choices">{notebooks.map(book => <label className="check-label" key={book.id}>
+    <input type="checkbox" checked={ids.includes(book.id)} disabled={ids.length >= 50 && !ids.includes(book.id)}
+      onChange={event => onChange(event.target.checked ? [...ids, book.id] : ids.filter(id => id !== book.id))} />{book.name}{book.archived && '（归档）'}
+  </label>)}</div>
+}
+
+function Blocks({ blocks, evidence, onOpenNote, onOpenSource }: Targets & { blocks: Block[]; evidence: Evidence[] }) {
+  const byRef = new Map(evidence.map(item => [item.ref, item]))
+  const open = (item: Evidence) => {
+    if (item.kind === 'note') onOpenNote({ id: item.id, notebook_id: item.notebook_id })
+    else if (item.kind === 'insight') onOpenSource({ sourceId: item.source_id, insightId: item.id })
+    else onOpenSource({ sourceId: item.id, chunkId: item.chunk_id })
+  }
+  return <>{blocks.map((block, index) => <div className="ask-block" key={index}>
+    <p>{block.text}</p>
+    {block.citations.map(reference => {
+      const item = byRef.get(reference)
+      return item && <details key={reference} className="ask-evidence">
+        <summary>[{reference}] {item.title} · {labels[item.kind]}{item.kind === 'source' && item.page !== null ? ` · 第 ${item.page} 页` : ''}</summary>
+        <blockquote>{item.content}</blockquote>
+        <button type="button" className="text-button" aria-label={`打开${labels[item.kind]}：${item.title}`} onClick={() => open(item)}>打开{labels[item.kind]}：{item.title}</button>
+      </details>
+    })}
+  </div>)}</>
+}
+
+function SaveAnswer({ id, notebooks, onSaved, onOpenNote }: { id: string; notebooks: Notebook[]; onSaved: () => void; onOpenNote: Targets['onOpenNote'] }) {
+  const [ids, select] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState<Note[]>([])
+  const [error, setError] = useState('')
+  async function save() {
+    if (busy || ids.length === 0) return
+    setBusy(true); setError(''); setSaved([])
+    try { setSaved(await request<Note[]>('POST', `${base}/${id}/save`, { notebook_ids: ids })); onSaved() }
+    catch (error) { setError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
+  return <fieldset className="library-search-scope ask-save" disabled={busy}><legend>保存到笔记本</legend>
+    <p className="form-hint">将最终回答和证据快照保存为可编辑笔记。不会改变任何资料的关联。</p>
+    <BookChoices notebooks={notebooks} ids={ids} onChange={select} />
+    <button type="button" className="button primary" disabled={!ids.length} onClick={() => void save()}>保存结果</button>
+    {error && <p className="error-box" role="alert">{error}</p>}
+    {saved.length > 0 && <div role="status"><p>已保存到 {saved.length} 本笔记本</p>{saved.map(note => <button key={note.id} type="button" className="text-button" onClick={() => onOpenNote(note)}>
+      查看「{notebooks.find(book => book.id === note.notebook_id)?.name || '已保存'}」中的笔记</button>)}</div>}
+  </fieldset>
+}

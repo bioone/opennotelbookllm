@@ -77,8 +77,8 @@ ef2ef536f0a22af363c03429333af699f0e643ca,podcasts,GET,/api/podcasts/jobs/{job_id
 ef2ef536f0a22af363c03429333af699f0e643ca,providers,GET,/api/providers,api/routers/providers.py,24,yes,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,notebooks,GET,/api/recently-viewed,api/routers/notebooks.py,163,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search,api/routers/search.py,26,yes,native_behavior_not_wire_compatible
-ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask,api/routers/search.py,141,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask/simple,api/routers/search.py,203,no,unverified
+ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask,api/routers/search.py,141,no,native_workflow_verified_wire_incompatible
+ef2ef536f0a22af363c03429333af699f0e643ca,search,POST,/api/search/ask/simple,api/routers/search.py,203,no,native_workflow_verified_no_matching_endpoint
 ef2ef536f0a22af363c03429333af699f0e643ca,settings,GET,/api/settings,api/routers/settings.py,23,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,settings,PUT,/api/settings,api/routers/settings.py,51,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources,api/routers/sources.py,489,no,native_behavior_not_wire_compatible
