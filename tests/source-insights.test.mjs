@@ -56,6 +56,122 @@ test('a transformation produces a source-owned insight rather than a notebook no
   } finally { await app.cleanup(); await provider.close() }
 })
 
+test('text search opts into insight titles and bodies with stable source and insight identities', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  const provider = await mockProvider({ reply: () => `## Original analysis\n${'background '.repeat(170)}\nINSIGHT_BODY_ONLY_74` })
+  try {
+    const { request, a, source } = await seed(app.core, provider)
+    const template = await request('POST', '/api/transformations', { name: 'INSIGHT_TITLE_ONLY_74', prompt: 'Review the text.' })
+    const url = insights(a, source)
+    const job = await waitForJob(request, await request('POST', url, { transformation_id: template.id }))
+    assert.equal(job.status, 'completed', job.error)
+    const [entry] = await request('GET', url)
+    const search = (query, fields = {}) => request('POST', '/api/search', { notebook_id: a.id, query, ...fields })
+
+    assert.deepEqual(await search('INSIGHT_BODY_ONLY_74'), { results: [], mode: 'text' })
+    assert.deepEqual(await search(entry.title), { results: [], mode: 'text' })
+    for (const query of [entry.title, 'INSIGHT_BODY_ONLY_74']) {
+      const found = await search(query, { include_insights: true })
+      assert.equal(found.mode, 'text')
+      assert.equal(found.results.length, 1)
+      const [hit] = found.results
+      assert.deepEqual(
+        [hit.kind, hit.id, hit.insight_id, hit.insight_title, hit.source_id, hit.source_title],
+        ['insight', entry.id, entry.id, entry.title, source.id, source.title],
+      )
+      assert.deepEqual(await request('GET', `${url}/${hit.insight_id}`), entry)
+    }
+    const [bodyHit] = (await search('INSIGHT_BODY_ONLY_74', { include_insights: true })).results
+    assert.match(bodyHit.content, /INSIGHT_BODY_ONLY_74/, 'the excerpt includes a late match')
+    assert(bodyHit.content.length < entry.content.length)
+    assert.equal(provider.calls.length, 1, 'text search must not call a provider')
+  } finally { await app.cleanup(); await provider.close() }
+})
+
+test('insight search respects live notebook links and explicit source selections', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  const provider = await mockProvider({ reply: body => {
+    const prompt = body.messages.at(-1).content
+    if (!body.messages[0].content.includes('你是资料分析助手')) return '复核了所选资料。[1]'
+    const marker = prompt.includes(content) ? 'FIRST' : prompt.includes('SECOND_SOURCE') ? 'SECOND' : 'FOREIGN'
+    return `SAME_INSIGHT_TERM_58 ${marker}_INSIGHT_ONLY`
+  } })
+  try {
+    const { request, a, b, source, template } = await seed(app.core, provider)
+    const addSource = (notebook, text) => request('POST', '/api/sources', {
+      notebook_id: notebook.id, kind: 'text', title: source.title, content: text,
+    })
+    const second = await addSource(a, 'SECOND_SOURCE SAME_INSIGHT_TERM_58')
+    const foreign = await addSource(b, 'FOREIGN_SOURCE')
+    async function generate(notebook, target) {
+      const url = insights(notebook, target)
+      const job = await waitForJob(request, await request('POST', url, { transformation_id: template.id }))
+      assert.equal(job.status, 'completed', job.error)
+      const [entry] = await request('GET', url)
+      return entry
+    }
+    const firstEntry = await generate(a, source)
+    const secondEntry = await generate(a, second)
+    const foreignEntry = await generate(b, foreign)
+    assert.deepEqual([firstEntry.title, secondEntry.title, foreignEntry.title], Array(3).fill(template.name))
+    const search = (notebook, fields = {}) => request('POST', '/api/search', {
+      notebook_id: notebook.id, query: 'SAME_INSIGHT_TERM_58', include_insights: true, ...fields,
+    })
+    const insightIds = result => result.results.filter(item => item.kind === 'insight').map(item => item.insight_id).sort()
+
+    assert.deepEqual(insightIds(await search(a)), [firstEntry.id, secondEntry.id].sort())
+    assert.deepEqual(insightIds(await search(b)), [foreignEntry.id])
+    const selection = await search(a, { source_ids: [source.id, source.id] })
+    assert.equal(selection.results.length, 1)
+    const [selected] = selection.results
+    assert.deepEqual([selected.insight_id, selected.source_id, selected.content], [firstEntry.id, source.id, firstEntry.content])
+    assert.deepEqual(await search(a, { source_ids: [] }), { results: [], mode: 'text' })
+    await assert.rejects(search(a, { source_ids: [source.id, foreign.id] }), /不属于当前笔记本/)
+    await assert.rejects(request('GET', `${insights(a, source)}/${secondEntry.id}`), /洞见/)
+
+    const note = await request('POST', '/api/notes', { notebook_id: a.id, title: '独立的搜索笔记', content: 'SAME_INSIGHT_TERM_58' })
+    const mixed = await search(a, { include_notes: true })
+    assert.deepEqual(new Set(mixed.results.map(hit => hit.kind ?? 'source')), new Set(['insight', 'note', 'source']))
+    assert.equal(mixed.results.find(hit => hit.kind === 'note').note_id, note.id)
+    assert.equal(mixed.results.find(hit => hit.kind === undefined).source_id, second.id)
+    assert.equal((await search(a, { include_notes: true, limit: 2 })).results.length, 2)
+    assert.deepEqual((await search(a, { source_ids: [], include_notes: true })).results.map(hit => hit.note_id), [note.id])
+
+    await request('POST', `/api/notebooks/${b.id}/sources/${source.id}`, {})
+    await request('DELETE', `/api/notebooks/${a.id}/sources/${source.id}`)
+    assert.deepEqual(insightIds(await search(a)), [secondEntry.id])
+    assert.deepEqual(insightIds(await search(b, { source_ids: [source.id] })), [firstEntry.id])
+    await request('DELETE', `${insights(b, source)}/${firstEntry.id}`)
+    assert.deepEqual(await search(b, { source_ids: [source.id] }), { results: [], mode: 'text' })
+    assert.deepEqual(insightIds(await search(b)), [foreignEntry.id])
+    assert.equal(provider.calls.length, 3, 'searching never calls a provider')
+
+    const session = await request('POST', '/api/sessions', { notebook_id: a.id })
+    await request('POST', '/api/chat', { session_id: session.id, message: 'SAME_INSIGHT_TERM_58', source_ids: [second.id], mode: 'retrieval' })
+    const prompt = JSON.stringify(provider.calls.at(-1).body)
+    assert(prompt.includes('SECOND_SOURCE') && !prompt.includes('SECOND_INSIGHT_ONLY'))
+  } finally { await app.cleanup(); await provider.close() }
+})
+
+test('insight flags leave the old source-only response intact and reject unsupported modes', { timeout: 15_000 }, async () => {
+  const app = await startCore()
+  const provider = await mockProvider()
+  try {
+    const { request, a, source } = await seed(app.core, provider)
+    const search = (fields = {}) => request('POST', '/api/search', { notebook_id: a.id, query: 'TIDE', ...fields })
+    const old = await search()
+    assert.equal(old.results.length, 1)
+    assert.equal(old.results[0].source_id, source.id)
+    assert.equal(Object.hasOwn(old.results[0], 'kind'), false)
+    assert.deepEqual(await search({ include_insights: false }), old)
+    assert.deepEqual(await search({ include_insights: true }), old)
+    assert.deepEqual(await search({ mode: 'hybrid', include_insights: false }), await search({ mode: 'hybrid' }))
+    await assert.rejects(search({ include_insights: 'true' }), /include_insights 必须是布尔值/)
+    await assert.rejects(search({ mode: 'hybrid', include_insights: true }), /洞见仅支持文本检索/)
+    assert.deepEqual(provider.calls, [])
+  } finally { await app.cleanup(); await provider.close() }
+})
+
 test('an insight can be copied to a notebook or deleted without deleting the resulting note', { timeout: 15_000 }, async () => {
   const app = await startCore()
   const provider = await mockProvider({ reply: () => analysis })
@@ -140,6 +256,8 @@ test('insights export with their linked source and restore without duplicates or
     const newSource = workspace.sources.find(item => item.title === source.title)
     assert.notEqual(newSource.id, source.id)
     assert.deepEqual(await clean.core.request('GET', insights(restored, newSource)), [{ ...entry, source_id: newSource.id }])
+    const restoredSearch = await clean.core.request('POST', '/api/search', { notebook_id: restored.id, query: entry.title, include_insights: true })
+    assert.deepEqual(restoredSearch.results.filter(hit => hit.kind === 'insight').map(hit => [hit.insight_id, hit.source_id]), [[entry.id, newSource.id]])
     const history = await clean.core.request('GET', `/api/sessions/${workspace.sessions[0].id}`)
     assert.equal(history.messages[1].citations[0].note_id, workspace.notes[0].id)
 

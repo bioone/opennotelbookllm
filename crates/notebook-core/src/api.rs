@@ -400,6 +400,18 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
     if !matches!(mode.as_str(), "text" | "hybrid") {
         return Err(ApiError::validation("检索模式必须是 text 或 hybrid"));
     }
+    let include_insights = body
+        .get("include_insights")
+        .map(|value| {
+            value
+                .as_bool()
+                .ok_or_else(|| ApiError::validation("include_insights 必须是布尔值"))
+        })
+        .transpose()?
+        .unwrap_or(false);
+    if include_insights && mode != "text" {
+        return Err(ApiError::validation("洞见仅支持文本检索"));
+    }
     let limit = body
         .get("limit")
         .map(|v| {
@@ -409,7 +421,8 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
         })
         .transpose()?
         .unwrap_or(10) as usize;
-    let chunks = state
+    let search_query = query.clone();
+    let (chunks, insight_origins) = state
         .db(move |db| {
             let mut chunks = store::scoped_chunks(db, &notebook, selection.as_deref())?;
             if include_notes {
@@ -418,11 +431,28 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
                     store::scoped_notes(db, &notebook, notes.as_deref())?,
                 );
             }
-            Ok(chunks)
+            let insight_origins = if include_insights {
+                insights::append_search_candidates(
+                    db,
+                    &notebook,
+                    selection.as_deref(),
+                    &search_query,
+                    &mut chunks,
+                )?
+            } else {
+                HashMap::new()
+            };
+            Ok((chunks, insight_origins))
         })
         .await?;
     let (results, mode) = rank_chunks(&state, chunks, &query, &mode, limit, None).await?;
-    let results = results.iter().map(evidence::search_hit).collect::<Vec<_>>();
+    let results = results
+        .iter()
+        .map(|chunk| match insight_origins.get(&chunk.id) {
+            Some(origin) => origin.hit(chunk),
+            None => evidence::search_hit(chunk),
+        })
+        .collect::<Vec<_>>();
     Ok(Json(json!({"results":results,"mode":mode})))
 }
 async fn create_note(

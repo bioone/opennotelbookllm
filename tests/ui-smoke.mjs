@@ -11,11 +11,11 @@ const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
 await mkdir(output,{recursive:true})
 const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
-let pausedInsight
+let pausedInsight, nextInsightBody
 const provider=await mockProvider({ reply: async body => {
   if (body.messages[0].content.includes('你是资料分析助手')) {
     await pausedInsight?.promise
-    return '## 观察摘要\n这份资料给出了复核条件。'
+    return nextInsightBody ?? '## 观察摘要\n这份资料给出了复核条件。'
   }
   return '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
 } })
@@ -130,6 +130,7 @@ try {
     await dialog.getByRole('textbox',{name:'搜索关键词'}).fill('抗体 实验')
     await dialog.getByRole('button',{name:'搜索',exact:true}).click()
     await dialog.locator('.search-result').first().waitFor()
+    await dialog.locator('.search-result').getByText('资料片段', { exact: true }).first().waitFor()
     await dialog.getByRole('button',{name:'关闭窗口',exact:true}).click()
   })
   await step('Finds a note, opts it into chat, and opens its unchanged citation snapshot after editing', async () => {
@@ -144,7 +145,9 @@ try {
     await page.getByRole('button', { name: '搜索资料', exact: true }).last().click()
     await page.getByRole('textbox', { name: '搜索关键词' }).fill('UI_NOTE_ONLY_38')
     await page.getByRole('dialog').getByRole('button', { name: '搜索', exact: true }).click()
-    await page.getByRole('dialog').getByRole('button', { name: /潮位预算笔记/ }).click({ timeout: 5_000 })
+    const noteHit = page.getByRole('dialog').getByRole('button', { name: /潮位预算笔记/ })
+    await noteHit.getByText('笔记', { exact: true }).waitFor()
+    await noteHit.click({ timeout: 5_000 })
     assert.equal(await page.getByRole('textbox', { name: '笔记正文' }).inputValue(), original)
     await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
 
@@ -211,6 +214,55 @@ try {
       })
     } finally { pausedInsight.resolve(); pausedInsight = undefined }
     await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
+
+  await step('Opts into insight text search and opens the exact original under its owning source', async () => {
+    const sourceTitle = '模型评估记录.md'
+    const originalTail = '仅原洞见显示：此处记录完整复核条件。'
+    const dialog = page.getByRole('dialog')
+    const close = () => dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    async function generate(title, heading, count, tail = '') {
+      await page.locator('.source-open').filter({ hasText: title }).click()
+      await dialog.getByRole('button', { name: '洞见', exact: true }).click()
+      nextInsightBody = `## ${heading}\nUI_INSIGHT_SHARED_74${tail}`
+      try {
+        await dialog.getByRole('button', { name: '生成洞见', exact: true }).click()
+        await dialog.locator('summary').nth(count - 1).waitFor()
+      } finally { nextInsightBody = undefined }
+      await close()
+    }
+    await generate(sourceTitle, '被检索的原洞见', 1, `\n\n${'background '.repeat(170)}\n\n${originalTail}`)
+    await generate(sourceTitle, '同一资料的另一条洞见', 2)
+    await generate('双页研究资料.pdf', '未选资料的同名洞见', 1)
+
+    await page.getByRole('checkbox', { name: `选择资料 ${sourceTitle}`, exact: true }).check()
+    await page.getByRole('button', { name: '搜索资料', exact: true }).last().click()
+    assert.equal(await dialog.getByRole('checkbox', { name: /仅搜索已选资料/ }).isChecked(), true)
+    assert.equal(await dialog.getByRole('checkbox', { name: '包含笔记', exact: true }).isChecked(), true)
+    const optIn = dialog.getByRole('checkbox', { name: /包含洞见/ })
+    await optIn.waitFor({ timeout: 5_000 })
+    assert.equal(await optIn.isChecked(), false)
+    const search = dialog.getByRole('button', { name: '搜索', exact: true })
+    await dialog.getByRole('textbox', { name: '搜索关键词' }).fill('UI_INSIGHT_SHARED_74')
+    await search.click()
+    await dialog.getByRole('heading', { name: /没有找到相关/ }).waitFor()
+    await optIn.check()
+    assert.equal(await dialog.getByRole('combobox', { name: '检索方式' }).inputValue(), 'text')
+    await search.click()
+    const result = dialog.getByRole('button', { name: /被检索的原洞见/ })
+    await result.waitFor()
+    assert.match(await result.innerText(), /洞见/)
+    assert((await result.innerText()).includes(sourceTitle))
+    assert(!(await result.innerText()).includes(originalTail))
+    assert.equal(await dialog.locator('.search-result').count(), 2)
+    await result.click()
+    await dialog.getByRole('heading', { name: sourceTitle, exact: true }).waitFor()
+    assert.equal(await dialog.getByRole('button', { name: '洞见', exact: true }).getAttribute('aria-pressed'), 'true')
+    await dialog.getByRole('heading', { name: '被检索的原洞见', exact: true }).waitFor()
+    await dialog.getByText(originalTail, { exact: true }).waitFor()
+    assert.equal(await dialog.locator('details[open]').count(), 1)
+    assert.equal(await dialog.getByRole('heading', { name: '同一资料的另一条洞见', exact: true }).isVisible(), false)
+    await close()
   })
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, request } from './api'
 import type { Job, Note, SourceInsight, Transformation } from './types'
 
 type Props = {
   notebookId: string
   sourceId: string
+  initialInsightId?: string
   providerId: string
   templates: Transformation[]
   workspaceJob?: Job
@@ -32,9 +33,11 @@ function advanceJob(current?: Job, next?: Job) {
   return statusOrder[next.status] > statusOrder[current.status] ? next : current
 }
 
-export function SourceInsights({ notebookId, sourceId, providerId, templates, workspaceJob, refreshWorkspace, onJobChanged, onNoteSaved, renderMarkdown }: Props) {
+export function SourceInsights({ notebookId, sourceId, initialInsightId, providerId, templates, workspaceJob, refreshWorkspace, onJobChanged, onNoteSaved, renderMarkdown }: Props) {
   const path = `/api/notebooks/${notebookId}/sources/${sourceId}/insights`
   const [items, setItems] = useState<SourceInsight[] | null>(null)
+  const targetEntry = useRef<HTMLDetailsElement>(null)
+  const hasTarget = Boolean(initialInsightId && items?.some(item => item.id === initialInsightId))
   const [template, setTemplate] = useState('')
   const [revision, setRevision] = useState(0)
   const [loadError, setLoadError] = useState('')
@@ -83,6 +86,10 @@ export function SourceInsights({ notebookId, sourceId, providerId, templates, wo
     }).catch(cause => { if (!cancelled) setLoadError(errorMessage(cause)) })
     return () => { cancelled = true }
   }, [path, revision, completedJobId])
+
+  useEffect(() => {
+    if (hasTarget) targetEntry.current?.scrollIntoView({ block: 'start' })
+  }, [hasTarget])
 
   async function perform(action: () => Promise<void>) {
     if (busy) return
@@ -146,7 +153,8 @@ export function SourceInsights({ notebookId, sourceId, providerId, templates, wo
     {error && <p className="error-box" role="alert">{error}</p>}
     {loadError ? <div className="insight-job"><p className="error-box" role="alert">{loadError}</p><button className="text-button" onClick={() => setRevision(value => value + 1)}>重新读取</button></div>
       : items === null ? <p className="form-hint">正在读取洞见…</p> : !items.length && <p className="form-hint">这份资料还没有洞见。</p>}
-    {items?.map(item => <details key={item.id} className="insight-entry">
+    {!loadError && items && initialInsightId && !hasTarget && <p className="error-box" role="alert">这条洞见已删除或不可用。</p>}
+    {items?.map(item => <details key={item.id} className="insight-entry" open={item.id === initialInsightId} ref={item.id === initialInsightId ? targetEntry : undefined}>
       <summary><strong>{item.title}</strong><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('zh-CN')}</time></summary>
       {renderMarkdown(item.content)}
       <div className="insight-actions">

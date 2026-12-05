@@ -17,7 +17,7 @@ type ModalState =
   | { type: 'provider' }
   | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind'] }
   | { type: 'note-citation'; citation: NoteCitation }
-  | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string }
+  | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId: string } }
   | { type: 'search' }
   | { type: 'template' }
   | { type: 'confirm'; title: string; description: string; confirmLabel?: string; action: () => Promise<void> }
@@ -230,6 +230,10 @@ export default function App() {
     : { type: 'source', sourceId: citation.source_id, citation })
 
   const openSearchHit = (item: SearchHit) => {
+    if (item.kind === 'insight') {
+      if (activeId) setModal({ type: 'source', sourceId: item.source_id, insight: { id: item.insight_id, notebookId: activeId } })
+      return
+    }
     if (item.kind !== 'note') { setModal({ type: 'source', sourceId: item.source_id, chunkId: item.id }); return }
     const note = workspace?.notes.find(n => n.id === item.note_id)
     if (note) setModal({ type: 'note', note })
@@ -366,12 +370,12 @@ export default function App() {
     {modal?.type === 'import' && activeId && <ImportDialog notebookId={activeId} onClose={closeModal} onImported={async ids => { await refreshWorkspace(activeId, ids); notify(`已添加 ${ids.length} 份资料。`) }} />}
     {modal?.type === 'provider' && <ProviderDialog providers={providers} runtime={runtime} onClose={closeModal} onSaved={refreshProviders} />}
     {modal?.type === 'note-citation' && <NoteCitationDialog citation={modal.citation} note={workspace?.notes.find(note => note.id === modal.citation.note_id)} onOpen={note => setModal({ type: 'note', note })} onClose={closeModal} />}
-    {modal?.type === 'source' && <SourceDialog key={modal.sourceId} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} onClose={closeModal}
-      notebookId={activeId && workspace?.notebook.id === activeId && sources.some(source => source.id === modal.sourceId) ? activeId : undefined}
+    {modal?.type === 'source' && (!modal.insight || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} onClose={closeModal}
+      notebookId={modal.insight?.notebookId ?? (activeId && workspace?.notebook.id === activeId && sources.some(source => source.id === modal.sourceId) ? activeId : undefined)}
       providerId={providerId} templates={templates} insightJob={workspace?.jobs.find(job => job.kind === 'insight' && job.source_id === modal.sourceId)}
       onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordInsightJob} onInsightNoteSaved={addInsightNote} />}
     {modal?.type === 'note' && activeId && <NoteDialog notebookId={activeId} note={modal.note} initial={modal.initial} initialTitle={modal.title} kind={modal.kind} onClose={closeModal} onSaved={async () => { await refreshWorkspace(); closeModal(); notify('笔记已保存。') }} onDelete={note => setModal({ type: 'confirm', title: '删除这条笔记？', description: `“${note.title}”将永久删除。`, action: async () => { await request('DELETE', `/api/notes/${note.id}`); await refreshWorkspace(); notify('笔记已删除。') } })} />}
-    {modal?.type === 'search' && activeId && <SearchDialog notebookId={activeId} selectedIds={[...selected]} onClose={closeModal} onOpen={openSearchHit} />}
+    {modal?.type === 'search' && activeId && <SearchDialog key={activeId} notebookId={activeId} selectedIds={[...selected]} onClose={closeModal} onOpen={openSearchHit} />}
     {modal?.type === 'template' && <TemplateDialog onClose={closeModal} onSaved={async () => { setTemplates(await request<Transformation[]>('GET', '/api/transformations')); closeModal(); notify('分析模板已保存。') }} />}
     {modal?.type === 'confirm' && <ConfirmDialog title={modal.title} description={modal.description} confirmLabel={modal.confirmLabel} action={modal.action} onClose={closeModal} />}
   </div>
@@ -441,11 +445,11 @@ function ProviderDialog({ providers, runtime, onClose, onSaved }: { providers: P
   return <Modal title="模型与设置" subtitle="选择适合这次研究的模型，或连接你自己的本地服务。" onClose={onClose} wide locked={busy}><div className="provider-layout"><aside className="provider-list"><div className="section-eyebrow">已配置的连接</div>{providers.map(provider => <button key={provider.id} className={provider.id === form.id ? 'active' : ''} onClick={() => { setForm({ ...provider, api_key: '' }); setError(''); setSuccess(''); setDeleteConfirm(false) }} disabled={busy}><span className="provider-avatar">{provider.kind === 'ollama' ? 'O' : provider.kind === 'anthropic' ? 'A' : 'AI'}</span><span><strong>{provider.name}</strong><small>{provider.is_default ? '默认连接' : provider.kind}</small></span></button>)}<button className="new-provider" onClick={() => { setForm({ ...emptyProvider(), is_default: !providers.length }); setError(''); setSuccess(''); setDeleteConfirm(false) }} disabled={busy}><Plus size={16} />添加连接</button></aside><form className="provider-form form" onSubmit={submit}><div className="form-two-columns"><label>连接名称<input required value={form.name} onChange={e => field('name', e.target.value)} placeholder="我的模型服务" /></label><label>服务类型<select value={form.kind} onChange={e => chooseKind(e.target.value as Provider['kind'])}><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option><option value="ollama">Ollama</option></select></label></div><label>服务地址<input required type="url" value={form.base_url} onChange={e => field('base_url', e.target.value)} spellCheck={false} /></label><label>API 密钥<span className="optional">{existing?.has_key ? '已配置，留空保留' : form.kind === 'ollama' ? '本地服务可留空' : ''}</span><input type="password" autoComplete="new-password" value={form.api_key} onChange={e => field('api_key', e.target.value)} placeholder={existing?.has_key ? '留空以保留现有密钥' : '输入服务提供商的 API 密钥'} /></label><div className="key-storage-note"><KeyRound size={14} /><span>{runtime?.key_storage === 'encrypted' ? '密钥由系统加密后保存在当前设备。' : '当前环境未启用系统加密，密钥只保留到应用退出。'}</span></div><div className="form-two-columns"><label>对话模型<input required value={form.chat_model} onChange={e => field('chat_model', e.target.value)} placeholder="填写准确的模型名称" spellCheck={false} /></label><label>向量模型<span className="optional">选填</span><input value={form.embedding_model} onChange={e => field('embedding_model', e.target.value)} placeholder={form.kind === 'anthropic' ? '该服务不提供向量模型' : '用于语义检索的模型'} spellCheck={false} /></label></div><p className="form-hint">向量模型用于语义索引。未配置时仍可使用文本检索；更换向量模型后需要重新建立索引。</p><label className="check-label"><input type="checkbox" checked={form.is_default} onChange={e => field('is_default', e.target.checked)} />作为默认模型连接</label><p className="form-hint privacy-hint">选择云端模型时，回答所需的资料片段会发送到对应的模型服务。</p>{error && <ErrorBox>{error}</ErrorBox>}{success && <p className="success-message"><CheckCircle2 size={15} />{success}</p>}<div className="modal-actions">{form.id && <button type="button" className="text-button danger" disabled={busy} onClick={() => void remove()}><Trash2 size={14} />{deleteConfirm ? '再次点击确认删除' : '删除连接'}</button>}<span className="flex-spacer" /><button className="button primary" disabled={busy}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存配置</>}</button></div></form></div></Modal>
 }
 
-function SourceDialog({ sourceId, citation, chunkId, onClose, notebookId, providerId, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
-  sourceId: string; citation?: SourceCitation; chunkId?: string; onClose: () => void; notebookId?: string;
+function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, notebookId, providerId, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
+  sourceId: string; citation?: SourceCitation; chunkId?: string; initialInsightId?: string; onClose: () => void; notebookId?: string;
   providerId: string; templates: Transformation[]; insightJob?: Job; onWorkspaceChange: (notebookId: string) => Promise<void>; onInsightJobChanged: (job: Job) => void; onInsightNoteSaved: (note: Note) => void
 }) {
-  const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'insights'>('chunks')
+  const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'insights'>(initialInsightId ? 'insights' : 'chunks')
   const focusId = chunkId || citation?.chunk_id
   useEffect(() => { let cancel = false; request<SourceDetail>('GET', `/api/sources/${sourceId}`).then(data => { if (!cancel) setDetail(data) }).catch(e => { if (!cancel) setError(errorMessage(e)) }); return () => { cancel = true } }, [sourceId])
   useEffect(() => { if (detail && focusId && view === 'chunks') document.getElementById(`reader-${focusId}`)?.scrollIntoView({ block: 'center' }) }, [detail, focusId, view])
@@ -456,7 +460,7 @@ function SourceDialog({ sourceId, citation, chunkId, onClose, notebookId, provid
       <button aria-pressed={view === 'full'} className={view === 'full' ? 'active' : ''} onClick={() => setView('full')}>全文</button>
       {notebookId && <button aria-pressed={view === 'insights'} className={view === 'insights' ? 'active' : ''} onClick={() => setView('insights')}>洞见</button>}
     </div></div>
-    {view === 'insights' && notebookId ? <SourceInsights key={notebookId} notebookId={notebookId} sourceId={sourceId} providerId={providerId} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
+    {view === 'insights' && notebookId ? <SourceInsights key={notebookId} notebookId={notebookId} sourceId={sourceId} initialInsightId={initialInsightId} providerId={providerId} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : <div className="reader-content">{view === 'full' ? <div className="source-full-text">{detail.content}</div> : detail.chunks.map(chunk => <section className={`reader-chunk ${chunk.id === focusId ? 'highlighted' : ''}`} id={`reader-${chunk.id}`} key={chunk.id}><div className="chunk-label"><span>{chunk.page !== null ? `第 ${chunk.page} 页` : '文本资料'}</span><small>片段 {chunk.ordinal + 1}</small></div><p>{chunk.content}</p></section>)}</div>}
   </>}</div></Modal>
 }
@@ -485,36 +489,43 @@ function NoteCitationDialog({ citation, note, onOpen, onClose }: { citation: Not
 function SearchDialog({ notebookId, selectedIds, onClose, onOpen }: { notebookId: string; selectedIds: string[]; onClose: () => void; onOpen: (item: SearchHit) => void }) {
   const [query, setQuery] = useState(''), [mode, setMode] = useState<'text' | 'hybrid'>('hybrid')
   const [onlySelected, setOnlySelected] = useState(true), [includeNotes, setIncludeNotes] = useState(true)
+  const [includeInsights, setIncludeInsights] = useState(false)
   const [results, setResults] = useState<SearchHit[] | null>(null), [actualMode, setActualMode] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  function clearResults() { setError(''); setActualMode(''); setResults(null) }
   async function search(event: FormEvent) {
     event.preventDefault(); if (!query.trim() || busy) return
-    setBusy(true); setError(''); setActualMode(''); setResults(null)
+    setBusy(true); clearResults()
     try {
       const data = await request<{ results: SearchHit[]; mode: string }>('POST', '/api/search', {
         notebook_id: notebookId, query: query.trim(), mode, include_notes: includeNotes, limit: 20,
+        ...(includeInsights ? { include_insights: true } : {}),
         ...(onlySelected ? { source_ids: selectedIds } : {}),
       })
       setResults(data.results); setActualMode(data.mode)
     } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
-  return <Modal title="在资料和笔记中搜索" subtitle="搜索限定在当前笔记本；搜索到的笔记不会自动加入对话。" onClose={onClose} wide>
+  return <Modal title="搜索当前笔记本" subtitle="默认搜索已选资料和本笔记本的笔记，不含洞见；搜索结果不会自动加入对话。" onClose={onClose} wide>
     <div className="modal-body search-dialog">
       <form onSubmit={search}>
         <div className="search-input-row"><Search size={19} /><input autoFocus aria-label="搜索关键词" value={query} onChange={e => setQuery(e.target.value)} placeholder="输入关键词、术语或一个问题…" /><button className="button primary" disabled={busy || !query.trim()}>{busy ? <Spinner /> : '搜索'}</button></div>
         <div className="search-options">
-          <label className="check-label"><input type="checkbox" disabled={busy} checked={onlySelected} onChange={e => setOnlySelected(e.target.checked)} />仅搜索已选资料（{selectedIds.length}）</label>
-          <label className="check-label"><input type="checkbox" disabled={busy} checked={includeNotes} onChange={e => setIncludeNotes(e.target.checked)} />包含笔记</label>
-          <label><span className="sr-only">检索方式</span><select disabled={busy} value={mode} onChange={e => setMode(e.target.value as 'text' | 'hybrid')}><option value="hybrid">混合检索</option><option value="text">文本检索</option></select></label>
+          <label className="check-label"><input type="checkbox" disabled={busy} checked={onlySelected} onChange={e => { setOnlySelected(e.target.checked); clearResults() }} />仅搜索已选资料（{selectedIds.length}）</label>
+          <label className="check-label"><input type="checkbox" disabled={busy} checked={includeNotes} onChange={e => { setIncludeNotes(e.target.checked); clearResults() }} />包含笔记</label>
+          <label className="check-label"><input type="checkbox" disabled={busy} checked={includeInsights} onChange={e => { setIncludeInsights(e.target.checked); if (e.target.checked) setMode('text'); clearResults() }} />包含洞见（仅文本）</label>
+          <label><span className="sr-only">检索方式</span><select disabled={busy} value={mode} onChange={e => { const next = e.target.value as 'text' | 'hybrid'; setMode(next); if (next === 'hybrid') setIncludeInsights(false); clearResults() }}><option value="hybrid">混合检索</option><option value="text">文本检索</option></select></label>
         </div>
+        {includeInsights && <p className="form-hint">洞见随资料筛选范围检索，不参与混合检索或对话。</p>}
       </form>
       {error && <ErrorBox>{error}</ErrorBox>}
       {actualMode && searchFallback[actualMode] && <p className="search-fallback">{searchFallback[actualMode]}</p>}
-      {actualMode && <p className="search-summary">找到 {results?.length || 0} 个相关片段<span>{actualMode === 'hybrid' ? '混合检索' : '文本检索'}{includeNotes && actualMode === 'hybrid' && ' · 笔记使用文本匹配'}</span></p>}
+      {actualMode && <p className="search-summary">找到 {results?.length || 0} 条结果<span>{actualMode === 'hybrid' ? '混合检索' : '文本检索'}{includeNotes && actualMode === 'hybrid' && ' · 笔记使用文本匹配'}</span></p>}
       <div className="search-results">{results === null ? <div className="search-empty"><Search size={27} strokeWidth={1.4} /><p>从一个关键词开始，找到原文中的证据。</p></div>
-        : !results.length ? <div className="search-empty"><FolderOpen size={27} strokeWidth={1.4} /><h3>没有找到相关片段</h3><p>试试不同的关键词，或扩大本笔记本内的搜索范围。</p></div>
+        : !results.length ? <div className="search-empty"><FolderOpen size={27} strokeWidth={1.4} /><h3>没有找到相关结果</h3><p>试试不同的关键词，或扩大本笔记本内的搜索范围。</p></div>
           : results.map(item => <button className="search-result" key={item.id} onClick={() => onOpen(item)}>
-            <div><FileText size={15} /><strong>{item.kind === 'note' ? item.note_title : item.source_title}</strong>{item.kind === 'note' ? <span>笔记</span> : item.page !== null && <span>第 {item.page} 页</span>}</div>
-            <p>{item.content}</p><small>{item.kind === 'note' ? '打开笔记' : '查看原文'}<ChevronRight size={12} /></small>
+            <div><FileText size={15} /><strong>{item.kind === 'insight' ? item.insight_title : item.kind === 'note' ? item.note_title : item.source_title}</strong>
+              <span>{item.kind === 'insight' ? '洞见' : item.kind === 'note' ? '笔记' : `资料片段${item.page !== null ? ` · 第 ${item.page} 页` : ''}`}</span></div>
+            {item.kind === 'insight' && <div>来源：{item.source_title}</div>}
+            <p>{item.content}</p><small>{item.kind === 'insight' ? '打开原洞见' : item.kind === 'note' ? '打开笔记' : '查看原文'}<ChevronRight size={12} /></small>
           </button>)}</div>
     </div>
   </Modal>

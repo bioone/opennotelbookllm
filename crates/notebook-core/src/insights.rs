@@ -1,5 +1,7 @@
 //! Transform one explicitly linked source into a persistent, source-owned insight.
-use crate::{ApiError, AppState, Result, id, now, optional_text, providers, required, store};
+use crate::{
+    ApiError, AppState, Result, id, now, optional_text, providers, required, retrieval, store,
+};
 use axum::{
     Json,
     extract::{Path, State},
@@ -8,6 +10,7 @@ use axum::{
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use tokio::sync::oneshot;
 
 pub(crate) const MAX_PER_SOURCE: usize = 1000;
@@ -102,6 +105,70 @@ pub(crate) fn for_source(db: &Connection, source_id: &str) -> Result<Vec<Insight
     Ok(query
         .query_map([source_id], row)?
         .collect::<std::result::Result<_, _>>()?)
+}
+
+pub(crate) struct SearchOrigin {
+    insight_id: String,
+    source_title: String,
+}
+
+impl SearchOrigin {
+    pub(crate) fn hit(&self, chunk: &retrieval::Chunk) -> Value {
+        json!({"kind":"insight","id":self.insight_id,"insight_id":self.insight_id,
+            "insight_title":chunk.source_title,"source_id":chunk.source_id,
+            "source_title":self.source_title,"content":chunk.content,"score":chunk.score})
+    }
+}
+
+/// Search only: do not add insight passages to chat context or vector lookup.
+/// The caller has already validated the notebook and source selection with scoped_chunks.
+pub(crate) fn append_search_candidates(
+    db: &Connection,
+    notebook_id: &str,
+    selection: Option<&[String]>,
+    query: &str,
+    chunks: &mut Vec<retrieval::Chunk>,
+) -> Result<HashMap<String, SearchOrigin>> {
+    let mut origins = HashMap::new();
+    if selection.is_some_and(|ids| ids.is_empty()) || retrieval::tokens(query).is_empty() {
+        return Ok(origins);
+    }
+    let selected_json = selection.map(serde_json::to_string).transpose()?;
+    let mut statement = db.prepare(
+        "SELECT i.id,s.id,i.title,s.title,i.content
+         FROM notebook_sources ns JOIN sources s ON s.id=ns.source_id
+         JOIN source_insights i ON i.source_id=s.id
+         WHERE ns.notebook_id=?1 AND (?2 IS NULL OR s.id IN (SELECT value FROM json_each(?2)))",
+    )?;
+    let mut rows = statement.query(params![notebook_id, selected_json])?;
+    while let Some(row) = rows.next()? {
+        let insight_id: String = row.get(0)?;
+        let source_id: String = row.get(1)?;
+        let title: String = row.get(2)?;
+        let page = store::Page {
+            page: None,
+            text: row.get(4)?,
+        };
+        let mut passages = retrieval::chunk_pages(&source_id, &title, &[page]);
+        for passage in &mut passages {
+            // Break equal-score ties by original position rather than a generated UUID.
+            passage.id = format!("{:010}", passage.ordinal);
+        }
+        // Return at most one bounded excerpt per insight. A long insight must not
+        // fill the result limit with repeated hits for its title or overlaps.
+        if let Some(mut best) = retrieval::bm25(&passages, query, 1).pop() {
+            best.id = format!("insight:{insight_id}");
+            origins.insert(
+                best.id.clone(),
+                SearchOrigin {
+                    insight_id,
+                    source_title: row.get(3)?,
+                },
+            );
+            chunks.push(best);
+        }
+    }
+    Ok(origins)
 }
 
 fn insert(db: &Connection, insight: &Insight) -> Result<()> {
