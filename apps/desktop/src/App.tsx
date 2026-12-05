@@ -377,7 +377,7 @@ export default function App() {
   return <div className="app-shell">
     <aside className="sidebar" aria-label="笔记本导航">
       <div className="brand"><div className="brand-symbol"><BookOpen size={23} strokeWidth={1.6} /></div><div className="brand-text"><strong>Open Notebook</strong><span>你的个人研究空间</span></div></div>
-      <button className="new-notebook" onClick={() => setModal({ type: 'notebook' })} disabled={Boolean(fatal) || booting}><Plus size={17} /><span>新建笔记本</span></button>
+      <button className="new-notebook" aria-label="新建笔记本" title="新建笔记本" onClick={() => setModal({ type: 'notebook' })} disabled={Boolean(fatal) || booting}><Plus size={17} /><span>新建笔记本</span></button>
       <button className={`sidebar-action library-nav ${library ? 'active' : ''}`} aria-label="打开全局资料库" aria-current={library ? 'page' : undefined} onClick={() => setLibrary({})} disabled={Boolean(fatal) || booting}><FolderOpen size={17} /><span>全局资料库</span></button>
       <div className="nav-section-heading"><span>{showArchived ? '已归档' : '我的笔记本'}</span><span>{visibleNotebooks.length}</span></div>
       <nav className="notebook-nav">{visibleNotebooks.map(notebook => <button key={notebook.id} title={notebook.name} className={`notebook-nav-item ${!library && notebook.id === activeId ? 'active' : ''}`} onClick={() => { setActiveId(notebook.id); setLibrary(null) }} aria-current={!library && notebook.id === activeId ? 'page' : undefined}>

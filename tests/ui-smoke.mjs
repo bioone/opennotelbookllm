@@ -475,7 +475,15 @@ try {
     const title = 'P05 独立资料生命周期'
     const originalBook = await page.locator('.notebook-nav-item.active').getAttribute('title')
     const second = 'P05 第二笔记本'
-    await page.getByRole('button', { name: '新建笔记本' }).click()
+    const window = await app.browserWindow(page)
+    const [width, height] = await window.evaluate(win => win.getContentSize())
+    try {
+      await window.evaluate((win, height) => win.setContentSize(1100, height), height)
+      await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 5000 })
+      await page.getByRole('button', { name: '新建笔记本', exact: true }).click({ timeout: 5000 })
+    } finally {
+      await window.evaluate((win, size) => win.setContentSize(...size), [width, height])
+    }
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox').first().fill(second)
     await dialog.getByRole('button', { name: '创建笔记本', exact: true }).click()
