@@ -1,6 +1,7 @@
 //! Native Open Notebook desktop service. No Python or external database runtime.
 pub mod api;
 mod evidence;
+mod insights;
 pub mod providers;
 pub mod retrieval;
 pub mod store;

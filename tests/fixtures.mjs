@@ -16,7 +16,7 @@ export async function startCore(existingDirectory) {
   return {core,dataDir,cleanup:async()=>{await core.stop();if(!existingDirectory)await rm(dataDir,{recursive:true,force:true})}}
 }
 
-export async function mockProvider({ reply, beforeEmbed } = {}) {
+export async function mockProvider({ reply, beforeEmbed, finishReason } = {}) {
   const calls=[]
   const server=createServer(async(req,res)=>{
     try {
@@ -34,7 +34,7 @@ export async function mockProvider({ reply, beforeEmbed } = {}) {
         res.end(JSON.stringify({data:body.input.map((text,index)=>({index,embedding:embedding(text)}))}))
       } else {
         const content = reply ? await reply(body) : String(latest).includes('BAD_CITATION') ? 'This citation is invalid [999].' : '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
-        res.end(JSON.stringify({choices:[{message:{role:'assistant',content}}],usage:{prompt_tokens:100,completion_tokens:30}}))
+        res.end(JSON.stringify({choices:[{message:{role:'assistant',content},finish_reason:finishReason}],usage:{prompt_tokens:100,completion_tokens:30}}))
       }
     } catch {res.writeHead(400);res.end('{}')}
   })

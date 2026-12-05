@@ -13,6 +13,9 @@ const rules = [
   ['POST', `^/api/transformations/${ID}/run$`],
   ['POST', `^/api/notebooks/${ID}/sources/${ID}$`],
   ['DELETE', `^/api/notebooks/${ID}/sources/${ID}$`],
+  ['GET', `^/api/notebooks/${ID}/sources/${ID}/insights(?:/${ID})?$`],
+  ['POST', `^/api/notebooks/${ID}/sources/${ID}/insights(?:/${ID}/save-as-note)?$`],
+  ['DELETE', `^/api/notebooks/${ID}/sources/${ID}/insights/${ID}$`],
 ].map(([method, path]) => [method, new RegExp(path)])
 
 function validateRequest(method, path, body) {

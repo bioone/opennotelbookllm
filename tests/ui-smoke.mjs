@@ -11,10 +11,30 @@ const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
 await mkdir(output,{recursive:true})
 const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
-const provider=await mockProvider()
+let pausedInsight
+const provider=await mockProvider({ reply: async body => {
+  if (body.messages[0].content.includes('你是资料分析助手')) {
+    await pausedInsight?.promise
+    return '## 观察摘要\n这份资料给出了复核条件。'
+  }
+  return '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
+} })
 const records=[]
 let app,page
 async function step(name,work){await work();records.push({name,status:'passed'});console.log(`PASS ${name}`)}
+async function withoutWorkspaceRefresh(work) {
+  // Inject a read failure at the IPC boundary without replacing the renderer, core, or mutations.
+  await app.evaluate((_electron, entry) => {
+    const { CoreProcess } = process.getBuiltinModule('module').createRequire(entry)('./core-process.cjs')
+    const request = CoreProcess.prototype.request
+    CoreProcess.prototype.request = function (method, url, ...args) {
+      if (method === 'GET' && url.endsWith('/workspace')) throw new Error('测试：工作区暂时无法刷新')
+      return request.call(this, method, url, ...args)
+    }
+    globalThis.restoreWorkspaceRequestForTest = () => { CoreProcess.prototype.request = request }
+  }, path.join(root, 'apps/desktop/electron/main.cjs'))
+  try { await work() } finally { await app.evaluate(() => { globalThis.restoreWorkspaceRequestForTest(); delete globalThis.restoreWorkspaceRequestForTest }) }
+}
 try {
   const seed=await startCore(dataDir)
   await seed.core.request('POST','/api/providers',{name:'验收模型（本地测试服务）',kind:'openai',base_url:provider.base_url,chat_model:'fixture-chat',embedding_model:'fixture-embed',is_default:true})
@@ -147,6 +167,50 @@ try {
     await reference.click()
     assert.equal(await snapshot.innerText(), original)
     await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
+
+  await step('Copies an insight once even if the workspace refresh fails', async () => {
+    await page.locator('.source-open').filter({ hasText: '模型评估记录.md' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '洞见', exact: true }).click({ timeout: 5_000 })
+    await dialog.getByRole('button', { name: '生成洞见', exact: true }).click()
+    await dialog.locator('summary').filter({ hasText: '摘要' }).click({ timeout: 12_000 })
+    await dialog.getByRole('heading', { name: '观察摘要', exact: true }).waitFor()
+    await withoutWorkspaceRefresh(async () => {
+      await dialog.getByRole('button', { name: '保存为笔记', exact: true }).click()
+      await dialog.getByText('已保存到当前笔记本。', { exact: true }).waitFor()
+      await page.locator('.notes-list .note-card').filter({ hasText: '观察摘要' }).waitFor({ timeout: 5_000 })
+      assert.equal(await dialog.getByRole('alert').count(), 0)
+    })
+    await dialog.getByRole('button', { name: '删除洞见', exact: true }).click()
+    await dialog.getByRole('button', { name: '确认删除洞见', exact: true }).click()
+    await dialog.getByText('这份资料还没有洞见。', { exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    await page.locator('.notes-list .note-card').filter({ hasText: '观察摘要' }).waitFor()
+  })
+
+  await step('Tracks an accepted insight across reopening and cancels it despite workspace refresh failure', async () => {
+    const source = page.locator('.source-open').filter({ hasText: '双页研究资料.pdf' })
+    await source.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '洞见', exact: true }).click()
+    pausedInsight = Promise.withResolvers()
+    try {
+      await withoutWorkspaceRefresh(async () => {
+        await dialog.getByRole('button', { name: '生成洞见', exact: true }).click()
+        const cancel = dialog.getByRole('button', { name: '取消洞见任务', exact: true })
+        await cancel.waitFor({ timeout: 5_000 })
+        await dialog.getByText('正在生成洞见…', { exact: true }).waitFor({ timeout: 5_000 })
+        await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+        await source.click()
+        await dialog.getByRole('button', { name: '洞见', exact: true }).click()
+        await cancel.waitFor({ timeout: 5_000 })
+        await cancel.click()
+        await dialog.getByText('洞见任务已取消。', { exact: true }).waitFor({ timeout: 5_000 })
+        assert.equal(await dialog.locator('summary').count(), 0)
+      })
+    } finally { pausedInsight.resolve(); pausedInsight = undefined }
+    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
   })
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{

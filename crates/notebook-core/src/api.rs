@@ -1,6 +1,6 @@
 use crate::{
-    ApiError, AppState, Result, evidence, id, now, optional_text, providers, required, retrieval,
-    source_selection, store, transfer,
+    ApiError, AppState, Result, evidence, id, insights, now, optional_text, providers, required,
+    retrieval, source_selection, store, transfer,
 };
 use axum::{
     Json, Router,
@@ -10,7 +10,7 @@ use axum::{
     response::Response,
     routing::{delete, get, post},
 };
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
@@ -31,6 +31,18 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sources", post(create_source))
         .route("/api/sources/{id}", get(source_detail))
         .route("/api/sources/{id}/embed", post(embed_source))
+        .route(
+            "/api/notebooks/{notebook_id}/sources/{source_id}/insights",
+            get(insights::list).post(insights::start),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/sources/{source_id}/insights/{insight_id}",
+            get(insights::get).delete(insights::remove),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/sources/{source_id}/insights/{insight_id}/save-as-note",
+            post(insights::save_as_note),
+        )
         .route("/api/search", post(search))
         .route("/api/notes", post(create_note))
         .route(
@@ -247,12 +259,22 @@ async fn unlink_source(
 ) -> Result<Json<Value>> {
     state
         .db(move |db| {
-            store::notebook(db, &notebook_id)?;
-            db.execute(
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            store::notebook(&tx, &notebook_id)?;
+            let removed = tx.execute(
                 "DELETE FROM notebook_sources WHERE notebook_id=?1 AND source_id=?2",
                 params![notebook_id, source_id],
             )?;
-            store::touch(db, &notebook_id)?;
+            if removed != 0 {
+                tx.execute(
+                    "UPDATE jobs SET status='cancelled',error='资料已从笔记本移除',updated_at=?1
+                     WHERE notebook_id=?2 AND source_id=?3 AND kind='insight'
+                     AND status IN ('queued','running')",
+                    params![now(), notebook_id, source_id],
+                )?;
+            }
+            store::touch(&tx, &notebook_id)?;
+            tx.commit()?;
             Ok(())
         })
         .await?;

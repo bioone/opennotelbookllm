@@ -13,6 +13,7 @@ export type Message = { id: string; session_id: string; role: 'user' | 'assistan
 export type Provider = { id: string; name: string; kind: 'openai' | 'anthropic' | 'ollama'; base_url: string; chat_model: string; embedding_model: string; has_key: boolean; is_default: boolean }
 export type Job = { id: string; kind: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'; error: string | null; source_id: string | null; notebook_id: string | null; created_at: string; updated_at: string }
 export type Transformation = { id: string; name: string; prompt: string }
+export type SourceInsight = { id: string; source_id: string; title: string; content: string; created_at: string }
 export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[] }
 export type SourceDetail = { source: Source; content: string; chunks: Chunk[] }
 export type Runtime = { state: 'ready' | 'error' | 'starting'; version: string; error?: string; key_storage: 'encrypted' | 'memory' }

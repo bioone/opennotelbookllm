@@ -28,6 +28,7 @@ type Citation = SourceCitation | NoteCitation;
 type Message = { id:string; session_id:string; role:'user'|'assistant'; content:string; citations:Citation[]; created_at:string };
 type Provider = { id:string; name:string; kind:'openai'|'anthropic'|'ollama'; base_url:string; chat_model:string; embedding_model:string; has_key:boolean; is_default:boolean };
 type Job = { id:string; kind:string; status:'queued'|'running'|'completed'|'failed'|'cancelled'; error:string|null; source_id:string|null; notebook_id:string|null; created_at:string; updated_at:string };
+type SourceInsight = { id:string; source_id:string; title:string; content:string; created_at:string };
 type Transformation = { id:string; name:string; prompt:string };
 ```
 
@@ -58,8 +59,9 @@ type Transformation = { id:string; name:string; prompt:string };
 - GET /api/transformations → `Transformation[]` (summary, study guide, compare + custom).
 - POST /api/transformations `{name,prompt}` → `Transformation`
 - POST /api/transformations/:id/run `{notebook_id,source_ids?:string[],provider_id?}` → `Note` (persist only on success; budgeted selected context).
-- GET /api/notebooks/:id/export → JSON `{format:'open-notebook-rs',version:2,notebook,sources:[{source,content,chunks}],notes,sessions:[{session,messages}]}`; exclude credentials, vectors and private prompt-scope metadata. Restore rewrites existing IDs; if a cited note is absent, its excerpt is retained without a live link. Identical sources may be reused, and `linked:false` historical evidence does not broaden retrieval scope. Export cap 240 MiB, import cap 256 MiB.
-- POST /api/import `{bundle:object}` → `Notebook`; accepts native v1 and v2 bundles, not the upstream backup format. Restored history remains readable, but is not reused automatically in prompts.
+- For the scope `/api/notebooks/:notebook_id/sources/:source_id/insights`, `GET` returns `SourceInsight[]`; `POST {transformation_id,provider_id?}` returns a `Job` with HTTP 202. The linked source must be ready to generate, with title plus full extracted text up to 50,000 Unicode characters. `GET` and `DELETE` on `/:insight_id` read or delete that source's insight. `POST /:insight_id/save-as-note` copies it to the requesting notebook without changing the shared insight. Every operation verifies the source link. Removing that link cancels its queued or running insight task, even if the source is linked again later. Cancelling discards late results; it does not retract a model request already sent. Accepted background work outlives the original request.
+- GET /api/notebooks/:id/export → JSON `{format:'open-notebook-rs',version:2|3,notebook,sources:[{source,content,chunks,insights?}],notes,sessions:[{session,messages}]}`; v3 carries insights from currently linked sources. Excludes credentials, vectors and private prompt-scope metadata. Restoring the same insight ID on the same exact source deduplicates identical content and rejects conflicts. Missing cited notes retain their excerpt without a live link, and `linked:false` historical evidence does not broaden scope. Export cap 240 MiB, import cap 256 MiB.
+- POST /api/import `{bundle:object}` → `Notebook`; accepts native v1, v2 and v3 bundles, not the upstream backup format. Restored history remains readable, but is not reused automatically in prompts.
 
 ## Desktop bridge
 

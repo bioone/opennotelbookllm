@@ -29,17 +29,21 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
     match version {
         1 => tx.execute_batch(
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
-            CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);
-            UPDATE schema_meta SET version=2;",
+            CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2 => {}
+        2 | 3 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
             ));
         }
     }
-    tx.execute("UPDATE jobs SET status='failed',error='应用上次退出时任务尚未完成；请手动重新建立索引',updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
+    if version < 3 {
+        tx.execute_batch("CREATE TABLE source_insights(id TEXT PRIMARY KEY,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,title TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL);
+            CREATE INDEX idx_insights_source ON source_insights(source_id,created_at);
+            UPDATE schema_meta SET version=3;")?;
+    }
+    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='insight' THEN '应用上次退出时洞见尚未完成；请重新生成' ELSE '应用上次退出时任务尚未完成；请手动重新建立索引' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     for (name, prompt) in [
         (
             "摘要",

@@ -1,4 +1,4 @@
-use crate::{ApiError, Result, id, now, optional_text, required, retrieval, store};
+use crate::{ApiError, Result, id, insights, now, optional_text, required, retrieval, store};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -27,6 +27,7 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
     let mut ids = all_sources.into_iter().collect::<Vec<_>>();
     ids.sort();
     let mut sources = vec![];
+    let mut version = 2;
     for source_id in ids {
         let mut detail = store::source_detail(db, &source_id)?;
         let raw: String =
@@ -37,13 +38,18 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         detail["linked"] = json!(linked.contains(&source_id));
         // A backup of one notebook must not reveal IDs of other notebooks sharing a source.
         detail["source"]["notebook_ids"] = if linked.contains(&source_id) {
+            let entries = insights::for_source(db, &source_id)?;
+            if !entries.is_empty() {
+                detail["insights"] = json!(entries);
+                version = 3;
+            }
             json!([notebook_id])
         } else {
             json!([])
         };
         sources.push(detail);
     }
-    let result = json!({"format":"open-notebook-rs","version":2,"notebook":notebook,"sources":sources,"notes":store::list_notes(db,notebook_id)?,"sessions":sessions});
+    let result = json!({"format":"open-notebook-rs","version":version,"notebook":notebook,"sources":sources,"notes":store::list_notes(db,notebook_id)?,"sessions":sessions});
     if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
         return Err(ApiError::validation(
             "备份超过本版 240 MB 导出上限，请将笔记本资料分组导出",
@@ -65,10 +71,10 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Import is one transaction. New IDs avoid collisions; exact source duplicates are safely relinked.
 /// Source citations match a real chunk. Note citations retain their immutable excerpt even after edits or deletion.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
-    let version = bundle["version"].as_u64();
-    if bundle["format"] != "open-notebook-rs" || !matches!(version, Some(1 | 2)) {
+    let version = bundle["version"].as_u64().unwrap_or(0);
+    if bundle["format"] != "open-notebook-rs" || !(1..=3).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1/v2 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1/v2/v3 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -94,12 +100,13 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     )?;
     let mut chunk_map = HashMap::<String, crate::retrieval::Chunk>::new();
     let mut old_sources = HashSet::new();
+    let mut old_insights = HashSet::new();
     let mut linked_new = HashSet::new();
     let mut unlinked_new = HashSet::new();
     for item in sources {
         let source = &item["source"];
         let old_id = required(source, "id", 100)?;
-        if !old_sources.insert(old_id) {
+        if !old_sources.insert(old_id.clone()) {
             return Err(ApiError::validation("导入文件包含重复资料 ID"));
         }
         let title = required(source, "title", 500)?;
@@ -133,6 +140,17 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             linked_new.insert(new_source_id.clone());
         } else {
             unlinked_new.insert(new_source_id.clone());
+        }
+        if item.get("insights").is_some() {
+            if version < 3 || !linked {
+                return Err(ApiError::validation("洞见仅可随 v3 备份中已关联的资料导入"));
+            }
+            for entry in array(item, "insights", insights::MAX_PER_SOURCE)? {
+                let entry_id = insights::restore(&tx, &old_id, &new_source_id, entry)?;
+                if !old_insights.insert(entry_id) {
+                    return Err(ApiError::validation("导入文件包含重复洞见 ID"));
+                }
+            }
         }
         let actual = store::source_chunks(&tx, &new_source_id)?;
         let old_chunks = array(item, "chunks", 100_000)?;
@@ -174,7 +192,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             return Err(ApiError::validation("导入笔记类型无效"));
         }
         let created = store::create_note(&tx, notebook_id, &title, &content, &kind)?;
-        if version == Some(2) {
+        if version >= 2 {
             let old_id = required(note, "id", 100)?;
             let new_id = required(&created, "id", 100)?;
             if note_map.insert(old_id, new_id).is_some() {
@@ -205,7 +223,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                     .filter(|n| *n > 0)
                     .ok_or_else(|| ApiError::validation("引用编号无效"))?;
                 if citation["kind"] == "note" {
-                    if version != Some(2) {
+                    if version < 2 {
                         return Err(ApiError::validation("v1 备份不支持笔记引用"));
                     }
                     rewritten.push(restore_note_citation(citation, label, &note_map)?);

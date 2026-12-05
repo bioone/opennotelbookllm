@@ -1,0 +1,163 @@
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { errorMessage, request } from './api'
+import type { Job, Note, SourceInsight, Transformation } from './types'
+
+type Props = {
+  notebookId: string
+  sourceId: string
+  providerId: string
+  templates: Transformation[]
+  workspaceJob?: Job
+  refreshWorkspace: (notebookId: string) => Promise<void>
+  onJobChanged: (job: Job) => void
+  onNoteSaved: (note: Note) => void
+  renderMarkdown: (text: string) => ReactNode
+}
+
+const statusText: Record<Job['status'], string> = {
+  queued: '洞见任务等待中…',
+  running: '正在生成洞见…',
+  completed: '洞见已生成。',
+  failed: '洞见生成失败。',
+  cancelled: '洞见任务已取消。',
+}
+
+const statusOrder: Record<Job['status'], number> = { queued: 0, running: 1, completed: 2, failed: 2, cancelled: 2 }
+const isPending = (job: Job) => job.status === 'queued' || job.status === 'running'
+
+function advanceJob(current?: Job, next?: Job) {
+  if (!current || !next) return current ?? next
+  if (current.id !== next.id) return next.created_at > current.created_at ? next : current
+  // A workspace snapshot or a late poll must not roll back this job's status.
+  return statusOrder[next.status] > statusOrder[current.status] ? next : current
+}
+
+export function SourceInsights({ notebookId, sourceId, providerId, templates, workspaceJob, refreshWorkspace, onJobChanged, onNoteSaved, renderMarkdown }: Props) {
+  const path = `/api/notebooks/${notebookId}/sources/${sourceId}/insights`
+  const [items, setItems] = useState<SourceInsight[] | null>(null)
+  const [template, setTemplate] = useState('')
+  const [revision, setRevision] = useState(0)
+  const [loadError, setLoadError] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [job, setJob] = useState(workspaceJob)
+  const templateId = templates.some(item => item.id === template) ? template : templates[0]?.id || ''
+  const activeJobId = job && isPending(job) ? job.id : undefined
+  const running = Boolean(activeJobId)
+  const completedJobId = job?.status === 'completed' ? job.id : undefined
+  const syncStudio = useCallback(() => {
+    // The studio summary is best-effort; this panel tracks the job directly.
+    void refreshWorkspace(notebookId).catch(() => {})
+  }, [notebookId, refreshWorkspace])
+
+  useEffect(() => {
+    setJob(current => advanceJob(current, workspaceJob))
+  }, [workspaceJob])
+
+  useEffect(() => {
+    if (!activeJobId) return
+    let stopped = false
+    async function poll() {
+      try {
+        const next = await request<Job>('GET', `/api/jobs/${activeJobId}`)
+        if (stopped) return
+        setJob(current => current?.id === activeJobId ? advanceJob(current, next) : current)
+        if (!isPending(next)) {
+          onJobChanged(next)
+          syncStudio()
+          return
+        }
+      } catch { /* Keep the last known status and retry a transient read failure. */ }
+      if (!stopped) timer = setTimeout(poll, 1000)
+    }
+    let timer = setTimeout(poll, 0)
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [activeJobId, onJobChanged, syncStudio])
+
+  useEffect(() => {
+    let cancelled = false
+    request<SourceInsight[]>('GET', path).then(entries => {
+      if (!cancelled) { setItems(entries); setLoadError('') }
+    }).catch(cause => { if (!cancelled) setLoadError(errorMessage(cause)) })
+    return () => { cancelled = true }
+  }, [path, revision, completedJobId])
+
+  async function perform(action: () => Promise<void>) {
+    if (busy) return
+    setBusy(true); setError(''); setNotice('')
+    try { await action() }
+    catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+
+  function generate(event: FormEvent) {
+    event.preventDefault()
+    if (!templateId || !providerId || running) return
+    void perform(async () => {
+      const accepted = await request<Job>('POST', path, { transformation_id: templateId, provider_id: providerId })
+      setJob(accepted)
+      onJobChanged(accepted)
+      setNotice('洞见任务已提交。')
+      syncStudio()
+    })
+  }
+
+  function cancelJob(jobId: string) {
+    void perform(async () => {
+      const next = await request<Job>('POST', `/api/jobs/${jobId}/cancel`, {})
+      setJob(current => current?.id === jobId ? next : current)
+      onJobChanged(next)
+      syncStudio()
+    })
+  }
+
+  function saveAsNote(insight: SourceInsight) {
+    void perform(async () => {
+      const note = await request<Note>('POST', `${path}/${insight.id}/save-as-note`, {})
+      onNoteSaved(note)
+      setNotice('已保存到当前笔记本。')
+    })
+  }
+
+  function remove(insight: SourceInsight) {
+    void perform(async () => {
+      await request('DELETE', `${path}/${insight.id}`)
+      setDeleting(null)
+      setItems(items => items?.filter(item => item.id !== insight.id) ?? null)
+      setRevision(value => value + 1)
+    })
+  }
+
+  return <div className="reader-content insight-panel">
+    <form className="insight-form" onSubmit={generate}>
+      <label>分析模板<select value={templateId} onChange={event => setTemplate(event.target.value)} disabled={busy || running || !templates.length}>
+        {!templates.length && <option value="">没有可用模板</option>}
+        {templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      <button className="button primary" disabled={busy || running || !templateId || !providerId}>生成洞见</button>
+    </form>
+    <p className="form-hint">生成时只把本页资料的原文交给当前模型。洞见随资料共享，不会自动保存为笔记。</p>
+    {!providerId && <p className="form-hint">请先在「模型与设置」中配置对话模型。</p>}
+    {job && <div className="insight-job"><span role="status">{statusText[job.status]}</span>{running && <button className="text-button" disabled={busy} onClick={() => cancelJob(job.id)}>取消洞见任务</button>}</div>}
+    {job?.error && <p className="error-box" role="alert">{job.error}</p>}
+    {notice && <p role="status" className="form-hint">{notice}</p>}
+    {error && <p className="error-box" role="alert">{error}</p>}
+    {loadError ? <div className="insight-job"><p className="error-box" role="alert">{loadError}</p><button className="text-button" onClick={() => setRevision(value => value + 1)}>重新读取</button></div>
+      : items === null ? <p className="form-hint">正在读取洞见…</p> : !items.length && <p className="form-hint">这份资料还没有洞见。</p>}
+    {items?.map(item => <details key={item.id} className="insight-entry">
+      <summary><strong>{item.title}</strong><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString('zh-CN')}</time></summary>
+      {renderMarkdown(item.content)}
+      <div className="insight-actions">
+        <button className="button secondary" disabled={busy} onClick={() => saveAsNote(item)}>保存为笔记</button>
+        <button className="text-button danger" disabled={busy} onClick={() => setDeleting(item.id)}>删除洞见</button>
+      </div>
+      {deleting === item.id && <div className="insight-confirm">
+        <p>同一资料在其他笔记本中的这条洞见也会删除。已保存的笔记不受影响。</p>
+        <button className="text-button" disabled={busy} onClick={() => setDeleting(null)}>返回</button>
+        <button className="button danger" disabled={busy} onClick={() => remove(item)}>确认删除洞见</button>
+      </div>}
+    </details>)}
+  </div>
+}

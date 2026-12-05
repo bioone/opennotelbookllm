@@ -129,6 +129,27 @@ pub async fn chat(
     system: &str,
     messages: &[Value],
 ) -> Result<(String, Value)> {
+    request_chat(state, provider, system, messages, false).await
+}
+
+pub(crate) async fn complete_text(
+    state: &AppState,
+    provider: &ProviderSnapshot,
+    system: &str,
+    messages: &[Value],
+) -> Result<String> {
+    Ok(request_chat(state, provider, system, messages, true)
+        .await?
+        .0)
+}
+
+async fn request_chat(
+    state: &AppState,
+    provider: &ProviderSnapshot,
+    system: &str,
+    messages: &[Value],
+    require_complete: bool,
+) -> Result<(String, Value)> {
     let secret = provider.secret.clone();
     let model = provider["chat_model"].as_str().unwrap_or_default();
     let kind = provider["kind"].as_str().unwrap_or_default();
@@ -159,6 +180,26 @@ pub async fn chat(
         _ => return Err(ApiError::validation("不支持此模型提供商类型")),
     };
     let response = json_response(request.send().await.map_err(transport_error)?).await?;
+    if require_complete {
+        if kind == "openai" && response["choices"][0]["finish_reason"] == "content_filter" {
+            return Err(ApiError::provider(
+                "模型服务的内容过滤中止了回答，未保存不完整的洞见",
+            ));
+        }
+        let truncated = match kind {
+            "anthropic" => matches!(
+                response["stop_reason"].as_str(),
+                Some("max_tokens" | "model_context_window_exceeded")
+            ),
+            "ollama" => response["done_reason"] == "length",
+            _ => response["choices"][0]["finish_reason"] == "length",
+        };
+        if truncated {
+            return Err(ApiError::provider(
+                "模型达到输出上限，未保存不完整的洞见；请缩短摘要要求或更换模型",
+            ));
+        }
+    }
     let content = match kind {
         "anthropic" => text_content(&response["content"]),
         "ollama" => text_content(&response["message"]["content"]),
