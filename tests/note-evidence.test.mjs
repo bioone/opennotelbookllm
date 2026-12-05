@@ -163,22 +163,28 @@ test('v2 backup round-trips a valid turn with more than 200 note citations', { t
   try {
     const request = (method, url, body) => app.core.request(method, url, body)
     await connect(request, provider)
-    const a = await request('POST', '/api/notebooks', { name: '密集引用' })
-    const ids = []
-    for (let i = 0; i < size; i++) {
-      const note = await request('POST', '/api/notes', { notebook_id: a.id, title: `笔记 ${i + 1}`, content: '观测证据' })
-      ids.push(note.id)
-    }
+    // Seed through the native bulk import transaction. The boundary under test is
+    // citation round-tripping, not 201 separate durable commits on the CI disk.
+    const a = await request('POST', '/api/import', { bundle: {
+      format: 'open-notebook-rs', version: 2, notebook: { name: '密集引用' }, sources: [], sessions: [],
+      notes: Array.from({ length: size }, (_, i) => ({ id: `seed-${i}`, title: `笔记 ${i + 1}`, content: '观测证据', kind: 'manual' })),
+    } })
+    const original = await request('GET', `/api/notebooks/${a.id}/workspace`)
+    const ids = original.notes.map(note => note.id)
+    assert.equal(new Set(ids).size, size)
     const session = await request('POST', '/api/sessions', { notebook_id: a.id, title: '证据汇总' })
     const result = await request('POST', '/api/chat', { session_id: session.id, message: '逐条引用观测', mode: 'context', source_ids: [], note_ids: ids })
     assert.equal(result.message.citations.length, size)
     const bundle = await request('GET', `/api/notebooks/${a.id}/export`)
+    assert.equal(bundle.version, 2)
     const restored = await request('POST', '/api/import', { bundle })
     const ws = await request('GET', `/api/notebooks/${restored.id}/workspace`)
     const history = await request('GET', `/api/sessions/${ws.sessions[0].id}`)
     const reloaded = history.messages[1].citations
     assert.equal(reloaded.length, size)
     const newIds = new Set(ws.notes.map(note => note.id))
+    assert.equal(newIds.size, size)
+    assert(ids.every(id => !newIds.has(id)))
     assert(reloaded.every(citation => newIds.has(citation.note_id) && citation.content === '观测证据'))
   } finally { await app.cleanup(); await provider.close() }
 })
