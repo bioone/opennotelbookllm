@@ -68,6 +68,19 @@ test('library IPC allows only encoded list filters and UUID-scoped mutations', (
   for (const [method, route] of [['PATCH', item], ['DELETE', item], ['POST', `${item}/reprocess`], ['POST', `${item}/notebooks`]]) {
     assert.doesNotThrow(() => validateRequest(method, route, method === 'DELETE' ? undefined : {}))
   }
+  assert.doesNotThrow(() => validateRequest('GET', `${item}/reprocess`))
+  assert.throws(() => validateRequest('GET', '/api/sources/other/reprocess'))
+})
+
+test('job IPC permits status, cancel and retry only at their exact native methods', () => {
+  const job = '/api/jobs/test-job'
+  assert.equal(validateRequest('GET', job), undefined)
+  for (const action of ['cancel', 'retry']) {
+    assert.equal(validateRequest('POST', `${job}/${action}`, {}), '{}')
+    assert.throws(() => validateRequest('GET', `${job}/${action}`))
+  }
+  assert.throws(() => validateRequest('POST', '/api/jobs/test-job%2fretry/retry', {}))
+  assert.throws(() => validateRequest('DELETE', job))
 })
 
 test('key vault persists only encrypted bytes, rehydrates, and removes deleted credentials', async () => {

@@ -137,7 +137,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         params![scope, message["id"].as_str().unwrap()],
     )
     .unwrap();
-    // Remove the v3–v7 additions to model a v2 workspace with its original rows.
+    // Remove the v3–v8 additions to model a v2 workspace with its original rows.
     db.execute_batch(
         "DROP TABLE source_chat_turns;
         DROP TABLE source_chat_sessions;
@@ -155,6 +155,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         ALTER TABLE sources DROP COLUMN updated_at;
         ALTER TABLE sources DROP COLUMN topics;
         ALTER TABLE sources DROP COLUMN evidence_revision;
+        DROP TABLE jobs;
         UPDATE schema_meta SET version=2;",
     )
     .unwrap();
@@ -164,7 +165,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         db.query_row("SELECT version FROM schema_meta", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
-        7
+        8
     );
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM source_insights", [], |row| row

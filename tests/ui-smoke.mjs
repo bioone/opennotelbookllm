@@ -12,8 +12,10 @@ const output=path.join(root,'test-output')
 await mkdir(output,{recursive:true})
 const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
 const primarySourceText = '验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。'
-let pausedInsight, nextInsightBody
-const provider=await mockProvider({ reply: async body => {
+let pausedInsight, nextInsightBody, failEmbedding = false
+const provider=await mockProvider({ beforeEmbed: () => {
+  if (failEmbedding) throw new Error('fixture: embedding failed')
+}, reply: async body => {
   if (body.messages.at(-1).content === 'PLAYGROUND_ONLY_INPUT') return '## 临时结果\n不会保存这段文字。'
   if (body.messages[0].content.includes('你是资料分析助手')) {
     await pausedInsight?.promise
@@ -43,6 +45,7 @@ async function withoutWorkspaceRefresh(work) {
 try {
   const seed=await startCore(dataDir)
   await seed.core.request('POST','/api/providers',{name:'验收模型（本地测试服务）',kind:'openai',base_url:provider.base_url,chat_model:'fixture-chat',embedding_model:'fixture-embed',is_default:true})
+
   const alternative = await seed.core.request('POST','/api/providers',{name:'试运行测试连接',kind:'openai',base_url:provider.base_url,chat_model:'fixture-transform'})
   await seed.core.stop()
   const args=[path.join(root,'tests/electron-harness.cjs')]
@@ -160,6 +163,23 @@ try {
     await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
   })
 
+  await step('Retries a failed semantic index even if workspace refresh is unavailable', async () => {
+    const action = page.getByRole('button', { name: '为 双页研究资料.pdf 建立语义索引', exact: true })
+    const previous = provider.calls.filter(call => call.path.endsWith('/embeddings')).length
+    failEmbedding = true
+    try {
+      await withoutWorkspaceRefresh(async () => {
+        await action.click()
+        const studio = page.getByRole('region', { name: '工作室' })
+        await studio.getByText(/模型服务 HTTP 400/).waitFor({ timeout: 5_000 })
+        failEmbedding = false
+        await studio.getByRole('button', { name: '重试语义索引', exact: true }).click({ timeout: 5_000 })
+        await studio.locator('.job-item.completed').filter({ hasText: '语义索引' }).waitFor({ timeout: 5_000 })
+      })
+      assert.equal(provider.calls.filter(call => call.path.endsWith('/embeddings')).length - previous, 2)
+    } finally { failEmbedding = false }
+  })
+
   await step('Answers via a configured provider, displays citations and opens their source text',async()=>{
     await page.getByRole('textbox',{name:'向资料提问'}).fill('抗体设计后，如何通过实验确认是否结合？')
     await page.getByRole('textbox',{name:'向资料提问'}).press('Enter')
@@ -244,6 +264,7 @@ try {
     await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
     await page.locator('.notes-list .note-card').filter({ hasText: '观察摘要' }).waitFor()
   })
+
 
   await step('Tracks an accepted insight across reopening and cancels it despite workspace refresh failure', async () => {
     const source = page.locator('.source-open').filter({ hasText: '双页研究资料.pdf' })
@@ -573,9 +594,10 @@ try {
     await dialog.getByRole('button', { name: '关闭窗口' }).click()
   })
 
-  await step('Shows a refresh failure while leaving the saved web copy readable', async () => {
+  await step('Reopens and retries a failed web refresh receipt while the saved copy stays readable', async () => {
     const title = 'P05 网页缓存验收'
     const text = 'Previous local web text remains readable.'
+    const before = provider.calls.length
     await page.evaluate(({ title, text }) => window.notebook.request('POST', '/api/sources', {
       title, kind: 'web', content: text, url: 'http://127.0.0.1:9/'
     }), { title, text })
@@ -590,11 +612,18 @@ try {
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('button', { name: '确认重新处理', exact: true }).click()
       await dialog.getByText(/不能访问本机或内网/).waitFor()
-      await dialog.getByRole('button', { name: '取消', exact: true }).click()
+      await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+      await row.getByRole('button', { name: '重新处理链接' }).click()
+      await dialog.getByRole('alert').filter({ hasText: '内网地址' }).waitFor()
+      const retry = dialog.getByRole('button', { name: '重试网页刷新', exact: true })
+      await retry.click()
+      await dialog.getByRole('alert').filter({ hasText: '内网地址' }).waitFor()
+      await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
       await row.getByRole('button', { name: title, exact: true }).click()
       await dialog.getByText(text, { exact: true }).waitFor()
       await dialog.getByRole('button', { name: '关闭窗口' }).click()
       assert(await page.locator('.source-library').evaluate(el => el.scrollWidth <= el.clientWidth))
+      assert.equal(provider.calls.length, before, 'public web refresh does not call a model')
     } finally {
       await window.evaluate((win, size) => win.setContentSize(...size), [width, height])
     }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, request } from './api'
+import { advanceJob, isPendingJob, jobStatus } from './job-status'
 import { templateProvider } from './TemplateManager'
 import type { Job, Note, Provider, SourceInsight, Transformation } from './types'
 
@@ -24,15 +25,6 @@ const statusText: Record<Job['status'], string> = {
   cancelled: '洞见任务已取消。',
 }
 
-const statusOrder: Record<Job['status'], number> = { queued: 0, running: 1, completed: 2, failed: 2, cancelled: 2 }
-const isPending = (job: Job) => job.status === 'queued' || job.status === 'running'
-
-function advanceJob(current?: Job, next?: Job) {
-  if (!current || !next) return current ?? next
-  if (current.id !== next.id) return next.created_at > current.created_at ? next : current
-  // A workspace snapshot or a late poll must not roll back this job's status.
-  return statusOrder[next.status] > statusOrder[current.status] ? next : current
-}
 
 export function SourceInsights({ notebookId, sourceId, initialInsightId, providers, templates, workspaceJob, refreshWorkspace, onJobChanged, onNoteSaved, renderMarkdown }: Props) {
   const path = `/api/notebooks/${notebookId}/sources/${sourceId}/insights`
@@ -48,7 +40,7 @@ export function SourceInsights({ notebookId, sourceId, initialInsightId, provide
   const [busy, setBusy] = useState(false)
   const [job, setJob] = useState(workspaceJob)
   const templateId = templates.some(item => item.id === template) ? template : templates[0]?.id || ''
-  const activeJobId = job && isPending(job) ? job.id : undefined
+  const activeJobId = job && isPendingJob(job) ? job.id : undefined
   const running = Boolean(activeJobId)
   const completedJobId = job?.status === 'completed' ? job.id : undefined
   const syncStudio = useCallback(() => {
@@ -68,7 +60,7 @@ export function SourceInsights({ notebookId, sourceId, initialInsightId, provide
         const next = await request<Job>('GET', `/api/jobs/${activeJobId}`)
         if (stopped) return
         setJob(current => current?.id === activeJobId ? advanceJob(current, next) : current)
-        if (!isPending(next)) {
+        if (!isPendingJob(next)) {
           onJobChanged(next)
           syncStudio()
           return
@@ -123,6 +115,15 @@ export function SourceInsights({ notebookId, sourceId, initialInsightId, provide
     })
   }
 
+  function retryJob(jobId: string) {
+    void perform(async () => {
+      const next = await request<Job>('POST', `/api/jobs/${jobId}/retry`, {})
+      setJob(next)
+      onJobChanged(next)
+      setNotice('洞见重试已提交。')
+    })
+  }
+
   function saveAsNote(insight: SourceInsight) {
     void perform(async () => {
       const note = await request<Note>('POST', `${path}/${insight.id}/save-as-note`, {})
@@ -153,7 +154,9 @@ export function SourceInsights({ notebookId, sourceId, initialInsightId, provide
     {model && <p className="form-hint">模型：{model.name} · {model.chat_model}</p>}
     {selectedTemplate && !model && <p className="form-hint">{selectedTemplate.provider_id ? '此模板的模型连接已删除，请在「管理分析模板」中更换。' : '请先在「模型与设置」中配置默认模型。'}</p>}
     {job && <div className="insight-job"><span role="status">{statusText[job.status]}</span>{running && <button className="text-button" disabled={busy} onClick={() => cancelJob(job.id)}>取消洞见任务</button>}</div>}
+    {job && (running || job.progress.total > 0) && <p className="form-hint">{jobStatus(job)}{job.progress.total > 0 ? ` · ${job.progress.done}/${job.progress.total} 个模板` : ''}</p>}
     {job?.error && <p className="error-box" role="alert">{job.error}</p>}
+    {job?.retryable && <div className="insight-job"><button className="text-button" disabled={busy} onClick={() => retryJob(job.id)}>重试洞见任务</button><small>重试会重新调用模型。</small></div>}
     {notice && <p role="status" className="form-hint">{notice}</p>}
     {error && <p className="error-box" role="alert">{error}</p>}
     {loadError ? <div className="insight-job"><p className="error-box" role="alert">{loadError}</p><button className="text-button" onClick={() => setRevision(value => value + 1)}>重新读取</button></div>

@@ -1,0 +1,605 @@
+//! Persistent receipts for source work. Only an explicit submission can start paid work.
+use crate::{
+    ApiError, AppState, Result, id, insights, now, optional_text, providers, required,
+    source_library, store,
+};
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::StatusCode,
+    routing::{get, post},
+};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::oneshot;
+
+type Accepted = (StatusCode, Json<Value>);
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/sources/{id}/embed", post(start_embed))
+        .route(
+            "/api/sources/{id}/reprocess",
+            get(latest_refresh).post(start_refresh),
+        )
+        .route("/api/jobs/{id}", get(detail))
+        .route("/api/jobs/{id}/cancel", post(cancel))
+        .route("/api/jobs/{id}/retry", post(retry))
+}
+
+pub(crate) fn migrate(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "ALTER TABLE jobs ADD COLUMN phase TEXT NOT NULL DEFAULT 'legacy';
+         ALTER TABLE jobs ADD COLUMN progress_done INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE jobs ADD COLUMN progress_total INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE jobs ADD COLUMN recipe TEXT;
+         ALTER TABLE jobs ADD COLUMN scope TEXT;
+         ALTER TABLE jobs ADD COLUMN result TEXT;
+         ALTER TABLE jobs ADD COLUMN retry_of TEXT REFERENCES jobs(id);
+         CREATE UNIQUE INDEX idx_jobs_retry ON jobs(retry_of) WHERE retry_of IS NOT NULL;
+         CREATE INDEX idx_jobs_source ON jobs(source_id,kind);
+         UPDATE schema_meta SET version=8;",
+    )?;
+    Ok(())
+}
+
+fn conflict(message: &str) -> ApiError {
+    ApiError {
+        status: StatusCode::CONFLICT,
+        code: "conflict",
+        message: message.into(),
+    }
+}
+
+#[derive(Clone)]
+struct Target {
+    source_id: String,
+    notebook_id: Option<String>,
+}
+
+impl Target {
+    fn scope(&self, db: &Connection) -> Result<String> {
+        let (hash, revision, link): (String, String, Option<String>) = db
+            .query_row(
+                "SELECT s.content_hash,s.evidence_revision,ns.chat_revision FROM sources s
+             LEFT JOIN notebook_sources ns ON ns.source_id=s.id AND ns.notebook_id=?2
+             WHERE s.id=?1 AND s.status='ready'",
+                params![self.source_id, self.notebook_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?
+            .ok_or_else(|| ApiError::missing("可用资料"))?;
+        if self.notebook_id.is_some() && link.is_none() {
+            return Err(ApiError::missing("当前笔记本中的资料"));
+        }
+        Ok(json!([hash, revision, link]).to_string())
+    }
+
+    fn verify(&self, db: &Connection, scope: &str) -> Result<()> {
+        if self.scope(db)? != scope {
+            return Err(conflict("资料正文、标题或关联已变化，请重新提交任务"));
+        }
+        Ok(())
+    }
+}
+
+// Persist only resolved IDs and options, never provider snapshots or request bodies.
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Recipe {
+    Embed {
+        provider_id: Option<String>,
+    },
+    Insight {
+        template_ids: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        provider_id: Option<String>,
+        provider_ids: Vec<String>,
+    },
+    Refresh,
+}
+
+enum Work {
+    Embed(providers::ProviderSnapshot),
+    Insight(insights::Runs),
+    Refresh(source_library::WebRevision),
+}
+
+impl Recipe {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Embed { .. } => "embed",
+            Self::Insight { .. } => "insight",
+            Self::Refresh => "refresh",
+        }
+    }
+
+    async fn prepare(&mut self, state: &AppState, target: &Target) -> Result<Work> {
+        match self {
+            Self::Embed { provider_id } => {
+                let provider = providers::snapshot(state, provider_id.clone()).await?;
+                if provider["embedding_model"]
+                    .as_str()
+                    .is_none_or(|m| m.trim().is_empty())
+                {
+                    return Err(ApiError::validation("请先为模型服务配置 embedding 模型"));
+                }
+                if provider["kind"] == "anthropic" {
+                    return Err(ApiError::validation(
+                        "Anthropic 不提供此 embedding 接口，请选择 OpenAI 兼容服务或 Ollama",
+                    ));
+                }
+                *provider_id = Some(resolved_provider_id(&provider)?);
+                Ok(Work::Embed(provider))
+            }
+            Self::Insight {
+                template_ids,
+                provider_id,
+                provider_ids,
+            } => {
+                let runs = insights::prepare(
+                    state,
+                    template_ids.clone(),
+                    provider_id.take(),
+                    provider_ids,
+                )
+                .await?;
+                *provider_ids = runs
+                    .iter()
+                    .map(|(_, provider)| resolved_provider_id(provider))
+                    .collect::<Result<_>>()?;
+                Ok(Work::Insight(runs))
+            }
+            Self::Refresh => {
+                let source = target.source_id.clone();
+                state
+                    .db(move |db| source_library::web_revision(db, &source))
+                    .await
+                    .map(Work::Refresh)
+            }
+        }
+    }
+}
+
+fn resolved_provider_id(provider: &providers::ProviderSnapshot) -> Result<String> {
+    provider["id"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| ApiError::internal("任务的模型连接缺少 ID"))
+}
+
+pub(crate) async fn submit_insight(
+    state: AppState,
+    notebook_id: String,
+    source_id: String,
+    template_ids: Vec<String>,
+    provider_id: Option<String>,
+) -> Result<Accepted> {
+    let target = Target {
+        source_id,
+        notebook_id: Some(notebook_id),
+    };
+    let recipe = Recipe::Insight {
+        template_ids,
+        provider_id,
+        provider_ids: Vec::new(),
+    };
+    submit(state, Submission::New(target, recipe)).await
+}
+
+async fn start_embed(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Accepted> {
+    let target = Target {
+        source_id,
+        notebook_id: Some(required(&body, "notebook_id", 100)?),
+    };
+    let recipe = Recipe::Embed {
+        provider_id: optional_text(&body, "provider_id", 100)?,
+    };
+    submit(state, Submission::New(target, recipe)).await
+}
+
+async fn start_refresh(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Accepted> {
+    if !body.as_object().is_some_and(serde_json::Map::is_empty) {
+        return Err(ApiError::validation("重新处理只使用已保存链接，不接受参数"));
+    }
+    let target = Target {
+        source_id,
+        notebook_id: None,
+    };
+    submit(state, Submission::New(target, Recipe::Refresh)).await
+}
+
+async fn latest_refresh(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+) -> Result<Json<Option<Value>>> {
+    Ok(Json(
+        state
+            .db(move |db| {
+                source_library::web_revision(db, &source_id)?;
+                let job_id: Option<String> = db.query_row(
+            "SELECT id FROM jobs WHERE source_id=?1 AND kind='refresh' ORDER BY rowid DESC LIMIT 1",
+            [&source_id], |row| row.get(0),
+        ).optional()?;
+                job_id.map(|id| store::job(db, &id)).transpose()
+            })
+            .await?,
+    ))
+}
+
+async fn detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
+    Ok(Json(state.db(move |db| store::job(db, &id)).await?))
+}
+
+async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
+    Ok(Json(state.db(move |db| {
+        db.execute("UPDATE jobs SET status='cancelled',updated_at=?1 WHERE id=?2 AND status IN ('queued','running')", params![now(),id])?;
+        store::job(db, &id)
+    }).await?))
+}
+
+async fn retry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Accepted> {
+    if !body.as_object().is_some_and(serde_json::Map::is_empty) {
+        return Err(ApiError::validation("重试使用已保存的任务选项，不接受参数"));
+    }
+    submit(state, Submission::Retry(id)).await
+}
+
+enum Submission {
+    New(Target, Recipe),
+    Retry(String),
+}
+
+fn retry_receipt(db: &Connection, parent: &str) -> Result<Option<Value>> {
+    let child: Option<String> = db
+        .query_row("SELECT id FROM jobs WHERE retry_of=?1", [parent], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    child.map(|id| store::job(db, &id)).transpose()
+}
+
+fn retry_input(db: &Connection, parent: &str) -> Result<(Target, Recipe, String)> {
+    let job = store::job(db, parent)?;
+    if job["retryable"] != true {
+        return Err(conflict(
+            "只有仍有原资料和任务参数的失败任务可重试；也可以重新提交",
+        ));
+    }
+    let (recipe, scope): (String, String) = db.query_row(
+        "SELECT recipe,scope FROM jobs WHERE id=?1",
+        [parent],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let target = Target {
+        source_id: job["source_id"]
+            .as_str()
+            .ok_or_else(|| ApiError::missing("资料"))?
+            .to_owned(),
+        notebook_id: job["notebook_id"].as_str().map(str::to_owned),
+    };
+    target.verify(db, &scope)?;
+    Ok((target, serde_json::from_str(&recipe)?, scope))
+}
+
+async fn submit(state: AppState, submission: Submission) -> Result<Accepted> {
+    let (sender, receiver) = oneshot::channel();
+    // A single detached owner takes care of admission and execution, including
+    // when the caller's HTTP task disappears while spawn_blocking commits.
+    tokio::spawn(async move {
+        let (receipt, work) = match admit(&state, submission).await {
+            Ok(admitted) => admitted,
+            Err(error) => {
+                let _ = sender.send(Err(error));
+                return;
+            }
+        };
+        let _ = sender.send(Ok(receipt));
+        let Some((ticket, work)) = work else { return };
+        if let Err(error) = execute(&state, &ticket, work).await {
+            let job_id = ticket.id;
+            if let Err(write_error) = state
+                .db(move |db| store::set_job(db, &job_id, "failed", Some(&error.message)))
+                .await
+            {
+                eprintln!("could not record background job failure: {write_error}");
+            }
+        }
+    });
+    let receipt = receiver
+        .await
+        .map_err(|_| ApiError::internal("后台任务在入队时中断"))??;
+    Ok((StatusCode::ACCEPTED, Json(receipt)))
+}
+
+async fn admit(
+    state: &AppState,
+    submission: Submission,
+) -> Result<(Value, Option<(Ticket, Work)>)> {
+    let (target, mut recipe, scope, retry_of) = match submission {
+        Submission::New(target, recipe) => {
+            let selected = target.clone();
+            let scope = state.db(move |db| selected.scope(db)).await?;
+            (target, recipe, scope, None)
+        }
+        Submission::Retry(parent) => {
+            let from = parent.clone();
+            let (receipt, input) = state
+                .db(move |db| {
+                    if let Some(receipt) = retry_receipt(db, &from)? {
+                        return Ok((Some(receipt), None));
+                    }
+                    Ok((None, Some(retry_input(db, &from)?)))
+                })
+                .await?;
+            if let Some(receipt) = receipt {
+                return Ok((receipt, None));
+            }
+            let (target, recipe, scope) =
+                input.ok_or_else(|| ApiError::internal("任务重试参数缺失"))?;
+            (target, recipe, scope, Some(parent))
+        }
+    };
+    let work = recipe.prepare(state, &target).await?;
+    let ticket = Ticket {
+        id: id(),
+        target,
+        scope,
+    };
+    let pending = ticket.clone();
+    let (receipt, inserted) = state.db(move |db| {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(parent) = &retry_of && let Some(receipt) = retry_receipt(&tx, parent)? {
+            return Ok((receipt, false));
+        }
+        pending.target.verify(&tx, &pending.scope)?;
+        let kind = recipe.kind();
+        let active: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM jobs WHERE source_id=?1 AND kind=?2 AND status IN ('queued','running'))",
+            params![pending.target.source_id,kind], |row| row.get(0),
+        )?;
+        if active { return Err(conflict("这份资料已有进行中的同类任务")); }
+        tx.execute(
+            "INSERT INTO jobs(id,kind,status,phase,source_id,notebook_id,created_at,updated_at,recipe,scope,retry_of)
+             VALUES(?1,?2,'queued','queued',?3,?4,?5,?5,?6,?7,?8)",
+            params![pending.id,kind,pending.target.source_id,pending.target.notebook_id,now(),serde_json::to_string(&recipe)?,pending.scope,retry_of],
+        )?;
+        let receipt = store::job(&tx, &pending.id)?;
+        tx.commit()?;
+        Ok((receipt, true))
+    }).await?;
+    Ok((receipt, inserted.then_some((ticket, work))))
+}
+
+#[derive(Clone)]
+pub(crate) struct Ticket {
+    pub(crate) id: String,
+    target: Target,
+    scope: String,
+}
+
+impl Ticket {
+    pub(crate) fn check(&self, db: &Connection, status: &str) -> Result<bool> {
+        if store::job(db, &self.id)?["status"] != status {
+            return Ok(false);
+        }
+        self.target.verify(db, &self.scope)?;
+        Ok(true)
+    }
+
+    pub(crate) async fn phase(
+        &self,
+        state: &AppState,
+        phase: &'static str,
+        done: usize,
+        total: usize,
+    ) -> Result<bool> {
+        let task = self.clone();
+        state.db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if !task.check(&tx, "running")? { return Ok(false); }
+            tx.execute("UPDATE jobs SET phase=?1,progress_done=?2,progress_total=?3,updated_at=?4 WHERE id=?5", params![phase,done as i64,total as i64,now(),task.id])?;
+            tx.commit()?;
+            Ok(true)
+        }).await
+    }
+
+    pub(crate) async fn publish<F>(&self, state: &AppState, publish: F) -> Result<()>
+    where
+        F: FnOnce(&Connection) -> Result<Option<Value>> + Send + 'static,
+    {
+        let task = self.clone();
+        state
+            .db(move |db| {
+                let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                if !task.check(&tx, "running")? {
+                    return Ok(());
+                }
+                let result = publish(&tx)?.map(|value| value.to_string());
+                tx.execute(
+                    "UPDATE jobs SET status='completed',phase='done',result=?1,updated_at=?2 WHERE id=?3",
+                    params![result, now(), task.id],
+                )?;
+                tx.commit()?;
+                Ok(())
+            })
+            .await
+    }
+}
+
+async fn execute(state: &AppState, ticket: &Ticket, work: Work) -> Result<()> {
+    let _slot = state
+        .job_slots
+        .acquire()
+        .await
+        .map_err(|_| ApiError::internal("后台任务队列不可用"))?;
+    if !claim(state, ticket).await? {
+        return Ok(());
+    }
+    match work {
+        Work::Embed(provider) => run_embedding(state, ticket, &provider).await,
+        Work::Insight(runs) => {
+            insights::generate(
+                state,
+                ticket,
+                ticket
+                    .target
+                    .notebook_id
+                    .as_deref()
+                    .ok_or_else(|| ApiError::missing("笔记本"))?,
+                &ticket.target.source_id,
+                runs,
+            )
+            .await
+        }
+        Work::Refresh(expected) => {
+            run_refresh(state, ticket, expected, |url| async move {
+                providers::fetch_web(&url).await.map(|(text, _)| text)
+            })
+            .await
+        }
+    }
+}
+
+async fn claim(state: &AppState, ticket: &Ticket) -> Result<bool> {
+    let task = ticket.clone();
+    state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if !task.check(&tx, "queued")? {
+                return Ok(false);
+            }
+            tx.execute(
+                "UPDATE jobs SET status='running',phase='prepare',updated_at=?1 WHERE id=?2",
+                params![now(), task.id],
+            )?;
+            tx.commit()?;
+            Ok(true)
+        })
+        .await
+}
+
+async fn run_embedding(
+    state: &AppState,
+    ticket: &Ticket,
+    provider: &providers::ProviderSnapshot,
+) -> Result<()> {
+    let task = ticket.clone();
+    let chunks = state
+        .db(move |db| {
+            if !task.check(db, "running")? {
+                return Ok(Vec::new());
+            }
+            let chunks = store::source_chunks(db, &task.target.source_id)?;
+            if chunks.is_empty() {
+                return Err(ApiError::validation("这份资料没有可建立索引的正文"));
+            }
+            Ok(chunks)
+        })
+        .await?;
+    if chunks.is_empty() {
+        return Ok(());
+    }
+    let mut embeddings = Vec::with_capacity(chunks.len());
+    let mut dimension = None;
+    let batches = chunks.chunks(16);
+    let total = batches.len();
+    for (done, batch) in batches.enumerate() {
+        let texts = batch.iter().map(|c| c.content.clone()).collect::<Vec<_>>();
+        if !ticket.phase(state, "provider", done, total).await? {
+            return Ok(());
+        }
+        let vectors = providers::embed(state, provider, &texts).await?;
+        for (chunk, vector) in batch.iter().zip(vectors) {
+            if dimension.is_some_and(|d| d != vector.len()) {
+                return Err(ApiError::provider(
+                    "embedding 服务在同一任务中返回不同向量维度",
+                ));
+            }
+            dimension = Some(vector.len());
+            embeddings.push((chunk.id.clone(), vector));
+        }
+    }
+    if !ticket.phase(state, "publish", total, total).await? {
+        return Ok(());
+    }
+    let fingerprint = providers::fingerprint(provider);
+    ticket.publish(state, move |db| {
+        let mut insert = db.prepare("INSERT INTO embeddings(chunk_id,fingerprint,dimensions,vector) VALUES(?1,?2,?3,?4) ON CONFLICT(chunk_id,fingerprint) DO UPDATE SET dimensions=excluded.dimensions,vector=excluded.vector")?;
+        for (chunk_id, vector) in embeddings {
+            insert.execute(params![chunk_id,fingerprint,vector.len() as i64,serde_json::to_string(&vector)?])?;
+        }
+        Ok(None)
+    }).await
+}
+
+async fn run_refresh<F, Fut>(
+    state: &AppState,
+    ticket: &Ticket,
+    expected: source_library::WebRevision,
+    fetch: F,
+) -> Result<()>
+where
+    F: FnOnce(String) -> Fut,
+    Fut: std::future::Future<Output = Result<String>>,
+{
+    if !ticket.phase(state, "fetch", 0, 1).await? {
+        return Ok(());
+    }
+    // Public-only fetch, no model or app credentials.
+    let text = tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        fetch(expected.url.clone()),
+    )
+    .await
+    .map_err(|_| ApiError::provider("网页刷新超时；原资料未改动"))??;
+    if !ticket.phase(state, "publish", 1, 1).await? {
+        return Ok(());
+    }
+    let source_id = ticket.target.source_id.clone();
+    ticket
+        .publish(state, move |db| {
+            let changed = source_library::apply_web_text(db, &source_id, &expected, text)?;
+            Ok(Some(json!({ "changed": changed })))
+        })
+        .await
+}
+
+// Exercise the worker's real admission, claim and publication with loopback
+// fixtures. This helper is not present in the production executable.
+#[cfg(test)]
+pub(crate) async fn fixture_refresh<F, Fut>(
+    state: &AppState,
+    source_id: String,
+    fetch: F,
+) -> Result<Value>
+where
+    F: FnOnce(String) -> Fut,
+    Fut: std::future::Future<Output = Result<String>>,
+{
+    let target = Target {
+        source_id,
+        notebook_id: None,
+    };
+    let (_, work) = admit(state, Submission::New(target, Recipe::Refresh)).await?;
+    let Some((ticket, Work::Refresh(expected))) = work else {
+        unreachable!("new refresh must have a worker")
+    };
+    if claim(state, &ticket).await? {
+        run_refresh(state, &ticket, expected, fetch).await?;
+    }
+    state.db(move |db| store::job(db, &ticket.id)).await
+}

@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=7 => {}
+        2..=8 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -66,7 +66,10 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
     if version < 7 {
         crate::source_library::migrate(&tx)?;
     }
-    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='insight' THEN '应用上次退出时洞见尚未完成；请重新生成' ELSE '应用上次退出时任务尚未完成；请手动重新建立索引' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
+    if version < 8 {
+        crate::jobs::migrate(&tx)?;
+    }
+    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' WHEN phase IN ('provider','publish') AND kind IN ('embed','insight') THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     tx.commit()?;
     Ok(())
 }
@@ -508,22 +511,30 @@ pub fn list_providers(db: &Connection) -> Result<Vec<Value>> {
         .collect::<std::result::Result<_, _>>()?)
 }
 fn job_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    let result = row
+        .get::<_, Option<String>>(13)?
+        .map(|_| source_json(row, 13))
+        .transpose()?;
     Ok(
-        json!({"id":row.get::<_,String>(0)?,"kind":row.get::<_,String>(1)?,"status":row.get::<_,String>(2)?,"error":row.get::<_,Option<String>>(3)?,"source_id":row.get::<_,Option<String>>(4)?,"notebook_id":row.get::<_,Option<String>>(5)?,"created_at":row.get::<_,String>(6)?,"updated_at":row.get::<_,String>(7)?}),
+        json!({"id":row.get::<_,String>(0)?,"kind":row.get::<_,String>(1)?,"status":row.get::<_,String>(2)?,"error":row.get::<_,Option<String>>(3)?,"source_id":row.get::<_,Option<String>>(4)?,"notebook_id":row.get::<_,Option<String>>(5)?,"created_at":row.get::<_,String>(6)?,"updated_at":row.get::<_,String>(7)?,"phase":row.get::<_,String>(8)?,"progress":{"done":row.get::<_,u32>(9)?,"total":row.get::<_,u32>(10)?},"retry_of":row.get::<_,Option<String>>(11)?,"retryable":row.get::<_,bool>(12)?,"result":result}),
     )
 }
+const JOB_SELECT: &str = "SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at,phase,progress_done,progress_total,retry_of,
+    status='failed' AND recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind='refresh' OR notebook_id IS NOT NULL),result FROM jobs";
 pub fn job(db: &Connection, job_id: &str) -> Result<Value> {
-    db.query_row("SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at FROM jobs WHERE id=?1",[job_id],job_row).optional()?.ok_or_else(||ApiError::missing("任务"))
+    db.query_row(&format!("{JOB_SELECT} WHERE id=?1"), [job_id], job_row)
+        .optional()?
+        .ok_or_else(|| ApiError::missing("任务"))
 }
 pub fn list_jobs(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
-    let mut stmt=db.prepare("SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at FROM jobs WHERE notebook_id=?1 ORDER BY created_at DESC LIMIT 100")?;
+    let mut stmt=db.prepare(&format!("{JOB_SELECT} WHERE notebook_id=?1 ORDER BY status IN ('queued','running') DESC, rowid DESC LIMIT 100"))?;
     Ok(stmt
         .query_map([notebook_id], job_row)?
         .collect::<std::result::Result<_, _>>()?)
 }
 pub fn set_job(db: &Connection, job_id: &str, status: &str, error: Option<&str>) -> Result<()> {
     db.execute(
-        "UPDATE jobs SET status=?1,error=?2,updated_at=?3 WHERE id=?4 AND status!='cancelled'",
+        "UPDATE jobs SET status=?1,error=?2,updated_at=?3 WHERE id=?4 AND status IN ('queued','running')",
         params![status, error, now(), job_id],
     )?;
     Ok(())

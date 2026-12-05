@@ -226,13 +226,13 @@ svg { flex-shrink: 0; }
 .notes-empty .text-button { font-size: 9px; margin: auto; color: #9aab87; }
 .studio-footer { font-size: 8px; color: #a6b297; border-top-color: #e9eddf; }
 .jobs-section { margin-top: 24px; border-top: 1px solid #e5ebdd; padding-top: 16px; }
-.job-item { display: flex; align-items: flex-start; gap: 8px; color: #9aab87; margin: 12px 0; font-size: 9px; }
+.job-item { display: flex; align-items: flex-start; gap: 8px; color: #667a54; margin: 12px 0; font-size: 12px; }
 .job-item > svg { margin-top: 2px; }
-.job-item > div { flex: 1; }
-.job-item strong { font-size: 9px; font-weight: 500; color: #7c9067; }
-.job-item small { font-size: 8px; margin-left: 7px; color: #9cac88; }
-.job-item.failed { color: #b08770; }
-.job-item p { font-size: 8px; line-height: 1.65; color: #b1856b; margin-top: 5px; overflow-wrap: anywhere; }
+.job-item > div { flex: 1; min-width: 0; }
+.job-item strong { font-weight: 600; }
+.job-item small { font-size: 11px; margin-left: 7px; }
+.job-item.failed { color: #8b593d; }
+.job-item p { font-size: 11px; line-height: 1.5; margin: 4px 0; overflow-wrap: anywhere; }
 .full-state { flex: 1; display: flex; align-items: center; justify-content: center; flex-direction: column; padding: 50px; text-align: center; gap: 20px; background: radial-gradient(ellipse at 50% 35%, #f9fbf4 0, #fff 70%); }
 .full-state h1 { color: #466040; font-size: 27px; font-weight: 520; line-height: 1.5; letter-spacing: -.6px; }
 .full-state > p:not(.eyebrow) { color: #9ba98e; font-size: 12px; line-height: 1.9; max-width: 530px; white-space: pre-line; }

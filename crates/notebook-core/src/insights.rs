@@ -1,6 +1,7 @@
 //! Transform one explicitly linked source into a persistent, source-owned insight.
 use crate::{
-    ApiError, AppState, Result, id, now, optional_text, providers, required, retrieval, store,
+    ApiError, AppState, Result, id, jobs, now, optional_text, providers, required, retrieval,
+    store,
     transformations::{self, Transformation},
 };
 use axum::{
@@ -8,11 +9,10 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
-use tokio::sync::oneshot;
 
 pub(crate) const MAX_PER_SOURCE: usize = 1000;
 const MAX_TEMPLATES_PER_JOB: usize = 32;
@@ -47,15 +47,6 @@ impl Target {
         )
         .optional()?
         .ok_or_else(|| ApiError::missing("当前笔记本中的资料"))
-    }
-
-    fn verify_revision(&self, db: &Connection, revision: &str) -> Result<()> {
-        if self.link_revision(db)? != revision {
-            return Err(ApiError::validation(
-                "资料关联已改变，未保存洞见，请重新生成",
-            ));
-        }
-        Ok(())
     }
 
     fn prompt_input(&self, db: &Connection) -> Result<String> {
@@ -296,70 +287,46 @@ pub(crate) async fn start(
         }
     };
     let override_id = optional_text(&body, "provider_id", 100)?;
-    let selected_target = target.clone();
-    let (revision, templates) = state
-        .db(move |db| {
-            let revision = selected_target.link_revision(db)?;
-            let templates = template_ids
-                .iter()
-                .map(|tid| transformations::load(db, tid))
-                .collect::<Result<Vec<_>>>()?;
-            Ok((revision, templates))
-        })
-        .await?;
-    let mut runs = Vec::with_capacity(templates.len());
-    for template in templates {
-        let provider = template.model(&state, override_id.clone()).await?;
-        runs.push((template, provider));
-    }
-    let (accepted, response) = oneshot::channel();
-    // The SQLite write can outlive the HTTP request, so one worker owns both steps.
-    tokio::spawn(async move {
-        let job_id = id();
-        let queued_id = job_id.clone();
-        let queued_target = target.clone();
-        let queued_revision = revision.clone();
-        let job = match state
-            .db(move |db| enqueue(db, &queued_target, &queued_revision, &queued_id))
-            .await
-        {
-            Ok(queued) => queued,
-            Err(error) => {
-                let _ = accepted.send(Err(error));
-                return;
-            }
-        };
-        let _ = accepted.send(Ok(job));
-        if let Err(error) = generate(&state, target, revision, &job_id, runs).await {
-            let _ = state
-                .db(move |db| store::set_job(db, &job_id, "failed", Some(&error.message)))
-                .await;
-        }
-    });
-    let job = response
-        .await
-        .map_err(|_| ApiError::internal("洞见任务在入队时中断"))??;
-    Ok((StatusCode::ACCEPTED, Json(job)))
+    jobs::submit_insight(
+        state,
+        target.notebook_id,
+        target.source_id,
+        template_ids,
+        override_id,
+    )
+    .await
 }
 
-fn enqueue(db: &mut Connection, target: &Target, revision: &str, job_id: &str) -> Result<Value> {
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    target.verify_revision(&tx, revision)?;
-    let active = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM jobs WHERE source_id=?1 AND kind='insight' AND status IN ('queued','running'))",
-        [&target.source_id],
-        |row| row.get::<_, bool>(0),
-    )?;
-    if active {
-        return Err(ApiError::validation("这份资料已有进行中的洞见任务"));
+pub(crate) type Runs = Vec<(Transformation, providers::ProviderSnapshot)>;
+
+pub(crate) async fn prepare(
+    state: &AppState,
+    template_ids: Vec<String>,
+    override_id: Option<String>,
+    resolved: &[String],
+) -> Result<Runs> {
+    let templates = state
+        .db(move |db| {
+            template_ids
+                .iter()
+                .map(|tid| transformations::load(db, tid))
+                .collect::<Result<Vec<_>>>()
+        })
+        .await?;
+    if !resolved.is_empty() && resolved.len() != templates.len() {
+        return Err(ApiError::internal("任务的模型连接记录不完整"));
     }
-    tx.execute(
-        "INSERT INTO jobs(id,kind,status,source_id,notebook_id,created_at,updated_at) VALUES(?1,'insight','queued',?2,?3,?4,?4)",
-        params![job_id, target.source_id, target.notebook_id, now()],
-    )?;
-    let job = store::job(&tx, job_id)?;
-    tx.commit()?;
-    Ok(job)
+    let mut runs = Vec::with_capacity(templates.len());
+    for (i, template) in templates.into_iter().enumerate() {
+        let provider = template
+            .model(
+                state,
+                resolved.get(i).cloned().or_else(|| override_id.clone()),
+            )
+            .await?;
+        runs.push((template, provider));
+    }
+    Ok(runs)
 }
 
 pub(crate) async fn get(
@@ -416,47 +383,35 @@ pub(crate) async fn save_as_note(
     Ok(Json(note))
 }
 
-async fn generate(
+pub(crate) async fn generate(
     state: &AppState,
-    target: Target,
-    revision: String,
-    job_id: &str,
-    runs: Vec<(Transformation, providers::ProviderSnapshot)>,
+    ticket: &jobs::Ticket,
+    notebook_id: &str,
+    source_id: &str,
+    runs: Runs,
 ) -> Result<()> {
-    let pending_target = target.clone();
-    let pending_id = job_id.to_owned();
-    let pending_revision = revision.clone();
+    let target = Target {
+        notebook_id: notebook_id.to_owned(),
+        source_id: source_id.to_owned(),
+    };
+    let pending = ticket.clone();
     let input = state
         .db(move |db| {
-            if store::job(db, &pending_id)?["status"] != "queued" {
+            if !pending.check(db, "running")? {
                 return Ok(None);
             }
-            pending_target.verify_revision(db, &pending_revision)?;
-            let input = pending_target.prompt_input(db)?;
-            store::set_job(db, &pending_id, "running", None)?;
-            Ok(Some(input))
+            target.prompt_input(db).map(Some)
         })
         .await?;
     let Some(input) = input else { return Ok(()) };
     let messages = [json!({"role":"user","content":input})];
-    let mut generated = Vec::with_capacity(runs.len());
-    for (template, provider) in runs {
-        let current_target = target.clone();
-        let current_revision = revision.clone();
-        let current_id = job_id.to_owned();
-        let active = state
-            .db(move |db| {
-                if store::job(db, &current_id)?["status"] != "running" {
-                    return Ok(false);
-                }
-                current_target.verify_revision(db, &current_revision)?;
-                Ok(true)
-            })
-            .await?;
-        if !active {
+    let total = runs.len();
+    let mut generated = Vec::with_capacity(total);
+    for (done, (template, provider)) in runs.into_iter().enumerate() {
+        let system = format!("{SYSTEM}\n\n分析模板：\n{}", template.prompt);
+        if !ticket.phase(state, "provider", done, total).await? {
             return Ok(());
         }
-        let system = format!("{SYSTEM}\n\n分析模板：\n{}", template.prompt);
         let content = providers::complete_text(state, &provider, &system, &messages)
             .await
             .map_err(|error| ApiError {
@@ -468,30 +423,25 @@ async fn generate(
         }
         generated.push(Insight {
             id: if generated.is_empty() {
-                job_id.to_owned()
+                ticket.id.clone()
             } else {
                 id()
             },
-            source_id: target.source_id.clone(),
+            source_id: source_id.to_owned(),
             title: template.title,
             content,
             created_at: now(),
         });
     }
-    let job_id = job_id.to_owned();
-    state
-        .db(move |db| {
-            let tx = db.transaction()?;
-            if store::job(&tx, &job_id)?["status"] != "running" {
-                return Ok(());
-            }
-            target.verify_revision(&tx, &revision)?;
+    if !ticket.phase(state, "publish", total, total).await? {
+        return Ok(());
+    }
+    ticket
+        .publish(state, move |db| {
             for insight in generated {
-                insert(&tx, &insight)?;
+                insert(db, &insight)?;
             }
-            store::set_job(&tx, &job_id, "completed", None)?;
-            tx.commit()?;
-            Ok(())
+            Ok(None)
         })
         .await
 }

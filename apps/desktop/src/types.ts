@@ -18,7 +18,13 @@ export type SourceExcerptCitation = CitationSnapshot & { kind: 'source_excerpt';
 export type SourceChatCitation = SourceExcerptCitation | InsightCitation
 export type SourceChatSession = { id: string; source_id: string; title: string; provider_id: string | null; created_at: string; updated_at: string; turn_count: number }
 export type SourceChatTurn = { id: string; question: string; answer: string; citations: SourceChatCitation[]; context_truncated: boolean; created_at: string }
-export type Job = { id: string; kind: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'; error: string | null; source_id: string | null; notebook_id: string | null; created_at: string; updated_at: string }
+export type Job = {
+  id: string; kind: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
+  phase: 'legacy' | 'queued' | 'prepare' | 'fetch' | 'provider' | 'publish' | 'done'
+  progress: { done: number; total: number }; error: string | null
+  source_id: string | null; notebook_id: string | null; created_at: string; updated_at: string
+  retryable: boolean; retry_of: string | null; result: { changed: boolean } | null
+}
 export type Transformation = { id: string; name: string; title: string; description: string; prompt: string; apply_default: boolean; provider_id: string | null }
 export type SourceInsight = { id: string; source_id: string; title: string; content: string; created_at: string }
 export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[] }

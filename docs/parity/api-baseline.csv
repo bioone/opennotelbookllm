@@ -9,9 +9,9 @@ ef2ef536f0a22af363c03429333af699f0e643ca,chat,POST,/api/chat/sessions,api/router
 ef2ef536f0a22af363c03429333af699f0e643ca,chat,DELETE,/api/chat/sessions/{session_id},api/routers/chat.py,296,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,chat,GET,/api/chat/sessions/{session_id},api/routers/chat.py,195,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,chat,PUT,/api/chat/sessions/{session_id},api/routers/chat.py,249,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,commands,GET,/api/commands/jobs,api/routers/commands.py,41,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,commands,DELETE,/api/commands/jobs/{job_id},api/routers/commands.py,63,no,unverified
-ef2ef536f0a22af363c03429333af699f0e643ca,commands,GET,/api/commands/jobs/{job_id},api/routers/commands.py,25,no,unverified
+ef2ef536f0a22af363c03429333af699f0e643ca,commands,GET,/api/commands/jobs,api/routers/commands.py,41,no,native_behavior_not_wire_compatible
+ef2ef536f0a22af363c03429333af699f0e643ca,commands,DELETE,/api/commands/jobs/{job_id},api/routers/commands.py,63,no,native_behavior_not_wire_compatible
+ef2ef536f0a22af363c03429333af699f0e643ca,commands,GET,/api/commands/jobs/{job_id},api/routers/commands.py,25,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,commands,GET,/api/commands/registry/debug,api/routers/commands.py,79,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,config,GET,/api/config,api/routers/config.py,123,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,credentials,GET,/api/credentials,api/routers/credentials.py,121,no,unverified
@@ -99,7 +99,7 @@ ef2ef536f0a22af363c03429333af699f0e643ca,sources,HEAD,/api/sources/{source_id}/d
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources/{source_id}/insights,api/routers/sources.py,1317,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,POST,/api/sources/{source_id}/insights,api/routers/sources.py,1350,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,sources,POST,/api/sources/{source_id}/retry,api/routers/sources.py,1173,no,native_behavior_not_wire_compatible
-ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources/{source_id}/status,api/routers/sources.py,1077,no,unverified
+ef2ef536f0a22af363c03429333af699f0e643ca,sources,GET,/api/sources/{source_id}/status,api/routers/sources.py,1077,no,native_behavior_not_wire_compatible
 ef2ef536f0a22af363c03429333af699f0e643ca,speaker_profiles,GET,/api/speaker-profiles,api/routers/speaker_profiles.py,57,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,speaker_profiles,POST,/api/speaker-profiles,api/routers/speaker_profiles.py,124,no,unverified
 ef2ef536f0a22af363c03429333af699f0e643ca,speaker_profiles,DELETE,/api/speaker-profiles/{profile_id},api/routers/speaker_profiles.py,188,no,unverified

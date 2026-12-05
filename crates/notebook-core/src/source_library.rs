@@ -1,5 +1,5 @@
 //! Global library. Notebook membership remains a separate many-to-many relation.
-use crate::{ApiError, AppState, Result, api, id, now, providers, required, retrieval, store};
+use crate::{ApiError, AppState, Result, api, id, now, required, retrieval, store};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -31,17 +31,16 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/sources", get(list))
         .route("/api/sources/{id}", patch(update).delete(remove))
         .route("/api/sources/{id}/notebooks", post(link))
-        .route("/api/sources/{id}/reprocess", post(reprocess))
 }
 
 #[derive(PartialEq, Eq)]
-struct WebRevision {
-    url: String,
+pub(crate) struct WebRevision {
+    pub(crate) url: String,
     hash: String,
     revision: String,
 }
 
-fn web_revision(db: &Connection, source_id: &str) -> Result<WebRevision> {
+pub(crate) fn web_revision(db: &Connection, source_id: &str) -> Result<WebRevision> {
     let (kind, url, hash, revision): (String, Option<String>, String, String) = db
         .query_row(
             "SELECT kind,url,content_hash,evidence_revision FROM sources WHERE id=?1",
@@ -60,62 +59,27 @@ fn web_revision(db: &Connection, source_id: &str) -> Result<WebRevision> {
     })
 }
 
-async fn reprocess(
-    State(state): State<AppState>,
-    Path(source_id): Path<String>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>> {
-    if !body.as_object().is_some_and(serde_json::Map::is_empty) {
-        return Err(ApiError::validation("重新处理只使用已保存链接，不接受参数"));
-    }
-    Ok(Json(
-        refresh_web(&state, source_id, |url| async move {
-            providers::fetch_web(&url).await.map(|(text, _)| text)
-        })
-        .await?,
-    ))
-}
-
-async fn refresh_web<F, Fut>(state: &AppState, source_id: String, fetch: F) -> Result<Value>
-where
-    F: FnOnce(String) -> Fut,
-    Fut: std::future::Future<Output = Result<String>>,
-{
-    let input = source_id.clone();
-    let expected = state.db(move |db| web_revision(db, &input)).await?;
-    // Reuse the public-only page fetch; do not send model credentials or trigger paid work.
-    let text = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
-        fetch(expected.url.clone()),
-    )
-    .await
-    .map_err(|_| ApiError::provider("网页刷新超时；原资料未改动"))??;
-    state
-        .db(move |db| replace_web_text(db, &source_id, &expected, text))
-        .await
-}
-
-fn replace_web_text(
-    db: &mut Connection,
+/// Called inside the transaction that marks the refresh receipt completed.
+pub(crate) fn apply_web_text(
+    tx: &Connection,
     source_id: &str,
     expected: &WebRevision,
     text: String,
-) -> Result<Value> {
+) -> Result<bool> {
     let pages = [store::Page { page: None, text }];
     api::validate_pages(&pages)?;
     let encoded = serde_json::to_string(&pages)?;
     let hash = retrieval::hash(&format!("web\n{encoded}"));
-    let tx = db.transaction()?;
     let conflict = |message: &str| ApiError {
         status: axum::http::StatusCode::CONFLICT,
         code: "conflict",
         message: message.into(),
     };
-    if web_revision(&tx, source_id)? != *expected {
+    if web_revision(tx, source_id)? != *expected {
         return Err(conflict("资料在刷新期间发生变化，请重新打开后再试"));
     }
     if hash == expected.hash {
-        return Ok(json!({"changed":false,"source":store::source(&tx,source_id)?}));
+        return Ok(false);
     }
     let duplicate: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sources WHERE content_hash=?1)",
@@ -125,13 +89,13 @@ fn replace_web_text(
     if duplicate {
         return Err(conflict("新正文与另一份资料重复；未合并，也未改动原资料"));
     }
-    let source = store::source(&tx, source_id)?;
+    let source = store::source(tx, source_id)?;
     let chunks = retrieval::chunk_pages(
         source_id,
         source["title"].as_str().unwrap_or_default(),
         &pages,
     );
-    tx.execute("UPDATE jobs SET status='cancelled',error='网页内容已重新处理',updated_at=?1 WHERE source_id=?2 AND status IN ('queued','running')", params![now(),source_id])?;
+    tx.execute("UPDATE jobs SET status='cancelled',error='网页内容已重新处理',updated_at=?1 WHERE source_id=?2 AND kind!='refresh' AND status IN ('queued','running')", params![now(),source_id])?;
     tx.execute("DELETE FROM chunks WHERE source_id=?1", [source_id])?;
     tx.execute(
         "DELETE FROM source_insights WHERE source_id=?1",
@@ -139,10 +103,8 @@ fn replace_web_text(
     )?;
     tx.execute("UPDATE sources SET content=?1,pages=?2,content_hash=?3,updated_at=?4,evidence_revision=?5,status='ready' WHERE id=?6",
         params![pages[0].text, encoded, hash, now(), id(), source_id])?;
-    store::insert_chunks(&tx, chunks)?;
-    let source = store::source(&tx, source_id)?;
-    tx.commit()?;
-    Ok(json!({"changed":true,"source":source}))
+    store::insert_chunks(tx, chunks)?;
+    Ok(true)
 }
 
 /// These are fixed, workspace-owned filenames, not paths from a request or backup.

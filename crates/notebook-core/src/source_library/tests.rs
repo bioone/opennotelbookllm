@@ -23,6 +23,19 @@ async fn fixture_fetch(url: String) -> Result<String> {
         .unwrap())
 }
 
+fn replace_web_text(
+    db: &mut Connection,
+    source_id: &str,
+    expected: &WebRevision,
+    text: String,
+) -> Result<Value> {
+    let tx = db.transaction()?;
+    let changed = apply_web_text(&tx, source_id, expected, text)?;
+    let source = store::source(&tx, source_id)?;
+    tx.commit()?;
+    Ok(json!({"changed":changed,"source":source}))
+}
+
 #[tokio::test]
 async fn web_refresh_keeps_shared_identity_and_portable_snapshots_but_replaces_live_evidence() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -52,7 +65,7 @@ async fn web_refresh_keeps_shared_identity_and_portable_snapshots_but_replaces_l
         store::attach_source(db, &second, &src)?;
         let chunk = &store::source_chunks(db, &src)?[0];
         db.execute("INSERT INTO embeddings VALUES(?1,'fixture',1,'[1]')", [&chunk.id])?;
-        db.execute("INSERT INTO jobs VALUES('refresh-job','embed','running',NULL,?1,?2,?3,?3)", params![src,first,now()])?;
+        db.execute("INSERT INTO jobs(id,kind,status,source_id,notebook_id,created_at,updated_at) VALUES('refresh-job','embed','running',?1,?2,?3,?3)", params![src,first,now()])?;
         db.execute("INSERT INTO source_insights VALUES('old-insight',?1,'Derived','Old insight',?2)", params![src,now()])?;
         let sid = id();
         db.execute("INSERT INTO source_chat_sessions(id,source_id,title,created_at,updated_at,instance) VALUES(?1,?2,'Session',?3,?3,?4)", params![sid,src,now(),id()])?;
@@ -66,20 +79,21 @@ async fn web_refresh_keeps_shared_identity_and_portable_snapshots_but_replaces_l
         Ok((src,first,second))
     }).await.unwrap();
 
-    let updated = refresh_web(&state, src.clone(), fixture_fetch)
+    let updated = crate::jobs::fixture_refresh(&state, src.clone(), fixture_fetch)
         .await
         .unwrap();
-    assert_eq!(updated["changed"], true);
-    assert_eq!(updated["source"]["id"], src);
-    assert_eq!(updated["source"]["url"], url);
-    let unchanged = refresh_web(&state, src.clone(), fixture_fetch)
+    assert_eq!(updated["status"], "completed");
+    assert_eq!(updated["result"]["changed"], true);
+    assert_eq!(updated["source_id"], src);
+    let unchanged = crate::jobs::fixture_refresh(&state, src.clone(), fixture_fetch)
         .await
         .unwrap();
-    assert_eq!(unchanged["changed"], false);
-    assert_eq!(unchanged["source"], updated["source"]);
+    assert_eq!(unchanged["status"], "completed");
+    assert_eq!(unchanged["result"]["changed"], false);
     state
         .db(move |db| {
             assert_eq!(store::source_detail(db, &src)?["content"], NEW);
+            assert_eq!(store::source(db, &src)?["url"], url);
             assert_eq!(store::source_chunks(db, &src)?[0].content, NEW);
             assert_eq!(store::list_sources(db, &second)?[0]["id"], src);
             assert_eq!(store::job(db, "refresh-job")?["status"], "cancelled");

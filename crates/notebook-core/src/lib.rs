@@ -2,6 +2,7 @@
 pub mod api;
 mod evidence;
 mod insights;
+mod jobs;
 pub mod providers;
 pub mod retrieval;
 mod source_chat;
@@ -97,6 +98,7 @@ pub struct AppState {
     pub(crate) token: Arc<String>,
     pub(crate) provider_config_lock: Arc<RwLock<()>>,
     pub(crate) client: reqwest::Client,
+    job_slots: Arc<tokio::sync::Semaphore>,
     pub(crate) session_locks: Arc<RwLock<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
 }
 impl AppState {
@@ -113,6 +115,7 @@ impl AppState {
         source_library::retry_file_cleanup(&connection, &assets)?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
             .timeout(std::time::Duration::from_secs(120))
             .connect_timeout(std::time::Duration::from_secs(15))
             .build()
@@ -124,6 +127,7 @@ impl AppState {
             token: Arc::new(token),
             provider_config_lock: Arc::new(RwLock::new(())),
             client,
+            job_slots: Arc::new(tokio::sync::Semaphore::new(2)),
             session_locks: Arc::new(RwLock::new(HashMap::new())),
         })
     }

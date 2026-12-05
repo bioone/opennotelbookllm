@@ -170,7 +170,21 @@ test('web refresh uses the saved URL, rejects private destinations, and preserve
   const source = await create(request, book, { kind: 'web', title: 'Offline copy', content: 'Committed text', url: 'http://127.0.0.1:9/' })
   const before = await request('GET', endpoint(source))
   await assert.rejects(request('POST', `${endpoint(source)}/reprocess`, { url: 'https://example.org' }), /不接受参数/)
-  await assert.rejects(request('POST', `${endpoint(source)}/reprocess`, {}), /内网地址/)
+  const jobPath = `${endpoint(source)}/reprocess`
+  assert.equal(await request('GET', jobPath), null)
+  const receipt = await request('POST', jobPath, {})
+  assert.equal(receipt.kind, 'refresh')
+  assert.equal(receipt.status, 'queued')
+  let latest
+  for (let i = 0; i < 50; i++) {
+    latest = await request('GET', jobPath)
+    if (latest.status === 'failed') break
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  assert.equal(latest.id, receipt.id)
+  assert.equal(latest.status, 'failed')
+  assert.equal(latest.phase, 'fetch')
+  assert.match(latest.error, /内网地址/)
   assert.deepEqual(await request('GET', endpoint(source)), before)
   const text = await create(request, book, { title: 'Text', content: 'Not a web source' })
   await assert.rejects(request('POST', `${endpoint(text)}/reprocess`, {}), /网页/)
@@ -202,7 +216,7 @@ test('cleanup refuses a redirected workspace assets directory', async t => {
   assert.equal(await readFile(userFile, 'utf8'), 'retain this')
 })
 
-test('a v6 SQLite workspace reopens as v7 without changing its source IDs, links, chunks or originals', async t => {
+test('a v6 SQLite workspace reopens as v8 without changing its source IDs, links, chunks or originals', async t => {
   const app = await startCore()
   t.after(app.cleanup)
   const request = app.core.request.bind(app.core)
@@ -222,6 +236,7 @@ test('a v6 SQLite workspace reopens as v7 without changing its source IDs, links
     db.exec(`BEGIN; DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
       DROP INDEX idx_notebook_sources_reverse; ALTER TABLE sources DROP COLUMN updated_at;
       ALTER TABLE sources DROP COLUMN topics; ALTER TABLE sources DROP COLUMN evidence_revision;
+      DROP TABLE jobs;
       UPDATE schema_meta SET version=6; COMMIT;`)
   } finally { db.close() }
   const opened = await startCore(app.dataDir)
@@ -230,6 +245,6 @@ test('a v6 SQLite workspace reopens as v7 without changing its source IDs, links
     assert.equal(await readFile(file, 'utf8'), before.content)
   } finally { await opened.cleanup() }
   const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
-  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 7) }
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 8) }
   finally { check.close() }
 })

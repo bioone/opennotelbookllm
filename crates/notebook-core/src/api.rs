@@ -18,6 +18,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(crate::source_chat::routes())
         .merge(crate::source_library::routes())
+        .merge(crate::jobs::routes())
         .route("/api/health", get(health))
         .route("/api/notebooks", get(notebooks).post(create_notebook))
         .route(
@@ -32,7 +33,6 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/sources", post(create_source))
         .route("/api/sources/{id}", get(source_detail))
-        .route("/api/sources/{id}/embed", post(embed_source))
         .route(
             "/api/notebooks/{notebook_id}/sources/{source_id}/insights",
             get(insights::list).post(insights::start),
@@ -59,8 +59,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/chat", post(chat))
         .route("/api/providers", get(list_providers).post(save_provider))
         .route("/api/providers/{id}", delete(delete_provider))
-        .route("/api/jobs/{id}", get(job_detail))
-        .route("/api/jobs/{id}/cancel", post(cancel_job))
         .merge(transformations::routes())
         .route("/api/transformations/{id}/run", post(run_transformation))
         .route(
@@ -282,7 +280,7 @@ async fn unlink_source(
             if removed != 0 {
                 tx.execute(
                     "UPDATE jobs SET status='cancelled',error='资料已从笔记本移除',updated_at=?1
-                     WHERE notebook_id=?2 AND source_id=?3 AND kind='insight'
+                     WHERE notebook_id=?2 AND source_id=?3
                      AND status IN ('queued','running')",
                     params![now(), notebook_id, source_id],
                 )?;
@@ -742,92 +740,6 @@ async fn delete_provider(
     state.db(move|db|{let tx=db.transaction()?;tx.execute("DELETE FROM providers WHERE id=?1",[pid])?;let has_default:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM providers WHERE is_default=1)",[],|r|r.get(0))?;if !has_default{tx.execute("UPDATE providers SET is_default=1 WHERE id=(SELECT id FROM providers ORDER BY rowid LIMIT 1)",[])?;}tx.commit()?;Ok(())}).await?;
     state.keys.write().await.remove(&id);
     Ok(Json(json!({"ok":true})))
-}
-
-async fn embed_source(
-    State(state): State<AppState>,
-    Path(source_id): Path<String>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>> {
-    let notebook_id = required(&body, "notebook_id", 100)?;
-    let provider_id = optional_text(&body, "provider_id", 100)?;
-    let pid = provider_id.clone();
-    let provider = providers::snapshot(&state, pid).await?;
-    if provider["embedding_model"]
-        .as_str()
-        .is_none_or(|m| m.trim().is_empty())
-    {
-        return Err(ApiError::validation("请先为模型服务配置 embedding 模型"));
-    }
-    if provider["kind"] == "anthropic" {
-        return Err(ApiError::validation(
-            "Anthropic 不提供此 embedding 接口，请选择 OpenAI 兼容服务或 Ollama",
-        ));
-    }
-    let source = source_id.clone();
-    let notebook = notebook_id.clone();
-    let (job,chunks)=state.db(move|db|{
-        let chunks=store::scoped_chunks(db,&notebook,Some(std::slice::from_ref(&source)))?;
-        let active:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE source_id=?1 AND kind='embed' AND status IN ('queued','running'))",[&source],|r|r.get(0))?;
-        if active{return Err(ApiError::validation("该资料已有进行中的索引任务"));}
-        let job_id=id();let timestamp=now();db.execute("INSERT INTO jobs(id,kind,status,source_id,notebook_id,created_at,updated_at) VALUES(?1,'embed','queued',?2,?3,?4,?4)",params![job_id,source,notebook,timestamp])?;Ok((store::job(db,&job_id)?,chunks))
-    }).await?;
-    let job_id = job["id"].as_str().unwrap_or_default().to_owned();
-    let task_state = state.clone();
-    tokio::spawn(async move {
-        let result = run_embedding(&task_state, &job_id, &provider, chunks).await;
-        if let Err(error) = result {
-            let jid = job_id.clone();
-            let message = error.message;
-            let _ = task_state
-                .db(move |db| store::set_job(db, &jid, "failed", Some(&message)))
-                .await;
-        }
-    });
-    Ok(Json(job))
-}
-async fn run_embedding(
-    state: &AppState,
-    job_id: &str,
-    provider: &providers::ProviderSnapshot,
-    chunks: Vec<retrieval::Chunk>,
-) -> Result<()> {
-    let jid = job_id.to_owned();
-    state
-        .db(move |db| store::set_job(db, &jid, "running", None))
-        .await?;
-    let mut embeddings = vec![];
-    let mut dimension = None;
-    for batch in chunks.chunks(16) {
-        let jid = job_id.to_owned();
-        if state.db(move |db| store::job(db, &jid)).await?["status"] == "cancelled" {
-            return Ok(());
-        }
-        let texts = batch.iter().map(|c| c.content.clone()).collect::<Vec<_>>();
-        let vectors = providers::embed(state, provider, &texts).await?;
-        for (chunk, vector) in batch.iter().zip(vectors) {
-            if dimension.is_some_and(|d| d != vector.len()) {
-                return Err(ApiError::provider(
-                    "embedding 服务在同一任务中返回不同向量维度",
-                ));
-            }
-            dimension = Some(vector.len());
-            embeddings.push((chunk.id.clone(), vector));
-        }
-    }
-    let jid = job_id.to_owned();
-    let fingerprint = providers::fingerprint(provider);
-    state.db(move|db|{
-        if store::job(db,&jid)?["status"]=="cancelled"{return Ok(());}
-        let tx=db.transaction()?;for (chunk_id,vector) in embeddings{tx.execute("INSERT INTO embeddings(chunk_id,fingerprint,dimensions,vector) VALUES(?1,?2,?3,?4) ON CONFLICT(chunk_id,fingerprint) DO UPDATE SET dimensions=excluded.dimensions,vector=excluded.vector",params![chunk_id,fingerprint,vector.len() as i64,serde_json::to_string(&vector)?])?;}
-        store::set_job(&tx,&jid,"completed",None)?;tx.commit()?;Ok(())
-    }).await
-}
-async fn job_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    Ok(Json(state.db(move |db| store::job(db, &id)).await?))
-}
-async fn cancel_job(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    Ok(Json(state.db(move|db|{store::job(db,&id)?;db.execute("UPDATE jobs SET status='cancelled',updated_at=?1 WHERE id=?2 AND status IN ('queued','running')",params![now(),id])?;store::job(db,&id)}).await?))
 }
 
 async fn run_transformation(

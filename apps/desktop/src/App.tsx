@@ -8,6 +8,7 @@ import {
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { errorMessage, nativeBridge, request } from './api'
+import { advanceJob, isPendingJob, jobName, jobStatus } from './job-status'
 import { SourceChat } from './SourceChat'
 import { SourceInsights } from './SourceInsights'
 import { SourceLibrary, SourceLibraryForm, sourceKind, type LibraryAction } from './SourceLibrary'
@@ -18,6 +19,7 @@ type ModalState =
   | { type: 'notebook'; notebook?: Notebook }
   | { type: 'import' }
   | { type: 'library-form'; action: 'edit' | 'link'; source: Source }
+  | { type: 'web-refresh'; source: Source }
   | { type: 'source-snapshot'; citation: SourceCitation }
   | { type: 'provider' }
   | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind'] }
@@ -207,13 +209,13 @@ export default function App() {
     })
   }, [])
 
-  const recordInsightJob = useCallback((job: Job) => {
+  const recordJob = useCallback((job: Job) => {
     if (!job.notebook_id || activeRef.current !== job.notebook_id) return
     localWorkspaceChange.current++
     setWorkspace(current => {
       if (current?.notebook.id !== job.notebook_id) return current
       const known = current.jobs.find(item => item.id === job.id)
-      const jobs = known ? current.jobs.map(item => item.id === job.id ? job : item) : [job, ...current.jobs]
+      const jobs = known ? current.jobs.map(item => item.id === job.id ? (advanceJob(item, job) ?? item) : item) : [job, ...current.jobs]
       return { ...current, jobs }
     })
   }, [])
@@ -249,19 +251,36 @@ export default function App() {
         libraryChanged(result.cleanup_pending ? '资料已删除。本地文件副本未完全回收，重启时将重试。' : '资料已从全局资料库删除。', result.cleanup_pending)
       } })
     } else {
-      setModal({ type: 'confirm', title: '重新获取网页正文？', confirmLabel: '确认重新处理', description: `将重新访问“${source.title}”的已保存链接。如果正文改变，将替换所有笔记本中的原文，清除旧索引和洞见；已保存的笔记和引用快照保持不变。本操作不会调用模型。`, action: async () => {
-        const result = await request<{ changed: boolean }>('POST', `${path}/reprocess`, {})
-        libraryChanged(result.changed ? '网页正文已更新；可在笔记本中重新建立语义索引。' : '网页正文没有变化。')
-      } })
+      setModal({ type: 'web-refresh', source })
     }
   }
 
-  const hasRunningJobs = workspace?.jobs.some(j => j.status === 'running' || j.status === 'queued') || false
+  const pendingJobs = workspace?.jobs.filter(isPendingJob).map(job => job.id).sort().join(',') || ''
   useEffect(() => {
-    if (!hasRunningJobs || !activeId) return
-    const timer = setInterval(() => { void refreshWorkspace(activeId).catch(error => notify(errorMessage(error), true)) }, 2500)
-    return () => clearInterval(timer)
-  }, [hasRunningJobs, activeId, refreshWorkspace, notify])
+    if (!pendingJobs || !activeId) return
+    const ids = pendingJobs.split(',')
+    let stopped = false
+    async function poll() {
+      const reads = await Promise.allSettled(ids.map(id => request<Job>('GET', `/api/jobs/${id}`)))
+      if (stopped) return
+      let terminal = false
+      for (const result of reads) {
+        if (result.status !== 'fulfilled') continue
+        recordJob(result.value)
+        terminal ||= !isPendingJob(result.value)
+      }
+      if (terminal) void refreshWorkspace(activeId).catch(() => {})
+      timer = setTimeout(poll, 900)
+    }
+    let timer = setTimeout(poll, 0)
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [pendingJobs, activeId, refreshWorkspace, recordJob])
+
+  const webPublished = useCallback(() => {
+    localWorkspaceChange.current++
+    setLibraryRevision(revision => revision + 1)
+    void refreshWorkspace().catch(() => {})
+  }, [refreshWorkspace])
   useEffect(() => { threadEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [messages.length, pending, chatLoading])
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -348,8 +367,21 @@ export default function App() {
 
   async function embedSource(source: Source) {
     if (!currentProvider?.embedding_model) { notify('请先在模型设置中填写向量模型，再建立语义索引。', true); setModal({ type: 'provider' }); return }
-    try { await request<Job>('POST', `/api/sources/${source.id}/embed`, { notebook_id: activeId, provider_id: providerId }); await refreshWorkspace(); notify('语义索引任务已开始。') }
+    try {
+      const job = await request<Job>('POST', `/api/sources/${source.id}/embed`, { notebook_id: activeId, provider_id: providerId })
+      recordJob(job)
+      notify('语义索引任务已提交。')
+    }
     catch (error) { notify(errorMessage(error), true) }
+  }
+
+  async function changeJob(job: Job, action: 'cancel' | 'retry') {
+    try {
+      const receipt = await request<Job>('POST', `/api/jobs/${job.id}/${action}`, {})
+      recordJob(receipt)
+      // Completion can win the race with cancellation; refresh the source's derived data.
+      if (receipt.status === 'completed') void refreshWorkspace(job.notebook_id).catch(() => {})
+    } catch (error) { notify(errorMessage(error), true) }
   }
 
   async function importNotebook() {
@@ -463,7 +495,17 @@ export default function App() {
                         })}{!templates.length && <p className="muted small-text">创建一个模板，复用你的分析方法。</p>}</div>
                         <div className="studio-section-title notes-title"><span>笔记<span>{workspace.notes.length}</span></span><button className="text-button small-text" onClick={() => setModal({ type: 'note' })}><Plus size={14} />新建</button></div>
                         {workspace.notes.length ? <div className="notes-list">{workspace.notes.map(note => <div className="note-entry" key={note.id}><button className="note-card" onClick={() => setModal({ type: 'note', note })}><div className="note-card-label"><FileText size={14} /><span>{noteKind[note.kind]}</span><small>{formatDate(note.updated_at)}</small></div><strong>{note.title || '未命名笔记'}</strong><p>{note.content.replace(/[#*_>`\[\]]/g, '').slice(0, 150)}</p></button><label className="check-label note-context-toggle"><input type="checkbox" aria-label={`将笔记 ${note.title} 加入对话`} checked={selectedNotes.has(note.id)} disabled={isSending} onChange={event => { const checked = event.target.checked; setSelectedNotes(current => { const next = new Set(current); checked ? next.add(note.id) : next.delete(note.id); return next }) }} />加入对话</label></div>)}</div> : <div className="notes-empty"><Pencil size={23} strokeWidth={1.4} /><h3>好想法，值得记下来</h3><p>写一条笔记，或将对话中的<br />发现保存到这里。</p><button className="text-button" onClick={() => setModal({ type: 'note' })}><Plus size={14} />写下第一条笔记</button></div>}
-                        {workspace.jobs.length > 0 && <div className="jobs-section"><div className="studio-section-title"><span>最近任务</span>{hasRunningJobs && <Loader2 size={13} className="spin" />}</div>{workspace.jobs.slice(0, 4).map(job => <div className={`job-item ${job.status}`} key={job.id}>{job.status === 'running' || job.status === 'queued' ? <Loader2 size={13} className="spin" /> : job.status === 'completed' ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}<div><strong>{job.kind === 'embed' ? '语义索引' : job.kind === 'insight' ? '资料洞见' : '资料处理'}</strong><small>{({ queued: '等待中', running: '处理中', completed: '已完成', failed: '失败', cancelled: '已取消' })[job.status]}</small>{job.error && <p>{job.error}</p>}</div>{(job.status === 'running' || job.status === 'queued') && <button className="icon-button mini" aria-label="取消任务" onClick={() => void request('POST', `/api/jobs/${job.id}/cancel`).then(() => refreshWorkspace()).catch(error => notify(errorMessage(error), true))}><X size={12} /></button>}</div>)}</div>}
+                        {workspace.jobs.length > 0 && <div className="jobs-section">
+                          <div className="studio-section-title"><span>最近任务</span>{pendingJobs && <Loader2 size={13} className="spin" />}</div>
+                          {workspace.jobs.map(job => <div className={`job-item ${job.status}`} key={job.id}>
+                            {isPendingJob(job) ? <Loader2 size={13} className="spin" /> : job.status === 'completed' ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
+                            <div><strong>{jobName(job)}</strong><small>{jobStatus(job)}{job.progress.total > 0 && ` · ${job.progress.done}/${job.progress.total}`}</small>
+                              <p>{sources.find(source => source.id === job.source_id)?.title}</p>{job.error && <p>{job.error}</p>}
+                              {job.retryable && !workspace.jobs.some(item => item.retry_of === job.id) && <button className="text-button" title="重试会重新调用模型" onClick={() => void changeJob(job, 'retry')}>重试{jobName(job)}</button>}
+                            </div>
+                            {isPendingJob(job) && <button className="icon-button mini" aria-label={`取消${jobName(job)}`} onClick={() => void changeJob(job, 'cancel')}><X size={12} /></button>}
+                          </div>)}
+                        </div>}
                       </div><div className="studio-footer"><BookMarked size={13} /><span>已保存的笔记保留在此工作区</span></div>
                     </section>
                   </div>
@@ -473,7 +515,7 @@ export default function App() {
     {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}<span>{toast.message}</span><button className="icon-button mini" aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}
     {modal?.type === 'notebook' && <NotebookDialog notebook={modal.notebook} onClose={closeModal} onSaved={async notebook => { setNotebooks(await request<Notebook[]>('GET', '/api/notebooks')); setActiveId(notebook.id); setShowArchived(notebook.archived); if (activeRef.current === notebook.id) await refreshWorkspace(notebook.id); closeModal() }} onDelete={notebook => setModal({ type: 'confirm', title: '删除这本笔记本？', description: `“${notebook.name}”的笔记和对话将删除。资料原文和其他笔记本中的关联保留。此操作无法撤销。`, action: async () => { await request('DELETE', `/api/notebooks/${notebook.id}`); const list = await request<Notebook[]>('GET', '/api/notebooks'); setNotebooks(list); setActiveId(list.find(n => !n.archived)?.id || null); notify('笔记本已删除。') } })} />}
     {modal?.type === 'import' && (activeId || library) && <ImportDialog notebookId={library ? library.target : activeId ?? undefined} templates={templates} providers={providers}
-      onClose={closeModal} onJobAccepted={recordInsightJob}
+      onClose={closeModal} onJobAccepted={recordJob}
       onImported={async count => {
         if (library) libraryChanged(`已添加 ${count} 份资料。`)
         else { await refreshWorkspace(activeId); notify(`已添加 ${count} 份资料。`) }
@@ -490,7 +532,8 @@ export default function App() {
     {modal?.type === 'source' && (!modal.insight || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} onClose={closeModal}
       notebookId={modal.insight?.notebookId ?? (activeId && workspace?.notebook.id === activeId && sources.some(source => source.id === modal.sourceId) ? activeId : undefined)}
       providers={providers} templates={templates} insightJob={workspace?.jobs.find(job => job.kind === 'insight' && job.source_id === modal.sourceId)}
-      onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordInsightJob} onInsightNoteSaved={addInsightNote} />}
+      onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={addInsightNote} />}
+    {modal?.type === 'web-refresh' && <WebRefreshDialog key={modal.source.id} source={modal.source} onClose={closeModal} onPublished={webPublished} />}
     {modal?.type === 'note' && activeId && <NoteDialog notebookId={activeId} note={modal.note} initial={modal.initial} initialTitle={modal.title} kind={modal.kind} onClose={closeModal} onSaved={async () => { await refreshWorkspace(); closeModal(); notify('笔记已保存。') }} onDelete={note => setModal({ type: 'confirm', title: '删除这条笔记？', description: `“${note.title}”将永久删除。`, action: async () => { await request('DELETE', `/api/notes/${note.id}`); await refreshWorkspace(); notify('笔记已删除。') } })} />}
     {modal?.type === 'search' && activeId && <SearchDialog key={activeId} notebookId={activeId} selectedIds={selected.map(s => s.id)} onClose={closeModal} onOpen={openSearchHit} />}
     {modal?.type === 'template' && <TemplateDialog templates={templates} providers={providers} onClose={closeModal}
@@ -528,6 +571,67 @@ function LibraryDialog({ action, source, notebooks, target, onClose, onSaved }: 
   }
   return <Modal title={edit ? '编辑元数据' : '添加到笔记本'} subtitle={edit ? '标题与主题的修改会反映到所有关联笔记本。' : source.title} onClose={onClose} locked={busy}>
     <SourceLibraryForm action={action} source={source} notebooks={notebooks} target={target} busy={busy} error={error} onCancel={onClose} onSubmit={save} />
+  </Modal>
+}
+
+function WebRefreshDialog({ source, onClose, onPublished }: { source: Source; onClose: () => void; onPublished: () => void }) {
+  const endpoint = `/api/sources/${source.id}/reprocess`
+  const [job, setJob] = useState<Job | null>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [readAgain, setReadAgain] = useState(0)
+  const pending = job && isPendingJob(job) ? job.id : undefined
+  const published = job?.status === 'completed' && job.result?.changed ? job.id : undefined
+
+  useEffect(() => {
+    let stopped = false
+    request<Job | null>('GET', endpoint).then(next => { if (!stopped) setJob(next) })
+      .catch(cause => { if (!stopped) setError(errorMessage(cause)) })
+    return () => { stopped = true }
+  }, [endpoint, readAgain])
+
+  useEffect(() => {
+    if (!pending) return
+    let stopped = false
+    async function poll() {
+      try {
+        const next = await request<Job>('GET', `/api/jobs/${pending}`)
+        if (stopped) return
+        setJob(current => current && current.id === pending ? advanceJob(current, next) : current)
+        if (!isPendingJob(next)) return
+      } catch { /* Keep the receipt visible while the connection is unavailable. */ }
+      if (!stopped) timer = setTimeout(poll, 850)
+    }
+    let timer = setTimeout(poll, 0)
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [pending])
+
+  useEffect(() => { if (published) onPublished() }, [published, onPublished])
+
+  async function act(path: string) {
+    if (busy) return
+    setBusy(true); setError('')
+    try { setJob(await request<Job>('POST', path, {})) }
+    catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+
+  return <Modal title="重新获取网页正文？" subtitle={source.title} onClose={onClose} locked={busy}>
+    <div className="modal-body form">
+      <p>只访问已保存的链接，不会调用模型。若正文改变，将替换所有关联笔记本中的原文并移除旧索引和洞见；已保存的笔记与引用快照保持不变。</p>
+      {job === undefined && !error && <Spinner label="正在读取上一次任务…" />}
+      {job && <p role="status">{job.status === 'completed' ? job.result?.changed ? '网页正文已更新。' : '网页正文没有变化。' : jobStatus(job)}</p>}
+      {job?.error && <ErrorBox>{job.error}</ErrorBox>}
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <div className="modal-actions">
+        <button className="button secondary" disabled={busy} onClick={onClose}>关闭</button>
+        <span className="flex-spacer" />
+        {job === undefined && error && <button className="button primary" onClick={() => { setError(''); setReadAgain(value => value + 1) }}>重新读取</button>}
+        {pending && <button className="button secondary" disabled={busy} onClick={() => void act(`/api/jobs/${pending}/cancel`)}>取消网页刷新</button>}
+        {job?.retryable && <button className="button primary" disabled={busy} onClick={() => void act(`/api/jobs/${job.id}/retry`)}>重试网页刷新</button>}
+        {job !== undefined && !pending && <button className={`button ${job?.retryable ? 'secondary' : 'primary'}`} disabled={busy} onClick={() => void act(endpoint)}>{job ? '提交新的刷新' : '确认重新处理'}</button>}
+      </div>
+    </div>
   </Modal>
 }
 
