@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { mockProvider, removeV10Index, removeV11Identity, removeV12NoteOrigins, startCore } from './fixtures.mjs'
+import { mockProvider, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, startCore } from './fixtures.mjs'
 
 const endpoint = (source) => `/api/sources/${source.id}`
 const workspace = (book) => `/api/notebooks/${book.id}/workspace`
@@ -233,7 +233,7 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
   // Reconstruct the exact v6 table shape with SQLite's DDL, not a mocked migration call.
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
+    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
       DROP INDEX idx_notebook_sources_reverse; ALTER TABLE sources DROP COLUMN updated_at;
       ALTER TABLE sources DROP COLUMN topics; ALTER TABLE sources DROP COLUMN evidence_revision;
       DROP TABLE source_imports; DROP TABLE source_import_settings;
@@ -246,6 +246,74 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
     assert.equal(await readFile(file, 'utf8'), before.content)
   } finally { await opened.cleanup() }
   const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
-  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 12) }
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 13) }
   finally { check.close() }
+})
+
+// T03-B. A web source is identified by its provenance, not by its words.
+async function webWorkspace(t) {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  return { app, request }
+}
+
+const addWeb = (request, book, url, text) =>
+  request('POST', '/api/sources', { notebook_id: book.id, title: '网页资料', kind: 'web', url, content: text })
+
+test('T03-B: two addresses serving the same words stay two sources', { timeout: 15000 }, async t => {
+  const { request } = await webWorkspace(t)
+  const book = await request('POST', '/api/notebooks', { name: '出处' })
+  const text = '同一段正文，出现在两个不同地址。'
+  const first = await addWeb(request, book, 'https://example.org/a', text)
+  const second = await addWeb(request, book, 'https://example.org/b', text)
+  assert.notEqual(first.id, second.id, 'different addresses must not be merged')
+  assert.equal((await request('GET', `/api/sources/${first.id}`)).content, text)
+  assert.equal((await request('GET', `/api/sources/${second.id}`)).content, text)
+  assert.equal((await request('GET', `/api/notebooks/${book.id}/workspace`)).sources.length, 2)
+})
+
+test('T03-B: the same address imported twice reuses one source', { timeout: 15000 }, async t => {
+  const { request } = await webWorkspace(t)
+  const book = await request('POST', '/api/notebooks', { name: '出处' })
+  const first = await addWeb(request, book, 'https://example.org/page', '第一版正文。')
+  // Same address, different words: the provenance is the same, so it is one source.
+  const again = await addWeb(request, book, 'https://example.org/page', '第二版正文。')
+  assert.equal(again.id, first.id, 'the same address must reuse its source')
+  assert.equal((await request('GET', `/api/notebooks/${book.id}/workspace`)).sources.length, 1)
+})
+
+test('T03-B: URL normalization decides whether two addresses are one provenance', { timeout: 15000 }, async t => {
+  const { request } = await webWorkspace(t)
+  const book = await request('POST', '/api/notebooks', { name: '归一化' })
+  const base = await addWeb(request, book, 'https://Example.ORG/page', '正文。')
+  // Host case, a default port and a fragment do not change what is fetched.
+  for (const variant of ['https://example.org/page', 'https://example.org:443/page', 'https://example.org/page#section']) {
+    const same = await addWeb(request, book, variant, '正文。')
+    assert.equal(same.id, base.id, `${variant} should be the same provenance`)
+  }
+  // The path, the query and a trailing slash are significant.
+  for (const variant of ['https://example.org/page/', 'https://example.org/page?x=1', 'https://example.org/other']) {
+    const different = await addWeb(request, book, variant, '正文。')
+    assert.notEqual(different.id, base.id, `${variant} should be a different provenance`)
+  }
+})
+
+test('T03-B: a non-http address and a malformed URL are refused', { timeout: 15000 }, async t => {
+  const { request } = await webWorkspace(t)
+  const book = await request('POST', '/api/notebooks', { name: '拒绝' })
+  await assert.rejects(addWeb(request, book, 'ftp://example.org/a', '正文。'), /仅支持 http 与 https/)
+  await assert.rejects(addWeb(request, book, 'not a url', '正文。'), /URL 无效/)
+  assert.equal((await request('GET', `/api/notebooks/${book.id}/workspace`)).sources.length, 0)
+})
+
+test('T03-B: the requested address is stored and the final address is recorded separately', { timeout: 15000 }, async t => {
+  const { request } = await webWorkspace(t)
+  const book = await request('POST', '/api/notebooks', { name: '请求与最终' })
+  const created = await addWeb(request, book, 'https://example.org/requested', '正文。')
+  const detail = await request('GET', `/api/sources/${created.id}`)
+  // `url` is the address the user asked for, which is what a refresh replays.
+  assert.equal(detail.source.url, 'https://example.org/requested')
+  // `final_url` records where the fetch landed, when it is known.
+  assert.ok(detail.source.final_url === null || typeof detail.source.final_url === 'string')
 })

@@ -572,7 +572,7 @@ async fn execute(state: &AppState, ticket: &Ticket, work: Work) -> Result<()> {
         }
         Work::Refresh(expected) => {
             run_refresh(state, ticket, expected, |url| async move {
-                providers::fetch_web(&url).await.map(|(text, _)| text)
+                providers::fetch_web(&url).await
             })
             .await
         }
@@ -697,13 +697,14 @@ async fn run_refresh<F, Fut>(
 ) -> Result<()>
 where
     F: FnOnce(String) -> Fut,
-    Fut: std::future::Future<Output = Result<String>>,
+    Fut: std::future::Future<Output = Result<(String, String)>>,
 {
     if !ticket.phase(state, "fetch", 0, 1).await? {
         return Ok(());
     }
-    // Public-only fetch, no model or app credentials.
-    let text = tokio::time::timeout(
+    // Public-only fetch, no model or app credentials. A failure leaves the stored
+    // version untouched: the previous text and its URL stay readable.
+    let (text, final_url) = tokio::time::timeout(
         std::time::Duration::from_secs(60),
         fetch(expected.url.clone()),
     )
@@ -715,7 +716,9 @@ where
     let source_id = ticket.source().source_id.clone();
     ticket
         .publish(state, move |db| {
-            let changed = source_library::apply_web_text(db, &source_id, &expected, text)?;
+            let changed = source_library::apply_web_text(
+                db, &source_id, &expected, text, Some(final_url),
+            )?;
             Ok(Some(json!({ "changed": changed })))
         })
         .await
@@ -731,7 +734,7 @@ pub(crate) async fn fixture_refresh<F, Fut>(
 ) -> Result<Value>
 where
     F: FnOnce(String) -> Fut,
-    Fut: std::future::Future<Output = Result<String>>,
+    Fut: std::future::Future<Output = Result<(String, String)>>,
 {
     let target = Target {
         source_id,

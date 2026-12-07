@@ -7,12 +7,12 @@ const NEW: &str = "The refreshed report records improved visibility.";
 
 // The live route uses the public-only fetcher; this test deliberately supplies
 // the transport for an isolated HTTP fixture, never a runtime allowlist override.
-async fn fixture_fetch(url: String) -> Result<String> {
-    Ok(reqwest::Client::builder()
+async fn fixture_fetch(url: String) -> Result<(String, String)> {
+    let text = reqwest::Client::builder()
         .no_proxy()
         .build()
         .unwrap()
-        .get(url)
+        .get(&url)
         .send()
         .await
         .unwrap()
@@ -20,7 +20,9 @@ async fn fixture_fetch(url: String) -> Result<String> {
         .unwrap()
         .text()
         .await
-        .unwrap())
+        .unwrap();
+    // No redirect here, so the address that was requested is also where it landed.
+    Ok((text, url))
 }
 
 fn replace_web_text(
@@ -30,7 +32,7 @@ fn replace_web_text(
     text: String,
 ) -> Result<Value> {
     let tx = db.transaction()?;
-    let changed = apply_web_text(&tx, source_id, expected, text)?;
+    let changed = apply_web_text(&tx, source_id, expected, text, None)?;
     let source = store::source(&tx, source_id)?;
     tx.commit()?;
     Ok(json!({"changed":changed,"source":source}))
@@ -164,21 +166,22 @@ fn duplicate_refresh_and_late_replies_leave_the_database_unchanged() {
     let unrelated = make(&mut db, NEW);
     let source_id = source["id"].as_str().unwrap();
     let unrelated_id = unrelated["id"].as_str().unwrap();
-    let old_revision = web_revision(&db, source_id).unwrap();
-    assert_eq!(
-        replace_web_text(&mut db, source_id, &old_revision, NEW.into())
-            .unwrap_err()
-            .status,
-        StatusCode::CONFLICT
-    );
+    // T03-B: a web source is identified by its address, so taking on text that
+    // another address already serves is an ordinary revision. The two sources
+    // keep their own IDs and their own bodies.
+    let first_revision = web_revision(&db, source_id).unwrap();
+    let applied = replace_web_text(&mut db, source_id, &first_revision, NEW.into()).unwrap();
+    assert_eq!(applied["changed"], json!(true));
     assert_eq!(
         store::source_detail(&db, source_id).unwrap()["content"],
-        OLD
+        NEW
     );
     assert_eq!(
         store::source_detail(&db, unrelated_id).unwrap()["content"],
         NEW
     );
+    assert_ne!(source_id, unrelated_id);
+    let old_revision = web_revision(&db, source_id).unwrap();
     replace_web_text(
         &mut db,
         source_id,
@@ -205,4 +208,106 @@ fn duplicate_refresh_and_late_replies_leave_the_database_unchanged() {
             .status,
         StatusCode::NOT_FOUND
     );
+}
+
+// T03-B. The fetch adapter decides what a refresh may publish; a failure must
+// leave the stored version exactly as it was.
+#[tokio::test]
+async fn a_failed_fetch_leaves_the_stored_version_and_its_address_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = AppState::open(&dir.path().join("notebook.sqlite3"), "x".repeat(32)).unwrap();
+    let src = state
+        .db(|db| {
+            let book = store::create_notebook(db, "Book", "")?["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let source = store::insert_source(
+                db,
+                &book,
+                "Lighthouse",
+                "web",
+                vec![store::Page {
+                    page: None,
+                    text: OLD.into(),
+                }],
+                Some("https://example.org/lighthouse".into()),
+            )?;
+            Ok(source["id"].as_str().unwrap().to_owned())
+        })
+        .await
+        .unwrap();
+
+    let failed = crate::jobs::fixture_refresh(&state, src.clone(), |_url| async {
+        Err(crate::ApiError::provider("网页刷新失败；原资料未改动"))
+    })
+    .await;
+    assert!(failed.is_err(), "a failing fetch must not publish");
+
+    state
+        .db(move |db| {
+            let detail = store::source_detail(db, &src)?;
+            // The previous text, its chunks and the address the user asked for
+            // are all still readable.
+            assert_eq!(detail["content"], OLD);
+            assert_eq!(store::source(db, &src)?["url"], "https://example.org/lighthouse");
+            assert_eq!(store::source_chunks(db, &src)?[0].content, OLD);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_revision_of_the_same_address_keeps_the_source_id_and_records_the_final_address() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = AppState::open(&dir.path().join("notebook.sqlite3"), "x".repeat(32)).unwrap();
+    let src = state
+        .db(|db| {
+            let book = store::create_notebook(db, "Book", "")?["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            let source = store::insert_source(
+                db,
+                &book,
+                "Lighthouse",
+                "web",
+                vec![store::Page {
+                    page: None,
+                    text: OLD.into(),
+                }],
+                Some("https://example.org/lighthouse".into()),
+            )?;
+            Ok(source["id"].as_str().unwrap().to_owned())
+        })
+        .await
+        .unwrap();
+
+    let updated = crate::jobs::fixture_refresh(&state, src.clone(), |url| async move {
+        Ok((NEW.to_owned(), format!("{url}?landed=1")))
+    })
+    .await
+    .unwrap();
+    assert_eq!(updated["status"], "completed");
+    assert_eq!(updated["result"]["changed"], true);
+
+    state
+        .db(move |db| {
+            let detail = store::source_detail(db, &src)?;
+            assert_eq!(detail["content"], NEW);
+            // The requested address is what a later refresh replays.
+            assert_eq!(
+                store::source(db, &src)?["url"],
+                "https://example.org/lighthouse"
+            );
+            // Where this fetch actually landed is kept for review.
+            assert_eq!(
+                store::source(db, &src)?["final_url"],
+                "https://example.org/lighthouse?landed=1"
+            );
+            Ok(())
+        })
+        .await
+        .unwrap();
 }

@@ -65,6 +65,7 @@ pub(crate) fn apply_web_text(
     source_id: &str,
     expected: &WebRevision,
     text: String,
+    final_url: Option<String>,
 ) -> Result<bool> {
     let pages = [store::Page { page: None, text }];
     api::validate_pages(&pages)?;
@@ -78,16 +79,17 @@ pub(crate) fn apply_web_text(
     if web_revision(tx, source_id)? != *expected {
         return Err(conflict("资料在刷新期间发生变化，请重新打开后再试"));
     }
+    // A web source is identified by its provenance, so a refresh never changes
+    // identity_key and never merges with another address that happens to serve
+    // the same words. Only the body hash moves.
     if hash == expected.hash {
+        if final_url.is_some() {
+            tx.execute(
+                "UPDATE sources SET final_url=?1 WHERE id=?2",
+                params![final_url, source_id],
+            )?;
+        }
         return Ok(false);
-    }
-    let duplicate: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sources WHERE identity_key=?1)",
-        [&hash],
-        |row| row.get(0),
-    )?;
-    if duplicate {
-        return Err(conflict("新正文与另一份资料重复；未合并，也未改动原资料"));
     }
     let source = store::source(tx, source_id)?;
     let chunks = retrieval::chunk_pages(
@@ -101,11 +103,9 @@ pub(crate) fn apply_web_text(
         "DELETE FROM source_insights WHERE source_id=?1",
         [source_id],
     )?;
-    // A web source dedups on its parsed text, so the identity key and the public
-    // body hash move together; updating only one would make the next refresh
-    // match the stale identity.
-    tx.execute("UPDATE sources SET content=?1,pages=?2,identity_key=?3,content_hash=?3,updated_at=?4,evidence_revision=?5,status='ready' WHERE id=?6",
-        params![pages[0].text, encoded, hash, now(), id(), source_id])?;
+    // identity_key is left alone: it names the address, not the words.
+    tx.execute("UPDATE sources SET content=?1,pages=?2,content_hash=?3,updated_at=?4,evidence_revision=?5,status='ready',final_url=COALESCE(?6,final_url) WHERE id=?7",
+        params![pages[0].text, encoded, hash, now(), id(), final_url, source_id])?;
     store::insert_chunks(tx, chunks)?;
     Ok(true)
 }

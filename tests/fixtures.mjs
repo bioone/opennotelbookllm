@@ -28,6 +28,12 @@ export const removeV10Index = `
 // identity column back. The UNIQUE auto index follows the rename.
 // v12 added note_origins. Lowering only the version number would leave the
 // table behind, so a historical fixture must drop it too.
+// v13 added sources.final_url. SQLite cannot drop a column that a later
+// migration re-adds by name, so a historical fixture must drop it too.
+export const removeV13WebProvenance = `
+  ALTER TABLE sources DROP COLUMN final_url;
+`
+
 export const removeV12NoteOrigins = `
   DROP TABLE IF EXISTS note_origins;
 `

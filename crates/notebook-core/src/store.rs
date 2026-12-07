@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=12 => {}
+        2..=13 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -84,6 +84,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 12 {
         migrate_note_origins(&tx)?;
+    }
+    if version < 13 {
+        migrate_web_provenance(&tx)?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     crate::podcast::seed(&tx)?;
@@ -134,10 +137,44 @@ pub enum SourceIdentity {
     /// A PDF snapshot restored from a single-notebook JSON bundle, which carries
     /// no bytes. Each restored old ID gets its own key.
     PortablePdf { snapshot_key: String },
+    /// A web source identified by its provenance, not its text. Two addresses
+    /// that happen to serve the same words stay two sources, and refreshing one
+    /// address keeps that source's ID.
+    WebUrl { digest: String },
 }
 
 pub const PDF_BYTES_PREFIX: &str = "pdf-bytes-v1:";
 pub const PORTABLE_PDF_PREFIX: &str = "portable-pdf-v1:";
+pub const WEB_URL_PREFIX: &str = "web-url-v1:";
+
+/// The canonical form used to decide whether two web addresses are the same
+/// provenance. Only the parts that cannot change what a fetch returns are
+/// folded: scheme and host case, a default port, and the fragment. The path,
+/// the query and a trailing slash are all significant and are left alone.
+pub fn normalize_web_url(raw: &str) -> Result<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(ApiError::validation("请输入网页 URL"));
+    }
+    let mut url = url::Url::parse(trimmed).map_err(|_| ApiError::validation("网页 URL 无效"))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(ApiError::validation("仅支持 http 与 https 网页"));
+    }
+    if url.host_str().is_none() {
+        return Err(ApiError::validation("网页 URL 缺少主机名"));
+    }
+    url.set_fragment(None);
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    url.set_host(Some(&host))
+        .map_err(|_| ApiError::validation("网页 URL 无效"))?;
+    if matches!((url.scheme(), url.port()), ("http", Some(80)) | ("https", Some(443))) {
+        let _ = url.set_port(None);
+    }
+    if url.path().is_empty() {
+        url.set_path("/");
+    }
+    Ok(url.to_string())
+}
 
 impl SourceIdentity {
     pub fn verified_pdf(digest: String) -> Result<Self> {
@@ -155,13 +192,34 @@ impl SourceIdentity {
         }
     }
 
+    /// Identity for a web source. The digest covers the normalized address, so
+    /// the same provenance resolves to the same key across refreshes.
+    pub fn web_url(raw: &str) -> Result<Self> {
+        Ok(Self::WebUrl {
+            digest: retrieval::hash(&normalize_web_url(raw)?),
+        })
+    }
+
     fn key(&self, content_hash: &str) -> String {
         match self {
             Self::LegacyContent => content_hash.to_owned(),
             Self::VerifiedPdf { digest } => format!("{PDF_BYTES_PREFIX}{digest}"),
             Self::PortablePdf { snapshot_key } => format!("{PORTABLE_PDF_PREFIX}{snapshot_key}"),
+            Self::WebUrl { digest } => format!("{WEB_URL_PREFIX}{digest}"),
         }
     }
+}
+
+/// v12 → v13. A web source records where the fetch actually landed, next to the
+/// address the user asked for. `url` stays the requested address because that is
+/// the provenance that decides identity and that a refresh replays; `final_url`
+/// is what a reviewer needs to see where the content really came from.
+fn migrate_web_provenance(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE sources ADD COLUMN final_url TEXT;
+         UPDATE schema_meta SET version=13;",
+    )?;
+    Ok(())
 }
 
 /// v11 → v12. A note saved from a committed answer keeps the original answer
@@ -259,7 +317,7 @@ pub fn touch(db: &Connection, notebook_id: &str) -> Result<()> {
 }
 pub(crate) fn source_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
-        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?,"updated_at":row.get::<_,String>(9)?,"topics":source_json(row,10)?,"notebook_ids":source_json(row,11)?}),
+        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?,"updated_at":row.get::<_,String>(9)?,"topics":source_json(row,10)?,"notebook_ids":source_json(row,11)?,"final_url":row.get::<_,Option<String>>(12)?}),
     )
 }
 fn source_json(row: &Row<'_>, column: usize) -> rusqlite::Result<Value> {
@@ -275,7 +333,8 @@ pub(crate) const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.statu
     (SELECT COUNT(*) FROM chunks WHERE source_id=s.id),
     (SELECT COUNT(*) FROM source_insights WHERE source_id=s.id),
     s.updated_at,s.topics,
-    (SELECT json_group_array(notebook_id) FROM (SELECT notebook_id FROM notebook_sources WHERE source_id=s.id ORDER BY notebook_id))
+    (SELECT json_group_array(notebook_id) FROM (SELECT notebook_id FROM notebook_sources WHERE source_id=s.id ORDER BY notebook_id)),
+    s.final_url
     FROM sources s";
 pub fn source(db: &Connection, source_id: &str) -> Result<Value> {
     db.query_row(

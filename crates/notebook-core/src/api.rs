@@ -277,6 +277,7 @@ async fn create_source(
         ));
     }
     let mut url = optional_text(&body, "url", 8192)?;
+    let mut final_url: Option<String> = None;
     let pages = if body.get("pages").is_some() {
         let pages: Vec<store::Page> = serde_json::from_value(body["pages"].clone())
             .map_err(|_| ApiError::validation("pages 必须是包含 page 与 text 的列表"))?;
@@ -293,8 +294,11 @@ async fn create_source(
         let url_value = url
             .as_deref()
             .ok_or_else(|| ApiError::validation("请输入网页 URL"))?;
-        let (text, final_url) = providers::fetch_web(url_value).await?;
-        url = Some(final_url);
+        let (text, landed) = providers::fetch_web(url_value).await?;
+        // `url` keeps the address the user asked for, because that is the
+        // provenance a refresh replays and the identity a second import matches.
+        // Where the fetch actually landed is review information, not identity.
+        final_url = Some(landed);
         vec![store::Page { page: None, text }]
     } else {
         return Err(ApiError::validation("请提供资料正文或 PDF 页面文本"));
@@ -304,16 +308,34 @@ async fn create_source(
         state
             .db(move |db| {
                 let tx = db.transaction()?;
-                let (source, _) = store::insert_library_source(
+                // A web source is identified by its address, so two addresses
+                // serving the same words stay two sources.
+                let identity = match url.as_deref() {
+                    Some(address) if kind == "web" => {
+                        store::SourceIdentity::web_url(address)?
+                    }
+                    _ => store::SourceIdentity::LegacyContent,
+                };
+                let (source, created) = store::insert_library_source_with_identity(
                     &tx,
                     notebook_id.as_deref(),
                     &title,
                     &kind,
                     pages,
-                    url,
+                    url.clone(),
+                    identity,
                 )?;
+                if let Some(address) = final_url.as_deref() {
+                    let source_id = source["id"].as_str().unwrap_or_default();
+                    tx.execute(
+                        "UPDATE sources SET final_url=?1 WHERE id=?2",
+                        rusqlite::params![address, source_id],
+                    )?;
+                }
+                let _ = created;
+                let source_id = source["id"].as_str().unwrap_or_default().to_owned();
                 tx.commit()?;
-                Ok(source)
+                store::source(db, &source_id)
             })
             .await?,
     ))
