@@ -5,7 +5,12 @@ export type Chunk = { kind?: 'source'; id: string; source_id: string; source_tit
 export type NoteSearchHit = { kind: 'note'; id: string; note_id: string; note_title: string; content: string; content_hash: string; start_char: number; end_char: number; score?: number }
 export type InsightSearchHit = { kind: 'insight'; id: string; insight_id: string; insight_title: string; source_id: string; source_title: string; content: string; score: number }
 export type SearchHit = Chunk | NoteSearchHit | InsightSearchHit
-export type Note = { id: string; notebook_id: string; title: string; content: string; kind: 'manual' | 'answer' | 'transformation'; created_at: string; updated_at: string }
+export type Note = { id: string; notebook_id: string; title: string; content: string; kind: 'manual' | 'answer' | 'transformation'; created_at: string; updated_at: string; has_origin?: boolean }
+// What a note saved from a committed answer keeps: that answer, and the evidence
+// snapshots it actually carried. `body_matches_original` is false once the user
+// has edited the body, so the original stays a separate read-only record.
+export type NoteOrigin = { origin_message_id: string | null; original_answer: string; original_answer_hash: string; body_matches_original: boolean; save_request_id: string; snapshots: Citation[] }
+export type NoteDetail = Note & { origin: NoteOrigin | null }
 export type Session = { id: string; notebook_id: string; title: string; created_at: string; updated_at: string }
 type CitationSnapshot = { label: number; content: string; content_hash: string }
 export type SourceCitation = CitationSnapshot & { kind?: 'source'; chunk_id: string | null; source_id: string | null; source_title: string; page: number | null }

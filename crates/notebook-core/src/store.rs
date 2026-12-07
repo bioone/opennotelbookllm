@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=11 => {}
+        2..=12 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -81,6 +81,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 11 {
         migrate_identity_key(&tx)?;
+    }
+    if version < 12 {
+        migrate_note_origins(&tx)?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     crate::podcast::seed(&tx)?;
@@ -159,6 +162,30 @@ impl SourceIdentity {
             Self::PortablePdf { snapshot_key } => format!("{PORTABLE_PDF_PREFIX}{snapshot_key}"),
         }
     }
+}
+
+/// v11 → v12. A note saved from a committed answer keeps the original answer
+/// and the evidence snapshots that answer actually carried, so the citation can
+/// still be checked after the chat, the source or the whole notebook moves.
+///
+/// `origin_message_id` deliberately has no foreign key: deleting the original
+/// chat must not cascade away a note the user explicitly saved. Callers null it
+/// when the message or its session is deleted.
+fn migrate_note_origins(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS note_origins(
+            note_id TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+            origin_message_id TEXT,
+            original_answer TEXT NOT NULL,
+            original_answer_hash TEXT NOT NULL,
+            snapshots TEXT NOT NULL DEFAULT '[]',
+            save_request_id TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_note_origins_message ON note_origins(origin_message_id);
+         UPDATE schema_meta SET version=12;",
+    )?;
+    Ok(())
 }
 
 /// Public entry point for callers outside this crate, such as integration tests
@@ -486,12 +513,16 @@ pub(crate) fn scoped_notes(
 
 fn note_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
-        json!({"id":row.get::<_,String>(0)?,"notebook_id":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?,"content":row.get::<_,String>(3)?,"kind":row.get::<_,String>(4)?,"created_at":row.get::<_,String>(5)?,"updated_at":row.get::<_,String>(6)?}),
+        json!({"id":row.get::<_,String>(0)?,"notebook_id":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?,"content":row.get::<_,String>(3)?,"kind":row.get::<_,String>(4)?,"created_at":row.get::<_,String>(5)?,"updated_at":row.get::<_,String>(6)?,"has_origin":row.get::<_,bool>(7)?}),
     )
 }
+/// The list carries only `has_origin`; the provenance itself is fetched by note
+/// ID so a workspace listing never pulls every stored excerpt.
+const NOTE_SELECT: &str = "SELECT n.id,n.notebook_id,n.title,n.content,n.kind,n.created_at,n.updated_at,
+    (SELECT EXISTS(SELECT 1 FROM note_origins o WHERE o.note_id=n.id)) FROM notes n";
 pub fn note(db: &Connection, note_id: &str) -> Result<Value> {
     db.query_row(
-        "SELECT id,notebook_id,title,content,kind,created_at,updated_at FROM notes WHERE id=?1",
+        &format!("{NOTE_SELECT} WHERE n.id=?1"),
         [note_id],
         note_row,
     )
@@ -499,10 +530,61 @@ pub fn note(db: &Connection, note_id: &str) -> Result<Value> {
     .ok_or_else(|| ApiError::missing("笔记"))
 }
 pub fn list_notes(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
-    let mut stmt=db.prepare("SELECT id,notebook_id,title,content,kind,created_at,updated_at FROM notes WHERE notebook_id=?1 ORDER BY updated_at DESC,id")?;
+    let mut stmt = db.prepare(&format!(
+        "{NOTE_SELECT} WHERE n.notebook_id=?1 ORDER BY n.updated_at DESC,n.id"
+    ))?;
     Ok(stmt
         .query_map([notebook_id], note_row)?
         .collect::<std::result::Result<_, _>>()?)
+}
+
+/// The saved provenance of a note, or `None` for a hand-written note.
+///
+/// `origin_message_id` is reported as `null` when that message no longer
+/// exists, which is the normal case after the user deletes the original chat.
+pub fn note_origin(db: &Connection, note_id: &str) -> Result<Option<Value>> {
+    let row: Option<(Option<String>, String, String, String, String)> = db
+        .query_row(
+            "SELECT o.origin_message_id,o.original_answer,o.original_answer_hash,o.snapshots,o.save_request_id
+             FROM note_origins o JOIN notes n ON n.id=o.note_id WHERE o.note_id=?1",
+            [note_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .optional()?;
+    let Some((message_id, original_answer, original_answer_hash, snapshots, save_request_id)) =
+        row
+    else {
+        return Ok(None);
+    };
+    let live = message_id.as_ref().is_some_and(|id| {
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM messages WHERE id=?1)",
+            [id],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false)
+    });
+    let body: String = db.query_row("SELECT content FROM notes WHERE id=?1", [note_id], |r| {
+        r.get(0)
+    })?;
+    Ok(Some(json!({
+        "origin_message_id": if live { message_id } else { None },
+        "original_answer": original_answer,
+        "original_answer_hash": original_answer_hash,
+        // True only while the note body still is the committed answer. Once the
+        // user edits it, the original answer and its citations stay readable as
+        // their own record instead of being hung under rewritten facts.
+        "body_matches_original": original_answer_hash == retrieval::hash(&body),
+        "save_request_id": save_request_id,
+        "snapshots": serde_json::from_str::<Value>(&snapshots)?,
+    })))
+}
+
+/// Note detail plus its provenance. `GET /api/notes/{id}` returns this.
+pub fn note_detail(db: &Connection, note_id: &str) -> Result<Value> {
+    let mut item = note(db, note_id)?;
+    item["origin"] = note_origin(db, note_id)?.unwrap_or(Value::Null);
+    Ok(item)
 }
 pub fn create_note(
     db: &Connection,
@@ -516,7 +598,8 @@ pub fn create_note(
     let timestamp = now();
     db.execute("INSERT INTO notes(id,notebook_id,title,content,kind,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6)",params![note_id,notebook_id,title,content,kind,timestamp])?;
     touch(db, notebook_id)?;
-    note(db, &note_id)
+    // A created note comes back in the same shape as a fetched one.
+    note_detail(db, &note_id)
 }
 fn session_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(

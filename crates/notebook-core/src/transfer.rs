@@ -97,12 +97,21 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         };
         sources.push(detail);
     }
+    let mut notes = store::list_notes(db, notebook_id)?;
+    for note in &mut notes {
+        // Only notes saved from a committed answer carry provenance. Hand-written
+        // notes keep their plain text and never gain an invented origin.
+        if let Some(origin) = store::note_origin(db, note["id"].as_str().unwrap_or_default())? {
+            note["origin"] = origin;
+            version = version.max(8);
+        }
+    }
     let result = json!({
         "format": "open-notebook-rs",
         "version": version,
         "notebook": notebook,
         "sources": sources,
-        "notes": store::list_notes(db, notebook_id)?,
+        "notes": notes,
         "sessions": sessions,
     });
     if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
@@ -127,9 +136,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=7).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=8).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1–v7 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v8 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -304,6 +313,9 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         )?;
     }
     let mut note_map = HashMap::new();
+    // Origins are restored after messages, so the deferred list keeps the old
+    // note ID plus the provenance that still has to be remapped.
+    let mut pending_origins = Vec::new();
     for note in notes {
         let title = required(note, "title", 500)?;
         let content = optional_text(note, "content", 2_000_000)?.unwrap_or_default();
@@ -315,11 +327,33 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         if version >= 2 {
             let old_id = required(note, "id", 100)?;
             let new_id = required(&created, "id", 100)?;
-            if note_map.insert(old_id, new_id).is_some() {
+            if note_map.insert(old_id.clone(), new_id.clone()).is_some() {
                 return Err(ApiError::validation("导入文件包含重复笔记 ID"));
+            }
+            if let Some(origin) = note.get("origin") {
+                if version < 8 {
+                    return Err(ApiError::validation("笔记来源记录需要 v8 或更新备份"));
+                }
+                let original_answer = required(origin, "original_answer", 1_000_000)?;
+                let old_message = optional_text(origin, "origin_message_id", 100)?;
+                let snapshots = origin["snapshots"]
+                    .as_array()
+                    .ok_or_else(|| ApiError::validation("导入的笔记来源缺少快照数组"))?
+                    .clone();
+                crate::note_origins::validate_snapshots(&snapshots)?;
+                let request_id = required(origin, "save_request_id", 100)?;
+                pending_origins.push((
+                    old_id,
+                    new_id,
+                    old_message,
+                    original_answer,
+                    snapshots,
+                    request_id,
+                ));
             }
         }
     }
+    let mut message_map = HashMap::new();
     for item in sessions {
         let title = required(&item["session"], "title", 500)?;
         let session = store::create_session(&tx, notebook_id, &title)?;
@@ -390,13 +424,58 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 let title = required(citation, "source_title", 500)?;
                 rewritten.push(json!({"label":label,"chunk_id":chunk.id,"source_id":chunk.source_id,"source_title":title,"page":chunk.page,"content":chunk.content,"content_hash":chunk.content_hash}));
             }
-            tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![id(),new_session,role,content,serde_json::to_string(&rewritten)?,now()])?;
+            let new_message_id = id();
+            if let Some(old_message_id) = message.get("id").and_then(Value::as_str) {
+                message_map.insert(old_message_id.to_owned(), new_message_id.clone());
+            }
+            tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,?3,?4,?5,?6)",params![new_message_id,new_session,role,content,serde_json::to_string(&rewritten)?,now()])?;
         }
     }
     for source_id in unlinked_new.difference(&linked_new) {
         tx.execute(
             "DELETE FROM notebook_sources WHERE notebook_id=?1 AND source_id=?2",
             params![notebook_id, source_id],
+        )?;
+    }
+    // Provenance is inserted only after every note and message ID exists, so a
+    // snapshot can be remapped or, when its target was not part of this bundle,
+    // kept as a read-only record rather than pointing at a foreign ID.
+    for (_old_note, new_note, old_message, original_answer, snapshots, request_id) in
+        pending_origins
+    {
+        let message_id = old_message.as_ref().and_then(|old| message_map.get(old));
+        let rewritten = snapshots
+            .iter()
+            .map(|citation| {
+                let mut citation = citation.clone();
+                for (field, map) in [("source_id", &linked_source_map), ("note_id", &note_map)] {
+                    match citation[field].as_str().and_then(|old| map.get(old)) {
+                        Some(new) => citation[field] = json!(new),
+                        // A target that was not part of this bundle must not keep
+                        // a bare ID from another workspace.
+                        None if !citation[field].is_null() => citation[field] = Value::Null,
+                        None => {}
+                    }
+                }
+                // Insight IDs are preserved by insights::restore, so the check is
+                // whether that insight really came in with a mapped source.
+                if citation["insight_id"].as_str().is_some_and(|old| {
+                    !old_insights
+                        .get(old)
+                        .is_some_and(|owner| linked_source_map.contains_key(owner))
+                }) {
+                    citation["insight_id"] = Value::Null;
+                }
+                citation
+            })
+            .collect::<Vec<_>>();
+        crate::note_origins::insert(
+            &tx,
+            &new_note,
+            message_id.map(String::as_str),
+            &original_answer,
+            &rewritten,
+            &request_id,
         )?;
     }
     if let Some(rows) = bundle.get("providers").and_then(Value::as_array) {

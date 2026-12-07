@@ -32,7 +32,7 @@ type ModalState =
   | { type: 'web-refresh'; source: Source }
   | { type: 'source-snapshot'; citation: SourceCitation }
   | { type: 'provider' }
-  | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind'] }
+  | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind']; originMessageId?: string }
   | { type: 'search-note'; target: SearchNoteTarget }
   | { type: 'note-citation'; citation: NoteCitation }
   | { type: 'insight-citation'; citation: InsightCitation; notebookId: string }
@@ -458,8 +458,10 @@ export default function App() {
     catch { notify('未能访问剪贴板，请手动选择并复制文字。', true) }
   }
   function answerToNote(message: Message) {
-    const references = message.citations.length ? `\n\n---\n\n### 证据引用\n\n${message.citations.map(c => `[${c.label}] ${citationTitle(c)}${citationTag(c) ? ` · ${citationTag(c)}` : ''}\n\n> ${c.content.replace(/\n/g, '\n> ')}`).join('\n\n')}` : ''
-    setModal({ type: 'note', initial: message.content + references, title: '对话摘录', kind: 'answer' })
+    // Saving from a committed answer goes through the structured route, so the
+    // original answer and its citations are stored as snapshots instead of being
+    // flattened into a text appendix that could later be mistaken for evidence.
+    setModal({ type: 'note', initial: message.content, title: '对话摘录', kind: 'answer', originMessageId: message.id })
   }
 
   const libraryTarget = library?.kind === 'sources' ? library.target : undefined
@@ -467,8 +469,8 @@ export default function App() {
     setLibraryRevision(value => value + 1)
     if (activeRef.current === notebookId) await refreshWorkspace(notebookId)
   }
-  function renderNote(notebookId: string, fields: { note?: Note; initial?: string; title?: string; kind?: Note['kind'] }) {
-    return <NoteDialog notebookId={notebookId} note={fields.note} initial={fields.initial} initialTitle={fields.title} kind={fields.kind} onClose={closeModal}
+  function renderNote(notebookId: string, fields: { note?: Note; initial?: string; title?: string; kind?: Note['kind']; originMessageId?: string }) {
+    return <NoteDialog notebookId={notebookId} note={fields.note} initial={fields.initial} initialTitle={fields.title} kind={fields.kind} originMessageId={fields.originMessageId} onClose={closeModal}
       onSaved={async () => { await refreshAfterNoteChange(notebookId); closeModal(); notify('笔记已保存。') }}
       onDelete={note => setModal({ type: 'confirm', title: '删除这条笔记？', description: `“${note.title}”将永久删除。`, action: async () => {
         await request('DELETE', `/api/notes/${note.id}`); await refreshAfterNoteChange(note.notebook_id); notify('笔记已删除。')
@@ -887,12 +889,22 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
   </>}{!detail && citation && <SourceSnapshot citation={citation} />}</div></Modal>
 }
 
-function NoteDialog({ notebookId, note, initial, initialTitle, kind, onClose, onSaved, onDelete }: { notebookId: string; note?: Note; initial?: string; initialTitle?: string; kind?: Note['kind']; onClose: () => void; onSaved: () => Promise<void>; onDelete: (n: Note) => void }) {
+function NoteDialog({ notebookId, note, initial, initialTitle, kind, originMessageId, onClose, onSaved, onDelete }: { notebookId: string; note?: Note; initial?: string; initialTitle?: string; kind?: Note['kind']; originMessageId?: string; onClose: () => void; onSaved: () => Promise<void>; onDelete: (n: Note) => void }) {
   const [title, setTitle] = useState(note?.title || initialTitle || ''), [content, setContent] = useState(note?.content || initial || ''), [preview, setPreview] = useState(false)
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  // One request ID per user save, so a double click or a retry replays instead of
+  // creating a second note. An explicit "save again" opens a fresh dialog.
+  const [requestId] = useState(() => crypto.randomUUID())
   async function submit(event: FormEvent) {
     event.preventDefault(); if (!content.trim() || !title.trim()) return; setBusy(true); setError('')
-    try { await request<Note>(note ? 'PATCH' : 'POST', note ? `/api/notes/${note.id}` : '/api/notes', { title: title.trim(), content, ...(note ? {} : { notebook_id: notebookId, kind: kind || 'manual' }) }); await onSaved() }
+    try {
+      if (originMessageId && !note) {
+        await request<Note>('POST', `/api/notebooks/${notebookId}/messages/${originMessageId}/save-as-note`, { title: title.trim(), content, request_id: requestId })
+      } else {
+        await request<Note>(note ? 'PATCH' : 'POST', note ? `/api/notes/${note.id}` : '/api/notes', { title: title.trim(), content, ...(note ? {} : { notebook_id: notebookId, kind: kind || 'manual' }) })
+      }
+      await onSaved()
+    }
     catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
   return <Modal title={note ? '编辑笔记' : '记录一个发现'} subtitle="把思考写下来，留给未来的自己。" onClose={onClose} wide locked={busy}><form className="modal-body form note-editor" onSubmit={submit}><label>标题<input required value={title} placeholder="笔记标题" onChange={e => setTitle(e.target.value)} /></label><div className="note-editor-toolbar"><span>正文<span className="optional">支持 Markdown</span></span><div className="segmented"><button type="button" className={!preview ? 'active' : ''} onClick={() => setPreview(false)}>编辑</button><button type="button" className={preview ? 'active' : ''} onClick={() => setPreview(true)}>预览</button></div></div>{preview ? <div className="note-preview">{content ? <Markdown>{content}</Markdown> : <p className="muted">写下内容后，在这里查看预览。</p>}</div> : <textarea className="note-textarea" aria-label="笔记正文" required value={content} onChange={e => setContent(e.target.value)} placeholder="一个观点、一段证据，或一个还没有答案的问题…" rows={13} />}{error && <ErrorBox>{error}</ErrorBox>}<div className="modal-actions">{note && <button type="button" className="text-button danger" onClick={() => onDelete(note)} disabled={busy}><Trash2 size={15} />删除笔记</button>}<span className="flex-spacer" /><button type="button" className="button secondary" onClick={onClose} disabled={busy}>取消</button><button className="button primary" disabled={busy || !title.trim() || !content.trim()}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存笔记</>}</button></div></form></Modal>

@@ -26,6 +26,12 @@ export const removeV10Index = `
 // make the next RENAME fail, so a historical fixture must restore the real v10
 // column shape: drop the v11 index and the public hash, then rename the unique
 // identity column back. The UNIQUE auto index follows the rename.
+// v12 added note_origins. Lowering only the version number would leave the
+// table behind, so a historical fixture must drop it too.
+export const removeV12NoteOrigins = `
+  DROP TABLE IF EXISTS note_origins;
+`
+
 export const removeV11Identity = `
   DROP INDEX IF EXISTS idx_sources_content_hash_v11;
   DROP TABLE IF EXISTS source_identity_backfill;

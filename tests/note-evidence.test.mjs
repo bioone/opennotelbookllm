@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { mockProvider, startCore } from './fixtures.mjs'
 
 const marker = 'CALIBRATION-ONLY-81'
@@ -191,4 +193,179 @@ test('v2 backup round-trips a valid turn with more than 200 note citations', { t
     assert(ids.every(id => !newIds.has(id)))
     assert(reloaded.every(citation => newIds.has(citation.note_id) && citation.content === '观测证据'))
   } finally { await app.cleanup(); await provider.close() }
+})
+
+// T08-A. A note saved from a committed answer keeps that answer and the evidence
+// it actually carried, so the citation can still be checked after the chat, the
+// source or the whole notebook moves.
+async function answeredNotebook(t, { window } = {}) {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider({ reply: () => '校准要求见资料与笔记。[1][2][3]' })
+  t.after(provider.close)
+  const request = (method, url, body) => app.core.request(method, url, body)
+  await connect(request, provider, window ? { source_chat_context_tokens: window } : {})
+  const a = await request('POST', '/api/notebooks', { name: '来源笔记本' })
+  const b = await request('POST', '/api/notebooks', { name: '另一本' })
+  const source = await request('POST', '/api/sources', {
+    notebook_id: a.id, title: '潮位计', kind: 'text', content: '潮位计在正午报告读数。',
+  })
+  const note = await request('POST', '/api/notes', { notebook_id: a.id, title: '校准笔记', content: noteText })
+  const template = await request('POST', '/api/transformations', { name: '校准分析', prompt: '列出校准要求。' })
+  const job = await waitForJob(request, await request('POST', `/api/notebooks/${a.id}/sources/${source.id}/insights`, { transformation_id: template.id }))
+  assert.equal(job.status, 'completed', job.error)
+  const [insight] = await request('GET', `/api/notebooks/${a.id}/sources/${source.id}/insights`)
+  const session = await request('POST', '/api/sessions', { notebook_id: a.id, title: '校准会话' })
+  // Three citation kinds in one committed answer: source chunk, note and insight.
+  const answer = await request('POST', '/api/chat', {
+    session_id: session.id, message: '校准要求是什么？',
+    source_context: { [source.id]: 'full' }, note_ids: [note.id],
+  })
+  assert.equal(answer.message.citations.length, 3, JSON.stringify(answer.message.citations))
+  return { app, request, provider, a, b, source, note, insight, session, answer }
+}
+
+async function waitForJob(request, job) {
+  for (let attempts = 0; attempts < 200 && ['queued', 'running'].includes(job.status); attempts++) {
+    await new Promise(resolve => setTimeout(resolve, 25))
+    job = await request('GET', `/api/jobs/${job.id}`)
+  }
+  return job
+}
+
+const saveAsNote = (request, book, message, fields = {}) =>
+  request('POST', `/api/notebooks/${book.id}/messages/${message}/save-as-note`, {
+    title: '保存的回答', request_id: crypto.randomUUID(), ...fields,
+  })
+
+test('T08-A: a saved answer keeps its original answer and snapshots after the chat is deleted', { timeout: 20000 }, async t => {
+  const { request, a, session, answer } = await answeredNotebook(t)
+  const saved = await saveAsNote(request, a, answer.message.id)
+  assert.equal(saved.replayed, false)
+  assert.equal(saved.note.kind, 'answer')
+  assert.equal(saved.note.has_origin, true)
+  const origin = saved.note.origin
+  assert.equal(origin.original_answer, answer.message.content)
+  assert.equal(origin.origin_message_id, answer.message.id)
+  assert.equal(origin.body_matches_original, true)
+  // The snapshots are exactly what the committed answer carried.
+  assert.deepEqual(origin.snapshots, answer.message.citations)
+
+  // Deleting the original chat must not take the saved note with it.
+  await request('DELETE', `/api/sessions/${session.id}`)
+  const reread = await request('GET', `/api/notes/${saved.note.id}`)
+  assert.equal(reread.id, saved.note.id)
+  assert.equal(reread.origin.original_answer, answer.message.content)
+  assert.deepEqual(reread.origin.snapshots, answer.message.citations)
+  // The link is honestly reported as gone rather than pointing at a dead ID.
+  assert.equal(reread.origin.origin_message_id, null)
+})
+
+test('T08-A: the workspace list stays lightweight and a hand-written note has no origin', { timeout: 20000 }, async t => {
+  const { request, a, answer, note } = await answeredNotebook(t)
+  const saved = await saveAsNote(request, a, answer.message.id)
+  const workspace = await request('GET', `/api/notebooks/${a.id}/workspace`)
+  const listed = workspace.notes.find(item => item.id === saved.note.id)
+  assert.equal(listed.has_origin, true)
+  assert.equal(Object.hasOwn(listed, 'origin'), false, 'the list must not carry provenance')
+  const manual = workspace.notes.find(item => item.id === note.id)
+  assert.equal(manual.has_origin, false)
+  assert.equal((await request('GET', `/api/notes/${note.id}`)).origin, null)
+})
+
+test('T08-A: a retried save replays, a reused request_id with different input conflicts', { timeout: 20000 }, async t => {
+  const { request, a, answer } = await answeredNotebook(t)
+  const request_id = crypto.randomUUID()
+  const first = await request('POST', `/api/notebooks/${a.id}/messages/${answer.message.id}/save-as-note`, {
+    title: '保存的回答', request_id,
+  })
+  // A double click or a client retry reuses the same key and must not duplicate.
+  const again = await request('POST', `/api/notebooks/${a.id}/messages/${answer.message.id}/save-as-note`, {
+    title: '保存的回答', request_id,
+  })
+  assert.equal(again.replayed, true)
+  assert.equal(again.note.id, first.note.id)
+  assert.equal((await request('GET', `/api/notebooks/${a.id}/workspace`)).notes.filter(n => n.kind === 'answer').length, 1)
+  // The same key with different input is a conflict, not a silent overwrite.
+  await assert.rejects(
+    request('POST', `/api/notebooks/${a.id}/messages/${answer.message.id}/save-as-note`, {
+      title: '另一个标题', request_id,
+    }),
+    /该保存请求已用于不同的内容/,
+  )
+})
+
+test('T08-A: editing the body separates the current draft from the original citations', { timeout: 20000 }, async t => {
+  const { request, a, answer } = await answeredNotebook(t)
+  const saved = await saveAsNote(request, a, answer.message.id, { content: '我改写过的正文。' })
+  assert.equal(saved.note.content, '我改写过的正文。')
+  // The original answer and its evidence stay readable as their own record.
+  assert.equal(saved.note.origin.original_answer, answer.message.content)
+  assert.equal(saved.note.origin.body_matches_original, false)
+  assert.deepEqual(saved.note.origin.snapshots, answer.message.citations)
+  // Renaming alone must not lose the link to the original answer.
+  const renamed = await request('PATCH', `/api/notes/${saved.note.id}`, { title: '改名后的回答' })
+  assert.equal(renamed.origin.body_matches_original, false)
+  assert.equal(renamed.origin.original_answer, answer.message.content)
+})
+
+test('T08-A: only a committed assistant answer in the same notebook can be saved', { timeout: 20000 }, async t => {
+  const { request, a, b, session, answer } = await answeredNotebook(t)
+  const history = await request('GET', `/api/sessions/${session.id}`)
+  const question = history.messages[0]
+  // A user message is not an answer.
+  await assert.rejects(saveAsNote(request, a, question.id), /只能保存已提交的回答/)
+  // A different notebook cannot save this notebook's answer.
+  await assert.rejects(saveAsNote(request, b, answer.message.id), /不属于当前笔记本/)
+  // An unknown message is a plain not-found.
+  await assert.rejects(saveAsNote(request, a, crypto.randomUUID()), /消息/)
+  // The caller cannot inject or override the original evidence.
+  await assert.rejects(
+    request('POST', `/api/notebooks/${a.id}/messages/${answer.message.id}/save-as-note`, {
+      title: '注入', request_id: crypto.randomUUID(), snapshots: [],
+    }),
+    /仅接受 title、content 和 request_id/,
+  )
+  assert.equal((await request('GET', `/api/notebooks/${a.id}/workspace`)).notes.filter(n => n.kind === 'answer').length, 0)
+})
+
+test('T08-A: a tampered snapshot hash is rejected and leaves no note behind', { timeout: 20000 }, async t => {
+  const { request, a, answer, app } = await answeredNotebook(t)
+  // Corrupt the stored citation hash so the server must refuse to save it.
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.prepare('UPDATE messages SET citations=? WHERE id=?').run(
+      JSON.stringify([{ ...answer.message.citations[0], content_hash: 'f'.repeat(64) }]),
+      answer.message.id,
+    )
+  } finally { db.close() }
+  await assert.rejects(saveAsNote(request, a, answer.message.id), /引用快照校验失败/)
+  assert.equal((await request('GET', `/api/notebooks/${a.id}/workspace`)).notes.filter(n => n.kind === 'answer').length, 0)
+})
+
+test('T08-A: a bundle round-trip keeps the original answer and remaps or nulls its targets', { timeout: 20000 }, async t => {
+  const { request, a, answer, app } = await answeredNotebook(t)
+  const saved = await saveAsNote(request, a, answer.message.id)
+  const bundle = await request('GET', `/api/notebooks/${a.id}/export`)
+  assert.equal(bundle.version, 8, 'a bundle with saved provenance must be v8')
+  const clean = await startCore()
+  t.after(clean.cleanup)
+  const restored = await clean.core.request('POST', '/api/import', { bundle })
+  const ws = await clean.core.request('GET', `/api/notebooks/${restored.id}/workspace`)
+  const restoredNote = ws.notes.find(n => n.kind === 'answer')
+  assert.equal(restoredNote.id !== saved.note.id, true, 'note IDs are rebuilt on import')
+  const detail = await clean.core.request('GET', `/api/notes/${restoredNote.id}`)
+  assert.equal(detail.origin.original_answer, answer.message.content)
+  assert.equal(detail.origin.snapshots.length, 3)
+  // Every remapped target belongs to the restored notebook, never to the source one.
+  const restoredSourceIds = new Set(ws.sources.map(s => s.id))
+  const restoredNoteIds = new Set(ws.notes.map(n => n.id))
+  for (const citation of detail.origin.snapshots) {
+    if (citation.source_id) assert.ok(restoredSourceIds.has(citation.source_id), 'stale source id survived')
+    if (citation.note_id) assert.ok(restoredNoteIds.has(citation.note_id), 'stale note id survived')
+  }
+  // A v1-v7 bundle cannot carry provenance.
+  const older = structuredClone(bundle)
+  older.version = 7
+  await assert.rejects(clean.core.request('POST', '/api/import', { bundle: older }), /v1–v8|笔记来源/)
 })

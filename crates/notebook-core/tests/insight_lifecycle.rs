@@ -174,6 +174,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         DROP TABLE source_imports;
         DROP TABLE source_import_settings;
         DROP TABLE jobs;
+        DROP TABLE note_origins;
         UPDATE schema_meta SET version=2;",
     )
     .unwrap();
@@ -183,7 +184,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         db.query_row("SELECT version FROM schema_meta", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
-        11
+        12
     );
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM source_insights", [], |row| row
@@ -191,7 +192,11 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
             .unwrap(),
         0
     );
-    assert_eq!(store::list_notes(&db, notebook_id).unwrap(), vec![note]);
+    // create_note returns the detail shape; the list deliberately carries only
+    // the lightweight has_origin flag, so provenance is not fetched in bulk.
+    let mut listed = note.clone();
+    listed.as_object_mut().unwrap().remove("origin");
+    assert_eq!(store::list_notes(&db, notebook_id).unwrap(), vec![listed]);
     assert_eq!(
         db.query_row(
             "SELECT evidence_scope FROM messages WHERE role='assistant'",

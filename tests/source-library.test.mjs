@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { mockProvider, removeV10Index, removeV11Identity, startCore } from './fixtures.mjs'
+import { mockProvider, removeV10Index, removeV11Identity, removeV12NoteOrigins, startCore } from './fixtures.mjs'
 
 const endpoint = (source) => `/api/sources/${source.id}`
 const workspace = (book) => `/api/notebooks/${book.id}/workspace`
@@ -233,7 +233,7 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
   // Reconstruct the exact v6 table shape with SQLite's DDL, not a mocked migration call.
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
+    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
       DROP INDEX idx_notebook_sources_reverse; ALTER TABLE sources DROP COLUMN updated_at;
       ALTER TABLE sources DROP COLUMN topics; ALTER TABLE sources DROP COLUMN evidence_revision;
       DROP TABLE source_imports; DROP TABLE source_import_settings;
@@ -246,6 +246,6 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
     assert.equal(await readFile(file, 'utf8'), before.content)
   } finally { await opened.cleanup() }
   const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
-  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 11) }
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 12) }
   finally { check.close() }
 })

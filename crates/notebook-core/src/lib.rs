@@ -11,6 +11,7 @@ mod live_chat;
 mod credential;
 mod mcp;
 mod notebook_chat;
+pub mod note_origins;
 mod podcast;
 pub mod providers;
 mod record_index;

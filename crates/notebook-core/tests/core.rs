@@ -257,7 +257,7 @@ fn version_one_workspace_upgrades_without_rewriting_displayed_history() {
     let version: i64 = db
         .query_row("SELECT version FROM schema_meta", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 11);
+    assert_eq!(version, 12);
     let original = &store::messages(&db, "s").unwrap()[0];
     assert_eq!(original["content"], "既有回答 [1]");
     assert_eq!(original["citations"][0]["label"], 1);

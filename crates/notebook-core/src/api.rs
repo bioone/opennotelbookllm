@@ -1,6 +1,6 @@
 use crate::{
-    ApiError, AppState, Result, evidence, id, insights, now, optional_text, providers, required,
-    retrieval, source_selection, store, transfer, transformations,
+    ApiError, AppState, Result, evidence, id, insights, note_origins, now, optional_text,
+    providers, required, retrieval, source_selection, store, transfer, transformations,
 };
 use axum::{
     Json, Router,
@@ -63,6 +63,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/notes/{id}",
             get(note_detail).patch(update_note).delete(delete_note),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/messages/{message_id}/save-as-note",
+            post(save_answer_as_note),
         )
         .route("/api/sessions", post(create_session))
         .route(
@@ -632,7 +636,45 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
     Ok(Json(json!({"results":results,"mode":mode})))
 }
 async fn note_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    state.db_read(move |db| store::note(db, &id)).await.map(Json)
+    state
+        .db_read(move |db| store::note_detail(db, &id))
+        .await
+        .map(Json)
+}
+
+/// Saves a committed answer as a note together with the evidence that answer
+/// carried. The caller cannot supply or override the original evidence.
+async fn save_answer_as_note(
+    State(state): State<AppState>,
+    Path((notebook_id, message_id)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let title = required(&body, "title", 500)?;
+    let edited_content = optional_text(&body, "content", 2_000_000)?;
+    let request_id = required(&body, "request_id", 100)?;
+    if !body.as_object().is_some_and(|fields| {
+        fields
+            .keys()
+            .all(|key| matches!(key.as_str(), "title" | "content" | "request_id"))
+    }) {
+        return Err(ApiError::validation("保存请求仅接受 title、content 和 request_id"));
+    }
+    Ok(Json(
+        state
+            .db(move |db| {
+                note_origins::save(
+                    db,
+                    note_origins::SaveRequest {
+                        notebook_id,
+                        message_id,
+                        title,
+                        edited_content,
+                        request_id,
+                    },
+                )
+            })
+            .await?,
+    ))
 }
 
 async fn create_note(
@@ -662,7 +704,7 @@ async fn update_note(
         return Err(ApiError::validation("笔记标题不能为空"));
     }
     let content = optional_text(&body, "content", 2_000_000)?;
-    Ok(Json(state.db(move|db|{let previous=store::note(db,&id)?;db.execute("UPDATE notes SET title=COALESCE(?1,title),content=COALESCE(?2,content),updated_at=?3 WHERE id=?4",params![title,content,now(),id])?;store::touch(db,previous["notebook_id"].as_str().unwrap_or_default())?;store::note(db,&id)}).await?))
+    Ok(Json(state.db(move|db|{let previous=store::note(db,&id)?;db.execute("UPDATE notes SET title=COALESCE(?1,title),content=COALESCE(?2,content),updated_at=?3 WHERE id=?4",params![title,content,now(),id])?;store::touch(db,previous["notebook_id"].as_str().unwrap_or_default())?;store::note_detail(db,&id)}).await?))
 }
 async fn delete_note(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
     state
@@ -811,6 +853,8 @@ async fn delete_session(
     state
         .db(move |db| {
             store::session(db, &id)?;
+            // A saved note must survive deleting the chat it came from.
+            note_origins::unlink_session(db, &id)?;
             db.execute("DELETE FROM sessions WHERE id=?1", [id])?;
             Ok(())
         })

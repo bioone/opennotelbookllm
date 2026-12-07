@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-07",
-  "current_ticket": "T08-A",
-  "next_action": "T03-A 与 T06-A 均已验收并全绿。按默认开发顺序进入 T08-A：读 agent-handoff/tasks/chat-and-notes.md 的 T08-A 段，使用下一个可用的单一 SQLite 迁移编号（本包 T03-A 已用到 v11，故新迁移为 v12）新增 note_origins；先在 tests/note-evidence.test.mjs 建立失败用例（已提交回答 → 保存 → 重读 → 删除原消息/会话后仍可核对原答与快照），再改 store.rs / api.rs / transfer.rs 与桌面 NoteDialog。开始前先跑 node agent-handoff/checks/source-identity.mjs 与 npm run test:integration 确认本机基线仍绿。",
+  "current_ticket": "T08-B",
+  "next_action": "T03-A、T06-A、T08-A 均已验收并推送。按默认开发顺序进入 T08-B：读 agent-handoff/tasks/chat-and-notes.md 的 T08-B 段，新增范围受限的 GET /api/notebooks/{nid}/notes/{noteId}/citations/{label}/resolve，服务端按笔记本、笔记、原答与 label 核对，区分 snapshot_only / current_text_match / verified_original；React 从笔记自身 notebookId 发 resolve，只有核验成功才给“去当前段落/打开已核实原件”。开始前先跑 node agent-handoff/checks/source-identity.mjs 与 npm run test:integration 确认基线仍绿。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -40,9 +40,16 @@
     },
     {
       "id": "T08-A",
-      "status": "ready",
+      "status": "verified",
       "card": "agent-handoff/tasks/chat-and-notes.md",
-      "depends_on_slices": []
+      "depends_on_slices": [],
+      "checks": [
+        "tests/note-evidence.test.mjs",
+        "tests/library-index.test.mjs",
+        "tests/source-library.test.mjs",
+        "tests/desktop.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T08-B",
@@ -235,6 +242,24 @@
       "status": "passed",
       "assertion": "T06-A 未使 T03-A 回退：PASS desktop bridge: A/B distinct, renamed A reused, originals correct after restart",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T08-A",
+      "command": "cargo build --locked -p open-notebook-core && node --test tests/note-evidence.test.mjs tests/library-index.test.mjs tests/source-library.test.mjs tests/desktop.test.mjs",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "tests 42 / pass 42 / fail 0。新增 7 个 T08-A 用例：保存后删除原会话仍可核对原答与快照；列表只带 has_origin、手写笔记 origin 为 null；同 request_id 重放且不同输入冲突；改正文后原答与快照独立保留、只改标题不丢关联；拒绝 user 消息/跨本/未知消息/注入 snapshots；篡改 content_hash 被拒且不留空笔记；v8 bundle 往返重映射或置空目标、v7 拒绝来源记录。",
+      "evidence": "tests/note-evidence.test.mjs"
+    },
+    {
+      "ticket": "T08-A",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 0 failed；typecheck 0；integration 114/114；desktop 18/18；UI 35 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
+      "evidence": "本机运行输出"
     }
   ],
   "checkpoint": {
@@ -247,7 +272,12 @@
       "crates/notebook-core/src/lib.rs",
       "crates/notebook-core/src/retrieval.rs",
       "crates/notebook-core/src/notebook_chat.rs",
-      "crates/notebook-core/src/context_plan.rs"
+      "crates/notebook-core/src/context_plan.rs",
+      "crates/notebook-core/src/note_origins.rs",
+      "crates/notebook-core/src/api.rs",
+      "apps/desktop/electron/policy.cjs",
+      "apps/desktop/src/App.tsx",
+      "apps/desktop/src/types.ts"
     ],
     "test_files_changed": [
       "crates/notebook-core/tests/source_identity.rs",
@@ -262,9 +292,10 @@
       "tests/ui-smoke.mjs",
       "tests/streaming.test.mjs",
       "tests/note-evidence.test.mjs",
-      "tests/source-insights.test.mjs"
+      "tests/source-insights.test.mjs",
+      "tests/desktop.test.mjs"
     ],
-    "last_product_assertion": "PASS desktop bridge: A/B distinct, renamed A reused, originals correct after restart",
+    "last_product_assertion": "T08-A: a saved answer keeps its original answer and snapshots after the chat is deleted",
     "what_changed": [
       "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
       "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
@@ -281,12 +312,19 @@
       "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
       "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
     ],
-    "remaining": "T03-A 的 A/B/改名 A/重启、旧库迁移与两种备份路径均已实测通过。A04 中“嵌入先失败再成功检查 stage/final assets”“同父 job 并发点两次 retry 返回同一回执”“提交前/提交后分别退出”这三项尚未单独成测，目前由既有 retry/取消用例与新快照清理逻辑间接覆盖；A02 的 72dpi 已知像素断言未补（按 ID 读回字节 SHA 已覆盖正确原件）。T03-B、T03-C 按票另做。T06-A 已验收；其“首尾来源”“全空”“停流”三项未单独成测，目前由既有 streaming 停流用例与新的预算断言间接覆盖。T08-A、T08-B 按票另做。",
+    "remaining": "T03-A 的 A04 三项（嵌入先失败再成功、同父并发 retry、提交前后退出）与 A02 的 72dpi 像素断言未单独成测；T06-A 的“首尾来源/全空/停流”未单独成测。T08-A 已验收；其“保存后从全库搜索打开笔记”的 UI 断言未补（当前由 note-evidence 的 API 层断言覆盖）。T03-B、T03-C、T08-B 及 QUEUE 其余父任务按票另做。",
     "resume_command": "node agent-handoff/checks/source-identity.mjs",
     "setup": "AGENT_START_HERE.md",
     "environment_notes": [
       "本机 shell 预设 ELECTRON_RUN_AS_NODE=1；运行 npm run test:ui 前必须 env -u ELECTRON_RUN_AS_NODE，否则 Electron 以纯 Node 启动并失败。",
       "Windows 核心二进制后缀为 .exe，调试构建位于 target/debug/open-notebook-core.exe。"
+    ],
+    "t08a_what_changed": [
+      "SQLite v11→v12 新增 note_origins(note_id PK/FK notes CASCADE, origin_message_id 无外键、original_answer、original_answer_hash、snapshots、save_request_id UNIQUE)。删除原会话只把 origin_message_id 置空，笔记与快照全部保留。",
+      "POST /api/notebooks/{nid}/messages/{mid}/save-as-note：服务端经 messages→sessions 查回已提交 assistant 消息与其笔记本，拒绝 user/跨本/未知消息；调用端不可自带或覆盖原始证据（仅接受 title/content/request_id）；同 request_id 且输入相同则重放，不同则冲突；快照逐条校验 label 唯一、content_hash 与内容匹配、页码与长度上限；失败不留空笔记。",
+      "store::note_origin 暴露 original_answer_hash 与 body_matches_original（当前正文是否仍等于原答）；笔记详情返回 provenance，工作区列表只带 has_origin。create_note/update_note 统一返回详情形状。",
+      "transfer 导出对有来源的笔记附 origin 并抬到 bundle v8，导入接受 v1–v8；来源在所有 note/message/source/insight ID 映射完成后同事务插入，source_id/note_id 重映射、无法映射则置空，insight_id 仅在洞见确实随已映射资料导入时保留。",
+      "policy.cjs 白名单只新增该确切 POST 路由；桌面 answerToNote 改走结构化路由，NoteDialog 以每次保存一个 request_id 提交，不再把引用压成文本附录。"
     ]
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"

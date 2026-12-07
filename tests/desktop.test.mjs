@@ -83,6 +83,12 @@ test('renderer bridge accepts only scoped API methods and rejects arbitrary URLs
   for (const method of ['POST', 'PATCH', 'DELETE']) assert.throws(() => validateRequest(method, libraryInsight))
   assert.throws(() => validateRequest('GET', `${libraryInsight}/../note-1`))
   assert.equal(validateRequest('POST', `${insights}/insight-1/save-as-note`, {}), '{}')
+  // T08-A: exactly one route saves a committed answer as a note.
+  const saveAnswer = '/api/notebooks/book-1/messages/message-1/save-as-note'
+  assert.equal(validateRequest('POST', saveAnswer, { title: 't', request_id: 'r' }), '{"title":"t","request_id":"r"}')
+  for (const method of ['GET', 'PATCH', 'DELETE']) assert.throws(() => validateRequest(method, saveAnswer))
+  assert.throws(() => validateRequest('POST', '/api/notebooks/book-1/messages/message-1/save'))
+  assert.throws(() => validateRequest('POST', '/api/messages/message-1/save-as-note'))
   assert.throws(() => validateRequest('PATCH', `${insights}/insight-1`, {}))
   assert.throws(() => validateRequest('DELETE', `${insights}/../source-1`))
   for (const [method, target] of [['GET','http://localhost:8000/secrets'], ['GET','/api/notebooks/../providers'], ['GET','/api/sources/%2e%2e'], ['GET','/api/providers?token=x'], ['POST','/api/health'], ['DELETE','/api/sources/all']]) assert.throws(() => validateRequest(method, target))

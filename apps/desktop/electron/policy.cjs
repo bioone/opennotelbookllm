@@ -37,6 +37,8 @@ const rules = [
   ['DELETE', `^/api/notebooks/${ID}/sources/${ID}$`],
   ['GET', `^/api/notebooks/${ID}/sources/${ID}/insights(?:/${ID})?$`],
   ['POST', `^/api/notebooks/${ID}/sources/${ID}/insights(?:/${ID}/save-as-note)?$`],
+  // Exactly the one route that saves a committed answer as a note.
+  ['POST', `^/api/notebooks/${ID}/messages/${ID}/save-as-note$`],
   ['DELETE', `^/api/notebooks/${ID}/sources/${ID}/insights/${ID}$`],
   ['GET', `^${SOURCE_CHAT}(?:/${ID})?$`],
   ['POST', `^${SOURCE_CHAT}(?:/${ID}/messages)?$`],
