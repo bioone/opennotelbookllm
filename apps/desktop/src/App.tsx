@@ -634,7 +634,7 @@ export default function App() {
       onSaved={item => setTemplates(items => items.some(t => t.id === item.id) ? items.map(t => t.id === item.id ? item : t) : [...items, item])}
       onDeleted={id => setTemplates(items => items.filter(t => t.id !== id))} />}
     {modal?.type === 'session-rename' && <SessionRenameDialog session={modal.session} onClose={closeModal} onSaved={async () => { await refreshWorkspace(); closeModal(); notify('对话标题已更新。') }} />}
-    {modal?.type === 'podcast' && activeId && <Modal title="播客提纲" subtitle="先生成可核对的讨论提纲，音频合成仍在后续版本。" onClose={closeModal} wide>
+    {modal?.type === 'podcast' && activeId && <Modal title="播客提纲" subtitle="先生成可核对的讨论提纲，再合成或播放节目音频。" onClose={closeModal} wide>
       <PodcastStudio notebookId={activeId} notebookName={notebooks.find(book => book.id === activeId)?.name || '当前笔记本'} />
     </Modal>}
     {modal?.type === 'confirm' && <ConfirmDialog title={modal.title} description={modal.description} confirmLabel={modal.confirmLabel} danger={modal.danger} action={modal.action} onClose={closeModal} />}

@@ -1,10 +1,26 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, nativeBridge, request } from './api'
 
 type Speaker = { id: string; name: string; role: string; voice: string; style: string }
 type Episode = {
   id: string; notebook_id: string; title: string; briefing: string; speaker_ids: string[]
   outline: string; status: string; has_audio?: boolean; created_at: string; updated_at: string
+}
+
+function PodcastPlayer({ clip }: { clip: Blob }) {
+  const player = useRef<HTMLAudioElement>(null)
+  useEffect(() => {
+    const audio = player.current
+    if (!audio) return
+    const url = URL.createObjectURL(clip)
+    audio.src = url
+    return () => {
+      audio.removeAttribute('src')
+      audio.load()
+      URL.revokeObjectURL(url)
+    }
+  }, [clip])
+  return <audio autoPlay controls ref={player} />
 }
 
 export function PodcastStudio({ notebookId, notebookName }: { notebookId: string; notebookName: string }) {
@@ -14,9 +30,8 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
   const [title, setTitle] = useState('')
   const [briefing, setBriefing] = useState('')
   const [busy, setBusy] = useState(false)
-  const [speaking, setSpeaking] = useState('')
-  const [playing, setPlaying] = useState('')
-  const [audioUrl, setAudioUrl] = useState('')
+  const [pendingAudio, setPendingAudio] = useState<{id: string; synthesize: boolean} | null>(null)
+  const [playing, setPlaying] = useState<{id: string; clip: Blob} | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -32,20 +47,20 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
     return () => { live = false }
   }, [notebookId])
 
-  async function voice(episode: Episode) {
-    setSpeaking(episode.id); setError('')
+  async function play(episode: Episode, synthesize: boolean) {
+    setPendingAudio({id: episode.id, synthesize}); setError('')
     try {
-      const voiced = await request<Episode>('POST', `/api/notebooks/${notebookId}/podcasts/${episode.id}/speak`, {})
-      setEpisodes(current => current.map(item => item.id === voiced.id ? voiced : item))
-      const bytes = await nativeBridge().readPodcastAudio(voiced.id)
-      if (!bytes?.byteLength) throw new Error('音频已生成，但桌面播放器没有读到文件。')
-      if (audioUrl) URL.revokeObjectURL(audioUrl)
-      setPlaying(voiced.id)
+      if (synthesize) {
+        const voiced = await request<Episode>('POST', `/api/notebooks/${notebookId}/podcasts/${episode.id}/speak`, {})
+        setEpisodes(current => current.map(item => item.id === voiced.id ? voiced : item))
+      }
+      const bytes = await nativeBridge().readPodcastAudio(episode.id)
+      if (!bytes?.byteLength) throw new Error('未读到本地音频，可以重新合成。')
       const copy = new Uint8Array(bytes.byteLength)
       copy.set(bytes)
-      setAudioUrl(URL.createObjectURL(new Blob([copy.buffer], { type: 'audio/mpeg' })))
+      setPlaying({id: episode.id, clip: new Blob([copy.buffer], { type: 'audio/mpeg' })})
     } catch (cause) { setError(errorMessage(cause)) }
-    finally { setSpeaking('') }
+    finally { setPendingAudio(null) }
   }
 
   async function submit(event: FormEvent) {
@@ -87,8 +102,10 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
       <div><h4>{episode.title}</h4><small>{episode.status === 'voiced' ? '音频已合成' : '提纲已生成'}</small></div>
       <pre className="rich-code-pre">{episode.outline}</pre>
       <div className="modal-actions">
-        <button type="button" className="button secondary" disabled={Boolean(speaking)} onClick={() => void voice(episode)}>{speaking === episode.id ? '正在合成…' : '合成并播放'}</button>
-        {playing === episode.id && audioUrl && <audio controls src={audioUrl} />}
+        <button type="button" className="button secondary" disabled={Boolean(pendingAudio)} onClick={() => void play(episode, !episode.has_audio)}>{episode.has_audio ? '播放' : '合成并播放'}</button>
+        {episode.has_audio && <button type="button" className="button secondary" disabled={Boolean(pendingAudio)} onClick={() => void play(episode, true)}>重新合成</button>}
+        {pendingAudio?.id === episode.id && <span role="status">{pendingAudio.synthesize ? '正在合成…' : '正在读取音频…'}</span>}
+        {playing?.id === episode.id && <PodcastPlayer clip={playing.clip} />}
       </div>
     </article>)}
   </div>

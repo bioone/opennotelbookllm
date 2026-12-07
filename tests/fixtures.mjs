@@ -29,7 +29,8 @@ export async function startCore(existingDirectory) {
 }
 
 const defaultEmbedding = text => [text.includes('抗体')||text.includes('binding')?1:0.1, text.includes('实验')?1:0.2,0.4]
-export async function mockProvider({ reply, beforeEmbed, stream, finishReason, embedding = defaultEmbedding } = {}) {
+export async function mockProvider({ reply, beforeEmbed, stream, finishReason, embedding = defaultEmbedding,
+  speechAudio = Buffer.from('ID3fake-podcast-audio-bytes-for-tests') } = {}) {
   const calls=[]
   const server=createServer(async(req,res)=>{
     try {
@@ -45,7 +46,7 @@ export async function mockProvider({ reply, beforeEmbed, stream, finishReason, e
       res.setHeader('content-type','application/json')
       if(req.url.endsWith('/audio/speech')) {
         res.setHeader('content-type','audio/mpeg')
-        res.end(Buffer.from('ID3fake-podcast-audio-bytes-for-tests'))
+        res.end(speechAudio)
         return
       }
       if(req.url.endsWith('/embeddings')) {

@@ -19,11 +19,15 @@ const primarySourceText = '验收示例。抗体从头设计需要经过结构�
 let pausedInsight, nextInsightBody, pausedIndex, pausedAsk, failEmbedding = false
 let rejectImport = false
 const liveFixture = uiLiveFixture()
-const provider=await mockProvider({ stream: liveFixture.respond, embedding: askEmbedding, beforeEmbed: async body => {
+const speechAudio = await readFile(path.join(root, 'crates/notebook-audio-preprocess/tests/fixtures/stereo-cbr.mp3'))
+const provider=await mockProvider({ stream: liveFixture.respond, embedding: askEmbedding, speechAudio, beforeEmbed: async body => {
   if (failEmbedding) throw new Error('fixture: embedding failed')
   if (rejectImport && body.input.some(text => text.includes('P07_RETRY_ITEM_ONLY'))) throw new Error('fixture: the second import needs retry')
   if (pausedIndex && body.input.some(text => text.includes('P09_UI_PAUSE_DOCUMENT'))) await pausedIndex
 }, reply: async body => {
+  const system = body.messages[0].content
+  if (system.startsWith('你是播客提纲编辑')) return '## 提纲\n核对实验测定的方法。'
+  if (system.startsWith('你是播客台词编辑')) return JSON.stringify({lines:[{speaker_id:'speaker-host',text:'先核对实验测定。'}]})
   const research = await askReply(body, pausedAsk)
   if (research !== undefined) return research
   if (body.messages.at(-1).content === 'PLAYGROUND_ONLY_INPUT') return '## 临时结果\n不会保存这段文字。'
@@ -106,6 +110,39 @@ try {
     await dialog.getByPlaceholder('你想探索什么？记录这次研究的目标。').fill('验收示例数据：整理设计方法与实验验证证据')
     await dialog.getByRole('button',{name:'创建笔记本',exact:true}).click()
     await page.getByRole('heading',{name:'抗体设计 · 文献研究',exact:true}).waitFor()
+  })
+  await step('Reopens a podcast and plays its local audio without another model request', async () => {
+    const openStudio = page.getByRole('button', {name:'播客提纲', exact:true})
+    const studio = page.getByRole('dialog', {name:'播客提纲'})
+    const player = studio.locator('audio')
+    const waitForAudio = previousUrl => page.waitForFunction(previous => {
+      const audio = document.querySelector('[role="dialog"] audio')
+      return audio && audio.src !== previous && audio.readyState > 0 && audio.duration > 0 && !audio.error
+    }, previousUrl)
+    const generationCount = () => provider.calls.filter(({path, body}) =>
+      path.endsWith('/audio/speech') || body.messages?.[0]?.content?.startsWith('你是播客台词编辑')).length
+
+    await openStudio.click()
+    await studio.getByLabel('节目标题').fill('实验核对播客')
+    await studio.getByLabel('节目简报').fill('节目讨论资料中的实验测定方法。')
+    await studio.getByRole('button', {name:'生成提纲', exact:true}).click()
+    const before = generationCount()
+    await studio.getByRole('button', {name:'合成并播放', exact:true}).click()
+    await waitForAudio(null)
+    assert.equal(generationCount(), before + 2)
+
+    await studio.getByRole('button', {name:'关闭窗口', exact:true}).click()
+    await studio.waitFor({state:'hidden'})
+    await openStudio.click()
+    await studio.getByRole('button', {name:'播放', exact:true}).click()
+    await waitForAudio(null)
+    assert.equal(generationCount(), before + 2)
+
+    const replayUrl = await player.getAttribute('src')
+    await studio.getByRole('button', {name:'重新合成', exact:true}).click()
+    await waitForAudio(replayUrl)
+    assert.equal(generationCount(), before + 4)
+    await studio.getByRole('button', {name:'关闭窗口', exact:true}).click()
   })
   await step('Saves the default import embedding mode from the compact sidebar', async () => {
     await withCompactSidebar(async () => {

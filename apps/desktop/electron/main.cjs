@@ -146,7 +146,7 @@ async function registerProtocol() {
       const type = mime[path.extname(real).toLowerCase()]
       if (!type || (await fs.stat(real)).size > 20 * 1024 * 1024) return new Response('Not found', {status:404})
       const headers = new Headers({'Content-Type':type})
-      headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'")
+      headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'")
       headers.set('X-Content-Type-Options', 'nosniff')
       return new Response(await fs.readFile(real), {status:200, headers})
     } catch { return new Response('Not found', {status:404}) }
