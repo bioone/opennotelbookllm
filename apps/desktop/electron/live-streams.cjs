@@ -61,7 +61,7 @@ function createLiveStreams(fetchResponse) {
       throw failure
     } finally { stream.reading = false }
   }
-  return { open, read, close, closeAll: () => { for (const id of streams.keys()) close(id) } }
+  return { open, read, close, hasOpen: () => streams.size > 0, closeAll: () => { for (const id of streams.keys()) close(id) } }
 }
 
 module.exports = { createLiveStreams }

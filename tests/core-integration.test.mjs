@@ -2,7 +2,42 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
+import { createServer } from 'node:http'
 import { startCore, mockProvider } from './fixtures.mjs'
+
+test('saved model credentials are scoped to a provider type and base URL', { timeout: 20_000 }, async () => {
+  const app = await startCore()
+  const seen = []
+  const server = createServer((req, res) => {
+    seen.push({ path: req.url, token: req.headers.authorization })
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ data: [{ id: 'fixture-chat' }] }))
+  })
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    const host = `http://127.0.0.1:${server.address().port}`
+    const request = app.core.request.bind(app.core)
+    const config = { name:'Fixture', kind:'openai', base_url:`${host}/original`, chat_model:'fixture-chat' }
+    const {id} = await request('POST', '/api/providers', {...config, api_key:'fixture-only-key'})
+    await request('POST', '/api/providers/models', {...config, id, base_url:config.base_url + '/'})
+    for (const track of ['models', 'test']) {
+      await assert.rejects(request('POST', `/api/providers/${track}`, {...config, id, base_url:`${host}/moved`}), /地址或类型已变更/)
+    }
+    await assert.rejects(request('POST', '/api/providers/models', {...config, id, kind:'anthropic'}), /地址或类型已变更/)
+    assert.deepEqual(seen, [{path:'/original/models',token:'Bearer fixture-only-key'}])
+
+    const moved = {...config, id, base_url:`${host}/moved`}
+    assert.equal((await request('POST', '/api/providers', moved)).has_key, false)
+    await request('POST', '/api/providers/models', moved)
+    assert.deepEqual(seen.at(-1), {path:'/moved/models',token:undefined})
+    await request('POST', '/api/providers', {...moved, api_key:'new-fixture-key'})
+    await request('POST', '/api/providers/models', moved)
+    assert.deepEqual(seen.at(-1), {path:'/moved/models',token:'Bearer new-fixture-key'})
+  } finally {
+    await app.cleanup()
+    await new Promise(resolve => server.close(resolve))
+  }
+})
 
 test('native research workflow, persistence and scope isolation', {timeout:120000}, async t=>{
   const app=await startCore()

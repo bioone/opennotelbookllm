@@ -1,11 +1,11 @@
 import { _electron as electron } from 'playwright'
 import { createRequire } from 'node:module'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
-import { binary, mockProvider, root, startCore } from './fixtures.mjs'
+import { binary, mockProvider, root, startCore, waitForJob } from './fixtures.mjs'
 import { scanFixtures } from './ocr-fixture.mjs'
 
 const require = createRequire(import.meta.url)
@@ -16,8 +16,11 @@ const invalidArchive = path.join(area, 'invalid.onworkspace')
 const office = await readFile(path.join(root, 'tests/fixtures/document-import/office/modern-paper.docx'))
 const mp3 = await readFile(path.join(root, 'crates/notebook-audio-preprocess/tests/fixtures/stereo-cbr.mp3'))
 const { pdf } = scanFixtures()
+const embeddingStarted = Promise.withResolvers()
+const allowEmbedding = Promise.withResolvers()
 const provider = await mockProvider({
   speechAudio: mp3,
+  beforeEmbed: async () => { embeddingStarted.resolve(); await allowEmbedding.promise },
   reply: body => body.messages[0].content.startsWith('你是播客台词编辑')
     ? JSON.stringify({ lines: [{ speaker_id: 'speaker-host', text: '欢迎核对资料。' }] })
     : '## 工作区播客提纲',
@@ -28,10 +31,11 @@ try {
   let notebook, podcast
   try {
     const request = seed.core.request.bind(seed.core)
-    await request('POST', '/api/providers', { name: '工作区测试模型', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture', is_default: true })
+    await request('POST', '/api/providers', { name: '工作区测试模型', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture', embedding_model: 'fixture-embedding', is_default: true })
     notebook = await request('POST', '/api/notebooks', { name: '工作区快照' })
     podcast = await request('POST', `/api/notebooks/${notebook.id}/podcasts`, { title: '已生成播客', briefing: '播客简报', speaker_ids: ['speaker-host'] })
-    await request('POST', `/api/notebooks/${notebook.id}/podcasts/${podcast.id}/speak`, {})
+    const speech = await request('POST', `/api/notebooks/${notebook.id}/podcasts/${podcast.id}/speak`, {})
+    assert.equal((await waitForJob(request, speech)).status, 'completed')
   } finally { await seed.cleanup() }
   await writeFile(invalidArchive, 'invalid archive')
   const inputPdf = path.join(area, 'PDF 原件.pdf')
@@ -76,10 +80,26 @@ try {
   assert.ok(pdfSource && officeSource)
   const scanned = await page.evaluate(id => window.notebook.request('GET', `/api/sources/${id}`), pdfSource.id)
   assert.match(scanned.content, /OFFLINE SCAN CHECK/i)
+  const embeddingJob = await page.evaluate(({sourceId, notebookId}) => window.notebook.request(
+    'POST', `/api/sources/${sourceId}/embed`, {notebook_id: notebookId}),
+  {sourceId: pdfSource.id, notebookId: notebook.id})
+  await embeddingStarted.promise
   await page.getByRole('button', { name: '工作区备份', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '工作区备份' })
   await dialog.getByRole('button', { name: '备份整个工作区' }).click()
-  await dialog.getByText('工作区备份已保存。').waitFor()
+  await dialog.getByRole('alert').getByText(/后台任务正在进行/).waitFor()
+  await assert.rejects(access(archive), {code:'ENOENT'})
+  const status = () => page.evaluate(id => window.notebook.request('GET', `/api/jobs/${id}`), embeddingJob.id)
+  assert.equal((await status()).status, 'running')
+  allowEmbedding.resolve()
+  for (let attempts = 0; (await status()).status !== 'completed'; attempts++) {
+    if (attempts >= 100) throw new Error(JSON.stringify(await status()))
+    await delay(100)
+  }
+  await dialog.getByRole('button', { name: '备份整个工作区' }).click()
+  const saved = dialog.getByText('工作区备份已保存。')
+  await saved.or(dialog.getByRole('alert')).first().waitFor()
+  assert.ok(await saved.isVisible(), await dialog.innerText())
   await dialog.getByRole('button', { name: '恢复工作区' }).click()
   await dialog.getByRole('alert').waitFor()
   assert.equal(await page.evaluate(() => window.notebook.request('GET', '/api/notebooks').then(items => items.length)), 1)
@@ -103,6 +123,7 @@ try {
   assert.equal(await readFile(path.join(preserve, 'assets', `${officeSource.id}.docx`), 'utf8'), 'modified after backup')
   console.log('PASS workspace backup and replacement restore preserve PDF, Office and playable podcast bytes')
 } finally {
+  allowEmbedding.resolve()
   await app?.close().catch(() => {})
   await provider.close()
   await rm(area, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })

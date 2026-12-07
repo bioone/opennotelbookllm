@@ -61,7 +61,12 @@ fn regular_file(path: &Path) -> Result<fs::Metadata> {
     Ok(metadata)
 }
 
-fn collect(root: &Path, directory: &str, files: &mut BTreeSet<String>) -> Result<()> {
+fn collect(
+    root: &Path,
+    directory: &str,
+    source_ids: Option<&BTreeSet<String>>,
+    files: &mut BTreeSet<String>,
+) -> Result<()> {
     let path = root.join(directory);
     match fs::symlink_metadata(&path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -77,15 +82,19 @@ fn collect(root: &Path, directory: &str, files: &mut BTreeSet<String>) -> Result
         }
         let name = format!("{directory}/{leaf}");
         if name == "assets/podcasts" {
-            collect(root, &name, files)?;
-        } else {
-            if file_limit(&name).is_none() {
-                return Err(format!("工作区资料目录含无法备份的文件：{name}").into());
-            }
-            files.insert(name);
-            if files.len() >= MAX_ENTRIES {
-                return Err("工作区文件数量超过备份上限。".into());
-            }
+            continue; // Select podcast audio by database reference.
+        }
+        if file_limit(&name).is_none() {
+            return Err(format!("工作区资料目录含无法备份的文件：{name}").into());
+        }
+        if let Some(source_ids) = source_ids
+            && !leaf.split_once('.').is_some_and(|(id, _)| source_ids.contains(id))
+        {
+            continue;
+        }
+        files.insert(name);
+        if files.len() >= MAX_ENTRIES {
+            return Err("工作区文件数量超过备份上限。".into());
         }
     }
     Ok(())
@@ -106,7 +115,6 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
     let copy = snapshot.path().join(DATABASE);
     // VACUUM INTO includes committed WAL data and produces a standalone SQLite file.
     let db = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    validate_podcast_assets(&db, &root)?;
     db.execute(
         "VACUUM INTO ?1",
         [copy.to_str().ok_or("备份路径编码无效。")?],
@@ -114,6 +122,13 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
     drop(db);
 
     let mut files = BTreeSet::from([DATABASE.to_owned()]);
+    let snapshot_db = Connection::open_with_flags(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    files.extend(validated_podcast_assets(&snapshot_db, &root)?);
+    let source_ids = snapshot_db
+        .prepare("SELECT id FROM sources")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<BTreeSet<_>>>()?;
+    drop(snapshot_db);
     if root
         .join("providers.secrets.json")
         .symlink_metadata()
@@ -121,8 +136,11 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
     {
         files.insert("providers.secrets.json".into());
     }
-    collect(&root, "assets", &mut files)?;
-    collect(&root, "import-staging", &mut files)?;
+    collect(&root, "assets", Some(&source_ids), &mut files)?;
+    collect(&root, "import-staging", None, &mut files)?;
+    if files.len() >= MAX_ENTRIES {
+        return Err("工作区文件数量超过备份上限。".into());
+    }
     let manifest = Manifest {
         format: FORMAT.into(),
         version: 1,
@@ -233,21 +251,24 @@ fn validate_staged_database(stage: &Path) -> Result<()> {
         return Err("工作区数据库校验失败。".into());
     }
     crate::store::initialize(&db)?;
-    validate_podcast_assets(&db, stage)
+    validated_podcast_assets(&db, stage)?;
+    Ok(())
 }
 
-fn validate_podcast_assets(db: &Connection, stage: &Path) -> Result<()> {
+fn validated_podcast_assets(db: &Connection, stage: &Path) -> Result<BTreeSet<String>> {
     let mut episodes =
         db.prepare("SELECT id, audio_name FROM podcast_episodes WHERE audio_name <> ''")?;
+    let mut files = BTreeSet::new();
     for entry in episodes.query_map([], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
     })? {
         let (id, file) = entry?;
         let path = format!("assets/podcasts/{file}");
-        if file != format!("{id}.mp3") || file_limit(&path).is_none() || !stage.join(path).is_file()
+        if file != format!("{id}.mp3") || file_limit(&path).is_none() || !stage.join(&path).is_file()
         {
             return Err("工作区备份缺少已保存的播客音频。".into());
         }
+        files.insert(path);
     }
-    Ok(())
+    Ok(files)
 }

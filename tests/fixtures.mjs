@@ -28,6 +28,15 @@ export async function startCore(existingDirectory) {
   return {core,dataDir,cleanup:async()=>{await core.stop();if(!existingDirectory)await rm(dataDir,{recursive:true,force:true})}}
 }
 
+export async function waitForJob(request, initial) {
+  let job = initial
+  for (let count = 0; count < 200 && ['queued', 'running'].includes(job.status); count++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    job = await request('GET', `/api/jobs/${job.id}`)
+  }
+  return job
+}
+
 const defaultEmbedding = text => [text.includes('抗体')||text.includes('binding')?1:0.1, text.includes('实验')?1:0.2,0.4]
 export async function mockProvider({ reply, beforeEmbed, stream, finishReason, embedding = defaultEmbedding,
   speechAudio = Buffer.from('ID3fake-podcast-audio-bytes-for-tests') } = {}) {

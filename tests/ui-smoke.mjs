@@ -18,6 +18,7 @@ const dataDir=await mkdtemp(path.join(tmpdir(),'on-electron-ui-'))
 const primarySourceText = '验收示例。抗体从头设计需要经过结构生成、序列设计、复合物预测以及实验验证。BLI 和 SPR 用于检测抗原抗体结合并测定亲和力。结构预测给出候选构象，不能替代结合实验。训练与评测还需要严格区分不同靶标及其同源家族。'
 let pausedInsight, nextInsightBody, pausedIndex, pausedAsk, failEmbedding = false
 let rejectImport = false
+let pausedPodcast = null
 const liveFixture = uiLiveFixture()
 const speechAudio = await readFile(path.join(root, 'crates/notebook-audio-preprocess/tests/fixtures/stereo-cbr.mp3'))
 const provider=await mockProvider({ stream: liveFixture.respond, embedding: askEmbedding, speechAudio, beforeEmbed: async body => {
@@ -27,7 +28,10 @@ const provider=await mockProvider({ stream: liveFixture.respond, embedding: askE
 }, reply: async body => {
   const system = body.messages[0].content
   if (system.startsWith('你是播客提纲编辑')) return '## 提纲\n核对实验测定的方法。'
-  if (system.startsWith('你是播客台词编辑')) return JSON.stringify({lines:[{speaker_id:'speaker-host',text:'先核对实验测定。'}]})
+  if (system.startsWith('你是播客台词编辑')) {
+    await pausedPodcast
+    return JSON.stringify({lines:[{speaker_id:'speaker-host',text:'先核对实验测定。'}]})
+  }
   const research = await askReply(body, pausedAsk)
   if (research !== undefined) return research
   if (body.messages.at(-1).content === 'PLAYGROUND_ONLY_INPUT') return '## 临时结果\n不会保存这段文字。'
@@ -127,7 +131,21 @@ try {
     await studio.getByLabel('节目简报').fill('节目讨论资料中的实验测定方法。')
     await studio.getByRole('button', {name:'生成提纲', exact:true}).click()
     const before = generationCount()
-    await studio.getByRole('button', {name:'合成并播放', exact:true}).click()
+    const gate = Promise.withResolvers()
+    pausedPodcast = gate.promise
+    try {
+      await studio.getByRole('button', {name:'合成并播放', exact:true}).click()
+      await studio.getByText('正在编写台词…').waitFor()
+      await studio.getByRole('button', {name:'关闭窗口', exact:true}).click()
+      await studio.waitFor({state:'hidden'})
+      await openStudio.click()
+      await studio.getByText('正在编写台词…').waitFor()
+      await studio.getByRole('button', {name:'取消合成', exact:true}).waitFor()
+    } finally {
+      pausedPodcast = null
+      gate.resolve()
+    }
+    await studio.getByRole('button', {name:'播放', exact:true}).click()
     await waitForAudio(null)
     assert.equal(generationCount(), before + 2)
 

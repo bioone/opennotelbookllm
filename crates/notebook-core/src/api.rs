@@ -160,7 +160,17 @@ async fn delete_notebook(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>> {
-    state.db(move|db|{store::notebook(db,&id)?;db.execute("UPDATE jobs SET status='cancelled',error='关联笔记本已删除',updated_at=?1 WHERE notebook_id=?2 AND status IN ('queued','running')",params![now(),id])?;db.execute("DELETE FROM notebooks WHERE id=?1",[id])?;Ok(())}).await?;
+    let assets = state.assets.clone();
+    state.db(move|db|{
+        let tx = db.transaction()?;
+        store::notebook(&tx, &id)?;
+        tx.execute("UPDATE jobs SET status='cancelled',error='关联笔记本已删除',updated_at=?1 WHERE notebook_id=?2 AND status IN ('queued','running')",params![now(),id])?;
+        tx.execute("DELETE FROM notebooks WHERE id=?1",[id])?;
+        tx.commit()?;
+        let _ = crate::podcast::cleanup_orphan_audio(db, &assets);
+        Ok(())
+    }).await?;
+    state.job_cancellations.send_replace(());
     Ok(Json(json!({"ok":true})))
 }
 async fn notebook_delete_preview(
@@ -813,7 +823,9 @@ async fn list_providers(State(state): State<AppState>) -> Result<Json<Value>> {
     let mut providers = state.db(|db| store::list_providers(db)).await?;
     let keys = state.keys.read().await;
     for item in &mut providers {
-        item["has_key"] = json!(keys.contains_key(item["id"].as_str().unwrap_or_default()));
+        let has_key = keys.get(item["id"].as_str().unwrap_or_default())
+            .and_then(|credential| credential.for_provider(item)).is_some();
+        item["has_key"] = json!(has_key);
     }
     Ok(Json(json!(providers)))
 }
@@ -854,6 +866,7 @@ async fn save_provider(
         })
         .transpose()?;
     let secret = optional_text(&body, "api_key", 8192)?;
+    let clear_key = secret.as_deref() == Some("");
     let _guard = state.provider_config_lock.write().await;
     let pid = provider_id.clone();
     let mut item=state.db(move|db|{
@@ -864,15 +877,20 @@ async fn save_provider(
         tx.execute("INSERT INTO providers(id,name,kind,base_url,chat_model,embedding_model,is_default,source_chat_context_tokens) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,base_url=excluded.base_url,chat_model=excluded.chat_model,embedding_model=excluded.embedding_model,is_default=excluded.is_default,source_chat_context_tokens=CASE WHEN ?9 THEN excluded.source_chat_context_tokens ELSE providers.source_chat_context_tokens END",params![pid,name,kind,base,model,embedding,default,source_window,set_source_window])?;
         let result=store::provider(&tx,Some(&pid))?;tx.commit()?;Ok(result)
     }).await?;
-    if let Some(key) = secret {
-        let mut keys = state.keys.write().await;
-        if key.is_empty() {
-            keys.remove(&provider_id);
-        } else {
-            keys.insert(provider_id.clone(), key);
-        }
+    let mut keys = state.keys.write().await;
+    if let Some(key) = secret.filter(|key| !key.is_empty()) {
+        keys.insert(
+            provider_id.clone(),
+            providers::ProviderCredential::new(
+                item["kind"].as_str().unwrap_or_default(),
+                item["base_url"].as_str().unwrap_or_default(),
+                key,
+            ),
+        );
+    } else if clear_key || keys.get(&provider_id).is_some_and(|key| key.for_provider(&item).is_none()) {
+        keys.remove(&provider_id);
     }
-    item["has_key"] = json!(state.keys.read().await.contains_key(&provider_id));
+    item["has_key"] = json!(keys.contains_key(&provider_id));
     Ok(Json(item))
 }
 async fn delete_provider(
@@ -886,7 +904,9 @@ async fn delete_provider(
     Ok(Json(json!({"ok":true})))
 }
 
-async fn resolve_probe_secret(state: &AppState, body: &Value) -> Result<String> {
+async fn resolve_probe_secret(
+    state: &AppState, body: &Value, kind: &str, base_url: &str,
+) -> Result<String> {
     if let Some(explicit) = optional_text(body, "api_key", 8192)?
         && !explicit.trim().is_empty()
     {
@@ -895,7 +915,12 @@ async fn resolve_probe_secret(state: &AppState, body: &Value) -> Result<String> 
     if let Some(pid) = optional_text(body, "id", 100)?
         && !pid.trim().is_empty()
     {
-        return Ok(state.keys.read().await.get(pid.trim()).cloned().unwrap_or_default());
+        let keys = state.keys.read().await;
+        if let Some(credential) = keys.get(pid.trim()) {
+            return credential.for_endpoint(kind, base_url).map(str::to_owned).ok_or_else(|| {
+                ApiError::validation("模型服务地址或类型已变更，请为新服务输入 API 密钥。")
+            });
+        }
     }
     Ok(String::new())
 }
@@ -910,7 +935,7 @@ async fn test_provider(
     }
     let base_url = providers::validate_base_url(&required(&body, "base_url", 2048)?)?;
     let chat_model = optional_text(&body, "chat_model", 200)?.unwrap_or_default();
-    let secret = resolve_probe_secret(&state, &body).await?;
+    let secret = resolve_probe_secret(&state, &body, &kind, &base_url).await?;
     let probe = json!({ "kind": kind, "base_url": base_url, "chat_model": chat_model });
     Ok(Json(providers::test_connection(&state, &probe, &secret).await?))
 }
@@ -924,7 +949,7 @@ async fn discover_provider_models(
         return Err(ApiError::validation("模型类型必须为 openai、anthropic、ollama 或 gemini"));
     }
     let base_url = providers::validate_base_url(&required(&body, "base_url", 2048)?)?;
-    let secret = resolve_probe_secret(&state, &body).await?;
+    let secret = resolve_probe_secret(&state, &body, &kind, &base_url).await?;
     let probe = json!({ "kind": kind, "base_url": base_url });
     Ok(Json(providers::discover_models(&state, &probe, &secret).await?))
 }

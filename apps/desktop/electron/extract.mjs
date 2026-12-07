@@ -7,6 +7,52 @@ const require = createRequire(import.meta.url)
 const { SCAN_EXTENSIONS } = require('./document-imports.cjs')
 const MAX_BYTES = 50 * 1024 * 1024
 const MAX_CHARS = 5_000_000
+const MAX_MIXED_NATIVE_CHARS = 120
+const MIN_SCAN_COVERAGE = 0.5
+
+function areaScale([a, b, c, d]) { return Math.abs(a * d - b * c) }
+
+async function hasPageSizedRaster(page, ops) {
+  const [left, bottom, right, top] = page.view
+  const minimum = (right - left) * (top - bottom) * MIN_SCAN_COVERAGE
+  if (!(minimum > 0)) return false
+  const { fnArray, argsArray } = await page.getOperatorList()
+  const saved = []
+  let scale = 1
+  let area = 0
+  for (let i = 0; i < fnArray.length; i++) {
+    const args = argsArray[i]
+    switch (fnArray[i]) {
+      case ops.save: saved.push(scale); break
+      case ops.restore:
+      case ops.paintFormXObjectEnd: scale = saved.pop() ?? 1; break
+      case ops.transform: scale *= areaScale(args); break
+      case ops.paintFormXObjectBegin:
+        saved.push(scale)
+        if (args[0]) scale *= areaScale(args[0])
+        break
+      case ops.paintImageXObject:
+      case ops.paintInlineImageXObject:
+      case ops.paintImageMaskXObject: area += scale; break
+      case ops.paintImageXObjectRepeat:
+        area += scale * Math.abs(args[1] * args[2]) * (args[3].length / 2)
+        break
+      case ops.paintInlineImageXObjectGroup:
+        for (const image of args[1]) area += scale * areaScale(image.transform)
+        break
+    }
+    if (area >= minimum) return true
+  }
+  return false
+}
+
+function mergeScanText(native, scanned) {
+  if (!native || !scanned) return native || scanned
+  const normalize = line => line.normalize('NFKC').replace(/\s+/gu, '').toLowerCase()
+  const existing = new Set(native.split('\n').map(normalize))
+  const additional = scanned.split('\n').filter(line => line.trim() && !existing.has(normalize(line)))
+  return [native, ...additional].join('\n')
+}
 
 // PDF.js otherwise chooses browser asset fetching in Electron utility processes.
 class LocalPdfAssets {
@@ -82,7 +128,12 @@ export async function extractFile(filename) {
       try {
         const text = await page.getTextContent()
         const native = text.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('').trim()
-        const content = native || await ocr.text(await renderScan(page))
+        // A short text layer can be just a header or page number over a scan.
+        const mixed = native && native.replace(/\s+/gu, '').length <= MAX_MIXED_NATIVE_CHARS
+          && await hasPageSizedRaster(page, pdfjs.OPS)
+        const content = !native || mixed
+          ? mergeScanText(native, await ocr.text(await renderScan(page)))
+          : native
         total += content.length
         if (total > MAX_CHARS) throw new Error('PDF 提取文本超过 500 万字符，请拆分后导入。')
         pages.push({ page: number, text: content })

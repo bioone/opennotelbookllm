@@ -107,11 +107,12 @@ pub struct AppState {
     pub(crate) db_path: std::path::PathBuf,
     pub(crate) readers: Arc<Mutex<Vec<Connection>>>,
     pub(crate) assets: std::path::PathBuf,
-    pub(crate) keys: Arc<RwLock<HashMap<String, String>>>,
+    pub(crate) keys: Arc<RwLock<HashMap<String, providers::ProviderCredential>>>,
     pub(crate) token: Arc<String>,
     pub(crate) provider_config_lock: Arc<RwLock<()>>,
     pub(crate) client: reqwest::Client,
     job_slots: Arc<tokio::sync::Semaphore>,
+    job_cancellations: tokio::sync::watch::Sender<()>,
     ask_live: Arc<Mutex<HashMap<String, Value>>>,
     ask_updates: tokio::sync::watch::Sender<()>,
     pub(crate) session_locks: Arc<RwLock<HashMap<String, Arc<tokio::sync::Mutex<()>>>>>,
@@ -128,6 +129,7 @@ impl AppState {
         store::initialize(&connection)?;
         let assets = path.with_file_name("assets");
         source_library::retry_file_cleanup(&connection, &assets)?;
+        podcast::cleanup_orphan_audio(&connection, &assets)?;
         source_imports::reconcile(&connection, &assets)?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
@@ -152,6 +154,7 @@ impl AppState {
                     .filter(|&n| (1..=16).contains(&n))
                     .unwrap_or(2),
             )),
+            job_cancellations: tokio::sync::watch::channel(()).0,
             ask_live: Default::default(),
             ask_updates: tokio::sync::watch::channel(()).0,
             session_locks: Arc::new(RwLock::new(HashMap::new())),

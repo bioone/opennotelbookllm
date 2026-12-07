@@ -1,10 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, nativeBridge, request } from './api'
+import { advanceJob, isPendingJob } from './job-status'
+import type { Job } from './types'
 
 type Speaker = { id: string; name: string; role: string; voice: string; style: string }
 type Episode = {
   id: string; notebook_id: string; title: string; briefing: string; speaker_ids: string[]
   outline: string; status: string; has_audio?: boolean; created_at: string; updated_at: string
+  speech_job: Job | null
+}
+
+function mergeEpisodes(current: Episode[], latest: Episode[]) {
+  const existing = new Map(current.map(episode => [episode.id, episode]))
+  return latest.map(episode => {
+    const old = existing.get(episode.id)
+    const job = advanceJob(old?.speech_job ?? undefined, episode.speech_job ?? undefined)
+    return old && job && job === old.speech_job ? old : episode
+  })
 }
 
 function PodcastPlayer({ clip }: { clip: Blob }) {
@@ -30,37 +42,87 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
   const [title, setTitle] = useState('')
   const [briefing, setBriefing] = useState('')
   const [busy, setBusy] = useState(false)
-  const [pendingAudio, setPendingAudio] = useState<{id: string; synthesize: boolean} | null>(null)
+  const [pendingAudio, setPendingAudio] = useState<string | null>(null)
+  const [changingJob, setChangingJob] = useState(false)
   const [playing, setPlaying] = useState<{id: string; clip: Blob} | null>(null)
   const [error, setError] = useState('')
+  const autoplay = useRef<{ episode: string; job: string } | null>(null)
+  const episodesPath = `/api/notebooks/${notebookId}/podcasts`
+  const polling = episodes.some(episode => episode.speech_job && isPendingJob(episode.speech_job))
 
   useEffect(() => {
     let live = true
     Promise.all([
       request<Speaker[]>('GET', '/api/podcasts/speakers'),
-      request<Episode[]>('GET', `/api/notebooks/${notebookId}/podcasts`),
+      request<Episode[]>('GET', episodesPath),
     ]).then(([cast, drafts]) => {
       if (!live) return
       setSpeakers(cast)
       setEpisodes(drafts)
     }).catch(cause => { if (live) setError(errorMessage(cause)) })
     return () => { live = false }
-  }, [notebookId])
+  }, [episodesPath])
 
-  async function play(episode: Episode, synthesize: boolean) {
-    setPendingAudio({id: episode.id, synthesize}); setError('')
-    try {
-      if (synthesize) {
-        const voiced = await request<Episode>('POST', `/api/notebooks/${notebookId}/podcasts/${episode.id}/speak`, {})
-        setEpisodes(current => current.map(item => item.id === voiced.id ? voiced : item))
+  useEffect(() => {
+    if (!polling) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    async function refresh() {
+      try {
+        const latest = await request<Episode[]>('GET', episodesPath)
+        if (!live) return
+        setEpisodes(current => mergeEpisodes(current, latest))
+      } catch (cause) {
+        if (live) setError(errorMessage(cause))
       }
-      const bytes = await nativeBridge().readPodcastAudio(episode.id)
+      if (live) timer = setTimeout(refresh, 750)
+    }
+    timer = setTimeout(refresh, 750)
+    return () => { live = false; clearTimeout(timer) }
+  }, [episodesPath, polling])
+
+  const play = useCallback(async (episodeId: string) => {
+    setPendingAudio(episodeId); setError('')
+    try {
+      const bytes = await nativeBridge().readPodcastAudio(episodeId)
       if (!bytes?.byteLength) throw new Error('未读到本地音频，可以重新合成。')
       const copy = new Uint8Array(bytes.byteLength)
       copy.set(bytes)
-      setPlaying({id: episode.id, clip: new Blob([copy.buffer], { type: 'audio/mpeg' })})
+      setPlaying({id: episodeId, clip: new Blob([copy.buffer], { type: 'audio/mpeg' })})
     } catch (cause) { setError(errorMessage(cause)) }
     finally { setPendingAudio(null) }
+  }, [])
+
+  useEffect(() => {
+    const intent = autoplay.current
+    if (!intent) return
+    const job = episodes.find(episode => episode.id === intent.episode)?.speech_job
+    if (!job || job.id !== intent.job || isPendingJob(job)) return
+    autoplay.current = null
+    if (job.status === 'completed') void play(intent.episode)
+  }, [episodes, play])
+
+  async function changeJob(episode: Episode, action: 'start' | 'cancel' | 'retry') {
+    setChangingJob(true); setError('')
+    try {
+      const url = action === 'start'
+        ? `${episodesPath}/${episode.id}/speak`
+        : `/api/jobs/${episode.speech_job?.id}/${action}`
+      const job = await request<Job>('POST', url, {})
+      if (action === 'cancel') {
+        if (autoplay.current?.episode === episode.id) autoplay.current = null
+      } else autoplay.current = { episode: episode.id, job: job.id }
+      setEpisodes(current => current.map(item => item.id === episode.id ? {
+        ...item, speech_job: job, has_audio: item.has_audio || job.status === 'completed',
+      } : item))
+    } catch (cause) {
+      setError(errorMessage(cause))
+      // A lost response can follow successful admission. Check the receipt
+      // before presenting another opportunity to submit synthesis.
+      const latest = await request<Episode[]>('GET', episodesPath).catch(() => null)
+      if (latest) setEpisodes(current => mergeEpisodes(current, latest))
+    }
+    finally { setChangingJob(false) }
   }
 
   async function submit(event: FormEvent) {
@@ -98,15 +160,26 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
       {error && <div className="error-box" role="alert">{error}</div>}
       <div className="modal-actions"><span className="flex-spacer" /><button className="button primary" disabled={busy || !title.trim() || !briefing.trim() || selected.size === 0}>{busy ? '正在生成提纲…' : '生成提纲'}</button></div>
     </form>
-    {episodes.map(episode => <article key={episode.id} className="template-entry">
-      <div><h4>{episode.title}</h4><small>{episode.status === 'voiced' ? '音频已合成' : '提纲已生成'}</small></div>
+    {episodes.map(episode => {
+      const job = episode.speech_job
+      const active = job && isPendingJob(job)
+      return <article key={episode.id} className="template-entry">
+      <div><h4>{episode.title}</h4><small>{episode.has_audio ? '音频已合成' : '提纲已生成'}</small></div>
       <pre className="rich-code-pre">{episode.outline}</pre>
+      {active && <p role="status">{job.status === 'queued' ? '播客合成排队中' : job.progress.total > 0
+        ? `合成进度 ${job.progress.done}/${job.progress.total}` : '正在编写台词…'}</p>}
+      {job?.status === 'failed' && <div className="error-box" role="alert">{job.error || '播客合成失败。'}</div>}
+      {job?.status === 'cancelled' && <p role="status">合成已取消。</p>}
       <div className="modal-actions">
-        <button type="button" className="button secondary" disabled={Boolean(pendingAudio)} onClick={() => void play(episode, !episode.has_audio)}>{episode.has_audio ? '播放' : '合成并播放'}</button>
-        {episode.has_audio && <button type="button" className="button secondary" disabled={Boolean(pendingAudio)} onClick={() => void play(episode, true)}>重新合成</button>}
-        {pendingAudio?.id === episode.id && <span role="status">{pendingAudio.synthesize ? '正在合成…' : '正在读取音频…'}</span>}
+        {episode.has_audio && <button type="button" className="button secondary" disabled={Boolean(pendingAudio)} onClick={() => void play(episode.id)}>播放</button>}
+        {active
+          ? <button type="button" className="button secondary" disabled={changingJob} onClick={() => void changeJob(episode, 'cancel')}>取消合成</button>
+          : <button type="button" className="button secondary" disabled={changingJob} onClick={() => void changeJob(episode, job?.retryable ? 'retry' : 'start')}>
+            {job?.retryable ? '重试合成' : episode.has_audio ? '重新合成' : '合成并播放'}
+          </button>}
+        {pendingAudio === episode.id && <span role="status">正在读取音频…</span>}
         {playing?.id === episode.id && <PodcastPlayer clip={playing.clip} />}
       </div>
-    </article>)}
+    </article>})}
   </div>
 }

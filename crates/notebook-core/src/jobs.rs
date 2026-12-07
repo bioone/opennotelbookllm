@@ -24,8 +24,22 @@ pub(crate) fn routes() -> Router<AppState> {
             get(latest_refresh).post(start_refresh),
         )
         .route("/api/jobs/{id}", get(detail))
+        .route("/api/jobs/activity", get(activity))
         .route("/api/jobs/{id}/cancel", post(cancel))
         .route("/api/jobs/{id}/retry", post(retry))
+}
+
+async fn activity(State(state): State<AppState>) -> Result<Json<Value>> {
+    let active: bool = state
+        .db_read(|db| {
+            Ok(db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running'))",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .await?;
+    Ok(Json(json!({"active":active})))
 }
 
 pub(crate) fn migrate(db: &Connection) -> Result<()> {
@@ -248,6 +262,7 @@ async fn detail(State(state): State<AppState>, Path(id): Path<String>) -> Result
 async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
     let directory = state.assets.clone();
     let ask_updates = state.ask_updates.clone();
+    let cancellations = state.job_cancellations.clone();
     Ok(Json(
         state
             .db(move |db| {
@@ -266,6 +281,9 @@ async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result
                 };
                 let receipt = store::job(&tx, &id)?;
                 tx.commit()?;
+                if changed != 0 {
+                    cancellations.send_replace(());
+                }
                 if changed != 0 && receipt["kind"] == "ask" {
                     ask_updates.send_replace(());
                 }
@@ -291,6 +309,7 @@ async fn retry(
     match job["kind"].as_str() {
         Some("source_import") => return source_imports::retry(state, id).await,
         Some("index_rebuild") => return crate::index_rebuild::retry(state, id).await,
+        Some(crate::podcast::SPEECH_JOB) => return crate::podcast::retry(state, job).await,
         _ => {}
     }
     submit(state, Submission::Retry(id)).await
@@ -434,9 +453,14 @@ enum Guard {
     Import(Vec<String>),
     Index,
     Ask(std::collections::BTreeSet<String>),
+    Podcast { notebook: String, episode: String },
 }
 
 impl Ticket {
+    pub(crate) fn podcast(id: String, notebook: String, episode: String) -> Self {
+        Self { id, guard: Guard::Podcast { notebook, episode } }
+    }
+
     pub(crate) fn ask(id: String, notebooks: std::collections::BTreeSet<String>) -> Self {
         Self {
             id,
@@ -473,6 +497,9 @@ impl Ticket {
             Guard::Index => {}
             Guard::Ask(notebooks) => {
                 crate::library_search::checked_scope(db, notebooks)?;
+            }
+            Guard::Podcast { notebook, episode } => {
+                crate::podcast::verify_episode(db, notebook, episode)?;
             }
         }
         Ok(true)

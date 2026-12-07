@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rename, writeFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -10,7 +10,22 @@ const require = createRequire(import.meta.url)
 const policy = require('../apps/desktop/electron/policy.cjs')
 const { validateRequest, trustedRenderer } = policy
 const { KeyVault } = require('../apps/desktop/electron/key-vault.cjs')
-const { installWorkspace, recoverInterruptedRestore } = require('../apps/desktop/electron/workspace-backup.cjs')
+const { installWorkspace, recoverInterruptedRestore, assertBackupIdle } = require('../apps/desktop/electron/workspace-backup.cjs')
+
+test('backup refuses active desktop or core work before pausing the workspace', async () => {
+  let checked = 0
+  const request = async (method, url) => {
+    assert.equal(method, 'GET')
+    assert.equal(url, '/api/jobs/activity')
+    checked++
+    return { active: true }
+  }
+  await assert.rejects(assertBackupIdle(request, () => true), /后台任务正在进行/)
+  assert.equal(checked, 0)
+  await assert.rejects(assertBackupIdle(request, () => false), /后台任务正在进行/)
+  assert.equal(checked, 1)
+  await assertBackupIdle(async () => ({ active: false }), () => false)
+})
 
 test('workspace restore rolls back failed activation and repairs an interrupted swap', async () => {
   const area = await mkdtemp(path.join(tmpdir(), 'on-restore-rollback-'))
@@ -33,6 +48,24 @@ test('workspace restore rolls back failed activation and repairs an interrupted 
     await rename(current, `${current}.restore-previous`)
     await recoverInterruptedRestore(current)
     assert.equal(await readFile(path.join(current, 'notebook.sqlite3'), 'utf8'), 'original')
+
+    // The second rename made the new files visible, but activation did not finish.
+    await rename(current, `${current}.restore-previous`)
+    await rename(incoming, current)
+    await writeFile(`${current}.restore-state`, 'pending')
+    await recoverInterruptedRestore(current)
+    assert.equal(await readFile(path.join(current, 'notebook.sqlite3'), 'utf8'), 'original')
+    const interrupted = (await readdir(area)).find(name => name.startsWith('current.interrupted-restore-'))
+    assert.equal(await readFile(path.join(area, interrupted, 'workspace', 'notebook.sqlite3'), 'utf8'), 'restored')
+
+    await rename(current, `${current}.restore-previous`)
+    await mkdir(current)
+    await writeFile(path.join(current, 'notebook.sqlite3'), 'activated workspace')
+    await writeFile(`${current}.restore-state`, 'activated')
+    await recoverInterruptedRestore(current)
+    assert.equal(await readFile(path.join(current, 'notebook.sqlite3'), 'utf8'), 'activated workspace')
+    const previous = (await readdir(area)).find(name => name.startsWith('current.before-restore-'))
+    assert.equal(await readFile(path.join(area, previous, 'workspace', 'notebook.sqlite3'), 'utf8'), 'original')
   } finally { await rm(area, { recursive: true, force: true }) }
 })
 
@@ -173,14 +206,61 @@ test('key vault persists only encrypted bytes, rehydrates, and removes deleted c
   try {
     const vault = new KeyVault(file,storage)
     await vault.init()
-    await Promise.all([vault.set('provider-1','private-test-key'),vault.set('provider-2','other-test-key')])
+    const first = { id: 'provider-1', kind: 'openai', base_url: 'https://first.example/v1' }
+    const second = { id: 'provider-2', kind: 'anthropic', base_url: 'https://second.example/v1' }
+    await Promise.all([vault.set(first,'private-test-key'),vault.set(second,'other-test-key')])
     assert.equal((await readFile(file,'utf8')).includes('private-test-key'),false)
     const reopened = new KeyVault(file,storage)
     await reopened.init()
-    assert.equal(await reopened.get('provider-1'),'private-test-key')
-    assert.equal(await reopened.get('provider-2'),'other-test-key')
-    await reopened.set('provider-1','')
+    assert.equal(await reopened.get({...first, base_url: first.base_url + '/'}),'private-test-key')
+    assert.equal(await reopened.get(second),'other-test-key')
+    assert.equal(await reopened.get({...first, kind:'anthropic'}), undefined)
+    const moved = {...first, base_url:'https://new.example/v1'}
+    assert.equal(await reopened.get(moved), undefined, 'restart before vault cleanup must not reroute a stored key')
+    await reopened.discardOtherEndpoint(moved)
+    assert.equal(await reopened.get(first), undefined)
     assert.equal(Object.hasOwn(JSON.parse(await readFile(file,'utf8')).keys,'provider-1'),false)
+    await reopened.remove(second.id)
+    assert.equal(await reopened.get(second), undefined)
+
+    const oldBytes = (await storage.encryptStringAsync('legacy-key')).toString('base64')
+    await writeFile(file, JSON.stringify({version:1, keys:{ [first.id]:oldBytes }}))
+    const migrating = new KeyVault(file, storage)
+    await migrating.init()
+    assert.equal(await migrating.get(first), undefined)
+    await migrating.bindLegacy([first])
+    assert.equal(JSON.parse(await readFile(file, 'utf8')).version, 3)
+    const migrated = new KeyVault(file, storage)
+    await migrated.init()
+    assert.equal(await migrated.get(first), 'legacy-key')
+    assert.equal(await migrated.get(moved), undefined)
+
+    const edited = JSON.parse(await readFile(file, 'utf8'))
+    edited.keys[first.id].scope = JSON.stringify([moved.kind, moved.base_url])
+    await writeFile(file, JSON.stringify(edited))
+    const tampered = new KeyVault(file, storage)
+    await tampered.init()
+    assert.equal(await tampered.get(moved), undefined, 'the outer scope is not authority to decrypt a credential for a new host')
+    // Wrapping sealed bytes in the old format cannot bypass the inner check.
+    edited.version = 2
+    await writeFile(file, JSON.stringify(edited))
+    const downgraded = new KeyVault(file, storage)
+    await downgraded.init()
+    await downgraded.bindLegacy([moved])
+    assert.equal(await downgraded.get(moved), undefined)
+
+    await writeFile(file, JSON.stringify({version:2, keys:{ [first.id]: {
+      scope: JSON.stringify([first.kind, first.base_url]), encrypted: oldBytes,
+    } }}))
+    const deferred = new KeyVault(file, {...storage, isAsyncEncryptionAvailable: async()=>false})
+    await deferred.init()
+    await deferred.bindLegacy([first])
+    assert.equal(await deferred.get(first), undefined)
+    assert.equal(JSON.parse(await readFile(file, 'utf8')).deferred[first.id].encrypted, oldBytes)
+    const recovered = new KeyVault(file, storage)
+    await recovered.init()
+    await recovered.bindLegacy([first])
+    assert.equal(await recovered.get(first), 'legacy-key')
   } finally {await rm(dir,{recursive:true,force:true})}
 })
 
@@ -190,8 +270,10 @@ test('unavailable OS encryption never writes plaintext API keys', async () => {
     const file=path.join(dir,'secrets.json')
     const vault=new KeyVault(file,{isAsyncEncryptionAvailable:async()=>false,getSelectedStorageBackend:()=>'basic_text'})
     await vault.init()
-    await vault.set('provider-1','session-only-secret')
-    assert.equal(await vault.get('provider-1'),'session-only-secret')
+    const provider = { id:'provider-1', kind:'openai', base_url:'https://provider.example/v1' }
+    await vault.set(provider,'session-only-secret')
+    assert.equal(await vault.get(provider),'session-only-secret')
+    assert.equal(await vault.get({...provider, base_url:provider.base_url + '/custom'}), undefined)
     assert.equal((await readFile(file,'utf8')).includes('session-only-secret'),false)
     assert.equal(vault.available,false)
   } finally {await rm(dir,{recursive:true,force:true})}

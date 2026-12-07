@@ -45,6 +45,36 @@ pub fn fingerprint(provider: &Value) -> String {
         provider["embedding_model"].as_str().unwrap_or_default()
     ))
 }
+
+pub(crate) struct ProviderCredential {
+    kind: String,
+    base_url: String,
+    secret: String,
+}
+
+impl ProviderCredential {
+    pub(crate) fn new(kind: &str, base_url: &str, secret: String) -> Self {
+        Self {
+            kind: kind.to_owned(),
+            base_url: base_url.to_owned(),
+            secret,
+        }
+    }
+
+    pub(crate) fn for_endpoint(&self, kind: &str, base_url: &str) -> Option<&str> {
+        if self.kind != kind {
+            return None;
+        }
+        let saved = Url::parse(self.base_url.trim_end_matches('/')).ok()?;
+        let requested = Url::parse(base_url.trim_end_matches('/')).ok()?;
+        (saved == requested).then_some(self.secret.as_str())
+    }
+
+    pub(crate) fn for_provider(&self, provider: &Value) -> Option<&str> {
+        self.for_endpoint(provider["kind"].as_str()?, provider["base_url"].as_str()?)
+    }
+}
+
 /// Configuration and credentials travel together for the lifetime of one request/job.
 /// No Serialize/Debug implementation: credentials cannot accidentally enter API responses or logs.
 #[derive(Clone)]
@@ -68,8 +98,9 @@ pub async fn snapshot(state: &AppState, id: Option<String>) -> Result<ProviderSn
         .read()
         .await
         .get(info["id"].as_str().unwrap_or_default())
-        .cloned()
-        .unwrap_or_default();
+        .and_then(|credential| credential.for_provider(&info))
+        .unwrap_or_default()
+        .to_owned();
     Ok(ProviderSnapshot { info, secret })
 }
 async fn json_response(response: reqwest::Response) -> Result<Value> {
@@ -430,17 +461,22 @@ pub async fn embed(
     Ok(result)
 }
 
+pub(crate) fn check_speech_provider(provider: &ProviderSnapshot) -> Result<()> {
+    if provider["kind"].as_str() != Some("openai") {
+        return Err(ApiError::validation(
+            "语音合成目前使用 OpenAI 兼容的 /audio/speech 接口，请把默认连接设为这类服务",
+        ));
+    }
+    Ok(())
+}
+
 pub async fn synthesize_speech(
     state: &AppState,
     provider: &ProviderSnapshot,
     text: &str,
     voice: &str,
 ) -> Result<Vec<u8>> {
-    if provider["kind"].as_str() != Some("openai") {
-        return Err(ApiError::validation(
-            "语音合成目前使用 OpenAI 兼容的 /audio/speech 接口，请把默认连接设为这类服务",
-        ));
-    }
+    check_speech_provider(provider)?;
     let allowed = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"];
     let voice = if allowed.contains(&voice) { voice } else { "alloy" };
     let secret = provider.secret.clone();
@@ -1095,7 +1131,7 @@ mod snapshot_tests {
             .keys
             .write()
             .await
-            .insert(pid.clone(), "old-key-for-test".into());
+            .insert(pid.clone(), ProviderCredential::new("openai", &old_url, "old-key-for-test".into()));
         let old = snapshot(&state, Some(pid.clone())).await.unwrap();
         {
             let _guard = state.provider_config_lock.write().await;
@@ -1114,7 +1150,7 @@ mod snapshot_tests {
                 .keys
                 .write()
                 .await
-                .insert(pid.clone(), "new-key-for-test".into());
+                .insert(pid.clone(), ProviderCredential::new("openai", "http://127.0.0.1:1/v1", "new-key-for-test".into()));
         }
         let response = embed(&state, &old, &["document".into()]).await.unwrap();
         assert_eq!(response, vec![vec![1.0, 0.2]]);

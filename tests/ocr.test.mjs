@@ -23,3 +23,20 @@ test('extracts scanned PDF pages and images with local OCR and preserves native 
     assert.match(image.content, /OFFLINE SCAN CHECK/i)
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+test('OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone', { timeout: 60_000 }, async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'on-mixed-ocr-'))
+  try {
+    const heading = 'DIGITAL PAGE HEADER'
+    const mixed = path.join(directory, 'mixed.pdf')
+    const illustrated = path.join(directory, 'illustrated.pdf')
+    await writeFile(mixed, scanFixtures({ heading }).pdf)
+    await writeFile(illustrated, scanFixtures({ heading, smallImage: true }).pdf)
+    const document = await extractFile(mixed)
+    assert.equal(document.pages[1].page, 2)
+    assert.match(document.pages[1].text, /^DIGITAL PAGE HEADER\n/)
+    assert.match(document.pages[1].text, /OFFLINE SCAN CHECK/i)
+    assert.equal(document.pages[1].text.match(/DIGITAL PAGE HEADER/g).length, 1)
+    assert.equal((await extractFile(illustrated)).pages[1].text, heading)
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})

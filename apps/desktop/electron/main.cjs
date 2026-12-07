@@ -4,12 +4,12 @@ const { app, BrowserWindow, ipcMain, dialog, safeStorage, protocol, session, Men
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { CoreProcess } = require('./core-process.cjs')
-const { KeyVault } = require('./key-vault.cjs')
+const { KeyVault, providerScope } = require('./key-vault.cjs')
 const { createFileImports, FILE_EXTENSIONS } = require('./file-imports.cjs')
 const { DOCUMENT_EXTENSIONS, extractDocument } = require('./document-imports.cjs')
 const { createLiveStreams } = require('./live-streams.cjs')
 const { validateRequest, trustedRenderer } = require('./policy.cjs')
-const { runWorkspaceWorker, recoverInterruptedRestore, installWorkspace } = require('./workspace-backup.cjs')
+const { runWorkspaceWorker, recoverInterruptedRestore, installWorkspace, assertBackupIdle } = require('./workspace-backup.cjs')
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'notebook', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 const root = path.resolve(__dirname, '../../..')
@@ -24,6 +24,7 @@ let vault
 let quitting = false
 let workspaceTask
 const activeRequests = new Set()
+const activeWrites = new Set()
 const extractors = new Set()
 let documentStop = new AbortController()
 const streams = createLiveStreams((...args) => core.fetchResponse(...args))
@@ -36,12 +37,19 @@ function register(channel, callback, workspace = false) {
     if (workspaceTask || quitting) return { ok: false, error: '工作区正在备份、恢复或关闭。' }
     const task = Promise.resolve().then(() => callback(...args))
     if (workspace) workspaceTask = task
-    else activeRequests.add(task)
+    else {
+      activeRequests.add(task)
+      if (channel === 'notebook:import-files' || channel === 'notebook:import'
+          || (channel === 'notebook:request' && args[0] !== 'GET')) activeWrites.add(task)
+    }
     try { return { ok: true, data: await task } }
     catch (error) { return { ok: false, error: error.message || '操作失败，请重试。' } }
     finally {
       if (workspace) workspaceTask = undefined
-      else activeRequests.delete(task)
+      else {
+        activeRequests.delete(task)
+        activeWrites.delete(task)
+      }
     }
   })
 }
@@ -101,9 +109,17 @@ function registerBridge() {
     vault = nextVault
   }
   const workspaceFilter = [{ name: 'Open Notebook 工作区备份', extensions: ['onworkspace'] }]
+  const checkBackupIdle = () => assertBackupIdle(
+    (...args) => core.request(...args),
+    // File imports are covered by the submission IPC and then by their
+    // persisted jobs. A final desktop poll may outlive a completed job.
+    () => activeWrites.size > 0 || streams.hasOpen(),
+  )
   register('notebook:workspace-backup', async () => {
+    await checkBackupIdle()
     const result = await dialog.showSaveDialog(window, { title: '备份整个工作区', defaultPath: 'Open Notebook.onworkspace', filters: workspaceFilter })
     if (result.canceled || !result.filePath) return false
+    await checkBackupIdle()
     try {
       await pauseWorkspace()
       try { await runWorkspaceWorker(core.binary, '--workspace-backup', dataDir, result.filePath) }
@@ -144,11 +160,33 @@ function registerBridge() {
     return true
   }, true)
   register('notebook:runtime', () => ({ state: core.state, version: app.getVersion(), error: core.error, key_storage: vault.available ? 'encrypted' : 'memory' }))
+  let providerChanges = Promise.resolve()
+  function updateProvider(method, requestPath, body) {
+    const task = providerChanges.then(async () => {
+      if (vault.legacy || (vault.readError && method === 'POST' && body?.id)) {
+        const providers = await core.request('GET', '/api/providers')
+        const saved = providers.find(provider => provider.id === body?.id)
+        if (vault.readError && saved && providerScope(saved) !== providerScope(body)) {
+          throw new Error('凭据文件无法读取，请先检查凭据文件再修改模型服务地址或类型。')
+        }
+        await vault.bindLegacy(providers)
+      }
+      const result = await core.request(method, requestPath, body)
+      if (method === 'DELETE') await vault.remove(requestPath.split('/').at(-1))
+      else if (typeof body?.api_key === 'string') await vault.set(result, body.api_key)
+      else await vault.discardOtherEndpoint(result)
+      return result
+    })
+    providerChanges = task.catch(() => {})
+    return task
+  }
   register('notebook:request', async (method, requestPath, body) => {
     validateRequest(method, requestPath, body)
+    if ((method === 'POST' && requestPath === '/api/providers') ||
+        (method === 'DELETE' && requestPath.startsWith('/api/providers/'))) {
+      return updateProvider(method, requestPath, body)
+    }
     const result = await core.request(method, requestPath, body)
-    if (method === 'POST' && requestPath === '/api/providers' && Object.hasOwn(body || {}, 'api_key')) await vault.set(result.id, body.api_key)
-    if (method === 'DELETE' && requestPath.startsWith('/api/providers/')) await vault.set(requestPath.split('/').at(-1), '')
     if (method === 'POST' && /^\/api\/jobs\/[^/]+\/retry$/.test(requestPath)) imports.schedule(result)
     return result
   })
@@ -206,8 +244,9 @@ function registerBridge() {
 async function startWorkspaceCore(keyVault) {
   await core.start()
   const providers = await core.request('GET', '/api/providers')
+  await keyVault.bindLegacy(providers)
   for (const provider of providers) {
-    const key = await keyVault.get(provider.id)
+    const key = await keyVault.get(provider)
     if (key) await core.request('POST', '/api/providers', { ...provider, api_key: key })
   }
 }

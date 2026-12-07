@@ -2,13 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { startCore, mockProvider } from './fixtures.mjs'
+import { startCore, mockProvider, waitForJob } from './fixtures.mjs'
 
-test('podcast outline and multi-speaker audio stay inside the briefing', { timeout: 15_000 }, async () => {
+test('podcast synthesis uses durable receipts, handles cancellation and retry, and preserves unrelated audio', { timeout: 25_000 }, async () => {
   const app = await startCore()
-  const provider = await mockProvider({ reply: body => {
+  let pauseScript
+  let failScript = false
+  const gate = () => ({ started: Promise.withResolvers(), allow: Promise.withResolvers() })
+  const provider = await mockProvider({ reply: async body => {
     const system = body.messages[0].content
     if (system.startsWith('你是播客台词编辑')) {
+      if (pauseScript) {
+        pauseScript.started.resolve()
+        await pauseScript.allow.promise
+      }
+      if (failScript) throw new Error('fixture script failure')
       return JSON.stringify({ lines: [
         { speaker_id: 'speaker-host', text: '今天只核对简报里的测定。' },
         { speaker_id: 'speaker-researcher', text: '简报写了亲和力需要实验测定。' },
@@ -36,15 +44,61 @@ test('podcast outline and multi-speaker audio stay inside the briefing', { timeo
     assert.equal(episode.status, 'outlined')
     assert.equal(episode.has_audio, false)
     assert.match(episode.outline, /亲和力测定/)
-    const voiced = await request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {})
+    const speak = () => request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {})
+    const receipt = await speak()
+    assert.equal(receipt.kind, 'podcast_speech')
+    assert.equal(receipt.status, 'queued')
+    assert.equal((await waitForJob(request, receipt)).status, 'completed')
+    const [voiced] = await request('GET', `/api/notebooks/${book.id}/podcasts`)
     assert.equal(voiced.status, 'voiced')
     assert.equal(voiced.has_audio, true)
-    const audio = await readFile(path.join(app.dataDir, 'assets', 'podcasts', `${episode.id}.mp3`))
+    assert.equal(voiced.speech_job.id, receipt.id)
+    const audioFile = path.join(app.dataDir, 'assets', 'podcasts', `${episode.id}.mp3`)
+    const audio = await readFile(audioFile)
     assert.equal(audio.includes(Buffer.from('fake-podcast-audio')), true)
     const sent = provider.calls.map(call => JSON.stringify(call.body)).join('\n')
     assert.match(sent, /简报只写了亲和力需要实验测定/)
     assert.equal(provider.calls.filter(call => call.path.endsWith('/audio/speech')).length, 2)
+
+    const other = await request('POST', '/api/notebooks', { name: '保留课题' })
+    const kept = await request('POST', `/api/notebooks/${other.id}/podcasts`, {
+      title: '保留节目', briefing: '保留原音频', speaker_ids: ['speaker-host'],
+    })
+    const keepJob = await request('POST', `/api/notebooks/${other.id}/podcasts/${kept.id}/speak`, {})
+    assert.equal((await waitForJob(request, keepJob)).status, 'completed')
+    const keepFile = path.join(app.dataDir, 'assets', 'podcasts', `${kept.id}.mp3`)
+    const keepBytes = await readFile(keepFile)
+
+    pauseScript = gate()
+    const pending = await speak()
+    await pauseScript.started.promise
+    assert.equal((await speak()).id, pending.id)
+    assert.equal((await request('GET', `/api/notebooks/${book.id}/podcasts`))[0].speech_job.status, 'running')
+    assert.equal((await request('POST', `/api/jobs/${pending.id}/cancel`, {})).status, 'cancelled')
+    pauseScript.allow.resolve()
+    pauseScript = undefined
+    assert.deepEqual(await readFile(audioFile), audio)
+
+    failScript = true
+    const failed = await waitForJob(request, await speak())
+    assert.equal(failed.status, 'failed')
+    assert.equal(failed.retryable, true)
+    failScript = false
+    const retry = await request('POST', `/api/jobs/${failed.id}/retry`, {})
+    assert.equal(retry.retry_of, failed.id)
+    assert.equal((await waitForJob(request, retry)).status, 'completed')
+
+    pauseScript = gate()
+    const late = await speak()
+    await pauseScript.started.promise
+    await request('DELETE', `/api/notebooks/${book.id}`)
+    await assert.rejects(readFile(audioFile), {code:'ENOENT'})
+    pauseScript.allow.resolve()
+    assert.equal((await waitForJob(request, late)).status, 'cancelled')
+    await assert.rejects(readFile(audioFile), {code:'ENOENT'})
+    assert.deepEqual(await readFile(keepFile), keepBytes)
   } finally {
+    pauseScript?.allow.resolve()
     await provider.close()
     await app.cleanup()
   }

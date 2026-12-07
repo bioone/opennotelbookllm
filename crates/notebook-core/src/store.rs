@@ -564,6 +564,8 @@ fn job_row(row: &Row<'_>) -> rusqlite::Result<Value> {
 const JOB_SELECT: &str = "SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at,phase,progress_done,progress_total,retry_of,
     status='failed' AND CASE WHEN kind='source_import' THEN si.input IS NOT NULL
     WHEN kind='index_rebuild' THEN recipe IS NOT NULL
+    WHEN kind='podcast_speech' THEN recipe IS NOT NULL AND EXISTS (
+        SELECT 1 FROM podcast_episodes p WHERE p.id=jobs.scope AND p.notebook_id=jobs.notebook_id)
     ELSE recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind='refresh' OR notebook_id IS NOT NULL) END,result,
     si.batch_id,si.position,si.label FROM jobs LEFT JOIN source_imports si ON si.job_id=jobs.id";
 pub fn job(db: &Connection, job_id: &str) -> Result<Value> {
