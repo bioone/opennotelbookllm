@@ -210,6 +210,7 @@ export async function main(argv) {
   try {
     await core.start()
     const imported = await importProviders(get, core)
+    const providerConfigs = imported.providers.length ? await core.request('GET', '/api/providers') : []
     const templates = await importTransformations(get, core)
     imported.warnings.push(...templates.warnings)
     const summaries = []
@@ -295,6 +296,8 @@ export async function main(argv) {
     // The extra note persists provenance even after the native importer regenerates IDs.
     await core.request('POST','/api/notes',{notebook_id:book.id,title:'Open Notebook · 迁移记录',kind:'manual',content:JSON.stringify(report,null,2)})
     const bundle = await core.request('GET',`/api/notebooks/${book.id}/export`)
+    // Upstream migration bundles retain the model settings imported into the temporary core.
+    if (providerConfigs.length) bundle.providers = providerConfigs.map(({has_key, ...config}) => config)
     checkCount(bundle.sources.length,merged.size,'原生来源');checkCount(bundle.notes.length,notes.length+1,'原生笔记')
     const payload = JSON.stringify(bundle)
     if (Buffer.byteLength(payload,'utf8') > 240 * MIB) throw Error('生成的备份超过原生桌面导出的 240 MiB 上限；请将上游笔记本拆分后分别迁移。未生成无法导入的文件。')

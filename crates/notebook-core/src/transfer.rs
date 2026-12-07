@@ -91,7 +91,15 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         };
         sources.push(detail);
     }
-    let result = json!({"format":"open-notebook-rs","version":version,"notebook":notebook,"sources":sources,"notes":store::list_notes(db,notebook_id)?,"sessions":sessions,"providers":store::list_providers(db)?,"transformations":export_transformations(db)?});
+    let result = json!({
+        "format": "open-notebook-rs",
+        "version": version,
+        "notebook": notebook,
+        "sources": sources,
+        "notes": store::list_notes(db, notebook_id)?,
+        "sessions": sessions,
+        "transformations": export_transformations(db)?,
+    });
     if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
         return Err(ApiError::validation(
             "备份超过本版 240 MB 导出上限，请将笔记本资料分组导出",
