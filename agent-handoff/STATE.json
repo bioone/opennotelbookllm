@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-07",
-  "current_ticket": "T08-B",
-  "next_action": "T03-A、T06-A、T08-A 均已验收并推送。按默认开发顺序进入 T08-B：读 agent-handoff/tasks/chat-and-notes.md 的 T08-B 段，新增范围受限的 GET /api/notebooks/{nid}/notes/{noteId}/citations/{label}/resolve，服务端按笔记本、笔记、原答与 label 核对，区分 snapshot_only / current_text_match / verified_original；React 从笔记自身 notebookId 发 resolve，只有核验成功才给“去当前段落/打开已核实原件”。开始前先跑 node agent-handoff/checks/source-identity.mjs 与 npm run test:integration 确认基线仍绿。",
+  "current_ticket": "T03-B",
+  "next_action": "T03-A、T06-A、T08-A、T08-B 均已验收并推送。默认开发顺序的四张票已全部完成。按 QUEUE 下一张可独立验收的是 T03-B（网页出处）：明确 URL 归一化、请求 URL 与最终 URL 的含义；不同 URL 同正文可并存，同一出处刷新保留来源 ID；扩展 apply_web_text 的冲突语义；用可控 fetch adapter 覆盖不同地址同文、相同地址修订、抓取失败不替换旧版本。注意 T03-A 已把 apply_web_text 的查重改到 identity_key 并同步两列，T03-B 需在此基础上扩展。开始前先跑 node agent-handoff/checks/source-identity.mjs 与 npm run test:integration 确认基线仍绿。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -53,11 +53,25 @@
     },
     {
       "id": "T08-B",
-      "status": "pending_dependency",
+      "status": "verified",
       "card": "agent-handoff/tasks/chat-and-notes.md",
       "depends_on_slices": [
         "T08-A"
-      ]
+      ],
+      "checks": [
+        "tests/note-evidence.test.mjs",
+        "tests/source-insights.test.mjs",
+        "tests/core-integration.test.mjs",
+        "tests/ui-smoke.mjs",
+        "tests/desktop.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T03-B",
+      "status": "ready",
+      "card": "agent-handoff/tasks/T03-A.md",
+      "depends_on_slices": []
     }
   ],
   "runs": [
@@ -296,6 +310,24 @@
       "status": "passed",
       "assertion": "Rust 0 failed；typecheck 0；integration 120/120；desktop 18/18；UI 37 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T08-B",
+      "command": "node --test --test-name-pattern=\"T08-B\" tests/note-evidence.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "7 个匹配、7 通过。实时引用解析为 current_text_match 且 generation_proven=true；同 ID 同标题但改片段文本降级为 snapshot_only；资料移出笔记本为 unavailable；删除笔记为 unavailable、删除洞见为 snapshot_only；跨本笔记/手写笔记/未知 label/未知笔记分别拒绝；删除原会话后 generation_proven=false 且绝不声明原件；物理 PDF 因 identity_key 为 pdf-bytes-v1 且受管文件摘要一致而得到 verified_original，同文本的 pages-only PDF 不会顶替。",
+      "evidence": "tests/note-evidence.test.mjs"
+    },
+    {
+      "ticket": "T08-B",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 0 failed；typecheck 0；integration 127/127；desktop 18/18；UI 39 个 PASS 步骤（含 T08-B 的服务端核验门控）；T03-A 桥接验收仍 PASS。",
+      "evidence": "本机运行输出"
     }
   ],
   "checkpoint": {
@@ -314,7 +346,9 @@
       "apps/desktop/electron/policy.cjs",
       "apps/desktop/src/App.tsx",
       "apps/desktop/src/types.ts",
-      "apps/desktop/src/PdfViewer.tsx"
+      "apps/desktop/src/PdfViewer.tsx",
+      "crates/notebook-core/src/citation_resolve.rs",
+      "crates/notebook-core/src/evidence.rs"
     ],
     "test_files_changed": [
       "crates/notebook-core/tests/source_identity.rs",
@@ -333,7 +367,7 @@
       "tests/desktop.test.mjs",
       "tests/ui-document-import.mjs"
     ],
-    "last_product_assertion": "PASS same-text PDFs open to their own originals; bars are 64 and 224 PDF points wide",
+    "last_product_assertion": "T08-B: a physical PDF proves its original, and an identical-text pages-only PDF does not",
     "what_changed": [
       "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
       "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
@@ -350,7 +384,7 @@
       "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
       "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
     ],
-    "remaining": "T03-A、T06-A、T08-A 的遗留子项已全部补成独立断言并通过。T03-B、T03-C、T08-B 及 QUEUE 其余父任务按票另做。",
+    "remaining": "默认开发顺序的 T03-A、T06-A、T08-A、T08-B 已全部验收。QUEUE 其余 20 项父任务按票另做，下一张为 T03-B。",
     "resume_command": "node agent-handoff/checks/source-identity.mjs",
     "setup": "AGENT_START_HERE.md",
     "environment_notes": [
@@ -367,6 +401,14 @@
     "fixed_bugs": [
       "PdfViewer 在 pdf.js 6 下对文档代理调用 destroy()，而 destroy() 只存在于加载任务上；该调用位于 effect cleanup，抛错后 React 卸载整棵树，打开 PDF 原件再关闭即让应用白屏。改为持有并销毁加载任务。ui-document-import.mjs 现在收集 pageerror 并断言应用外壳仍在，防止回归。",
       "context_plan 对空证据选择返回预算错误，误导用户去调窗口；恢复为“没有可用证据。请勾选资料或笔记…”。"
+    ],
+    "t08b_what_changed": [
+      "新增 GET /api/notebooks/{nid}/notes/{noteId}/citations/{label}/resolve：先核对笔记属于该本且确实从回答保存，再按 citation kind 分派。",
+      "四种结论：unavailable（材料已移除或不可见）、snapshot_only（当前文本与回答时不同或片段/洞见已不存在）、current_text_match（当前文本逐字一致）、verified_original（另需 identity_key 为 pdf-bytes-v1 且受管文件摘要仍一致）。",
+      "generation_proven 取自原会话的 evidence_scope；原会话已删除时为 false，此时绝不声明原件，界面明确标为“另开的当前视图”。",
+      "locator 只给页码并标记 exact=false；页内精确几何属 T04，本卡不声明。",
+      "桌面新增 NoteOriginDialog（展示原答与引用快照）与 SavedCitationDialog（快照立即可读，每次打开都重放核验，异步响应回到其他引用时丢弃，只有 open_current 为真才渲染按钮）。",
+      "policy.cjs 只新增该确切 GET。"
     ]
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { mockProvider, startCore } from './fixtures.mjs'
@@ -368,4 +369,173 @@ test('T08-A: a bundle round-trip keeps the original answer and remaps or nulls i
   const older = structuredClone(bundle)
   older.version = 7
   await assert.rejects(clean.core.request('POST', '/api/import', { bundle: older }), /v1–v8|笔记来源/)
+})
+
+// T08-B. "Open the current original" is a replayable server-side check. A
+// matching ID, title, text prefix or page number is never enough.
+async function citedWorkspace(t, { window = 65536 } = {}) {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider({ reply: () => '校准要求见资料与笔记。[1][2][3]' })
+  t.after(provider.close)
+  const request = (method, url, body) => app.core.request(method, url, body)
+  await connect(request, provider, { source_chat_context_tokens: window })
+  const a = await request('POST', '/api/notebooks', { name: '核验笔记本' })
+  const b = await request('POST', '/api/notebooks', { name: '另一本' })
+  const source = await request('POST', '/api/sources', {
+    notebook_id: a.id, title: '潮位计', kind: 'text', content: '潮位计在正午报告读数。',
+  })
+  const note = await request('POST', '/api/notes', { notebook_id: a.id, title: '校准笔记', content: noteText })
+  const template = await request('POST', '/api/transformations', { name: '校准分析', prompt: '列出校准要求。' })
+  const job = await waitForJob(request, await request('POST', `/api/notebooks/${a.id}/sources/${source.id}/insights`, { transformation_id: template.id }))
+  assert.equal(job.status, 'completed', job.error)
+  const [insight] = await request('GET', `/api/notebooks/${a.id}/sources/${source.id}/insights`)
+  const session = await request('POST', '/api/sessions', { notebook_id: a.id, title: '核验会话' })
+  const answer = await request('POST', '/api/chat', {
+    session_id: session.id, message: '校准要求是什么？',
+    source_context: { [source.id]: 'full' }, note_ids: [note.id],
+  })
+  assert.equal(answer.message.citations.length, 3)
+  const saved = await request('POST', `/api/notebooks/${a.id}/messages/${answer.message.id}/save-as-note`, {
+    title: '核验笔记', request_id: crypto.randomUUID(),
+  })
+  const resolve = (book, noteId, label) =>
+    request('GET', `/api/notebooks/${book.id}/notes/${noteId}/citations/${label}/resolve`)
+  return { app, request, a, b, source, note, insight, session, answer, saved, resolve }
+}
+
+test('T08-B: a live citation resolves to the current text, and the original is only claimed when proven', { timeout: 20000 }, async t => {
+  const { request, a, source, saved, resolve } = await citedWorkspace(t)
+  const sourceCitation = saved.note.origin.snapshots.find(c => c.kind !== 'note' && c.kind !== 'insight')
+  const result = await resolve(a, saved.note.id, sourceCitation.label)
+  assert.equal(result.status, 'current_text_match')
+  assert.equal(result.open_current, true)
+  assert.equal(result.generation_proven, true, 'the origin message is live, so its scope is provable')
+  // A text source has no physical original, so nothing may claim one.
+  assert.equal(result.verified_original, false)
+  assert.equal(result.locator.exact, false, 'exact geometry is T04, never claimed here')
+  assert.equal(result.source_id, source.id)
+})
+
+test('T08-B: changing the cited text behind the same ID and title downgrades to the snapshot', { timeout: 20000 }, async t => {
+  const { request, a, source, saved, resolve, app } = await citedWorkspace(t)
+  const sourceCitation = saved.note.origin.snapshots.find(c => c.kind !== 'note' && c.kind !== 'insight')
+  assert.equal((await resolve(a, saved.note.id, sourceCitation.label)).status, 'current_text_match')
+
+  // Same source ID, same title, same page and chunk ID, different text. Only the
+  // stored content may change, so nothing else can give the change away.
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.prepare('UPDATE chunks SET content=?, content_hash=? WHERE id=?').run(
+      '潮位计改为在午夜报告读数。', 'a'.repeat(64), sourceCitation.chunk_id,
+    )
+  } finally { db.close() }
+  const result = await resolve(a, saved.note.id, sourceCitation.label)
+  assert.equal(result.status, 'snapshot_only')
+  assert.equal(result.open_current, false)
+  assert.match(result.reason, /当前原文与回答时的引用不同/)
+  assert.equal((await request('GET', `/api/sources/${source.id}`)).source.title, '潮位计')
+})
+
+test('T08-B: removing the source from the notebook makes the citation unavailable', { timeout: 20000 }, async t => {
+  const { request, a, source, saved, resolve } = await citedWorkspace(t)
+  const sourceCitation = saved.note.origin.snapshots.find(c => c.kind !== 'note' && c.kind !== 'insight')
+  await request('DELETE', `/api/notebooks/${a.id}/sources/${source.id}`)
+  const result = await resolve(a, saved.note.id, sourceCitation.label)
+  assert.equal(result.status, 'unavailable')
+  assert.equal(result.open_current, false)
+  assert.match(result.reason, /不在当前笔记本/)
+})
+
+test('T08-B: a deleted note and a deleted insight are unavailable, not silently upgraded', { timeout: 20000 }, async t => {
+  const { request, a, note, insight, source, saved, resolve } = await citedWorkspace(t)
+  const noteCitation = saved.note.origin.snapshots.find(c => c.kind === 'note')
+  const insightCitation = saved.note.origin.snapshots.find(c => c.kind === 'insight')
+  await request('DELETE', `/api/notes/${note.id}`)
+  assert.equal((await resolve(a, saved.note.id, noteCitation.label)).status, 'unavailable')
+  await request('DELETE', `/api/notebooks/${a.id}/sources/${source.id}/insights/${insight.id}`)
+  const after = await resolve(a, saved.note.id, insightCitation.label)
+  assert.equal(after.status, 'snapshot_only')
+  assert.equal(after.open_current, false)
+})
+
+test('T08-B: the note must belong to the requested notebook and must come from an answer', { timeout: 20000 }, async t => {
+  const { request, a, b, note, saved, resolve } = await citedWorkspace(t)
+  const sourceCitation = saved.note.origin.snapshots.find(c => c.kind !== 'note' && c.kind !== 'insight')
+  // A note from another notebook cannot be resolved through this one.
+  await assert.rejects(resolve(b, saved.note.id, sourceCitation.label), /不属于当前笔记本/)
+  // A hand-written note has no provenance to resolve.
+  await assert.rejects(resolve(a, note.id, 1), /不是从回答保存的/)
+  // An unknown label is a plain not-found.
+  await assert.rejects(resolve(a, saved.note.id, 99), /引用/)
+  // An unknown note is a plain not-found.
+  await assert.rejects(resolve(a, crypto.randomUUID(), 1), /笔记/)
+})
+
+test('T08-B: after the chat is deleted the generation is unprovable and the original is never claimed', { timeout: 20000 }, async t => {
+  const { request, a, session, saved, resolve } = await citedWorkspace(t)
+  const sourceCitation = saved.note.origin.snapshots.find(c => c.kind !== 'note' && c.kind !== 'insight')
+  await request('DELETE', `/api/sessions/${session.id}`)
+  const result = await resolve(a, saved.note.id, sourceCitation.label)
+  assert.equal(result.generation_proven, false, 'a deleted chat leaves no scope stamp')
+  assert.equal(result.verified_original, false, 'an unproven generation must never claim the original')
+  // The current text may still be opened, but only as an explicitly new view.
+  assert.equal(result.status, 'current_text_match')
+})
+
+test('T08-B: a physical PDF proves its original, and an identical-text pages-only PDF does not', { timeout: 30000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider({ reply: () => '见原文。[1]' })
+  t.after(provider.close)
+  const request = (method, url, body) => app.core.request(method, url, body)
+  await connect(request, provider, { source_chat_context_tokens: 65536 })
+  const book = await request('POST', '/api/notebooks', { name: '原件核验' })
+  const stage = path.join(app.dataDir, 'import-staging')
+  await mkdir(stage, { recursive: true })
+  const bytes = await readFile(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'agent-handoff', 'fixtures', 'same-text-bars-a.pdf'))
+  const key = `${crypto.randomUUID()}.pdf`
+  await writeFile(path.join(stage, key), bytes)
+  const [job] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'file', name: 'bars-a.pdf', asset: key }], notebook_ids: [book.id], embed: false,
+  })
+  // A file import only proceeds once the desktop hands over the extracted pages.
+  await request('POST', `/api/source-imports/${job.id}/file`, {
+    pages: [{ page: 1, text: 'Figure 1. Same extracted caption.' }],
+  })
+  const settled = await waitForJob(request, job)
+  assert.equal(settled.status, 'completed', `${settled.status}: ${settled.error}`)
+  const pdf = (await request('GET', `/api/notebooks/${book.id}/workspace`)).sources[0]
+  assert.equal(pdf.kind, 'pdf')
+  const session = await request('POST', '/api/sessions', { notebook_id: book.id, title: '原件会话' })
+  const answer = await request('POST', '/api/chat', {
+    session_id: session.id, message: '原文说了什么？', source_context: { [pdf.id]: 'full' },
+  })
+  assert.equal(answer.message.citations.length, 1)
+  const saved = await request('POST', `/api/notebooks/${book.id}/messages/${answer.message.id}/save-as-note`, {
+    title: '原件核验笔记', request_id: crypto.randomUUID(),
+  })
+  const resolve = label => request('GET', `/api/notebooks/${book.id}/notes/${saved.note.id}/citations/${label}/resolve`)
+
+  // The managed original still hashes to its verified identity, so this one may
+  // claim the original.
+  const proven = await resolve(answer.message.citations[0].label)
+  assert.equal(proven.status, 'verified_original')
+  assert.equal(proven.verified_original, true)
+  assert.equal(proven.open_current, true)
+  assert.equal(proven.locator.page, 1)
+  assert.equal(proven.locator.exact, false, 'exact in-page geometry is T04')
+
+  // A pages-only PDF with the same text carries no verified bytes, so it must
+  // never be presented as a verified original.
+  const twin = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: 'bars-a.pdf', kind: 'pdf',
+    pages: [{ page: 1, text: answer.message.citations[0].content }],
+  })
+  assert.notEqual(twin.id, pdf.id)
+  const twinDetail = await request('GET', `/api/sources/${twin.id}`)
+  assert.equal(twinDetail.content, (await request('GET', `/api/sources/${pdf.id}`)).content)
+  const stillProven = await resolve(answer.message.citations[0].label)
+  assert.equal(stillProven.source_id, pdf.id, 'a same-text twin must not be substituted')
+  assert.equal(stillProven.verified_original, true)
 })

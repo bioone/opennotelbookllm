@@ -3,7 +3,7 @@ use crate::{
     ApiError, Result, insights, retrieval, source_selection,
     store::{self, Page},
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -79,6 +79,70 @@ impl ScopeStamp {
                 .iter()
                 .all(|(id, revision)| self.notes.get(id) == Some(revision))
     }
+
+    pub(crate) fn notebook_id(&self) -> &str {
+        &self.notebook_id
+    }
+    pub(crate) fn source_revision(&self, id: &str) -> Option<&str> {
+        self.source_revisions.get(id).map(String::as_str)
+    }
+    pub(crate) fn note_revision(&self, id: &str) -> Option<&str> {
+        self.notes.get(id).map(String::as_str)
+    }
+}
+
+/// The scope recorded on a committed answer, if that answer still exists.
+/// A deleted chat has no stamp, so nothing can be proven about the membership
+/// generation the answer was written against.
+pub(crate) fn message_scope(db: &Connection, message_id: &str) -> Result<Option<ScopeStamp>> {
+    let raw: Option<Option<String>> = db
+        .query_row(
+            "SELECT evidence_scope FROM messages WHERE id=?1 AND role='assistant'",
+            [message_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(raw
+        .flatten()
+        .and_then(|value| serde_json::from_str(&value).ok()))
+}
+
+/// The live revision of one source inside one notebook, computed exactly the
+/// way a chat turn would compute it. `None` means the source is not a member.
+pub(crate) fn live_source_revision(
+    db: &Connection,
+    notebook_id: &str,
+    source_id: &str,
+) -> Result<Option<String>> {
+    let row: Option<(String, String, String, String)> = db
+        .query_row(
+            "SELECT s.title,s.content_hash,ns.chat_revision || s.evidence_revision,s.kind
+             FROM sources s JOIN notebook_sources ns ON ns.source_id=s.id
+             WHERE ns.notebook_id=?1 AND s.id=?2",
+            [notebook_id, source_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?;
+    let Some((title, content_hash, link_revision, _kind)) = row else {
+        return Ok(None);
+    };
+    let entries = insights::for_source(db, source_id)?;
+    let insight_revisions = entries
+        .iter()
+        .map(|entry| (&entry.id, revision(&entry.title, &entry.content)))
+        .collect::<Vec<_>>();
+    let stamp = serde_json::to_string(&(&title, link_revision, Some(&content_hash), insight_revisions))?;
+    Ok(Some(retrieval::hash(&stamp)))
+}
+
+/// The live revision of one note, computed the way a chat turn computes it.
+pub(crate) fn live_note_revision(db: &Connection, note_id: &str) -> Result<Option<String>> {
+    let row: Option<(String, String)> = db
+        .query_row("SELECT title,content FROM notes WHERE id=?1", [note_id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    Ok(row.map(|(title, content): (String, String)| revision(&title, &content)))
 }
 
 fn revision(title: &str, content: &str) -> String {

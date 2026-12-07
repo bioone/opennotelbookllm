@@ -21,7 +21,7 @@ import { NotebookSearch } from './NotebookSearch'
 import { ImportReceipts, ImportSettingsForm, ImportWizard, useImportActivity } from './SourceImports'
 import { SourceLibrary, SourceLibraryForm, sourceKind, type LibraryAction } from './SourceLibrary'
 import { TemplateManager, templateProvider } from './TemplateManager'
-import type { Citation, EmbeddingMode, ImportSettings, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace } from './types'
+import type { Citation, EmbeddingMode, ImportSettings, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
 
 type ModalState =
   | { type: 'notebook'; notebook?: Notebook }
@@ -33,6 +33,8 @@ type ModalState =
   | { type: 'source-snapshot'; citation: SourceCitation }
   | { type: 'provider' }
   | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind']; originMessageId?: string }
+  | { type: 'note-origin'; noteId: string }
+  | { type: 'saved-citation'; noteId: string; label: number; citation: Citation }
   | { type: 'search-note'; target: SearchNoteTarget }
   | { type: 'note-citation'; citation: NoteCitation }
   | { type: 'insight-citation'; citation: InsightCitation; notebookId: string }
@@ -577,7 +579,7 @@ export default function App() {
                           </button>
                         })}{!templates.length && <p className="muted small-text">创建一个模板，复用你的分析方法。</p>}</div>
                         <div className="studio-section-title notes-title"><span>笔记<span>{workspace.notes.length}</span></span><button className="text-button small-text" onClick={() => setModal({ type: 'note' })}><Plus size={14} />新建</button></div>
-                        {workspace.notes.length ? <div className="notes-list">{workspace.notes.map(note => <div className="note-entry" key={note.id}><button className="note-card" onClick={() => setModal({ type: 'note', note })}><div className="note-card-label"><FileText size={14} /><span>{noteKind[note.kind]}</span><small>{formatDate(note.updated_at)}</small></div><strong>{note.title || '未命名笔记'}</strong><p>{note.content.replace(/[#*_>`\[\]]/g, '').slice(0, 150)}</p></button><label className="check-label note-context-toggle"><input type="checkbox" aria-label={`将笔记 ${note.title} 加入对话`} checked={selectedNotes.has(note.id)} disabled={isSending} onChange={event => { const checked = event.target.checked; setSelectedNotes(current => { const next = new Set(current); checked ? next.add(note.id) : next.delete(note.id); return next }) }} />加入对话</label></div>)}</div> : <div className="notes-empty"><Pencil size={23} strokeWidth={1.4} /><h3>好想法，值得记下来</h3><p>写一条笔记，或将对话中的<br />发现保存到这里。</p><button className="text-button" onClick={() => setModal({ type: 'note' })}><Plus size={14} />写下第一条笔记</button></div>}
+                        {workspace.notes.length ? <div className="notes-list">{workspace.notes.map(note => <div className="note-entry" key={note.id}><button className="note-card" onClick={() => setModal({ type: 'note', note })}><div className="note-card-label"><FileText size={14} /><span>{noteKind[note.kind]}</span><small>{formatDate(note.updated_at)}</small></div><strong>{note.title || '未命名笔记'}</strong><p>{note.content.replace(/[#*_>`\[\]]/g, '').slice(0, 150)}</p></button>{note.has_origin && <button className="text-button small-text" aria-label={`查看 ${note.title} 的原答与引用`} onClick={() => setModal({ type: 'note-origin', noteId: note.id })}>原答与引用</button>}<label className="check-label note-context-toggle"><input type="checkbox" aria-label={`将笔记 ${note.title} 加入对话`} checked={selectedNotes.has(note.id)} disabled={isSending} onChange={event => { const checked = event.target.checked; setSelectedNotes(current => { const next = new Set(current); checked ? next.add(note.id) : next.delete(note.id); return next }) }} />加入对话</label></div>)}</div> : <div className="notes-empty"><Pencil size={23} strokeWidth={1.4} /><h3>好想法，值得记下来</h3><p>写一条笔记，或将对话中的<br />发现保存到这里。</p><button className="text-button" onClick={() => setModal({ type: 'note' })}><Plus size={14} />写下第一条笔记</button></div>}
                         {workspace.jobs.length > 0 && <div className="jobs-section">
                           <div className="studio-section-title"><span>最近任务</span>{pendingJobs && <Loader2 size={13} className="spin" />}</div>
                           {workspace.jobs.map(job => <div className={`job-item ${job.status}`} key={job.id}>
@@ -620,6 +622,21 @@ export default function App() {
     {modal?.type === 'provider' && <ProviderDialog providers={providers} runtime={runtime} onClose={closeModal} onSaved={refreshProviders}
       importSettings={<ImportSettingsForm mode={embeddingMode} onSaved={setEmbeddingMode} />} />}
     {modal?.type === 'note-citation' && <NoteCitationDialog citation={modal.citation} note={workspace?.notes.find(note => note.id === modal.citation.note_id)} onOpen={note => setModal({ type: 'note', note })} onClose={closeModal} />}
+    {modal?.type === 'note-origin' && <NoteOriginDialog noteId={modal.noteId} onClose={closeModal}
+      onOpenCitation={(label, citation) => setModal({ type: 'saved-citation', noteId: modal.noteId, label, citation })} />}
+    {modal?.type === 'saved-citation' && <SavedCitationDialog key={`${modal.noteId}:${modal.label}`} notebookId={activeId || ''} noteId={modal.noteId} label={modal.label} citation={modal.citation} onClose={closeModal}
+      onOpenCurrent={resolved => {
+        // Only a server-verified result reaches here, and it names the target.
+        if (resolved.note_id) {
+          const target = workspace?.notes.find(item => item.id === resolved.note_id)
+          if (target) setModal({ type: 'note', note: target })
+          return
+        }
+        setModal({
+          type: 'source', sourceId: resolved.source_id, chunkId: resolved.chunk_id,
+          citation: modal.citation as SourceCitation,
+        })
+      }} />}
     {modal?.type === 'insight-citation' && activeId === modal.notebookId && <InsightCitationDialog key={`${modal.citation.source_id}:${modal.citation.insight_id}:${modal.citation.content_hash}`} citation={modal.citation} notebookId={modal.notebookId} onClose={closeModal}
       onOpen={(sourceId, id) => setModal({ type: 'source', sourceId, insight: { id, notebookId: modal.notebookId } })} />}
     {modal?.type === 'source' && (!modal.insight?.notebookId || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} onClose={closeModal}
@@ -916,6 +933,86 @@ function NoteCitationDialog({ citation, note, onOpen, onClose }: { citation: Not
       <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong><span>笔记</span></div><blockquote>{citation.content}</blockquote></div>
       <p className="form-hint">{note ? '这是回答生成时的证据。此后编辑笔记不会改变这段引用。' : '当前笔记不可用，仍可查看回答生成时保留的片段。'}</p>
       <div className="modal-actions"><span className="flex-spacer" />{note && <button className="button secondary" onClick={() => onOpen(note)}>打开当前笔记</button>}<button className="button primary" onClick={onClose}>完成</button></div>
+    </div>
+  </Modal>
+}
+
+// T08-B. Whether the current material may be opened is a server-side check. The
+// client never decides it from its own state, and never caches the answer: every
+// open replays the check, so a stale result cannot survive.
+function SavedCitationDialog({ notebookId, noteId, label, citation, onOpenCurrent, onClose }: {
+  notebookId: string; noteId: string; label: number; citation: Citation; onOpenCurrent: (resolved: any) => void; onClose: () => void
+}) {
+  const [resolution, setResolution] = useState<any | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let current = true
+    setResolution(null)
+    setError('')
+    request<any>('GET', `/api/notebooks/${notebookId}/notes/${noteId}/citations/${label}/resolve`)
+      .then(result => { if (current) setResolution(result) })
+      .catch(cause => { if (current) setError(errorMessage(cause)) })
+    // A response that arrives after the user moved to another citation or note
+    // must be discarded rather than rendered against the new one.
+    return () => { current = false }
+  }, [notebookId, noteId, label])
+  const canOpen = resolution?.open_current === true
+  return <Modal title={`回答中的引用 [${label}]`} subtitle="保存笔记时保留的证据快照" onClose={onClose} wide>
+    <div className="modal-body">
+      <div className="citation-context"><div><Link2 size={15} /><strong>{citationTitle(citation)}</strong>{citationTag(citation) && <span>{citationTag(citation)}</span>}</div><blockquote>{citation.content}</blockquote></div>
+      <p className="form-hint">
+        {!resolution && !error && '正在核对当前资料…'}
+        {error && `无法核对当前资料：${error}`}
+        {resolution?.status === 'unavailable' && `当前资料不可访问：${resolution.reason}。仍可查看上方快照。`}
+        {resolution?.status === 'snapshot_only' && `当前资料与回答时不同（${resolution.reason}），只提供快照。`}
+        {resolution?.status === 'current_text_match' && (resolution.generation_proven
+          ? '当前原文与回答时的引用逐字一致。'
+          : '当前原文与回答时的引用逐字一致，但原会话已删除，无法证明当时的关联版本；这是另开的当前视图。')}
+        {resolution?.status === 'verified_original' && (resolution.generation_proven
+          ? '当前原文一致，且原件字节已核对。'
+          : '当前原文一致且原件字节已核对，但原会话已删除，无法证明当时的关联版本；这是另开的当前视图。')}
+      </p>
+      <div className="modal-actions"><span className="flex-spacer" />
+        {canOpen && <button className="button secondary" onClick={() => onOpenCurrent(resolution)}>
+          {resolution.status === 'verified_original' ? '打开已核实原件' : '去当前段落'}
+        </button>}
+        <button className="button primary" onClick={onClose}>完成</button>
+      </div>
+    </div>
+  </Modal>
+}
+
+// T08-A. A note saved from an answer keeps that answer and its citations as a
+// separate read-only record, so an edited body never hides what was cited.
+function NoteOriginDialog({ noteId, onOpenCitation, onClose }: {
+  noteId: string; onOpenCitation: (label: number, citation: Citation) => void; onClose: () => void
+}) {
+  const [detail, setDetail] = useState<NoteDetail | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let current = true
+    request<NoteDetail>('GET', `/api/notes/${noteId}`)
+      .then(result => { if (current) setDetail(result) })
+      .catch(cause => { if (current) setError(errorMessage(cause)) })
+    return () => { current = false }
+  }, [noteId])
+  const origin = detail?.origin
+  return <Modal title={detail?.title || '笔记来源'} subtitle="保存自回答的原答与引用" onClose={onClose} wide>
+    <div className="modal-body">
+      {error && <ErrorBox>{error}</ErrorBox>}
+      {!detail && !error && <Spinner label="读取来源…" />}
+      {detail && !origin && <p className="form-hint">这条笔记是手写的，没有保存的回答来源。</p>}
+      {origin && <>
+        <div className="citation-context"><div><Link2 size={15} /><strong>原回答</strong></div><blockquote>{origin.original_answer}</blockquote></div>
+        <p className="form-hint">{origin.body_matches_original
+          ? '当前正文仍与原回答一致。'
+          : '当前正文已被编辑；下面是原回答当时的引用，与当前正文分开。'}</p>
+        {origin.snapshots.length === 0 && <p className="form-hint">原回答没有附带引用。</p>}
+        {origin.snapshots.map(citation => <button className="citation-chip" key={citation.label} onClick={() => onOpenCitation(citation.label, citation)}>
+          [{citation.label}] {citationTitle(citation)}
+        </button>)}
+      </>}
+      <div className="modal-actions"><span className="flex-spacer" /><button className="button primary" onClick={onClose}>完成</button></div>
     </div>
   </Modal>
 }

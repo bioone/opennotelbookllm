@@ -1,5 +1,6 @@
 use crate::{
-    ApiError, AppState, Result, evidence, id, insights, note_origins, now, optional_text,
+    ApiError, AppState, Result, citation_resolve, evidence, id, insights, note_origins, now,
+    optional_text,
     providers, required, retrieval, source_selection, store, transfer, transformations,
 };
 use axum::{
@@ -67,6 +68,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/notebooks/{notebook_id}/messages/{message_id}/save-as-note",
             post(save_answer_as_note),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/notes/{note_id}/citations/{label}/resolve",
+            get(resolve_note_citation),
         )
         .route("/api/sessions", post(create_session))
         .route(
@@ -640,6 +645,27 @@ async fn note_detail(State(state): State<AppState>, Path(id): Path<String>) -> R
         .db_read(move |db| store::note_detail(db, &id))
         .await
         .map(Json)
+}
+
+/// Replays the identity and scope check behind one "open the current original"
+/// button. The client may not decide this from its own state.
+async fn resolve_note_citation(
+    State(state): State<AppState>,
+    Path((notebook_id, note_id, label)): Path<(String, String, String)>,
+) -> Result<Json<Value>> {
+    let label: u64 = label
+        .parse()
+        .ok()
+        .filter(|n| (1..=100_000).contains(n))
+        .ok_or_else(|| ApiError::validation("引用编号无效"))?;
+    let assets = state.assets.clone();
+    Ok(Json(
+        state
+            .db_read(move |db| {
+                citation_resolve::resolve(db, &assets, &notebook_id, &note_id, label)
+            })
+            .await?,
+    ))
 }
 
 /// Saves a committed answer as a note together with the evidence that answer

@@ -284,7 +284,8 @@ try {
     const dialog=page.getByRole('dialog')
     await dialog.getByPlaceholder('笔记标题').fill('实验验证是设计闭环的关键')
     await dialog.getByRole('button',{name:'保存笔记',exact:true}).click()
-    await page.getByRole('button',{name:/实验验证是设计闭环的关键/}).waitFor()
+    // The note card itself, not the new origin button that also names the note.
+    await page.locator('.note-card').filter({ hasText: '实验验证是设计闭环的关键' }).waitFor()
   })
   await step('T08-A: the saved answer keeps its original answer and snapshots across a restart', async () => {
     // The note just saved from a committed answer must carry provenance, not a
@@ -324,6 +325,36 @@ try {
     assert.equal(reread.id, saved.id)
     assert.equal(reread.origin.original_answer, saved.origin.original_answer)
     assert.deepEqual(reread.origin.snapshots, saved.origin.snapshots)
+  })
+  await step('T08-B: opening the current original is gated on the server-side check', async () => {
+    // The saved note exposes its original answer and citations as a separate record.
+    await page.getByRole('button', { name: /查看 .* 的原答与引用/ }).first().click()
+    // The citation dialog stacks on top, so always address the topmost dialog.
+    const top = () => page.getByRole('dialog').last()
+    const originDialog = top()
+    await originDialog.getByText('原回答', { exact: true }).first().waitFor()
+    await originDialog.locator('.citation-chip').first().waitFor()
+    // Clicking a citation shows the snapshot immediately and replays the check.
+    await originDialog.locator('.citation-chip').first().click()
+    const citationDialog = top()
+    await citationDialog.getByRole('button', { name: '完成', exact: true }).waitFor()
+    // The snapshot is readable without any verification.
+    await citationDialog.locator('blockquote').waitFor()
+    // The current-original button only exists once the server allows it.
+    await citationDialog.getByText(/当前原文与回答时的引用逐字一致|当前原文与回答时的引用不同|当前资料不可访问/).waitFor()
+    const canOpen = await citationDialog.getByRole('button', { name: /去当前段落|打开已核实原件/ }).count()
+    const resolved = await page.evaluate(async () => {
+      const books = await window.notebook.request('GET', '/api/notebooks')
+      const workspace = await window.notebook.request('GET', `/api/notebooks/${books[0].id}/workspace`)
+      const note = workspace.notes.find(item => item.has_origin)
+      const detail = await window.notebook.request('GET', `/api/notes/${note.id}`)
+      const label = detail.origin.snapshots[0].label
+      return window.notebook.request('GET', `/api/notebooks/${books[0].id}/notes/${note.id}/citations/${label}/resolve`)
+    })
+    // The button must agree with the server, not with client-side state.
+    assert.equal(canOpen > 0, resolved.open_current, `button ${canOpen} vs server ${resolved.open_current}`)
+    // Opening a citation replaces the origin modal, so one close is enough.
+    await citationDialog.getByRole('button', { name: '完成', exact: true }).click()
   })
   await step('T08-A: the saved note is reachable from the search entry', async () => {
     await page.getByRole('button', { name: '搜索资料', exact: true }).last().click()
