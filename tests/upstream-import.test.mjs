@@ -15,10 +15,13 @@ const root = fileURLToPath(new URL('../',import.meta.url))
 const corePath = path.resolve(process.env.ON_CORE_BIN || path.join(root,'target/debug',`open-notebook-core${process.platform==='win32'?'.exe':''}`))
 const script = path.join(root, 'scripts/import-upstream.mjs')
 
-async function scenario(t, {count=2, emptyText=false, badCount=false, extras=false}={}) {
+async function scenario(t, {count=2, emptyText=false, badCount=false, extras=false, chatCount=extras?1:null, missingChat=false}={}) {
   const dir = await mkdtemp(path.join(tmpdir(),'on-migration-test-'))
   const book={id:'notebook:demo', name:'原版研究库', description:'Evidence lab', archived:true, created:'2026-01-01T00:00:00Z', updated:'2026-01-02T00:00:00Z', source_count:count+(badCount?1:0),note_count:1}
   const docs=Array.from({length:count},(_,i)=>({id:`source:s${i}`, title:i===0?'论文 A':`资料 ${i}`, full_text:emptyText&&i===0?'':`研究文本 ${i}，β-sheet`,asset:extras&&i===0?{file_path:'paper.pdf',url:null}:i===0?{file_path:'/upstream/private/document.pdf',url:null}:i===1?{url:'https://example.org/original',file_path:null}:{file_path:`source-${i}.md`,url:null},topics:['研究'],created:book.created,updated:book.updated,notebooks:[book.id],embedded:false,embedded_chunks:0}))
+  const chatSessions = chatCount === null ? undefined : Array.from({length:chatCount}, (_,index) => ({
+    id:`chat_session:${index + 1}`, title:index === 0 ? '讨论' : `讨论 ${index + 1}`,
+  }))
   const requestLog=[];const secret='ephemeral-migration-test-credential'
   const server=createServer((req,res)=>{
     const u=new URL(req.url,'http://localhost');requestLog.push({method:req.method,path:u.pathname,query:Object.fromEntries(u.searchParams),authorized:req.headers.authorization===`Bearer ${secret}`})
@@ -29,8 +32,12 @@ async function scenario(t, {count=2, emptyText=false, badCount=false, extras=fal
     else if(u.pathname==='/api/sources'&&u.searchParams.get('notebook_id')===book.id&&u.searchParams.get('sort_by')==='created'&&u.searchParams.get('sort_order')==='asc'){
       const off=Number(u.searchParams.get('offset')), limit=Number(u.searchParams.get('limit'));assert.equal(limit,100);data=docs.slice(off,off+limit).map(({full_text,notebooks,...row})=>row)
     }else if(u.pathname.endsWith('/insights'))data=extras?[{id:'insight:1',insight_type:'摘要',content:'洞见正文'}]:undefined
-    else if(u.pathname==='/api/chat/sessions'&&u.searchParams.get('notebook_id')===book.id)data=extras?[{id:'chat_session:one',title:'讨论'}]:undefined
-    else if(u.pathname.startsWith('/api/chat/sessions/'))data=extras?{id:'chat_session:one',title:'讨论',messages:[{type:'human',content:'问题保留了。'},{type:'ai',content:'回答保留了。',citations:[{title:'论文 A'}]}]}:undefined
+    else if(u.pathname==='/api/chat/sessions'&&u.searchParams.get('notebook_id')===book.id)data=chatSessions
+    else if(u.pathname.startsWith('/api/chat/sessions/')&&!missingChat) {
+      const id=decodeURIComponent(u.pathname.slice('/api/chat/sessions/'.length))
+      const session=chatSessions?.find(item=>item.id===id)
+      if (session) data={...session,messages:[{type:'human',content:'问题保留了。'},{type:'ai',content:'回答保留了。',citations:[{title:'论文 A'}]}]}
+    }
     else if(u.pathname.endsWith('/download')){if(!extras)data=undefined;else{res.writeHead(200,{'content-type':'application/pdf'});res.end(pdfFixture());return}}
     else if(u.pathname==='/api/transformations')data=extras?[{id:'transformation:custom',name:'迁移模板',title:'迁移模板',description:'从上游导入',prompt:'保留 {{ text }}。',apply_default:false}]:undefined
     else if(u.pathname.startsWith('/api/sources/'))data=docs.find(d=>d.id===decodeURIComponent(u.pathname.slice('/api/sources/'.length)))
@@ -79,6 +86,7 @@ test('upstream insights and chat turns survive in the native backup', async t=>{
   const report=JSON.parse(bundle.notes.find(note=>note.title==='Open Notebook · 迁移记录').content)
   assert.deepEqual(report.providers[0],{name:'OpenAI',kind:'openai',base_url:'https://api.openai.com/v1',chat_model:'fixture-chat',embedding_model:'fixture-embed',has_api_key:true})
   assert.deepEqual(report.transformations,[{id:'transformation:custom',name:'迁移模板'}])
+  assert.deepEqual(bundle.transformations.map(({name,prompt})=>({name,prompt})), [{name:'迁移模板',prompt:'保留 {{ text }}。'}])
   assert.equal(report.sources[0].original_text,true)
   assert(!JSON.stringify(bundle).includes('sk-'))
   const restored=new CoreProcess(corePath,path.join(dir,'restore'))
@@ -90,6 +98,40 @@ test('upstream insights and chat turns survive in the native backup', async t=>{
     const templates=await restored.request('GET','/api/transformations')
     assert.ok(templates.some(item=>item.name==='迁移模板'))
   } finally { await restored.stop() }
+})
+
+test('all listed chat sessions migrate and restore beyond the former 200-session cap', async t=>{
+  const {dir,book,cli}=await scenario(t,{count:0,chatCount:201})
+  const output=path.join(dir,'all-chats.json')
+  const {stdout}=await cli(['--notebook',book.id,'--core',corePath,'--out',output])
+  assert.equal(JSON.parse(stdout).chats,201)
+  const bundle=JSON.parse(await readFile(output,'utf8'))
+  assert.equal(bundle.sessions.length,201)
+  const lastSession=bundle.sessions.find(item=>item.session.title==='讨论 201')
+  assert.equal(lastSession.messages.length,2)
+  assert.equal(lastSession.messages[0].content,'问题保留了。')
+  assert.match(lastSession.messages[1].content,/^回答保留了。/)
+
+  const core=new CoreProcess(corePath,path.join(dir,'restore'))
+  try {
+    await core.start()
+    const restored=await core.request('POST','/api/import',{bundle})
+    const workspace=await core.request('GET',`/api/notebooks/${restored.id}/workspace`)
+    assert.equal(workspace.sessions.length,201)
+    assert.ok(workspace.sessions.some(session=>session.title==='讨论 201'))
+  } finally { await core.stop() }
+})
+
+test('an oversized chat list or missing listed chat stops migration before publishing', async t=>{
+  const oversized=await scenario(t,{count:0,chatCount:5001})
+  const oversizedPath=path.join(oversized.dir,'too-many-chats.json')
+  await assert.rejects(oversized.cli(['--notebook',oversized.book.id,'--core',corePath,'--out',oversizedPath]),/笔记本会话.*5000/)
+  await assert.rejects(stat(oversizedPath),/ENOENT/)
+
+  const incomplete=await scenario(t,{count:0,chatCount:1,missingChat:true})
+  const incompletePath=path.join(incomplete.dir,'missing-chat.json')
+  await assert.rejects(incomplete.cli(['--notebook',incomplete.book.id,'--core',corePath,'--out',incompletePath]),/chat\/sessions.*HTTP 404/)
+  await assert.rejects(stat(incompletePath),/ENOENT/)
 })
 
 test('no partial backup on unavailable full_text, auth failure or list-count mismatch', async t=>{

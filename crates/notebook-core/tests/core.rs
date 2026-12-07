@@ -194,8 +194,15 @@ fn export_import_rewrites_citations_and_rolls_back_invalid_bundle() {
     )
     .unwrap();
     store::create_note(&original, &a, "Research note", "Contents", "manual").unwrap();
+    original
+        .execute(
+            "INSERT INTO transformations(id,name,title,prompt) VALUES(?1,?2,?2,?3)",
+            ("private-template", "Private template", "Workspace-only instructions"),
+        )
+        .unwrap();
     let bundle = transfer::export(&original, &a).unwrap();
     assert!(bundle.get("providers").is_none());
+    assert!(bundle.get("transformations").is_none());
     let mut restored = db();
     let imported = transfer::import(&mut restored, &bundle).unwrap();
     let new_id = imported["id"].as_str().unwrap();

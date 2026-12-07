@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { CoreProcess } from '../apps/desktop/electron/core-process.cjs'
 
 const MIB = 1024 * 1024
+const MAX_CHAT_SESSIONS = 5_000 // Native backup import limit.
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const SNAPSHOT = 'ef2ef536f0a22af363c03429333af699f0e643ca'
 const HELP = `原版 Open Notebook 1.16.0 → Rust 桌面版备份\n  node scripts/import-upstream.mjs [--url http://127.0.0.1:5055] --list\n  node scripts/import-upstream.mjs [--url URL] --notebook 'notebook:ID' --out notebook.json [--core PATH]\n  node scripts/import-upstream.mjs [--url URL] --all --out ./backups [--core PATH]\n使用 OPEN_NOTEBOOK_PASSWORD 环境变量认证；不覆盖已有文件。转换已提取文本、笔记、洞见，以及没有引用快照的对话回合。`
@@ -145,10 +146,10 @@ async function importTransformations(get, core) {
     const prompt = clip(scalar(item.prompt).trim(), 20_000)
     if (!name || !prompt) { warnings.push(`${item.id || '模板'}：缺少名称或提示词，已跳过。`); continue }
     const body = {name, prompt, title:clip(scalar(item.title).trim() || name, 200), description:clip(scalar(item.description), 4_000), apply_default:item.apply_default === true}
-    try { await core.request('POST', '/api/transformations', body); saved.push({id:item.id, name}) }
+    try { await core.request('POST', '/api/transformations', body); saved.push({id:item.id, config:body}) }
     catch (error) { warnings.push(`${name}：${error.message}`) }
   }
-  return {transformations:saved, warnings}
+  return {saved, warnings}
 }
 function validId(value, kind) {
   if (typeof value !== 'string' || !value.startsWith(kind + ':') || value.length <= kind.length + 1 || value.length > 512 || /[\x00-\x1f\x7f]/.test(value)) throw Error(`上游 ${kind} ID 无效。`)
@@ -212,6 +213,8 @@ export async function main(argv) {
     const imported = await importProviders(get, core)
     const providerConfigs = imported.providers.length ? await core.request('GET', '/api/providers') : []
     const templates = await importTransformations(get, core)
+    const templateAudit = templates.saved.map(({id, config}) => ({id, name:config.name}))
+    const templateConfigs = templates.saved.map(({config}) => config)
     imported.warnings.push(...templates.warnings)
     const summaries = []
     for (const upstream of selected) {
@@ -220,7 +223,7 @@ export async function main(argv) {
     checkCount(sources.length, upstream.source_count, '来源'); checkCount(notes.length, upstream.note_count, '笔记')
     const target = targetFor(upstream)
     const book = await core.request('POST','/api/notebooks',{name:upstream.name,description:upstream.description})
-    const report = {schema:'open-notebook-rs/upstream-import@1', upstream_version:'1.16.0 contract', upstream_commit:SNAPSHOT, notebook:{id:upstream.id,name:upstream.name,created:upstream.created,updated:upstream.updated,archived:upstream.archived}, sources:[], notes:[], insights:[], chats:[], providers:imported.providers, transformations:templates.transformations, warnings:[...imported.warnings], excluded:['API 密钥','引用快照','向量索引','后台任务','非文本原始附件']}
+    const report = {schema:'open-notebook-rs/upstream-import@1', upstream_version:'1.16.0 contract', upstream_commit:SNAPSHOT, notebook:{id:upstream.id,name:upstream.name,created:upstream.created,updated:upstream.updated,archived:upstream.archived}, sources:[], notes:[], insights:[], chats:[], providers:imported.providers, transformations:templateAudit, warnings:[...imported.warnings], excluded:['API 密钥','引用快照','向量索引','后台任务','非文本原始附件']}
     const merged = new Set()
     for (const entry of sources) {
       const detail = await get(`sources/${encodeURIComponent(entry.id)}`)
@@ -272,9 +275,11 @@ export async function main(argv) {
       report.notes.push({id:note.id,title:note.title,note_type:note.note_type,native_title:title,created:note.created,updated:note.updated})
     }
     const chats = await maybe(get, 'chat/sessions', {notebook_id:upstream.id})
-    for (const session of Array.isArray(chats) ? chats.slice(0, 200) : []) {
-      const detail = await maybe(get, `chat/sessions/${encodeURIComponent(session.id)}`)
-      if (!detail || !Array.isArray(detail.messages)) { report.warnings.push(`${session.id}：没有可读的对话消息。`); continue }
+    if (chats === null) report.warnings.push('上游未提供会话列表，未迁移笔记本对话。')
+    const chatSessions = unique(expectArray(chats ?? [], '笔记本会话', MAX_CHAT_SESSIONS), 'chat_session')
+    for (const session of chatSessions) {
+      const detail = await get(`chat/sessions/${encodeURIComponent(session.id)}`)
+      if (detail?.id !== session.id || !Array.isArray(detail.messages)) throw Error(`${session.id}：未返回预期的会话消息；未生成备份。`)
       const created = await core.request('POST','/api/sessions',{notebook_id:book.id,title:clip(scalar(session.title).trim() || '导入的对话', 500)})
       let pending = ''
       let turns = 0
@@ -283,6 +288,7 @@ export async function main(argv) {
         if (!text) continue
         if (message.type === 'human') pending = pending ? `${pending}\n\n${text}` : text
         else if (message.type === 'ai' && pending) {
+          if (turns >= 10_000) throw Error(`${session.id}：超过原生备份每个会话 10000 轮的上限；未生成备份。`)
           const sourceTitles = (Array.isArray(message.citations) ? message.citations : []).map(item => typeof item === 'string' ? item : item?.title || item?.source_title || '').map(item => String(item).trim()).filter(Boolean).slice(0, 20)
           await core.request('POST', `/api/sessions/${created.id}/imported-turns`, {question:clip(pending, 8_000), answer:clip(text, 100_000), source_titles:sourceTitles})
           pending = ''; turns += 1
@@ -296,13 +302,15 @@ export async function main(argv) {
     // The extra note persists provenance even after the native importer regenerates IDs.
     await core.request('POST','/api/notes',{notebook_id:book.id,title:'Open Notebook · 迁移记录',kind:'manual',content:JSON.stringify(report,null,2)})
     const bundle = await core.request('GET',`/api/notebooks/${book.id}/export`)
-    // Upstream migration bundles retain the model settings imported into the temporary core.
+    // Migration bundles can carry the settings explicitly converted from upstream.
     if (providerConfigs.length) bundle.providers = providerConfigs.map(({has_key, ...config}) => config)
+    if (templateConfigs.length) bundle.transformations = templateConfigs
     checkCount(bundle.sources.length,merged.size,'原生来源');checkCount(bundle.notes.length,notes.length+1,'原生笔记')
+    checkCount(bundle.sessions.length,chatSessions.length,'原生会话')
     const payload = JSON.stringify(bundle)
     if (Buffer.byteLength(payload,'utf8') > 240 * MIB) throw Error('生成的备份超过原生桌面导出的 240 MiB 上限；请将上游笔记本拆分后分别迁移。未生成无法导入的文件。')
     await saveExclusive(target, payload)
-    summaries.push({output:target,upstream_sources:sources.length,native_sources:merged.size,upstream_notes:notes.length,insights:report.insights.length,chats:report.chats.length,providers:imported.providers.length,transformations:templates.transformations.length,provenance_notes:1,warnings:report.warnings,excluded:report.excluded})
+    summaries.push({output:target,upstream_sources:sources.length,native_sources:merged.size,upstream_notes:notes.length,insights:report.insights.length,chats:report.chats.length,providers:imported.providers.length,transformations:templateConfigs.length,provenance_notes:1,warnings:report.warnings,excluded:report.excluded})
     }
     console.log(JSON.stringify(values.all ? summaries : summaries[0],null,2))
   } finally { await core.stop(); await rm(work,{recursive:true,force:true}) }

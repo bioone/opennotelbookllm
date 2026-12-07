@@ -98,7 +98,6 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         "sources": sources,
         "notes": store::list_notes(db, notebook_id)?,
         "sessions": sessions,
-        "transformations": export_transformations(db)?,
     });
     if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
         return Err(ApiError::validation(
@@ -388,24 +387,6 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let result = store::notebook(&tx, notebook_id)?;
     tx.commit()?;
     Ok(result)
-}
-
-fn export_transformations(db: &Connection) -> Result<Vec<Value>> {
-    let mut stmt = db.prepare(
-        "SELECT id,name,title,description,prompt,apply_default FROM transformations ORDER BY rowid",
-    )?;
-    Ok(stmt
-        .query_map([], |row| {
-            Ok(json!({
-                "id": row.get::<_, String>(0)?,
-                "name": row.get::<_, String>(1)?,
-                "title": row.get::<_, String>(2)?,
-                "description": row.get::<_, String>(3)?,
-                "prompt": row.get::<_, String>(4)?,
-                "apply_default": row.get::<_, bool>(5)?,
-            }))
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
 fn restore_providers(db: &Connection, rows: &[Value]) -> Result<()> {
