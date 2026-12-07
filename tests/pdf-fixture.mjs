@@ -18,15 +18,22 @@ export function pdfFixture() {
     const stream = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET${gbk}`
     objects[index] = `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`
   }
-  let document = '%PDF-1.4\n'
+  return pdfFromObjects(objects)
+}
+
+export function pdfFromObjects(objects) {
+  const buffers = [Buffer.from('%PDF-1.4\n')]
+  let offset = buffers[0].length
   const offsets = [0]
   objects.forEach((object, index) => {
-    offsets.push(Buffer.byteLength(document))
-    document += `${index + 1} 0 obj\n${object}\nendobj\n`
+    offsets.push(offset)
+    const header = Buffer.from(`${index + 1} 0 obj\n`)
+    const body = Buffer.isBuffer(object) ? object : Buffer.from(object)
+    const footer = Buffer.from('\nendobj\n')
+    buffers.push(header, body, footer)
+    offset += header.length + body.length + footer.length
   })
-  const xref = Buffer.byteLength(document)
-  document += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
-  document += offsets.slice(1).map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')
-  document += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
-  return Buffer.from(document)
+  const xref = offsets.slice(1).map(position => `${String(position).padStart(10, '0')} 00000 n \n`).join('')
+  buffers.push(Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${offset}\n%%EOF\n`))
+  return Buffer.concat(buffers)
 }

@@ -1260,6 +1260,7 @@ dependencies = [
  "tower",
  "url",
  "uuid",
+ "zip",
 ]
 
 [[package]]

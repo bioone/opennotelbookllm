@@ -1,0 +1,109 @@
+import { _electron as electron } from 'playwright'
+import { createRequire } from 'node:module'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+import { binary, mockProvider, root, startCore } from './fixtures.mjs'
+import { scanFixtures } from './ocr-fixture.mjs'
+
+const require = createRequire(import.meta.url)
+const area = await mkdtemp(path.join(tmpdir(), 'on-workspace-ui-'))
+const dataDir = path.join(area, 'active')
+const archive = path.join(area, '完整工作区.onworkspace')
+const invalidArchive = path.join(area, 'invalid.onworkspace')
+const office = await readFile(path.join(root, 'tests/fixtures/document-import/office/modern-paper.docx'))
+const mp3 = await readFile(path.join(root, 'crates/notebook-audio-preprocess/tests/fixtures/stereo-cbr.mp3'))
+const { pdf } = scanFixtures()
+const provider = await mockProvider({
+  speechAudio: mp3,
+  reply: body => body.messages[0].content.startsWith('你是播客台词编辑')
+    ? JSON.stringify({ lines: [{ speaker_id: 'speaker-host', text: '欢迎核对资料。' }] })
+    : '## 工作区播客提纲',
+})
+let app
+try {
+  const seed = await startCore(dataDir)
+  let notebook, podcast
+  try {
+    const request = seed.core.request.bind(seed.core)
+    await request('POST', '/api/providers', { name: '工作区测试模型', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture', is_default: true })
+    notebook = await request('POST', '/api/notebooks', { name: '工作区快照' })
+    podcast = await request('POST', `/api/notebooks/${notebook.id}/podcasts`, { title: '已生成播客', briefing: '播客简报', speaker_ids: ['speaker-host'] })
+    await request('POST', `/api/notebooks/${notebook.id}/podcasts/${podcast.id}/speak`, {})
+  } finally { await seed.cleanup() }
+  await writeFile(invalidArchive, 'invalid archive')
+  const inputPdf = path.join(area, 'PDF 原件.pdf')
+  const inputOffice = path.join(area, 'Office 原件.docx')
+  await Promise.all([writeFile(inputPdf, pdf), writeFile(inputOffice, office)])
+
+  const args = [path.join(root, 'tests/electron-harness.cjs')]
+  if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
+  if (process.getuid?.() === 0) args.unshift('--no-sandbox')
+  app = await electron.launch({
+    executablePath: require('electron'), args,
+    env: { ...process.env, ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: binary },
+    timeout: 30_000,
+  })
+  let page = await app.firstWindow()
+  await page.getByRole('heading', { name: notebook.name }).waitFor()
+  await app.evaluate(({ dialog }, paths) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: paths.archive })
+    dialog.showOpenDialog = async (_window, options) => ({
+      canceled: false,
+      filePaths: options.filters[0].extensions.includes('onworkspace') ? [paths.invalidArchive] : [paths.inputPdf, paths.inputOffice],
+    })
+    dialog.showMessageBox = async (_window, options) => {
+      if (options.type === 'info') globalThis.restoreResult = options.detail
+      return { response: 1 }
+    }
+  }, { archive, invalidArchive, inputPdf, inputOffice })
+  const jobs = await page.evaluate(async notebookId => {
+    const selection = await window.notebook.pickImportFiles()
+    return window.notebook.importFiles(selection.id, { notebook_ids: [notebookId], transformation_ids: [], embed: false })
+  }, notebook.id)
+  const deadline = Date.now() + 30_000
+  for (;;) {
+    const statuses = await page.evaluate(ids => Promise.all(ids.map(id => window.notebook.request('GET', `/api/jobs/${id}`))), jobs.map(job => job.id))
+    if (statuses.every(job => job.status === 'completed')) break
+    if (statuses.some(job => job.status === 'failed') || Date.now() >= deadline) throw new Error(JSON.stringify(statuses))
+    await delay(100)
+  }
+  const {sources} = await page.evaluate(id => window.notebook.request('GET', `/api/notebooks/${id}/workspace`), notebook.id)
+  const pdfSource = sources.find(source => source.kind === 'pdf')
+  const officeSource = sources.find(source => source.kind === 'document')
+  assert.ok(pdfSource && officeSource)
+  const scanned = await page.evaluate(id => window.notebook.request('GET', `/api/sources/${id}`), pdfSource.id)
+  assert.match(scanned.content, /OFFLINE SCAN CHECK/i)
+  await page.getByRole('button', { name: '工作区备份', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '工作区备份' })
+  await dialog.getByRole('button', { name: '备份整个工作区' }).click()
+  await dialog.getByText('工作区备份已保存。').waitFor()
+  await dialog.getByRole('button', { name: '恢复工作区' }).click()
+  await dialog.getByRole('alert').waitFor()
+  assert.equal(await page.evaluate(() => window.notebook.request('GET', '/api/notebooks').then(items => items.length)), 1)
+
+  await page.evaluate(() => window.notebook.request('POST', '/api/notebooks', {name:'恢复前的改动'}))
+  const changedOffice = path.join(dataDir, 'assets', `${officeSource.id}.docx`)
+  await writeFile(changedOffice, 'modified after backup')
+  await app.evaluate(({dialog}, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, archive)
+  const reloaded = page.waitForEvent('load', { timeout: 30_000 })
+  await dialog.getByRole('button', { name: '恢复工作区' }).click()
+  await reloaded
+  page = await app.firstWindow()
+  await page.getByRole('heading', { name: notebook.name }).waitFor()
+  assert.equal(await page.evaluate(() => window.notebook.request('GET', '/api/notebooks').then(items => items.length)), 1)
+  assert.deepEqual(await readFile(changedOffice), office)
+  assert.deepEqual(await readFile(path.join(dataDir, 'assets', `${pdfSource.id}.pdf`)), pdf)
+  assert.deepEqual(await readFile(path.join(dataDir, 'assets', 'podcasts', `${podcast.id}.mp3`)), mp3)
+  const preserve = await app.evaluate(() => globalThis.restoreResult.split('\n').at(-1))
+  assert.equal(await readFile(path.join(preserve, 'assets', `${officeSource.id}.docx`), 'utf8'), 'modified after backup')
+  console.log('PASS workspace backup and replacement restore preserve PDF, Office and playable podcast bytes')
+} finally {
+  await app?.close().catch(() => {})
+  await provider.close()
+  await rm(area, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+}

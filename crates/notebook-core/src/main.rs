@@ -1,4 +1,4 @@
-use open_notebook_core::{AppState, api};
+use open_notebook_core::{AppState, api, workspace_backup};
 use std::{path::PathBuf, process::ExitCode};
 
 mod document_worker;
@@ -13,6 +13,12 @@ fn main() -> ExitCode {
         (Some("--extract-document"), Some(extension), None) => document_worker::run(&extension),
         (Some("--mcp"), Some("--data-dir"), Some(path)) => {
             open_notebook_core::run_mcp(&PathBuf::from(path))
+        }
+        (Some("--workspace-backup"), Some(directory), Some(archive)) => {
+            workspace_backup::export(&PathBuf::from(directory), &PathBuf::from(archive))
+        }
+        (Some("--workspace-unpack"), Some(archive), Some(staging)) => {
+            workspace_backup::unpack(&PathBuf::from(archive), &PathBuf::from(staging))
         }
         (Some("--data-dir"), Some(path), None) => run_server(PathBuf::from(path)),
         (Some("--version"), None, None) => {

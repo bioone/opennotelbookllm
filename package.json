@@ -17,9 +17,9 @@
     "start": "electron apps/desktop",
     "dist": "node scripts/package.mjs",
     "test:core": "cargo test --workspace",
-    "test:desktop": "node --test tests/desktop.test.mjs tests/core-process.test.mjs",
+    "test:desktop": "node --test tests/desktop.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs",
     "test:integration": "node --test tests/core-integration.test.mjs tests/note-evidence.test.mjs tests/source-insights.test.mjs tests/source-chat.test.mjs tests/transformations.test.mjs tests/source-library.test.mjs tests/jobs.test.mjs tests/source-imports.test.mjs tests/library-search.test.mjs tests/library-index.test.mjs tests/ask.test.mjs tests/streaming.test.mjs tests/podcast.test.mjs",
-    "test:ui": "node tests/ui-smoke.mjs && node tests/ui-document-import.mjs",
+    "test:ui": "node tests/ui-smoke.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs",
     "test:packaged": "node --test tests/packaged-smoke.test.mjs",
     "import:upstream": "node scripts/import-upstream.mjs",
     "test:migration": "node --test tests/upstream-import.test.mjs"

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -10,6 +10,31 @@ const require = createRequire(import.meta.url)
 const policy = require('../apps/desktop/electron/policy.cjs')
 const { validateRequest, trustedRenderer } = policy
 const { KeyVault } = require('../apps/desktop/electron/key-vault.cjs')
+const { installWorkspace, recoverInterruptedRestore } = require('../apps/desktop/electron/workspace-backup.cjs')
+
+test('workspace restore rolls back failed activation and repairs an interrupted swap', async () => {
+  const area = await mkdtemp(path.join(tmpdir(), 'on-restore-rollback-'))
+  const current = path.join(area, 'current')
+  const incoming = path.join(area, 'incoming')
+  const events = []
+  try {
+    await Promise.all([mkdir(current), mkdir(incoming)])
+    await writeFile(path.join(current, 'notebook.sqlite3'), 'original')
+    await writeFile(path.join(incoming, 'notebook.sqlite3'), 'restored')
+    await assert.rejects(installWorkspace(current, incoming, {
+      reopenRestored: async () => { throw new Error('fixture activation failure') },
+      stopRestored: async () => { events.push('stop restored') },
+      reopenPrevious: async () => { events.push('reopen previous') },
+    }), /fixture activation failure/)
+    assert.deepEqual(events, ['stop restored', 'reopen previous'])
+    assert.equal(await readFile(path.join(current, 'notebook.sqlite3'), 'utf8'), 'original')
+    assert.equal(await readFile(path.join(incoming, 'notebook.sqlite3'), 'utf8'), 'restored')
+
+    await rename(current, `${current}.restore-previous`)
+    await recoverInterruptedRestore(current)
+    assert.equal(await readFile(path.join(current, 'notebook.sqlite3'), 'utf8'), 'original')
+  } finally { await rm(area, { recursive: true, force: true }) }
+})
 
 test('renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize', () => {
   assert.equal(validateRequest('GET', '/api/notebooks'), undefined)

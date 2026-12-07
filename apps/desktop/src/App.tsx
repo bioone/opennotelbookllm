@@ -27,6 +27,7 @@ type ModalState =
   | { type: 'notebook'; notebook?: Notebook }
   | { type: 'import' }
   | { type: 'import-history' }
+  | { type: 'workspace-backup' }
   | { type: 'library-form'; action: 'edit' | 'link'; source: Source }
   | { type: 'web-refresh'; source: Source }
   | { type: 'source-snapshot'; citation: SourceCitation }
@@ -487,6 +488,7 @@ export default function App() {
       <div className="sidebar-bottom">
         <button className={`sidebar-action ${showArchived ? 'active' : ''}`} onClick={() => setShowArchived(v => !v)}><Archive size={17} /><span>{showArchived ? '返回我的笔记本' : '已归档'}</span></button>
         <button className="sidebar-action" onClick={() => void importNotebook()} disabled={Boolean(fatal) || booting}><Upload size={17} /><span>导入笔记本</span></button>
+        <button className="sidebar-action" aria-label="工作区备份" title="工作区备份" onClick={() => setModal({ type: 'workspace-backup' })} disabled={booting}><Save size={17} /><span>工作区备份</span></button>
         <button className="sidebar-action" aria-label="管理分析模板" title="管理分析模板" onClick={() => setModal({ type: 'template' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>管理分析模板</span></button>
         <button className="sidebar-action" aria-label="播客提纲" title="播客提纲" onClick={() => setModal({ type: 'podcast' })} disabled={Boolean(fatal) || booting || !activeId}><Radio size={17} /><span>播客提纲</span></button>
         <button className="sidebar-action" aria-label="模型与设置" title="模型与设置" onClick={() => setModal({ type: 'provider' })} disabled={Boolean(fatal) || booting}><Settings2 size={17} /><span>模型与设置</span>{providers.length > 0 && <span className="tiny-status" />}</button>
@@ -607,6 +609,7 @@ export default function App() {
     {modal?.type === 'import-history' && <Modal title="导入记录" subtitle="查看逐项进度、错误和重试。重启后不会自动重发模型请求。" onClose={closeModal}>
       <div className="modal-body"><ImportReceipts activity={importActivity} onOpen={openImportedSource} /></div>
     </Modal>}
+    {modal?.type === 'workspace-backup' && <WorkspaceBackupDialog canBackup={!fatal} onClose={closeModal} />}
     {modal?.type === 'library-form' && <LibraryDialog key={`${modal.action}:${modal.source.id}`} action={modal.action} source={modal.source}
       notebooks={notebooks} target={libraryTarget} onClose={closeModal} onSaved={() => libraryChanged(modal.action === 'link' ? '已添加到所选笔记本。' : '资料元数据已保存。')} />}
     {modal?.type === 'source-snapshot' && <Modal title={modal.citation.source_title} subtitle="资料引用快照" onClose={closeModal} wide>
@@ -735,6 +738,37 @@ function WebRefreshDialog({ source, onClose, onPublished }: { source: Source; on
 
 type ProviderForm = { id?: string; name: string; kind: Provider['kind']; base_url: string; chat_model: string; embedding_model: string; is_default: boolean; api_key: string; source_chat_context_tokens: number | null }
 const emptyProvider = (): ProviderForm => ({ name: 'OpenAI 兼容服务', kind: 'openai', base_url: 'https://api.openai.com/v1', chat_model: '', embedding_model: '', is_default: true, api_key: '', source_chat_context_tokens: null })
+function WorkspaceBackupDialog({ canBackup, onClose }: { canBackup: boolean; onClose: () => void }) {
+  const [busy, setBusy] = useState<'backup' | 'restore' | null>(null)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  async function run(action: 'backup' | 'restore') {
+    setBusy(action)
+    setError('')
+    setSaved(false)
+    try {
+      const bridge = nativeBridge()
+      if (action === 'backup') setSaved(await bridge.backupWorkspace())
+      else await bridge.restoreWorkspace()
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(null) }
+  }
+
+  return <Modal title="工作区备份" subtitle="备份所有笔记本、资料原件和播客音频。" onClose={onClose} locked={Boolean(busy)}>
+    <div className="modal-body form">
+      <p className="form-hint">恢复会替换当前工作区，并另存恢复前的工作区。换设备后可能需要重新输入模型密钥。</p>
+      {error && <ErrorBox>{error}</ErrorBox>}
+      {saved && <p role="status" className="success-message">工作区备份已保存。</p>}
+      {busy && <div role="status"><Spinner label={busy === 'backup' ? '正在备份工作区…' : '正在恢复工作区…'} /></div>}
+      <div className="modal-actions">
+        <button className="button secondary" disabled={Boolean(busy)} onClick={() => void run('restore')}>恢复工作区</button>
+        <button className="button primary" disabled={!canBackup || Boolean(busy)} onClick={() => void run('backup')}>备份整个工作区</button>
+      </div>
+    </div>
+  </Modal>
+}
+
 function ProviderDialog({ providers, runtime, onClose, onSaved, importSettings }: { providers: Provider[]; runtime: Runtime | null; onClose: () => void; onSaved: () => Promise<void>; importSettings: ReactNode }) {
   const [form, setForm] = useState<ProviderForm>(() => providers[0] ? { ...providers[0], api_key: '' } : emptyProvider())
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [deleteConfirm, setDeleteConfirm] = useState(false)

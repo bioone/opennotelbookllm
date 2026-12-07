@@ -20,6 +20,7 @@ mod source_library;
 pub mod store;
 pub mod transfer;
 mod transformations;
+pub mod workspace_backup;
 
 use axum::{
     Json,

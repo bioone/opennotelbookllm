@@ -50,6 +50,8 @@ export interface DesktopBridge {
   readSourcePdf(sourceId: string): Promise<Uint8Array | null>
   readPodcastAudio(episodeId: string): Promise<Uint8Array | null>
   exportNotebook(notebookId: string): Promise<boolean>
+  backupWorkspace(): Promise<boolean>
+  restoreWorkspace(): Promise<boolean>
   importNotebook(): Promise<Notebook | null>
   runtime(): Promise<Runtime>
 }

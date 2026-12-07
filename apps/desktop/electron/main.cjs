@@ -9,6 +9,7 @@ const { createFileImports, FILE_EXTENSIONS } = require('./file-imports.cjs')
 const { DOCUMENT_EXTENSIONS, extractDocument } = require('./document-imports.cjs')
 const { createLiveStreams } = require('./live-streams.cjs')
 const { validateRequest, trustedRenderer } = require('./policy.cjs')
+const { runWorkspaceWorker, recoverInterruptedRestore, installWorkspace } = require('./workspace-backup.cjs')
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'notebook', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 const root = path.resolve(__dirname, '../../..')
@@ -21,17 +22,27 @@ let window
 let core
 let vault
 let quitting = false
+let workspaceTask
+const activeRequests = new Set()
 const extractors = new Set()
-const documentStop = new AbortController()
+let documentStop = new AbortController()
 const streams = createLiveStreams((...args) => core.fetchResponse(...args))
 const dataDir = path.resolve(process.env.ON_DATA_DIR || path.join(app.getPath('userData'), 'native'))
 
 
-function register(channel, callback) {
+function register(channel, callback, workspace = false) {
   ipcMain.handle(channel, async (event, ...args) => {
     if (!trustedRenderer(event, window, developmentUrl)) return { ok: false, error: '请求来自未授权页面。' }
-    try { return { ok: true, data: await callback(...args) } }
+    if (workspaceTask || quitting) return { ok: false, error: '工作区正在备份、恢复或关闭。' }
+    const task = Promise.resolve().then(() => callback(...args))
+    if (workspace) workspaceTask = task
+    else activeRequests.add(task)
+    try { return { ok: true, data: await task } }
     catch (error) { return { ok: false, error: error.message || '操作失败，请重试。' } }
+    finally {
+      if (workspace) workspaceTask = undefined
+      else activeRequests.delete(task)
+    }
   })
 }
 
@@ -57,11 +68,11 @@ async function extract(filename) {
       if (error) reject(error)
       else resolve(value)
     }
-    const timer = setTimeout(() => finish(new Error('文件解析超时，请拆分文件后重试。')), 120000)
+    const timer = setTimeout(() => finish(new Error('文件解析超时，请拆分文件后重试。')), extension === 'pdf' ? 600_000 : 120_000)
     child.stdout?.resume()
     child.stderr?.resume()
     child.once('spawn', () => child.postMessage({ filename }))
-    child.on('message', result => result?.ok ? finish(null, result.data) : finish(new Error(result?.error || '文件解析失败。')))
+    child.on('message', result => result?.ok ? finish(null, result.data) : finish(Object.assign(new Error(result?.error || '文件解析失败。'), { extractionFailure: result?.extractionFailure })))
     child.once('exit', () => finish(new Error('文件解析进程意外退出。')))
   })
 }
@@ -71,6 +82,67 @@ function registerBridge() {
     dataDir, extract, request: (...args) => core.request(...args),
     pick: () => dialog.showOpenDialog(window, { title: '添加研究资料', properties: ['openFile', 'multiSelections'], filters: [{ name: '研究资料', extensions: FILE_EXTENSIONS }] }),
   })
+  async function pauseWorkspace() {
+    imports.pause()
+    streams.closeAll()
+    await Promise.allSettled(activeRequests)
+    documentStop.abort()
+    for (const child of extractors) child.kill()
+    await core.stop()
+    await imports.idle()
+  }
+  function resumeWorkspace() {
+    documentStop = new AbortController()
+    imports.resume()
+  }
+  async function reopenWorkspace(nextVault) {
+    core = new CoreProcess(core.binary, dataDir)
+    await startWorkspaceCore(nextVault)
+    vault = nextVault
+  }
+  const workspaceFilter = [{ name: 'Open Notebook 工作区备份', extensions: ['onworkspace'] }]
+  register('notebook:workspace-backup', async () => {
+    const result = await dialog.showSaveDialog(window, { title: '备份整个工作区', defaultPath: 'Open Notebook.onworkspace', filters: workspaceFilter })
+    if (result.canceled || !result.filePath) return false
+    try {
+      await pauseWorkspace()
+      try { await runWorkspaceWorker(core.binary, '--workspace-backup', dataDir, result.filePath) }
+      finally { await reopenWorkspace(vault) }
+      return true
+    } finally { resumeWorkspace() }
+  }, true)
+  register('notebook:workspace-restore', async () => {
+    const result = await dialog.showOpenDialog(window, { title: '选择工作区备份', properties: ['openFile'], filters: workspaceFilter })
+    if (result.canceled || !result.filePaths[0]) return false
+    const answer = await dialog.showMessageBox(window, {
+      type: 'warning', message: '恢复这个工作区？', detail: '备份将替换当前工作区。恢复前的工作区会另存一份。',
+      buttons: ['取消', '恢复工作区'], defaultId: 0, cancelId: 0,
+    })
+    if (answer.response !== 1) return false
+    const staging = await fs.mkdtemp(`${dataDir}.incoming-`)
+    try {
+      await runWorkspaceWorker(core.binary, '--workspace-unpack', result.filePaths[0], staging)
+      await pauseWorkspace()
+      const oldVault = vault
+      const previousPath = await installWorkspace(dataDir, staging, {
+        reopenRestored: async () => {
+          const restoredVault = new KeyVault(path.join(dataDir, 'providers.secrets.json'), safeStorage)
+          await restoredVault.init()
+          await reopenWorkspace(restoredVault)
+        },
+        stopRestored: () => core.stop(),
+        reopenPrevious: () => reopenWorkspace(oldVault),
+      })
+      if (window && !window.isDestroyed()) {
+        await dialog.showMessageBox(window, { type: 'info', message: '工作区已恢复', detail: `恢复前的工作区保存在\n${previousPath}` })
+      }
+    } finally {
+      resumeWorkspace()
+      await fs.rm(staging, { recursive: true, force: true }).catch(() => {})
+    }
+    setImmediate(() => { if (window && !window.isDestroyed()) window.webContents.reload() })
+    return true
+  }, true)
   register('notebook:runtime', () => ({ state: core.state, version: app.getVersion(), error: core.error, key_storage: vault.available ? 'encrypted' : 'memory' }))
   register('notebook:request', async (method, requestPath, body) => {
     validateRequest(method, requestPath, body)
@@ -131,6 +203,15 @@ function registerBridge() {
   })
 }
 
+async function startWorkspaceCore(keyVault) {
+  await core.start()
+  const providers = await core.request('GET', '/api/providers')
+  for (const provider of providers) {
+    const key = await keyVault.get(provider.id)
+    if (key) await core.request('POST', '/api/providers', { ...provider, api_key: key })
+  }
+}
+
 async function registerProtocol() {
   const directory = await fs.realpath(path.resolve(__dirname, '../dist'))
   const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.ico':'image/x-icon'}
@@ -182,18 +263,14 @@ else {
   app.whenReady().then(async () => {
     session.defaultSession.setPermissionRequestHandler((_, __, callback) => callback(false))
     session.defaultSession.setPermissionCheckHandler(() => false)
+    await recoverInterruptedRestore(dataDir)
     await fs.mkdir(dataDir, {recursive:true,mode:0o700})
     vault = new KeyVault(path.join(dataDir, 'providers.secrets.json'), safeStorage)
     await vault.init()
     const binary = app.isPackaged ? path.join(process.resourcesPath, 'core', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`) : (process.env.ON_CORE_BIN || path.join(root, 'target/release', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`))
     core = new CoreProcess(binary, dataDir)
     try {
-      await core.start()
-      const providers = await core.request('GET', '/api/providers')
-      for (const provider of providers) {
-        const key = await vault.get(provider.id)
-        if (key) await core.request('POST', '/api/providers', { ...provider, api_key: key })
-      }
+      await startWorkspaceCore(vault)
     } catch (error) {
       core.error = error.message
       if (!core.port) core.state = 'error'
@@ -213,9 +290,11 @@ else {
     if (quitting) return
     event.preventDefault()
     quitting = true
-    documentStop.abort()
-    for (const child of extractors) child.kill()
-    Promise.resolve(core?.stop()).catch(() => {
+    Promise.resolve(workspaceTask).catch(() => {}).then(() => {
+      documentStop.abort()
+      for (const child of extractors) child.kill()
+      return core?.stop()
+    }).catch(() => {
       console.error('Rust 核心未在退出期限内关闭。')
     }).finally(() => app.quit())
   })

@@ -204,7 +204,7 @@ export function ImportWizard({ notebooks, notebookId, templates, providers, mode
             setDragging(false)
             void handleDrop(Array.from(e.dataTransfer.files))
           }}
-        ><Upload size={23} /><strong>{dragging ? '松开以添加这些文件' : '选择要添加的文件（或直接拖拽到此处）'}</strong><span>PDF、Office、EPUB、HTML、字幕(VTT/SRT)、音频(WAV/MP3)、TXT、MD · 最多 50 个</span></button>
+        ><Upload size={23} /><strong>{dragging ? '松开以添加这些文件' : '选择要添加的文件（或直接拖拽到此处）'}</strong><span>PDF、扫描图片（PNG/JPEG）、Office、EPUB、HTML、字幕、音频、TXT、MD · 最多 50 个</span></button>
         {file && <div className="import-files"><strong>已选择 {file.names.length} 个文件</strong><ul>{file.names.map((name, index) => <li key={index}>{name}</li>)}</ul></div>}
         <p className="form-hint">PDF 保留真实页码；音频自动重采样并经默认语音模型转录；字幕自动去重并保留时间轴。</p>
       </>}

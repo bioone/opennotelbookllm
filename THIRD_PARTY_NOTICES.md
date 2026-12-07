@@ -9,3 +9,5 @@
 本地 DOC、PPT、XLS 二进制文本提取使用 [office_oxide](https://github.com/yfedoseev/office_oxide)（MIT 或 Apache-2.0）。本项目随桌面包分发其 [MIT 许可及版权声明](licenses/office_oxide-MIT.txt)；不包含 Microsoft Office、WPS 或 LibreOffice。本地 WAV/MP3 音频归一化预处理（`notebook-audio-preprocess`）使用 [Hound](https://github.com/ruuda/hound)（Apache-2.0）与 [Symphonia](https://github.com/pdeljanov/Symphonia)（MPL-2.0）。
 
 Electron、React、PDF.js、Lucide、Rust crates 与 npm 依赖各自保留自己的许可。完整版本见 `Cargo.lock` 与 `package-lock.json`。本文是项目来源说明，不替代第三方依赖自带的许可和 notices。桌面分发的 Electron/Chromium notices 应随所用平台的打包结果一并保留。
+
+扫描件 OCR 使用 [Tesseract.js](https://github.com/naptha/tesseract.js) 及其 WebAssembly 核心（Apache-2.0）。应用随附 [Tesseract 语言训练数据](https://github.com/tesseract-ocr/tessdata_best) 的英文与简体中文模型，并在本机处理图像。桌面包在 `licenses/` 中分发 OCR 的 Apache-2.0 许可。

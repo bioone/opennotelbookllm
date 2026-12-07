@@ -5,10 +5,10 @@ const { constants } = require('node:fs')
 const { randomUUID } = require('node:crypto')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
-const { DOCUMENT_EXTENSIONS, MAX_FILE_BYTES } = require('./document-imports.cjs')
+const { DOCUMENT_EXTENSIONS, SCAN_EXTENSIONS, MAX_FILE_BYTES } = require('./document-imports.cjs')
 
 const AUDIO_EXTENSIONS = Object.freeze(['wav', 'mp3'])
-const FILE_EXTENSIONS = Object.freeze(['pdf', 'txt', 'md', 'markdown', ...DOCUMENT_EXTENSIONS, ...AUDIO_EXTENSIONS])
+const FILE_EXTENSIONS = Object.freeze(['pdf', 'txt', 'md', 'markdown', ...DOCUMENT_EXTENSIONS, ...SCAN_EXTENSIONS, ...AUDIO_EXTENSIONS])
 const EXTENSIONS = new Set(FILE_EXTENSIONS.map(extension => `.${extension}`))
 const AUDIO_EXT_SET = new Set(AUDIO_EXTENSIONS.map(extension => `.${extension}`))
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
@@ -27,6 +27,7 @@ function extractionError(error, filename) {
 
 function createFileImports({ dataDir, pick, extract, request }) {
   let selection, submitting = false
+  let paused = false
   let queue = Promise.resolve()
   const scheduled = new Set()
 
@@ -111,7 +112,7 @@ function createFileImports({ dataDir, pick, extract, request }) {
   }
 
   function schedule(job) {
-    if (job?.kind !== 'source_import' || job.status !== 'queued' || job.phase !== 'extract' ||
+    if (paused || job?.kind !== 'source_import' || job.status !== 'queued' || job.phase !== 'extract' ||
         !jobId.test(job.id) || scheduled.has(job.id)) return
     scheduled.add(job.id)
     // One detached desktop owner. Do not queue 50 extracted page arrays in
@@ -120,6 +121,7 @@ function createFileImports({ dataDir, pick, extract, request }) {
   }
 
   async function processFile(id) {
+    if (paused) return
     const endpoint = `/api/source-imports/${id}/file`
     const input = await request('GET', endpoint)
     if (!input) return // e.g. cancelled while waiting for extraction
@@ -149,7 +151,7 @@ function createFileImports({ dataDir, pick, extract, request }) {
     }
   }
 
-  return { pickFiles, acceptFiles, importFiles, schedule }
+  return { pickFiles, acceptFiles, importFiles, schedule, pause: () => { paused = true }, resume: () => { paused = false }, idle: () => queue }
 }
 
 module.exports = { createFileImports, FILE_EXTENSIONS }

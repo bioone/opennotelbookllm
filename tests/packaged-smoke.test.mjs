@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { _electron as electron } from 'playwright'
 import { root } from './fixtures.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
+import { scanFixtures } from './ocr-fixture.mjs'
 
 const sha256 = async filename => createHash('sha256').update(await readFile(filename)).digest('hex')
 const exec = promisify(execFile)
@@ -61,9 +62,9 @@ test('shutdown timeout fails promptly and terminates descendants of a stuck laun
   }
 })
 
-test('packaged Windows app imports PDF and DOCX, preserves originals, and reopens the workspace', { timeout: 100_000 }, async () => {
+test('packaged Windows app imports PDF, DOCX and scans, preserves originals, and reopens the workspace', { timeout: 150_000 }, async () => {
   assert.equal(process.platform, 'win32', 'Run this test on Windows after building the NSIS target')
-  const packageDir = path.join(root, 'release', 'win-unpacked')
+  const packageDir = path.resolve(process.env.ON_PACKAGED_DIR || path.join(root, 'release', 'win-unpacked'))
   const executable = path.join(packageDir, 'Open Notebook Rust.exe')
   const testDir = await realpath(await mkdtemp(path.join(tmpdir(), 'on-packaged-')))
   const profile = path.join(testDir, 'electron-profile')
@@ -72,6 +73,8 @@ test('packaged Windows app imports PDF and DOCX, preserves originals, and reopen
   const pdf = path.join(testDir, filename)
   const docName = '文档提取验收.docx'
   const docx = path.join(testDir, docName)
+  const scanName = '离线 OCR 验收.pdf'
+  const scan = path.join(testDir, scanName)
   const title = '打包版 PDF 验收'
   const env = { ...process.env, ON_DATA_DIR: dataDir }
   delete env.ON_CORE_BIN
@@ -114,6 +117,7 @@ test('packaged Windows app imports PDF and DOCX, preserves originals, and reopen
       await sha256(path.join(root, 'licenses', 'office_oxide-MIT.txt')))
     await writeFile(pdf, pdfFixture())
     await writeFile(docx, await readFile(path.join(root, 'tests/fixtures/document-import/office/modern-paper.docx')))
+    await writeFile(scan, scanFixtures().pdf)
     let page = await launch()
     await page.getByRole('button', { name: '创建第一本笔记本', exact: true }).click()
     await page.getByLabel('笔记本名称').fill(title)
@@ -166,6 +170,20 @@ test('packaged Windows app imports PDF and DOCX, preserves originals, and reopen
     await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
     await verifyDocx(page)
     assert.equal(await sha256(savedDoc), docHash)
+    await page.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    await app.evaluate(({ dialog }, filename) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filename] }) }, scan)
+    await page.getByRole('button', { name: '添加资料', exact: true }).click()
+    await page.getByRole('button', { name: /选择要添加的文件/ }).click()
+    await page.getByRole('dialog', { name: '添加研究资料' }).getByRole('button', { name: '添加资料', exact: true }).click()
+    try {
+      await page.locator('.source-open').filter({ hasText: scanName }).click({ timeout: 30_000 })
+    } catch (error) {
+      const details = await page.getByRole('dialog').innerText({ timeout: 1_000 }).catch(() => '')
+      throw new Error(`Packaged OCR PDF did not appear. ${details}`, { cause: error })
+    }
+    const scanViewer = page.getByRole('dialog')
+    await scanViewer.getByText('第 2 页', { exact: true }).waitFor()
+    await scanViewer.getByText(/OFFLINE SCAN CHECK/i).waitFor()
   } finally {
     try { if (app) await close(app) } finally { await rm(testDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 }) }
   }

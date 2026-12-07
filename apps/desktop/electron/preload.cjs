@@ -22,5 +22,7 @@ contextBridge.exposeInMainWorld('notebook', Object.freeze({
   readPodcastAudio: episodeId => invoke('notebook:podcast-audio', episodeId),
   exportNotebook: (notebookId) => invoke('notebook:export', notebookId),
   importNotebook: () => invoke('notebook:import'),
+  backupWorkspace: () => invoke('notebook:workspace-backup'),
+  restoreWorkspace: () => invoke('notebook:workspace-restore'),
   runtime: () => invoke('notebook:runtime'),
 }))

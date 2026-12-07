@@ -39,6 +39,8 @@ enum Failure {
     Pdf,
     Document,
     EmptyDocument,
+    Ocr,
+    OcrEmpty,
 }
 
 impl Failure {
@@ -46,7 +48,7 @@ impl Failure {
         match self {
             Self::Unreadable => "文件副本无法读取，请重新选择文件",
             Self::Encoding => "文本编码无法识别或正文损坏，请另存为 UTF-8 后重新选择",
-            Self::Empty => "没有可提取的正文；扫描件需要 OCR，请处理后重新选择文件",
+            Self::Empty => "没有可提取的正文，请检查文件后重新选择",
             Self::TooLarge => "文件的大小、页数或正文超出限制，请拆分后重新选择",
             Self::Timeout => "文件解析超时，请拆分文件后重试",
             Self::Pdf => "PDF 无法解析；如果文件已加密，请先解密后重新选择",
@@ -54,6 +56,8 @@ impl Failure {
                 "文档无法解析；请确认格式和扩展名一致，解密或另存为标准格式后重新选择"
             }
             Self::EmptyDocument => "文档没有可提取的正文；如果只有图片，请先转为文字后重新选择",
+            Self::Ocr => "扫描件 OCR 失败，请检查文件或重新安装桌面应用",
+            Self::OcrEmpty => "扫描件没有识别到正文，请尝试更清晰的扫描件",
         }
     }
 }

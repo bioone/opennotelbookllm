@@ -7,7 +7,7 @@ const { app } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 if (!process.env.ON_DATA_DIR) throw new Error('UI tests require an isolated data directory')
-const profile = path.join(process.env.ON_DATA_DIR, 'electron-test-profile')
+const profile = process.env.ON_TEST_PROFILE_DIR || path.join(process.env.ON_DATA_DIR, 'electron-test-profile')
 fs.mkdirSync(profile, {recursive:true})
 app.setPath('userData', profile)
 app.requestSingleInstanceLock = () => true
