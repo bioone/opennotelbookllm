@@ -5,14 +5,24 @@ mod document_worker;
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
-    let result = match (args.next().as_deref(), args.next(), args.next()) {
+    let result = match (
+        args.next().as_deref(),
+        args.next().as_deref(),
+        args.next().as_deref(),
+    ) {
         (Some("--extract-document"), Some(extension), None) => document_worker::run(&extension),
+        (Some("--mcp"), Some("--data-dir"), Some(path)) => {
+            open_notebook_core::run_mcp(&PathBuf::from(path))
+        }
         (Some("--data-dir"), Some(path), None) => run_server(PathBuf::from(path)),
         (Some("--version"), None, None) => {
             println!("open-notebook-core {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => Err("Usage: open-notebook-core --data-dir <absolute-directory>".into()),
+        _ => Err(
+            "Usage: open-notebook-core --data-dir <absolute-directory> | --mcp --data-dir <absolute-directory>"
+                .into(),
+        ),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

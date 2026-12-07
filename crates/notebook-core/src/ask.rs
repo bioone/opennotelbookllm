@@ -37,12 +37,21 @@ pub(crate) fn routes() -> Router<AppState> {
 struct Input {
     question: String,
     notebook_ids: BTreeSet<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search_mode: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     strategy_provider_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     answer_provider_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     final_provider_id: Option<String>,
 }
 
 impl Input {
+    fn mode(&self) -> &str {
+        self.search_mode.as_deref().unwrap_or("vector")
+    }
+
     fn parse(body: &Value) -> Result<Self> {
         let valid = body.as_object().is_some_and(|fields| {
             fields.keys().all(|key| {
@@ -50,6 +59,7 @@ impl Input {
                     key.as_str(),
                     "question"
                         | "notebook_ids"
+                        | "search_mode"
                         | "strategy_provider_id"
                         | "answer_provider_id"
                         | "final_provider_id"
@@ -58,13 +68,25 @@ impl Input {
         });
         if !valid {
             return Err(ApiError::validation(
-                "Ask 只接受问题、笔记本范围和三个模型连接 ID",
+                "Ask 只接受问题、笔记本范围、检索模式和三个模型连接 ID",
+            ));
+        }
+        let search_mode = body
+            .get("search_mode")
+            .map(|_| required(body, "search_mode", 20))
+            .transpose()?;
+        if let Some(mode) = search_mode.as_deref()
+            && !matches!(mode, "vector" | "text" | "hybrid")
+        {
+            return Err(ApiError::validation(
+                "Ask 检索模式必须为 vector、text 或 hybrid",
             ));
         }
         let provider = |key| body.get(key).map(|_| required(body, key, 100)).transpose();
         Ok(Self {
             question: required(body, "question", 4000)?.trim().to_owned(),
             notebook_ids: library_search::notebook_scope(body)?,
+            search_mode,
             strategy_provider_id: provider("strategy_provider_id")?,
             answer_provider_id: provider("answer_provider_id")?,
             final_provider_id: provider("final_provider_id")?,
@@ -76,15 +98,24 @@ struct Models {
     plan: providers::ProviderSnapshot,
     answer: providers::ProviderSnapshot,
     final_answer: providers::ProviderSnapshot,
-    embedding: providers::ProviderSnapshot,
+    embedding: Option<providers::ProviderSnapshot>,
 }
 impl Models {
     async fn load(state: &AppState, input: &Input) -> Result<Self> {
-        let embedding = providers::snapshot(state, None).await?;
-        jobs::check_embedding_model(&embedding)?;
+        let default_provider = providers::snapshot(state, None).await?;
+        let embedding = match input.mode() {
+            "vector" => {
+                jobs::check_embedding_model(&default_provider)?;
+                Some(default_provider.clone())
+            }
+            "hybrid" => jobs::check_embedding_model(&default_provider)
+                .ok()
+                .map(|()| default_provider.clone()),
+            _ => None,
+        };
         let choose = |provider_id: &Option<String>| {
             let provider_id = provider_id.clone();
-            let default = embedding.clone();
+            let default = default_provider.clone();
             async move {
                 let model = match provider_id {
                     Some(id) => providers::snapshot(state, Some(id)).await?,
@@ -388,7 +419,8 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
         .then(|| serde_json::to_string(&input.notebook_ids))
         .transpose()?;
     let total = plan.searches.len();
-    let fingerprint = providers::fingerprint(&models.embedding);
+    let fingerprint = models.embedding.as_ref().map(|m| providers::fingerprint(m));
+    let mode = input.mode();
     let mut evidence = Vec::new();
     let mut answers = Vec::new();
     show_live(state, ticket, &plan, &answers, &evidence);
@@ -396,39 +428,92 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
         if !phase(state, ticket, "retrieval", index, total).await? {
             return Ok(());
         }
-        let fp = fingerprint.clone();
-        match guarded(state, ticket, &scope, &evidence, move |db, scope| {
-            library_search::has_vectors(db, scope, &fp, crate::record_index::Kind::ALL)
-        })
-        .await?
+        let batch = if let (Some(embedding_model), Some(fp)) = (&models.embedding, &fingerprint)
+            && mode != "text"
         {
-            None => return Ok(()),
-            Some(false) => {
-                answers.push(Individual {
-                    term: search.term.clone(),
-                    blocks: Vec::new(),
-                });
-                show_live(state, ticket, &plan, &answers, &evidence);
-                continue;
-            }
-            Some(true) => {}
-        }
-        let vector = providers::embed(state, &models.embedding, std::slice::from_ref(&search.term))
+            let fp_check = fp.clone();
+            let has_indexed = match guarded(state, ticket, &scope, &evidence, move |db, scope| {
+                library_search::has_vectors(db, scope, &fp_check, crate::record_index::Kind::ALL)
+            })
             .await?
-            .pop()
-            .ok_or_else(|| ApiError::provider("Ask 向量模型未返回检索向量"))?;
-        let offset = evidence.len();
-        let fingerprint = fingerprint.clone();
-        let Some(batch) = guarded(state, ticket, &scope, &evidence, move |db, scope| {
-            library_search::ask_hits(db, scope, &fingerprint, &vector)?
-                .into_iter()
-                .enumerate()
-                .map(|(index, hit)| Evidence::new(db, scope, offset + index + 1, hit))
-                .collect::<Result<Vec<_>>>()
-        })
-        .await?
-        else {
-            return Ok(());
+            {
+                None => return Ok(()),
+                Some(v) => v,
+            };
+            if !has_indexed {
+                if mode == "vector" {
+                    answers.push(Individual {
+                        term: search.term.clone(),
+                        blocks: Vec::new(),
+                    });
+                    show_live(state, ticket, &plan, &answers, &evidence);
+                    continue;
+                }
+                let offset = evidence.len();
+                let term = search.term.clone();
+                let Some(batch) = guarded(state, ticket, &scope, &evidence, move |db, scope| {
+                    library_search::ask_text_hits(db, scope, &term)?
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, hit)| Evidence::new(db, scope, offset + index + 1, hit))
+                        .collect::<Result<Vec<_>>>()
+                })
+                .await?
+                else {
+                    return Ok(());
+                };
+                batch
+            } else {
+                let vector =
+                    providers::embed(state, embedding_model, std::slice::from_ref(&search.term))
+                        .await?
+                        .pop()
+                        .ok_or_else(|| ApiError::provider("Ask 向量模型未返回检索向量"))?;
+                let offset = evidence.len();
+                let fp_query = fp.clone();
+                let term = search.term.clone();
+                let include_lexical = mode == "hybrid";
+                let Some(batch) = guarded(state, ticket, &scope, &evidence, move |db, scope| {
+                    let mut hits = library_search::ask_hits(db, scope, &fp_query, &vector)?;
+                    if include_lexical && hits.len() < 10 {
+                        for item in library_search::ask_text_hits(db, scope, &term)? {
+                            if hits.len() >= 10 {
+                                break;
+                            }
+                            let duplicate = hits
+                                .iter()
+                                .any(|h| h["kind"] == item["kind"] && h["id"] == item["id"]);
+                            if !duplicate {
+                                hits.push(item);
+                            }
+                        }
+                    }
+                    hits.into_iter()
+                        .enumerate()
+                        .map(|(index, hit)| Evidence::new(db, scope, offset + index + 1, hit))
+                        .collect::<Result<Vec<_>>>()
+                })
+                .await?
+                else {
+                    return Ok(());
+                };
+                batch
+            }
+        } else {
+            let offset = evidence.len();
+            let term = search.term.clone();
+            let Some(batch) = guarded(state, ticket, &scope, &evidence, move |db, scope| {
+                library_search::ask_text_hits(db, scope, &term)?
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, hit)| Evidence::new(db, scope, offset + index + 1, hit))
+                    .collect::<Result<Vec<_>>>()
+            })
+            .await?
+            else {
+                return Ok(());
+            };
+            batch
         };
         let mut blocks = Vec::new();
         if !batch.is_empty() {

@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, request } from './api'
 import type { Provider, Transformation } from './types'
 
@@ -64,6 +64,7 @@ export function TemplateManager({ templates, providers, onBusy, onSaved, onDelet
     </div>
   }
   return <div className="modal-body template-manager">
+    <DefaultPrompt busy={busy} perform={perform} />
     <div className="template-toolbar"><h3>可用模板</h3><button className="button primary" onClick={() => setView({ kind: 'edit' })}>创建分析模板</button></div>
     {!templates.length && <p className="form-hint">还没有分析模板。创建一个模板后可试运行或生成洞见。</p>}
     {templates.map(template => {
@@ -86,6 +87,27 @@ export function TemplateManager({ templates, providers, onBusy, onSaved, onDelet
       </article>
     })}
   </div>
+}
+
+function DefaultPrompt({ busy, perform }: { busy: boolean; perform: (action: () => Promise<void>) => Promise<void> }) {
+  const [prompt, setPrompt] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    let live = true
+    request<{ default_prompt: string }>('GET', `${path}/default-prompt`).then(value => {
+      if (!live) return
+      setPrompt(value.default_prompt)
+      setLoaded(true)
+    }).catch(() => { if (live) setLoaded(true) })
+    return () => { live = false }
+  }, [])
+  return <form className="form" onSubmit={event => { event.preventDefault(); setSaved(false); void perform(async () => { await request('PUT', `${path}/default-prompt`, { default_prompt: prompt.trim() }); setSaved(true) }) }}>
+    <label>全局附加要求<span className="optional">选填，会加在每个模板前面</span>
+      <textarea rows={3} maxLength={10000} disabled={busy || !loaded} value={prompt} onChange={event => { setPrompt(event.target.value); setSaved(false) }} placeholder="例如：用中文回答，并区分事实与推断。" />
+    </label>
+    <div className="modal-actions"><span className="flex-spacer" />{saved && <span role="status">附加要求已保存。</span>}<button className="button secondary" disabled={busy || !loaded}>保存附加要求</button></div>
+  </form>
 }
 
 type Draft = Omit<Transformation, 'id'>

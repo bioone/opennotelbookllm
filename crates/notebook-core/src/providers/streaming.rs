@@ -11,6 +11,7 @@ pub(super) enum Protocol {
     OpenAi,
     Anthropic,
     Ollama,
+    Gemini,
 }
 
 impl Protocol {
@@ -29,6 +30,7 @@ impl Protocol {
             (_, "application/json") => None,
             ("openai", "text/event-stream") => Some(Self::OpenAi),
             ("anthropic", "text/event-stream") => Some(Self::Anthropic),
+            ("gemini", "text/event-stream") => Some(Self::Gemini),
             ("ollama", "application/x-ndjson" | "application/ndjson") => Some(Self::Ollama),
             _ => {
                 return Err(ApiError::provider(
@@ -41,14 +43,26 @@ impl Protocol {
     fn check_reason(self, reason: &Value, optional: bool) -> Result<()> {
         match (self, reason.as_str()) {
             (Self::OpenAi | Self::Ollama, Some("stop"))
-            | (Self::Anthropic, Some("end_turn" | "stop_sequence")) => Ok(()),
+            | (Self::Anthropic, Some("end_turn" | "stop_sequence"))
+            | (Self::Gemini, Some("STOP")) => Ok(()),
             (_, None) if optional && reason.is_null() => Ok(()),
-            (_, Some("length" | "max_tokens" | "model_context_window_exceeded")) => Err(
-                ApiError::provider("模型达到输出上限，未保存不完整的回答；请缩短问题或更换模型"),
-            ),
-            (_, Some("content_filter" | "refusal")) => {
-                Err(ApiError::provider("内容过滤中止了生成，未保存回答"))
-            }
+            (
+                _,
+                Some("length" | "max_tokens" | "MAX_TOKENS" | "model_context_window_exceeded"),
+            ) => Err(ApiError::provider(
+                "模型达到输出上限，未保存不完整的回答；请缩短问题或更换模型",
+            )),
+            (
+                _,
+                Some(
+                    "content_filter"
+                        | "refusal"
+                        | "SAFETY"
+                        | "RECITATION"
+                        | "BLOCKLIST"
+                        | "PROHIBITED_CONTENT",
+                ),
+            ) => Err(ApiError::provider("内容过滤中止了生成，未保存回答")),
             _ => Err(ApiError::provider("模型未正常完成文本生成，未保存回答")),
         }
     }
@@ -60,6 +74,12 @@ pub(super) fn check_buffered(kind: &str, value: &Value) -> Result<()> {
     }
     match kind {
         "anthropic" => Protocol::Anthropic.check_reason(&value["stop_reason"], true),
+        "gemini" => {
+            if value["promptFeedback"]["blockReason"].is_string() {
+                return Err(ApiError::provider("内容过滤中止了生成，未保存回答"));
+            }
+            Protocol::Gemini.check_reason(&value["candidates"][0]["finishReason"], true)
+        }
         "ollama" if value["done"] != false => {
             Protocol::Ollama.check_reason(&value["done_reason"], true)
         }
@@ -262,6 +282,36 @@ impl Decoder {
                     self.done = true;
                 }
                 delta_text(&v["message"]["content"])?
+            }
+            Protocol::Gemini => {
+                if v["promptFeedback"]["blockReason"].is_string() {
+                    return Err(ApiError::provider("内容过滤中止了生成，未保存回答"));
+                }
+                if v["usageMetadata"].is_object() {
+                    self.usage = json!({
+                        "prompt_tokens": v["usageMetadata"]["promptTokenCount"],
+                        "completion_tokens": v["usageMetadata"]["candidatesTokenCount"],
+                    });
+                }
+                let Some(first) = v["candidates"].as_array().and_then(|c| c.first()) else {
+                    return Ok(String::new());
+                };
+                if !first["finishReason"].is_null() {
+                    self.protocol.check_reason(&first["finishReason"], false)?;
+                    self.finished = true;
+                    self.done = true;
+                }
+                first["content"]["parts"]
+                    .as_array()
+                    .map(|parts| {
+                        parts
+                            .iter()
+                            .filter(|part| part["thought"] != true)
+                            .filter_map(|part| part["text"].as_str())
+                            .collect::<Vec<_>>()
+                            .join("")
+                    })
+                    .unwrap_or_default()
             }
         };
         Ok(text)

@@ -1,12 +1,12 @@
-# 0.1.0 验证记录 · 2026-12-04
+# 验证记录（更新至主线 SQLite v10 · 2026-12-07）
 
-固定上游：`lfnovo/open-notebook@ef2ef536f0a22af363c03429333af699f0e643ca`。以下是在 Linux x64 开发环境中执行的结果；版本号不能代替系统或回答质量实测。
+固定上游：`lfnovo/open-notebook@ef2ef536f0a22af363c03429333af699f0e643ca`。以下汇总了初始 Linux x64 基线及当前 Windows x64 主线（含文档导入、全库搜索/索引重建、Ask、流式问答、退出锁释放与音频/字幕底层 crate）实测结果；版本号不能代替真实模型回答质量或目标平台安装签名认证。
 
 | 范围 | 已执行的验证 | 结果与边界 |
 |---|---|---|
-| Rust 工作区 | `cargo test --locked --workspace` | 10 个核心测试和 3 个原生文本迁移测试通过。包括中文检索、页码/Unicode 偏移、范围隔离、备份回滚、历史引用与凭据快照。 |
+| Rust 工作区 | `cargo test --workspace` | 全部工作区 crate（`open-notebook-core`、`notebook-doc-import`、`notebook-audio-preprocess`、`notebook-subtitles` 及 `open-notebook-text-utils`）测试全部通过，覆盖 SQLite v1→v10 升级、中文检索、Office/EPUB/HTML 提取、WAV/MP3 重采样、VTT/SRT 去重解析与流式超时边界。 |
 | 上游行为对照 | Rust Anything 5.1.1 的 record/build/diff/gate | `text_utils.py` 五个导出函数在约定输入类型内 942/942 对齐，gate 通过；最终保存的 gate 含 57 个新输入、200 个扰动输入。Python 可执行行命中 50/51。没有全应用等价性或端到端加速认证。见 `../migration/text-utils/evidence/gate.json`。 |
-| 桌面边界和文件解析 | `npm run test:desktop` | 5 项通过。受限 IPC、可信主窗口、凭据加密接口及无系统加密时的内存模式、UTF-8 文本及真实双页 PDF 的逐页提取。系统加密的持久化单测使用替身，不认证全部系统密钥链。 |
+| 桌面边界、文件解析与核心关闭 | `npm run test:desktop` | 14 项通过（Windows x64）。覆盖受限 IPC、流式专用通道、可信主窗口、凭据加密、双页中英文 PDF 提取以及强制终止时等待 Rust 进程释放 SQLite 句柄（`core-process.test.mjs`）。 |
 | Rust HTTP 完整工作流 | `npm run test:integration` | 9 个场景通过；Node 另计外层测试，汇总显示 10。实际启动 Rust 二进制及 SQLite，使用本地 OpenAI 兼容测试 HTTP 服务验证消息、引用、向量、回滚、备份、共享资料与重启。未发送私有数据或使用付费密钥。 |
 | 上游数据迁移 | `npm run test:migration` | 2 项集成测试通过：对照上游 API 的本地测试端（含 101 份来源的跨页读取、认证、缺正文或计数不一致时不生成部分备份），真实 Rust 核心生成文件，再由另一个 Rust 核心恢复。没有连接用户的在线实例，也没有用真实上游服务做全版本兼容认证。 |
 | React 生产构建 | `npm run build:web` | TypeScript 检查及 Vite production build 成功。 |

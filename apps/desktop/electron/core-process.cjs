@@ -100,12 +100,25 @@ class CoreProcess {
   async stop() {
     this.stopping = true
     const child = this.child
-    if (!child || child.exitCode !== null) return
-    await new Promise((resolve) => {
-      const timer = setTimeout(() => { child.kill('SIGKILL'); resolve() }, 2000)
-      child.once('exit', () => { clearTimeout(timer); resolve() })
+    if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return
+    await new Promise((resolve, reject) => {
+      const onExit = () => finish()
+      const finish = error => {
+        clearTimeout(force)
+        clearTimeout(deadline)
+        child.off('exit', onExit)
+        if (error) reject(error)
+        else resolve()
+      }
+      const kill = () => {
+        try { child.kill('SIGKILL') } catch (error) { finish(error) }
+      }
+      // Sending a kill signal does not mean the process has released its SQLite handles.
+      const force = setTimeout(kill, 2_000)
+      const deadline = setTimeout(() => finish(new Error('Rust 核心退出超时。')), 5_000)
+      child.once('exit', onExit)
       if (child.stdin && !child.stdin.destroyed) child.stdin.end()
-      else child.kill()
+      else kill()
     })
   }
 }

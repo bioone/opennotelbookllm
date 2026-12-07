@@ -111,7 +111,16 @@ fn chinese_bm25_and_english_tokens_return_relevant_evidence() {
     let results = retrieval::bm25(&chunks, "抗体亲和力", 10);
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].source_title, "免疫学");
+    let question_results = retrieval::bm25(&chunks, "抗体的亲和力是什么？", 10);
+    assert_eq!(question_results.len(), 1);
+    assert_eq!(question_results[0].source_title, "免疫学");
     assert_eq!(retrieval::bm25(&chunks, "SPR", 1)[0].source_title, "免疫学");
+    assert!(retrieval::tokens("モノクローナル抗体").contains(&"モノ".to_string()));
+    assert!(retrieval::tokens("항체 결합").contains(&"항체".to_string()));
+    let encoded = retrieval::encode_vector(&[0.25, -0.5, 1.0]).unwrap();
+    assert!(encoded.starts_with("f32b64:"));
+    assert_eq!(retrieval::decode_vector(&encoded).unwrap(), vec![0.25, -0.5, 1.0]);
+    assert_eq!(retrieval::decode_vector("[0.25, -0.5, 1.0]").unwrap(), vec![0.25, -0.5, 1.0]);
     assert!(retrieval::bm25(&chunks, "unrelatedword", 10).is_empty());
 }
 #[test]

@@ -87,8 +87,12 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
         )
         .await?
     };
-    let context = retrieval::context(&chunks)?;
     let provider = providers::snapshot(&state, provider_id).await?;
+    let context_budget = provider["source_chat_context_tokens"]
+        .as_u64()
+        .map(|tokens| (tokens as usize).saturating_mul(2).clamp(retrieval::CONTEXT_CHAR_BUDGET, 400_000))
+        .unwrap_or(retrieval::CONTEXT_CHAR_BUDGET);
+    let context = retrieval::context_with_budget(&chunks, context_budget)?;
     let mut turns = vec![];
     let mut budget = 0usize;
     let old_citations = regex::Regex::new(r"\[\d+\]").expect("static regex");

@@ -1,0 +1,4 @@
+7
+00:00:03,010 --> 00:00:06,090 X1:100 X2:400 Y1:050 Y2:080
+{\an8\i1}<FONT color="#8cf"><B>Линия &amp; línea</B></FONT><br />emoji &#x1F642; &#233; &quot;say&quot;
+5 < 7 > 4; {save}; &amp;lt;i&amp;gt;; <custom> stays.

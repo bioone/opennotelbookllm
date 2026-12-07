@@ -4,7 +4,7 @@ const { execFile } = require('node:child_process')
 const { createReadStream } = require('node:fs')
 const { pipeline } = require('node:stream/promises')
 
-const DOCUMENT_EXTENSIONS = Object.freeze(['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'odt', 'ods', 'odp', 'epub', 'html', 'htm'])
+const DOCUMENT_EXTENSIONS = Object.freeze(['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'odt', 'ods', 'odp', 'epub', 'html', 'htm', 'vtt', 'srt'])
 const MAX_FILE_BYTES = 50 * 1024 * 1024
 const RESULT_ERRORS = new Set(['empty_document', 'document', 'encoding', 'too_large', 'unreadable'])
 const failure = code => Object.assign(new Error('本地文档无法解析。'), { extractionFailure: code })

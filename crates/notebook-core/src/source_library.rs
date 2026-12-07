@@ -286,7 +286,7 @@ async fn list(
         || filter
             .kind
             .as_deref()
-            .is_some_and(|kind| !matches!(kind, "text" | "pdf" | "markdown" | "web" | "document"))
+            .is_some_and(|kind| !matches!(kind, "text" | "pdf" | "markdown" | "web" | "document" | "audio"))
         || filter
             .notebook_id
             .as_ref()

@@ -12,7 +12,8 @@ const phases: Record<string, string> = {
   answering: '正在生成逐项回答', synthesis: '正在汇总', publish: '正在保存结果',
 }
 type ModelKey = keyof typeof models
-type Research = { question: string; notebook_ids: string[] } & Partial<Record<ModelKey, string | null>>
+type AskSearchMode = 'vector' | 'hybrid' | 'text'
+type Research = { question: string; notebook_ids: string[]; search_mode?: AskSearchMode } & Partial<Record<ModelKey, string | null>>
 type Block = { text: string; citations: number[] }
 type Evidence = { ref: number; title: string; content: string; id: string } & (
   { kind: 'source'; chunk_id: string; page: number | null } |
@@ -49,7 +50,9 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
   const currentId = running ? receipt?.id : undefined
   const observationError = useAskObservation(currentId, setReceipt)
   const provider = providers[0]
+  const hasChatModel = Boolean(provider?.chat_model)
   const hasEmbedding = Boolean(provider?.embedding_model && provider.kind !== 'anthropic')
+  const effectiveSearchMode: AskSearchMode = form.search_mode ?? (hasEmbedding ? 'vector' : 'text')
   const missingScope = form.notebook_ids.some(id => !notebooks.some(book => book.id === id))
 
   useEffect(() => {
@@ -65,7 +68,7 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
   }, [refresh])
 
   const busy = loading || starting || running || stopping
-  const canStart = !busy && hasEmbedding && !missingScope && form.question.trim().length > 0
+  const canStart = !busy && hasChatModel && (effectiveSearchMode !== 'vector' || hasEmbedding) && !missingScope && form.question.trim().length > 0
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!canStart || submitting.current) return
@@ -73,7 +76,8 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
     setStarting(true); setError('')
     try {
       const connections = Object.fromEntries(Object.keys(models).flatMap(key => form[key as ModelKey] ? [[key, form[key as ModelKey]]] : []))
-      setReceipt(await request<Receipt>('POST', base, { question: form.question.trim(), notebook_ids: form.notebook_ids, ...connections }))
+      const modePayload = effectiveSearchMode === 'vector' ? {} : { search_mode: effectiveSearchMode }
+      setReceipt(await request<Receipt>('POST', base, { question: form.question.trim(), notebook_ids: form.notebook_ids, ...modePayload, ...connections }))
     } catch (error) {
       const latest = await request<Receipt | null>('GET', base).catch(() => null)
       if (latest && (pending(latest) || (latest.id !== receipt?.id && latest.request.question === form.question.trim()))) {
@@ -108,6 +112,12 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
         {form.notebook_ids.length > 0 && <button type="button" className="text-button" onClick={() => setForm({ ...form, notebook_ids: [] })}>清除研究范围</button>}
       </fieldset>
       <details className="library-search-scope"><summary>高级模型选择</summary><div className="ask-models">
+        <label>检索方式<select value={effectiveSearchMode} disabled={busy}
+          onChange={event => setForm({ ...form, search_mode: event.target.value as AskSearchMode })}>
+          <option value="vector" disabled={!hasEmbedding}>仅向量检索（默认，需已建立语义索引）</option>
+          <option value="hybrid">混合检索（优先向量，自动补充词项匹配）</option>
+          <option value="text">纯文本检索（BM25，无需向量模型）</option>
+        </select></label>
         {(Object.entries(models) as [ModelKey, string][]).map(([key, label]) => <label key={key}>{label}<select value={form[key] ?? ''} disabled={busy}
           onChange={event => setForm({ ...form, [key]: event.target.value })}>
           <option value="">默认连接{provider ? ` · ${provider.name}` : ''}</option>
@@ -115,7 +125,8 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
           {providers.filter(item => item.chat_model).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>)}
       </div></details>
-      {!hasEmbedding && <p className="form-hint">请先在「模型与设置」为默认连接配置向量模型，再为资料建立索引。</p>}
+      {!hasEmbedding && effectiveSearchMode === 'vector' && <p className="form-hint">请先在「模型与设置」为默认连接配置向量模型，或在「高级模型选择」切换为纯文本检索。</p>}
+      {!hasEmbedding && effectiveSearchMode !== 'vector' && <p className="form-hint">当前默认连接未配置向量模型，已自动使用纯文本检索（BM25）查证资料、洞见与笔记。</p>}
       <button className="button primary" disabled={!canStart}>开始研究</button>
       <p className="form-hint">规划模型收到问题；向量模型只收到检索词；回答和汇总使用选定范围的证据。问题和已完成结果会留在本机。</p>
     </form>

@@ -321,3 +321,33 @@ test('reopening after core termination does not replay a paid Ask or persist par
     }
   } finally { await reopened.cleanup() }
 })
+
+test('Ask text search_mode completes grounded research without an embedding model or vector index', { timeout: 15_000 }, async t => {
+  const app = await startCore()
+  const provider = await mockProvider({ reply: body => {
+    const system = body.messages[0].content
+    if (system.startsWith('Ask planning')) return strategy('白鹭')
+    const data = prompt(body)
+    if (system.startsWith('Ask individual')) return answer('观测点记录了白鹭栖息。', ...data.evidence.map(item => item.ref))
+    return answer('多处记录证实白鹭栖息。', ...data.answers[0].blocks[0].citations)
+  } })
+  t.after(async () => { await provider.close(); await app.cleanup() })
+  const request = (method, p, body) => app.core.request(method, p, body)
+  await request('POST', '/api/providers', {
+    name: 'Chat-only provider',
+    kind: 'openai',
+    base_url: provider.base_url,
+    chat_model: 'fixture-chat-only',
+    embedding_model: '',
+    is_default: true,
+    api_key: 'chat-only-key',
+  })
+  const book = await request('POST', '/api/notebooks', { name: '无向量笔记本' })
+  await request('POST', '/api/notes', { notebook_id: book.id, title: '湿地记录', content: '清晨湿地浅滩出现三只白鹭栖息。' })
+  const job = await request('POST', url, { question: '湿地有哪些鸟类？', notebook_ids: [book.id], search_mode: 'text' })
+  const done = await finished(request, job)
+  assert.equal(done.status, 'completed', done.error)
+  assert.equal(done.result.outcome, 'answered')
+  assert.equal(done.result.citations.length, 1)
+  assert(!provider.calls.some(call => call.path.endsWith('/embeddings')))
+})

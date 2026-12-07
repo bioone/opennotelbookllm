@@ -63,6 +63,13 @@ impl Failure {
 pub(super) struct FilePayload {
     pages: Option<Vec<store::Page>>,
     error: Option<Failure>,
+    #[serde(default)]
+    transcribe: bool,
+}
+
+enum HandoffInput {
+    Pages(Result<Vec<store::Page>>),
+    TranscribeAudio,
 }
 
 pub(super) async fn finish_file(
@@ -70,10 +77,11 @@ pub(super) async fn finish_file(
     Path(job): Path<String>,
     Json(input): Json<FilePayload>,
 ) -> Result<Json<Value>> {
-    let payload = match (input.pages, input.error) {
-        (Some(pages), None) => Ok(pages),
-        (None, Some(error)) => Err(ApiError::validation(error.message())),
-        _ => return Err(ApiError::validation("文件解析必须提交页面或错误")),
+    let payload = match (input.pages, input.error, input.transcribe) {
+        (Some(pages), None, false) => HandoffInput::Pages(Ok(pages)),
+        (None, Some(error), false) => HandoffInput::Pages(Err(ApiError::validation(error.message()))),
+        (None, None, true) => HandoffInput::TranscribeAudio,
+        _ => return Err(ApiError::validation("文件解析必须提交页面、音频转录指令或错误")),
     };
     let (sender, receiver) = oneshot::channel();
     tokio::spawn(async move {
@@ -86,7 +94,7 @@ pub(super) async fn finish_file(
     ))
 }
 
-async fn handoff(state: &AppState, job: String, pages: Result<Vec<store::Page>>) -> Result<Value> {
+async fn handoff(state: &AppState, job: String, input: HandoffInput) -> Result<Value> {
     let pending = job.clone();
     let directory = state.assets.clone();
     let (waiting, original) = state
@@ -100,9 +108,38 @@ async fn handoff(state: &AppState, job: String, pages: Result<Vec<store::Page>>)
     };
     let mut recipe: Recipe = serde_json::from_str(&encoded)?;
     let prepared = async {
-        let pages = pages?;
         let asset = Asset::parse(&name)?;
-        asset.staged(&directory)?;
+        let staged_path = asset.staged(&directory)?;
+        let pages = match input {
+            HandoffInput::Pages(res) => res?,
+            HandoffInput::TranscribeAudio => {
+                if asset.kind != "audio" {
+                    return Err(ApiError::validation("仅音频文件可使用语音转录流程"));
+                }
+                let raw_bytes = tokio::fs::read(&staged_path)
+                    .await
+                    .map_err(|_| ApiError::validation("音频副本无法读取，请重新选择文件"))?;
+                let normalized = tokio::task::spawn_blocking(move || {
+                    notebook_audio_preprocess::preprocess(
+                        &raw_bytes,
+                        notebook_audio_preprocess::PreprocessOptions::default(),
+                    )
+                })
+                .await
+                .map_err(|_| ApiError::internal("音频重采样任务中断"))?
+                .map_err(|err| {
+                    ApiError::validation(format!("音频格式不受支持或超出限制（{err}）"))
+                })?;
+                let stt_provider = crate::providers::snapshot(state, None).await?;
+                let transcript =
+                    crate::providers::transcribe_audio(state, &stt_provider, &normalized.wav)
+                        .await?;
+                vec![store::Page {
+                    page: None,
+                    text: transcript,
+                }]
+            }
+        };
         api::validate_pages(&pages)?;
         if asset.kind == "pdf" && pages.iter().any(|p| p.page.is_none()) {
             return Err(ApiError::validation("PDF 页面必须包含真实页码"));

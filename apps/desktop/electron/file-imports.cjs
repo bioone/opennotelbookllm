@@ -7,8 +7,10 @@ const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 const { DOCUMENT_EXTENSIONS, MAX_FILE_BYTES } = require('./document-imports.cjs')
 
-const FILE_EXTENSIONS = Object.freeze(['pdf', 'txt', 'md', 'markdown', ...DOCUMENT_EXTENSIONS])
+const AUDIO_EXTENSIONS = Object.freeze(['wav', 'mp3'])
+const FILE_EXTENSIONS = Object.freeze(['pdf', 'txt', 'md', 'markdown', ...DOCUMENT_EXTENSIONS, ...AUDIO_EXTENSIONS])
 const EXTENSIONS = new Set(FILE_EXTENSIONS.map(extension => `.${extension}`))
+const AUDIO_EXT_SET = new Set(AUDIO_EXTENSIONS.map(extension => `.${extension}`))
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
 const assetKey = new RegExp(`^${UUID}\\.(?:${FILE_EXTENSIONS.join('|')})$`)
 const jobId = new RegExp(`^${UUID}$`)
@@ -42,8 +44,17 @@ function createFileImports({ dataDir, pick, extract, request }) {
     if (submitting) throw new Error('正在保存当前选择，请稍后再试。')
     const result = await pick()
     if (result.canceled || !result.filePaths.length) return null
-    if (result.filePaths.length > 50) throw new Error('一次最多导入 50 个文件。')
-    selection = { id: randomUUID(), paths: result.filePaths }
+    return acceptFiles(result.filePaths)
+  }
+
+  async function acceptFiles(filePaths) {
+    if (submitting) throw new Error('正在保存当前选择，请稍后再试。')
+    if (!Array.isArray(filePaths) || !filePaths.length) return null
+    if (filePaths.length > 50) throw new Error('一次最多导入 50 个文件。')
+    if (!filePaths.every(file => typeof file === 'string' && file.length > 0 && path.isAbsolute(file))) {
+      throw new Error('无效的本地文件路径。')
+    }
+    selection = { id: randomUUID(), paths: filePaths }
     return { id: selection.id, names: selection.paths.map(file => path.basename(file)) }
   }
 
@@ -117,9 +128,13 @@ function createFileImports({ dataDir, pick, extract, request }) {
       if (!assetKey.test(input.asset)) throw new Error('invalid staged key')
       filename = path.join(await staging(), input.asset)
       if (!(await fs.lstat(filename)).isFile()) throw new Error('invalid staged file')
-      const extracted = await extract(filename)
-      payload = { pages: extracted.pages ?? [{ page: null, text: extracted.content }] }
-      if (Buffer.byteLength(JSON.stringify(payload)) > 32 * 1024 * 1024) payload = { error: 'too_large' }
+      if (AUDIO_EXT_SET.has(path.extname(filename).toLowerCase())) {
+        payload = { transcribe: true }
+      } else {
+        const extracted = await extract(filename)
+        payload = { pages: extracted.pages ?? [{ page: null, text: extracted.content }] }
+        if (Buffer.byteLength(JSON.stringify(payload)) > 32 * 1024 * 1024) payload = { error: 'too_large' }
+      }
     } catch (error) { payload = { error: extractionError(error, filename) } }
     let result
     try { result = await request('POST', endpoint, payload) }
@@ -134,7 +149,7 @@ function createFileImports({ dataDir, pick, extract, request }) {
     }
   }
 
-  return { pickFiles, importFiles, schedule }
+  return { pickFiles, acceptFiles, importFiles, schedule }
 }
 
 module.exports = { createFileImports, FILE_EXTENSIONS }

@@ -4,7 +4,7 @@ import { errorMessage, request } from './api'
 import type { Notebook, Source } from './types'
 import './source-library.css'
 
-export const sourceKind = { text: '文本', pdf: 'PDF', markdown: 'Markdown', web: '网页', document: '文档' }
+export const sourceKind = { text: '文本', pdf: 'PDF', markdown: 'Markdown', web: '网页', document: '文档', audio: '音频转录' }
 export type LibraryAction = 'edit' | 'link' | 'delete' | 'reprocess'
 const PAGE_SIZE = 30
 

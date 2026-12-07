@@ -2,11 +2,12 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import {
   Archive, ArrowUp, BookOpen, BookMarked, Check, CheckCircle2, ChevronDown, ChevronRight,
   Circle, Copy, Download, FileText, FolderOpen, Globe, Layers, Link2, ListChecks, Loader2,
-  MessageSquare, Notebook as NotebookIcon, Pencil, Plus, Search, Settings2, Sparkles,
-  Trash2, Upload, X, AlertCircle, RotateCw, KeyRound, Save,
+  MessageSquare, Monitor, Moon, Notebook as NotebookIcon, Pencil, Plus, Radio, Search, Settings2, Sparkles,
+  Sun, Trash2, Upload, X, AlertCircle, RotateCw, KeyRound, Save,
 } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { PdfViewer } from './PdfViewer'
+import { PodcastStudio } from './PodcastStudio'
+import { RichMarkdown } from './RichMarkdown'
 import { errorMessage, nativeBridge, request } from './api'
 import { advanceJob, isPendingJob, jobName, jobStatus } from './job-status'
 import { SourceChat } from './SourceChat'
@@ -37,7 +38,9 @@ type ModalState =
   | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId?: string }; libraryResult?: boolean }
   | { type: 'search' }
   | { type: 'template' }
-  | { type: 'confirm'; title: string; description: string; confirmLabel?: string; action: () => Promise<void> }
+  | { type: 'session-rename'; session: Session }
+  | { type: 'podcast' }
+  | { type: 'confirm'; title: string; description: string; confirmLabel?: string; danger?: boolean; action: () => Promise<void> }
   | null
 type Toast = { message: string; error?: boolean }
 const formatDate = (value: string) => new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(new Date(value))
@@ -102,19 +105,31 @@ function Modal({ title, subtitle, children, onClose, wide = false, locked = fals
 }
 
 function Markdown<C extends Citation | SourceExcerptCitation = Citation>({ children, citations = [], onCitation }: { children: string; citations?: C[]; onCitation?: (c: C) => void }) {
-  const labels = new Set(citations.map(c => c.label))
-  const markdown = children.split(/(```[\s\S]*?```|`[^`]*`)/g).map((part, i) => i % 2 ? part : part.replace(/\[(\d+)\](?!\()/g, (match, n: string) => labels.has(Number(n)) ? `[${n}](#citation-${n})` : match)).join('')
-  return <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-    a: ({ href, children: linkChildren }) => {
-      const citation = citations.find(c => href === `#citation-${c.label}`)
-      if (citation) return <button className="inline-citation" onClick={() => onCitation?.(citation)} aria-label={`查看引用 ${citation.label}：${citationTitle(citation)}`}>{linkChildren}</button>
-      return <a href={href} target="_blank" rel="noopener noreferrer">{linkChildren}</a>
-    },
-    img: ({ alt }) => <span className="image-placeholder">[图片：{alt || '未载入外部图片'}]</span>,
-  }}>{markdown}</ReactMarkdown></div>
+  return <RichMarkdown citations={citations} onCitation={onCitation} citationTitle={citationTitle}>{children}</RichMarkdown>
 }
 
+type ThemeMode = 'system' | 'light' | 'dark'
+const nextTheme = (mode: ThemeMode): ThemeMode => mode === 'system' ? 'dark' : mode === 'dark' ? 'light' : 'system'
+const themeLabel: Record<ThemeMode, string> = { system: '外观：跟随系统', light: '外观：浅色模式', dark: '外观：深色模式' }
+
 export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem('on-theme')
+      return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system'
+    } catch { return 'system' }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('on-theme', theme) } catch { /* ignore */ }
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const effective = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme
+      document.documentElement.dataset.theme = effective
+    }
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [theme])
   const [notebooks, setNotebooks] = useState<Notebook[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [library, setLibrary] = useState<{ kind: 'sources'; target?: string } | { kind: 'search' } | null>(null)
@@ -397,7 +412,39 @@ export default function App() {
     try {
       const imported = await nativeBridge().importNotebook()
       if (!imported) return
-      setNotebooks(await request<Notebook[]>('GET', '/api/notebooks')); setActiveId(imported.id); setShowArchived(false); notify('笔记本已导入。')
+      const [books, nextProviders] = await Promise.all([
+        request<Notebook[]>('GET', '/api/notebooks'),
+        request<Provider[]>('GET', '/api/providers'),
+      ])
+      setNotebooks(books)
+      setProviders(nextProviders)
+      setActiveId(imported.id)
+      setShowArchived(imported.archived)
+      setLibrary(null)
+      const embedding = nextProviders.find(item => item.is_default) ?? nextProviders[0]
+      const canIndex = Boolean(embedding?.embedding_model.trim() && embedding.kind !== 'anthropic')
+      const keyReady = embedding?.kind === 'ollama' || embedding?.has_key === true
+      if (imported.source_count > 0 && canIndex && keyReady) {
+        setModal({
+          type: 'confirm',
+          title: '重建语义索引？',
+          confirmLabel: '开始重建',
+          danger: false,
+          description: `「${imported.name}」已导入。备份不含向量。现在可以用「${embedding?.name}」的向量模型重建全库索引；资料、洞见和笔记会发送到该服务。`,
+          action: async () => {
+            await request('POST', '/api/search/index', {})
+            setLibrary({ kind: 'search' })
+            notify('已开始重建向量索引。进度可在全库搜索中查看。')
+          },
+        })
+      } else if (imported.source_count > 0 && canIndex) {
+        setModal({ type: 'provider' })
+        notify(`「${imported.name}」已导入。默认连接还没有 API 密钥，填好后可在全库搜索中重建索引。`)
+      } else {
+        notify(imported.source_count > 0
+          ? '笔记本已导入。备份不含向量和 API 密钥；配置向量模型后可在全库搜索中重建索引。'
+          : '笔记本已导入。')
+      }
     } catch (error) { notify(errorMessage(error), true) }
   }
   async function exportNotebook() {
@@ -441,9 +488,10 @@ export default function App() {
         <button className={`sidebar-action ${showArchived ? 'active' : ''}`} onClick={() => setShowArchived(v => !v)}><Archive size={17} /><span>{showArchived ? '返回我的笔记本' : '已归档'}</span></button>
         <button className="sidebar-action" onClick={() => void importNotebook()} disabled={Boolean(fatal) || booting}><Upload size={17} /><span>导入笔记本</span></button>
         <button className="sidebar-action" aria-label="管理分析模板" title="管理分析模板" onClick={() => setModal({ type: 'template' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>管理分析模板</span></button>
+        <button className="sidebar-action" aria-label="播客提纲" title="播客提纲" onClick={() => setModal({ type: 'podcast' })} disabled={Boolean(fatal) || booting || !activeId}><Radio size={17} /><span>播客提纲</span></button>
         <button className="sidebar-action" aria-label="模型与设置" title="模型与设置" onClick={() => setModal({ type: 'provider' })} disabled={Boolean(fatal) || booting}><Settings2 size={17} /><span>模型与设置</span>{providers.length > 0 && <span className="tiny-status" />}</button>
         <button className="sidebar-action" aria-label="导入记录" title="导入记录" onClick={() => setModal({ type: 'import-history' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>导入记录</span>{importActivity.jobs.some(isPendingJob) && <span className="tiny-status" />}</button>
-        <div className="local-status"><span className={`status-dot ${fatal ? 'offline' : ''}`} /><span>{fatal ? '服务未连接' : '本机工作区'}</span><small>v{runtime?.version || '0.1.0'}</small></div>
+        <div className="local-status"><span className={`status-dot ${fatal ? 'offline' : ''}`} /><span>{fatal ? '服务未连接' : '本机工作区'}</span><small>v{runtime?.version || '0.1.0'}</small><button type="button" className="icon-button mini theme-toggle" aria-label={themeLabel[theme]} title={`${themeLabel[theme]}（点击切换）`} onClick={() => setTheme(nextTheme)}>{theme === 'dark' ? <Moon size={13} /> : theme === 'light' ? <Sun size={13} /> : <Monitor size={13} />}</button></div>
       </div>
     </aside>
 
@@ -479,7 +527,13 @@ export default function App() {
                     </section>
 
                     <section className="chat-pane pane" aria-label="对话">
-                      <div className="pane-heading chat-heading"><h2><MessageSquare size={16} />对话</h2><div className="chat-session-controls"><label className="session-select"><span className="sr-only">选择对话</span><select aria-label="选择对话" value={sessionId || ''} disabled={isSending} onChange={e => void loadSession(e.target.value || null)}><option value="">新的对话</option>{workspace.sessions.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select><ChevronDown size={12} /></label><button className="icon-button small" aria-label="新建对话" title="新建对话" disabled={isSending} onClick={() => void loadSession(null)}><Plus size={17} /></button></div></div>
+                      <div className="pane-heading chat-heading"><h2><MessageSquare size={16} />对话</h2><div className="chat-session-controls"><label className="session-select"><span className="sr-only">选择对话</span><select aria-label="选择对话" value={sessionId || ''} disabled={isSending} onChange={e => void loadSession(e.target.value || null)}><option value="">新的对话</option>{workspace.sessions.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}</select><ChevronDown size={12} /></label>{(() => {
+                        const activeSession = sessionId ? workspace.sessions.find(s => s.id === sessionId) : undefined
+                        return activeSession ? <>
+                          <button className="icon-button small" aria-label="重命名对话" title="重命名对话" disabled={isSending} onClick={() => setModal({ type: 'session-rename', session: activeSession })}><Pencil size={14} /></button>
+                          <button className="icon-button small" aria-label="删除当前对话" title="删除当前对话" disabled={isSending} onClick={() => setModal({ type: 'confirm', title: '删除这段对话？', description: `“${activeSession.title}”中的消息记录将删除，已保存为笔记的摘录保留。`, action: async () => { await request('DELETE', `/api/sessions/${activeSession.id}`); await loadSession(null); await refreshWorkspace(); notify('对话已删除。') } })}><Trash2 size={14} /></button>
+                        </> : null
+                      })()}<button className="icon-button small" aria-label="新建对话" title="新建对话" disabled={isSending} onClick={() => void loadSession(null)}><Plus size={17} /></button></div></div>
                       <div className="chat-thread" aria-live="polite">
                         {chatLoading ? <div className="chat-loading"><Spinner label="载入对话…" /></div> : !messages.length && !localPending ? <div className="chat-welcome">
                           <div className="research-symbol"><Sparkles size={28} strokeWidth={1.4} /></div><p className="eyebrow">与资料一起思考</p><h2>{hasEvidence ? '从一个问题开始探索' : '让研究更进一步'}</h2>
@@ -538,7 +592,14 @@ export default function App() {
     </main>
 
     {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}<span>{toast.message}</span><button className="icon-button mini" aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}
-    {modal?.type === 'notebook' && <NotebookDialog notebook={modal.notebook} onClose={closeModal} onSaved={async notebook => { setNotebooks(await request<Notebook[]>('GET', '/api/notebooks')); setActiveId(notebook.id); setShowArchived(notebook.archived); if (activeRef.current === notebook.id) await refreshWorkspace(notebook.id); closeModal() }} onDelete={notebook => setModal({ type: 'confirm', title: '删除这本笔记本？', description: `“${notebook.name}”的笔记和对话将删除。资料原文和其他笔记本中的关联保留。此操作无法撤销。`, action: async () => { await request('DELETE', `/api/notebooks/${notebook.id}`); const list = await request<Notebook[]>('GET', '/api/notebooks'); setNotebooks(list); setActiveId(list.find(n => !n.archived)?.id || null); notify('笔记本已删除。') } })} />}
+    {modal?.type === 'notebook' && <NotebookDialog notebook={modal.notebook} onClose={closeModal} onSaved={async notebook => { setNotebooks(await request<Notebook[]>('GET', '/api/notebooks')); setActiveId(notebook.id); setShowArchived(notebook.archived); if (activeRef.current === notebook.id) await refreshWorkspace(notebook.id); closeModal() }} onDelete={async notebook => {
+      let summary = `“${notebook.name}”的笔记和对话将删除。资料原文和其他笔记本中的关联保留。此操作无法撤销。`
+      try {
+        const preview = await request<{ note_count: number; session_count: number; exclusive_source_count: number; shared_source_count: number }>('GET', `/api/notebooks/${notebook.id}/delete-preview`)
+        summary = `将删除“${notebook.name}”中的 ${preview.note_count} 条笔记与 ${preview.session_count} 段对话。关联的 ${preview.exclusive_source_count} 份独占资料将保留在全局资料库，${preview.shared_source_count} 份共享资料在其他笔记本中的关联不受影响。此操作无法撤销。`
+      } catch { /* fallback summary */ }
+      setModal({ type: 'confirm', title: '删除这本笔记本？', description: summary, action: async () => { await request('DELETE', `/api/notebooks/${notebook.id}`); const list = await request<Notebook[]>('GET', '/api/notebooks'); setNotebooks(list); setActiveId(list.find(n => !n.archived)?.id || null); notify('笔记本已删除。') } })
+    }} />}
     {modal?.type === 'import' && <Modal title="添加研究资料" subtitle="添加文件、网页或文字，选择要关联的笔记本和处理选项。" onClose={closeModal}>
       <ImportWizard notebooks={notebooks} notebookId={library ? libraryTarget : activeId ?? undefined} templates={templates} providers={providers}
         mode={embeddingMode} activity={importActivity} onClose={closeModal} onOpen={openImportedSource} />
@@ -572,11 +633,15 @@ export default function App() {
     {modal?.type === 'template' && <TemplateDialog templates={templates} providers={providers} onClose={closeModal}
       onSaved={item => setTemplates(items => items.some(t => t.id === item.id) ? items.map(t => t.id === item.id ? item : t) : [...items, item])}
       onDeleted={id => setTemplates(items => items.filter(t => t.id !== id))} />}
-    {modal?.type === 'confirm' && <ConfirmDialog title={modal.title} description={modal.description} confirmLabel={modal.confirmLabel} action={modal.action} onClose={closeModal} />}
+    {modal?.type === 'session-rename' && <SessionRenameDialog session={modal.session} onClose={closeModal} onSaved={async () => { await refreshWorkspace(); closeModal(); notify('对话标题已更新。') }} />}
+    {modal?.type === 'podcast' && activeId && <Modal title="播客提纲" subtitle="先生成可核对的讨论提纲，音频合成仍在后续版本。" onClose={closeModal} wide>
+      <PodcastStudio notebookId={activeId} notebookName={notebooks.find(book => book.id === activeId)?.name || '当前笔记本'} />
+    </Modal>}
+    {modal?.type === 'confirm' && <ConfirmDialog title={modal.title} description={modal.description} confirmLabel={modal.confirmLabel} danger={modal.danger} action={modal.action} onClose={closeModal} />}
   </div>
 }
 
-function NotebookDialog({ notebook, onClose, onSaved, onDelete }: { notebook?: Notebook; onClose: () => void; onSaved: (n: Notebook) => Promise<void>; onDelete: (n: Notebook) => void }) {
+function NotebookDialog({ notebook, onClose, onSaved, onDelete }: { notebook?: Notebook; onClose: () => void; onSaved: (n: Notebook) => Promise<void>; onDelete: (n: Notebook) => void | Promise<void> }) {
   const [name, setName] = useState(notebook?.name || '')
   const [description, setDescription] = useState(notebook?.description || '')
   const [archived, setArchived] = useState(notebook?.archived || false)
@@ -675,8 +740,31 @@ function ProviderDialog({ providers, runtime, onClose, onSaved, importSettings }
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [deleteConfirm, setDeleteConfirm] = useState(false)
   const existing = providers.find(p => p.id === form.id)
   const field = <K extends keyof ProviderForm>(key: K, value: ProviderForm[K]) => setForm(old => ({ ...old, [key]: value }))
+  const [catalog, setCatalog] = useState<{ chat_models: string[]; embedding_models: string[] }>({ chat_models: [], embedding_models: [] })
   function chooseKind(kind: Provider['kind']) {
-    setForm(old => ({ ...old, kind, name: kind === 'openai' ? 'OpenAI 兼容服务' : kind === 'anthropic' ? 'Anthropic' : '本地 Ollama', base_url: kind === 'openai' ? 'https://api.openai.com/v1' : kind === 'anthropic' ? 'https://api.anthropic.com' : 'http://127.0.0.1:11434', chat_model: '', embedding_model: '', api_key: '', source_chat_context_tokens: null }))
+    const preset = {
+      openai: { name: 'OpenAI 兼容服务', base_url: 'https://api.openai.com/v1' },
+      anthropic: { name: 'Anthropic', base_url: 'https://api.anthropic.com' },
+      ollama: { name: '本地 Ollama', base_url: 'http://127.0.0.1:11434' },
+      gemini: { name: 'Google Gemini', base_url: 'https://generativelanguage.googleapis.com/v1beta' },
+    }[kind]
+    setCatalog({ chat_models: [], embedding_models: [] })
+    setForm(old => ({ ...old, kind, ...preset, chat_model: '', embedding_model: '', api_key: '', source_chat_context_tokens: null }))
+  }
+  async function probe(action: 'test' | 'models') {
+    setBusy(true); setError(''); setSuccess('')
+    try {
+      const body = { kind: form.kind, base_url: form.base_url.trim(), chat_model: form.chat_model.trim(), ...(form.api_key.trim() ? { api_key: form.api_key.trim() } : form.id ? { id: form.id } : {}) }
+      if (action === 'test') {
+        const result = await request<{ message: string }>('POST', '/api/providers/test', body)
+        setSuccess(result.message)
+      } else {
+        const found = await request<{ chat_models: string[]; embedding_models: string[] }>('POST', '/api/providers/models', body)
+        setCatalog(found)
+        setForm(old => ({ ...old, chat_model: old.chat_model || found.chat_models[0] || '', embedding_model: old.embedding_model || found.embedding_models[0] || '' }))
+        setSuccess(`已发现 ${found.chat_models.length} 个对话模型和 ${found.embedding_models.length} 个向量模型。`)
+      }
+    } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setSuccess('')
@@ -693,9 +781,35 @@ function ProviderDialog({ providers, runtime, onClose, onSaved, importSettings }
     try { await request('DELETE', `/api/providers/${form.id}`); await onSaved(); setForm(emptyProvider()); setDeleteConfirm(false); setSuccess('模型配置已删除。') }
     catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
-  return <Modal title="模型与设置" subtitle="选择适合这次研究的模型，或连接你自己的本地服务。" onClose={onClose} wide locked={busy}><div className="provider-layout"><aside className="provider-list"><div className="section-eyebrow">已配置的连接</div>{providers.map(provider => <button key={provider.id} className={provider.id === form.id ? 'active' : ''} onClick={() => { setForm({ ...provider, api_key: '' }); setError(''); setSuccess(''); setDeleteConfirm(false) }} disabled={busy}><span className="provider-avatar">{provider.kind === 'ollama' ? 'O' : provider.kind === 'anthropic' ? 'A' : 'AI'}</span><span><strong>{provider.name}</strong><small>{provider.is_default ? '默认连接' : provider.kind}</small></span></button>)}<button className="new-provider" onClick={() => { setForm({ ...emptyProvider(), is_default: !providers.length }); setError(''); setSuccess(''); setDeleteConfirm(false) }} disabled={busy}><Plus size={16} />添加连接</button></aside><form className="provider-form form" onSubmit={submit}><div className="form-two-columns"><label>连接名称<input required value={form.name} onChange={e => field('name', e.target.value)} placeholder="我的模型服务" /></label><label>服务类型<select value={form.kind} onChange={e => chooseKind(e.target.value as Provider['kind'])}><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option><option value="ollama">Ollama</option></select></label></div><label>服务地址<input required type="url" value={form.base_url} onChange={e => field('base_url', e.target.value)} spellCheck={false} /></label><label>API 密钥<span className="optional">{existing?.has_key ? '已配置，留空保留' : form.kind === 'ollama' ? '本地服务可留空' : ''}</span><input type="password" autoComplete="new-password" value={form.api_key} onChange={e => field('api_key', e.target.value)} placeholder={existing?.has_key ? '留空以保留现有密钥' : '输入服务提供商的 API 密钥'} /></label><div className="key-storage-note"><KeyRound size={14} /><span>{runtime?.key_storage === 'encrypted' ? '密钥由系统加密后保存在当前设备。' : '当前环境未启用系统加密，密钥只保留到应用退出。'}</span></div><div className="form-two-columns"><label>对话模型<input required value={form.chat_model} onChange={e => field('chat_model', e.target.value)} placeholder="填写准确的模型名称" spellCheck={false} /></label><label>向量模型<span className="optional">选填</span><input value={form.embedding_model} onChange={e => field('embedding_model', e.target.value)} placeholder={form.kind === 'anthropic' ? '该服务不提供向量模型' : '用于语义检索的模型'} spellCheck={false} /></label></div><p className="form-hint">向量模型用于语义索引。未配置时仍可使用文本检索；更换向量模型后需要重新建立索引。</p>
-    <label>单资料对话模型窗口（token）<span className="optional">选填</span><input type="number" min={2048} max={1048576} step={1} value={form.source_chat_context_tokens ?? ''} placeholder={form.kind === 'ollama' ? '4096（默认）' : '8192（默认）'} onChange={e => field('source_chat_context_tokens', e.target.value === '' ? null : e.target.valueAsNumber)} /></label>
-    <p className="form-hint">按模型实际窗口填写；仅影响单资料对话。较长原文会截断并提示。</p><label className="check-label"><input type="checkbox" checked={form.is_default} onChange={e => field('is_default', e.target.checked)} />作为默认模型连接</label><p className="form-hint privacy-hint">选择云端模型时，回答所需的资料片段会发送到对应的模型服务。</p>{error && <ErrorBox>{error}</ErrorBox>}{success && <p className="success-message"><CheckCircle2 size={15} />{success}</p>}<div className="modal-actions">{form.id && <button type="button" className="text-button danger" disabled={busy} onClick={() => void remove()}><Trash2 size={14} />{deleteConfirm ? '再次点击确认删除' : '删除连接'}</button>}<span className="flex-spacer" /><button className="button primary" disabled={busy}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存配置</>}</button></div></form></div>{importSettings}</Modal>
+  return <Modal title="模型与设置" subtitle="选择适合这次研究的模型，或连接你自己的本地服务。" onClose={onClose} wide locked={busy}><div className="provider-layout"><aside className="provider-list"><div className="section-eyebrow">已配置的连接</div>{providers.map(provider => <button key={provider.id} className={provider.id === form.id ? 'active' : ''} onClick={() => { setForm({ ...provider, api_key: '' }); setError(''); setSuccess(''); setDeleteConfirm(false) }} disabled={busy}><span className="provider-avatar">{provider.kind === 'ollama' ? 'O' : provider.kind === 'anthropic' ? 'A' : provider.kind === 'gemini' ? 'G' : 'AI'}</span><span><strong>{provider.name}</strong><small>{provider.is_default ? '默认连接' : provider.kind}</small></span></button>)}<button className="new-provider" onClick={() => { setForm({ ...emptyProvider(), is_default: !providers.length }); setError(''); setSuccess(''); setDeleteConfirm(false) }} disabled={busy}><Plus size={16} />添加连接</button></aside><form className="provider-form form" onSubmit={submit}><div className="form-two-columns"><label>连接名称<input required value={form.name} onChange={e => field('name', e.target.value)} placeholder="我的模型服务" /></label><label>服务类型<select value={form.kind} onChange={e => chooseKind(e.target.value as Provider['kind'])}><option value="openai">OpenAI 兼容</option><option value="gemini">Google Gemini</option><option value="anthropic">Anthropic</option><option value="ollama">Ollama</option></select></label></div><label>服务地址<input required type="url" value={form.base_url} onChange={e => field('base_url', e.target.value)} spellCheck={false} /></label><label>API 密钥<span className="optional">{existing?.has_key ? '已配置，留空保留' : form.kind === 'ollama' ? '本地服务可留空' : ''}</span><input type="password" autoComplete="new-password" value={form.api_key} onChange={e => field('api_key', e.target.value)} placeholder={existing?.has_key ? '留空以保留现有密钥' : '输入服务提供商的 API 密钥'} /></label><div className="key-storage-note"><KeyRound size={14} /><span>{runtime?.key_storage === 'encrypted' ? '密钥由系统加密后保存在当前设备。' : '当前环境未启用系统加密，密钥只保留到应用退出。'}</span></div><div className="form-two-columns"><label>对话模型<input required list="chat-model-options" value={form.chat_model} onChange={e => field('chat_model', e.target.value)} placeholder="填写或从发现列表选择" spellCheck={false} /></label><label>向量模型<span className="optional">选填</span><input list="embed-model-options" value={form.embedding_model} onChange={e => field('embedding_model', e.target.value)} placeholder={form.kind === 'anthropic' ? '该服务不提供向量模型' : '用于语义检索的模型'} spellCheck={false} /></label></div><datalist id="chat-model-options">{catalog.chat_models.map(model => <option key={model} value={model} />)}</datalist><datalist id="embed-model-options">{catalog.embedding_models.map(model => <option key={model} value={model} />)}</datalist><p className="form-hint">向量模型用于语义索引。未配置时仍可使用文本检索；更换向量模型后需要重新建立索引。</p>
+    <label>模型上下文窗口（token）<span className="optional">选填</span><input type="number" min={2048} max={1048576} step={1} value={form.source_chat_context_tokens ?? ''} placeholder={form.kind === 'ollama' ? '4096（默认）' : '8192（默认）'} onChange={e => field('source_chat_context_tokens', e.target.value === '' ? null : e.target.valueAsNumber)} /></label>
+    <p className="form-hint">按模型实际窗口填写；同时控制笔记本对话与单资料对话的上下文预算。</p><label className="check-label"><input type="checkbox" checked={form.is_default} onChange={e => field('is_default', e.target.checked)} />作为默认模型连接</label><p className="form-hint privacy-hint">选择云端模型时，回答所需的资料片段会发送到对应的模型服务。</p>{error && <ErrorBox>{error}</ErrorBox>}{success && <p className="success-message"><CheckCircle2 size={15} />{success}</p>}<div className="modal-actions">{form.id && <button type="button" className="text-button danger" disabled={busy} onClick={() => void remove()}><Trash2 size={14} />{deleteConfirm ? '再次点击确认删除' : '删除连接'}</button>}<span className="flex-spacer" /><button type="button" className="button secondary" disabled={busy || !form.base_url.trim()} onClick={() => void probe('test')}>测试连接</button><button type="button" className="button secondary" disabled={busy || !form.base_url.trim()} onClick={() => void probe('models')}>发现模型</button><button className="button primary" disabled={busy}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存配置</>}</button></div></form></div><CredentialDecrypt />{importSettings}</Modal>
+}
+
+function CredentialDecrypt() {
+  const [passphrase, setPassphrase] = useState('')
+  const [token, setToken] = useState('')
+  const [plain, setPlain] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true); setError(''); setPlain('')
+    try {
+      const result = await request<{ values: string[] }>('POST', '/api/credentials/decrypt', { passphrase, values: [token.trim()] })
+      setPlain(result.values[0] || '')
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+  return <form className="form import-settings" onSubmit={submit}>
+    <p className="section-eyebrow">解密原版凭据</p>
+    <label>口令<input type="password" autoComplete="new-password" value={passphrase} onChange={event => setPassphrase(event.target.value)} /></label>
+    <label>加密内容<textarea rows={3} value={token} onChange={event => setToken(event.target.value)} placeholder="pbkdf2v1:… 或旧版 Fernet 文本" /></label>
+    <button className="button secondary" disabled={busy || !passphrase || !token.trim()}>{busy ? '正在解密…' : '解密'}</button>
+    {error && <p role="alert">{error}</p>}
+    {plain && <p role="status">已解密。请立即复制到模型密钥栏，应用不会保存这次结果。</p>}
+    {plain && <textarea readOnly rows={2} value={plain} aria-label="解密结果" />}
+  </form>
 }
 
 function SourceSnapshot({ citation }: { citation: SourceCitation }) {
@@ -706,15 +820,17 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
   sourceId: string; citation?: SourceCitation; chunkId?: string; initialInsightId?: string; onClose: () => void; notebookId?: string;
   providers: Provider[]; templates: Transformation[]; insightJob?: Job; onWorkspaceChange: (notebookId: string) => Promise<void>; onInsightJobChanged: (job: Job) => void; onInsightNoteSaved: (note: Note) => void
 }) {
-  const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'insights' | 'chat'>(initialInsightId ? 'insights' : 'chunks')
+  const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'insights' | 'chat'>(initialInsightId ? 'insights' : 'chunks')
   const [chatOpened, setChatOpened] = useState(false)
   const [focusedInsight, setFocusedInsight] = useState(initialInsightId)
   const focusId = chunkId || citation?.chunk_id
+  const initialPdfPage = citation?.page ?? detail?.chunks.find(c => c.id === focusId)?.page ?? 1
   useEffect(() => { let cancel = false; request<SourceDetail>('GET', `/api/sources/${sourceId}`).then(data => { if (!cancel) setDetail(data) }).catch(e => { if (!cancel) setError(errorMessage(e)) }); return () => { cancel = true } }, [sourceId])
   useEffect(() => { if (detail && focusId && view === 'chunks') document.getElementById(`reader-${focusId}`)?.scrollIntoView({ block: 'center' }) }, [detail, focusId, view])
-  return <Modal title={detail?.source.title || '查看资料'} subtitle={detail ? `${sourceKind[detail.source.kind]} · ${detail.chunks.length} 个片段 · 提取文本` : '正在读取资料…'} onClose={onClose} wide><div className="source-reader">{error && <ErrorBox>{error}</ErrorBox>}{!detail && !error && <div className="reader-loading"><Spinner label="读取原文…" /></div>}{detail && <>
+  return <Modal title={detail?.source.title || '查看资料'} subtitle={detail ? `${sourceKind[detail.source.kind]} · ${detail.chunks.length} 个片段 · ${view === 'pdf' ? 'PDF 原版页面' : '提取文本'}` : '正在读取资料…'} onClose={onClose} wide><div className="source-reader">{error && <ErrorBox>{error}</ErrorBox>}{!detail && !error && <div className="reader-loading"><Spinner label="读取原文…" /></div>}{detail && <>
     {citation && <><SourceSnapshot citation={citation} />{!detail.chunks.some(c => c.id === citation.chunk_id && c.content_hash === citation.content_hash) && <p className="citation-warning">当前资料版本与引用快照不一致。以上保留的是回答生成时的证据。</p>}</>}
-    <div className="reader-toolbar"><span>{view === 'insights' ? '资料洞见' : view === 'chat' ? '单资料对话' : '原文内容'}</span><div className="segmented">
+    <div className="reader-toolbar"><span>{view === 'insights' ? '资料洞见' : view === 'chat' ? '单资料对话' : view === 'pdf' ? 'PDF 原版阅读' : '原文内容'}</span><div className="segmented">
+      {detail.source.kind === 'pdf' && <button aria-pressed={view === 'pdf'} className={view === 'pdf' ? 'active' : ''} onClick={() => setView('pdf')}>PDF 页面</button>}
       <button aria-pressed={view === 'chunks'} className={view === 'chunks' ? 'active' : ''} onClick={() => setView('chunks')}>分段</button>
       <button aria-pressed={view === 'full'} className={view === 'full' ? 'active' : ''} onClick={() => setView('full')}>全文</button>
       <button aria-pressed={view === 'insights'} className={view === 'insights' ? 'active' : ''} onClick={() => setView('insights')}>洞见</button>
@@ -723,8 +839,9 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
     {chatOpened && notebookId && <div className="reader-content" hidden={view !== 'chat'}><SourceChat key={`${notebookId}:${sourceId}`} notebookId={notebookId} sourceId={sourceId} providers={providers}
       renderAnswer={(turn, open) => <Markdown citations={turn.citations} onCitation={open}>{turn.answer}</Markdown>}
       hasLiveExcerpt={text => detail.content.startsWith(text)}
-      openOriginal={item => { if (item.kind === 'insight' && item.insight_id) { setFocusedInsight(item.insight_id); setView('insights') } else { setView('full') } }} /></div>}
-    {view === 'chat' && notebookId ? null : view === 'insights' && notebookId ? <SourceInsights key={`${notebookId}:${focusedInsight ?? ''}`} notebookId={notebookId} sourceId={sourceId} initialInsightId={focusedInsight} providers={providers} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
+      openOriginal={item => { if (item.kind === 'insight' && item.insight_id) { setFocusedInsight(item.insight_id); setView('insights') } else { setView(detail.source.kind === 'pdf' ? 'pdf' : 'full') } }} /></div>}
+    {view === 'chat' && notebookId ? null : view === 'pdf' && detail.source.kind === 'pdf' ? <div className="reader-content"><PdfViewer sourceId={sourceId} initialPage={initialPdfPage} /></div>
+      : view === 'insights' && notebookId ? <SourceInsights key={`${notebookId}:${focusedInsight ?? ''}`} notebookId={notebookId} sourceId={sourceId} initialInsightId={focusedInsight} providers={providers} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'insights' ? <LibraryInsights sourceId={sourceId} insightId={focusedInsight} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : <div className="reader-content">{view === 'full' ? <div className="source-full-text">{detail.content}</div> : detail.chunks.map(chunk => <section className={`reader-chunk ${chunk.id === focusId ? 'highlighted' : ''}`} id={`reader-${chunk.id}`} key={chunk.id}><div className="chunk-label"><span>{chunk.page !== null ? `第 ${chunk.page} 页` : '文本资料'}</span><small>片段 {chunk.ordinal + 1}</small></div><p>{chunk.content}</p></section>)}</div>}
   </>}{!detail && citation && <SourceSnapshot citation={citation} />}</div></Modal>
@@ -780,8 +897,30 @@ function TemplateDialog({ templates, providers, onClose, onSaved, onDeleted }: {
   </Modal>
 }
 
-function ConfirmDialog({ title, description, confirmLabel = '确认删除', action, onClose }: { title: string; description: string; confirmLabel?: string; action: () => Promise<void>; onClose: () => void }) {
+function SessionRenameDialog({ session, onClose, onSaved }: { session: Session; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [title, setTitle] = useState(session.title)
+  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!title.trim()) return
+    setBusy(true); setError('')
+    try {
+      await request<Session>('PATCH', `/api/sessions/${session.id}`, { title: title.trim() })
+      await onSaved()
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+  return <Modal title="重命名对话" subtitle="给这段研究对话起一个清晰的标题。" onClose={onClose} locked={busy}>
+    <form className="modal-body form" onSubmit={submit}>
+      <label>对话标题<input autoFocus required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} /></label>
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <div className="modal-actions"><span className="flex-spacer" /><button type="button" className="button secondary" disabled={busy} onClick={onClose}>取消</button><button className="button primary" disabled={busy || !title.trim()}>{busy ? <Spinner label="保存中" /> : '保存标题'}</button></div>
+    </form>
+  </Modal>
+}
+
+function ConfirmDialog({ title, description, confirmLabel = '确认删除', danger = true, action, onClose }: { title: string; description: string; confirmLabel?: string; danger?: boolean; action: () => Promise<void>; onClose: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   async function confirm() { setBusy(true); try { await action(); onClose() } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) } }
-  return <Modal title={title} onClose={onClose} locked={busy}><div className="modal-body"><p className="confirm-description">{description}</p>{error && <ErrorBox>{error}</ErrorBox>}<div className="modal-actions"><span className="flex-spacer" /><button className="button secondary" disabled={busy} onClick={onClose}>取消</button><button className="button destructive" disabled={busy} onClick={() => void confirm()}>{busy ? <Spinner label="处理中" /> : confirmLabel}</button></div></div></Modal>
+  return <Modal title={title} onClose={onClose} locked={busy}><div className="modal-body"><p className="confirm-description">{description}</p>{error && <ErrorBox>{error}</ErrorBox>}<div className="modal-actions"><span className="flex-spacer" /><button className="button secondary" disabled={busy} onClick={onClose}>取消</button><button className={danger ? 'button destructive' : 'button primary'} disabled={busy} onClick={() => void confirm()}>{busy ? <Spinner label="处理中" /> : confirmLabel}</button></div></div></Modal>
 }

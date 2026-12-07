@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS transformations(id TEXT PRIMARY KEY,name TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,kind TEXT NOT NULL,status TEXT NOT NULL,error TEXT,source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,notebook_id TEXT REFERENCES notebooks(id) ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS embeddings(chunk_id TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,fingerprint TEXT NOT NULL,dimensions INTEGER NOT NULL,vector TEXT NOT NULL,PRIMARY KEY(chunk_id,fingerprint));
 CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint);
+CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS speaker_profiles(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,role TEXT NOT NULL,voice TEXT NOT NULL,style TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS podcast_episodes(id TEXT PRIMARY KEY,notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,title TEXT NOT NULL,briefing TEXT NOT NULL,speaker_ids TEXT NOT NULL,outline TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'draft',audio_name TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(notebook_id,created_at);
 "#)?;
     let version: i64 = tx.query_row("SELECT version FROM schema_meta", [], |r| r.get(0))?;
     match version {
@@ -76,7 +80,24 @@ CREATE INDEX IF NOT EXISTS idx_embeddings_fingerprint ON embeddings(fingerprint)
         crate::record_index::migrate(&tx)?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
+    crate::podcast::seed(&tx)?;
     tx.commit()?;
+    Ok(())
+}
+
+pub fn get_setting(db: &Connection, key: &str) -> Result<Option<String>> {
+    Ok(db
+        .query_row("SELECT value FROM app_settings WHERE key=?1", [key], |r| {
+            r.get(0)
+        })
+        .optional()?)
+}
+
+pub fn set_setting(db: &Connection, key: &str, value: &str) -> Result<()> {
+    db.execute(
+        "INSERT INTO app_settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![key, value],
+    )?;
     Ok(())
 }
 

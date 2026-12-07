@@ -1,4 +1,5 @@
 use crate::{ApiError, Result, id, store::Page};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -69,11 +70,31 @@ pub fn chunk_pages(source_id: &str, title: &str, pages: &[Page]) -> Vec<Chunk> {
     result
 }
 fn cjk(c: char) -> bool {
-    matches!(c as u32,0x3400..=0x9FFF|0xF900..=0xFAFF|0x20000..=0x3134F)
+    matches!(
+        c as u32,
+        0x1100..=0x11FF
+            | 0x3040..=0x30FF
+            | 0x3130..=0x318F
+            | 0x31F0..=0x31FF
+            | 0x3400..=0x9FFF
+            | 0xAC00..=0xD7AF
+            | 0xF900..=0xFAFF
+            | 0x20000..=0x3134F
+    )
 }
-/// Unicode word tokens plus CJK unigrams and adjacent bigrams. No English-only FTS assumption.
+fn zh_stopword(c: char) -> bool {
+    matches!(
+        c,
+        '的' | '了' | '吗' | '呢' | '吧' | '啊' | '呀' | '着' | '过' | '是' | '在' | '有'
+            | '和' | '与' | '或' | '及' | '把' | '被' | '给' | '让' | '对' | '向' | '从'
+            | '到' | '为'
+    )
+}
+/// Unicode word tokens plus CJK/Kana/Hangul unigrams (excluding standalone Chinese function words)
+/// and adjacent bigrams. No English-only FTS assumption.
 pub fn tokens(text: &str) -> Vec<String> {
     let mut result = vec![];
+    let mut fallback_cjk = vec![];
     let mut word = String::new();
     let mut previous_cjk = None;
     let stop: [&str; 27] = [
@@ -90,11 +111,16 @@ pub fn tokens(text: &str) -> Vec<String> {
                     word.clear();
                 }
             }
-            result.push(c.to_string());
-            if let Some(previous) = previous_cjk {
-                result.push(format!("{previous}{c}"));
+            if zh_stopword(c) {
+                fallback_cjk.push(c.to_string());
+                previous_cjk = None;
+            } else {
+                result.push(c.to_string());
+                if let Some(previous) = previous_cjk {
+                    result.push(format!("{previous}{c}"));
+                }
+                previous_cjk = Some(c);
             }
-            previous_cjk = Some(c);
         } else if c.is_alphanumeric() || c == '_' {
             previous_cjk = None;
             word.push(c);
@@ -112,7 +138,49 @@ pub fn tokens(text: &str) -> Vec<String> {
     if !word.is_empty() && !stop.contains(&word.as_str()) {
         result.push(word);
     }
-    result
+    if result.is_empty() && !fallback_cjk.is_empty() {
+        fallback_cjk
+    } else {
+        result
+    }
+}
+
+const F32_VECTOR_PREFIX: &str = "f32b64:";
+
+pub fn encode_vector(values: &[f64]) -> Result<String> {
+    if values.is_empty() || values.iter().any(|v| !v.is_finite()) {
+        return Err(ApiError::provider("向量维度为空或包含非有限浮点数"));
+    }
+    let mut bytes = Vec::with_capacity(values.len() * 4);
+    for &value in values {
+        let f = value as f32;
+        if !f.is_finite() {
+            return Err(ApiError::provider("向量数值超出 f32 可表示范围"));
+        }
+        bytes.extend_from_slice(&f.to_le_bytes());
+    }
+    Ok(format!("{F32_VECTOR_PREFIX}{}", BASE64.encode(&bytes)))
+}
+
+pub fn decode_vector(raw: &str) -> Result<Vec<f64>> {
+    if let Some(encoded) = raw.strip_prefix(F32_VECTOR_PREFIX) {
+        let bytes = BASE64
+            .decode(encoded)
+            .map_err(|_| ApiError::validation("二进制向量编码无效"))?;
+        if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
+            return Err(ApiError::validation("二进制向量字节长度无效"));
+        }
+        let mut values = Vec::with_capacity(bytes.len() / 4);
+        for chunk in bytes.chunks_exact(4) {
+            let value = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as f64;
+            if !value.is_finite() {
+                return Err(ApiError::validation("二进制向量包含非有限浮点数"));
+            }
+            values.push(value);
+        }
+        return Ok(values);
+    }
+    Ok(serde_json::from_str::<Vec<f64>>(raw)?)
 }
 pub fn bm25(chunks: &[Chunk], query: &str, limit: usize) -> Vec<Chunk> {
     // Sum in a fixed order so floating-point ties stay stable across page requests.
@@ -210,19 +278,22 @@ pub fn fuse(sparse: Vec<Chunk>, mut dense: Vec<Chunk>, limit: usize) -> Vec<Chun
     result
 }
 pub fn context(chunks: &[Chunk]) -> Result<String> {
+    context_with_budget(chunks, CONTEXT_CHAR_BUDGET)
+}
+
+pub(crate) fn context_with_budget(chunks: &[Chunk], budget: usize) -> Result<String> {
     if chunks.is_empty() {
         return Err(ApiError::validation(
             "没有可用证据。请勾选资料或笔记，或改用「全文上下文」模式提问",
         ));
     }
-    let budget = CONTEXT_CHAR_BUDGET;
     let char_count: usize = chunks
         .iter()
         .map(|c| c.content.chars().count() + c.source_title.chars().count() + CONTEXT_ITEM_OVERHEAD)
         .sum();
     if char_count > budget {
         return Err(ApiError::validation(format!(
-            "所选上下文约 {char_count} 个字符，超过本版 {budget} 字符预算。请缩小资料范围或使用检索模式"
+            "所选上下文约 {char_count} 个字符，超过当前窗口 {budget} 字符预算。请缩小资料范围、调大模型上下文窗口或使用检索模式"
         )));
     }
     let mut output = String::new();

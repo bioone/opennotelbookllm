@@ -168,7 +168,7 @@ pub(crate) fn check_embedding_model(provider: &providers::ProviderSnapshot) -> R
     }
     if provider["kind"] == "anthropic" {
         return Err(ApiError::validation(
-            "Anthropic 不提供此 embedding 接口，请选择 OpenAI 兼容服务或 Ollama",
+            "Anthropic 不提供此 embedding 接口，请选择 OpenAI 兼容、Gemini 或 Ollama",
         ));
     }
     Ok(())
@@ -656,7 +656,7 @@ pub(crate) fn insert_embeddings(
             chunk.id,
             fingerprint,
             vector.len() as i64,
-            serde_json::to_string(&vector)?
+            crate::retrieval::encode_vector(&vector)?
         ])?;
     }
     Ok(())

@@ -1,4 +1,5 @@
 use crate::{ApiError, AppState, Result, retrieval};
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use std::net::{IpAddr, SocketAddr};
@@ -201,6 +202,51 @@ enum ChatResponse<'a> {
     Stream(Option<&'a Feed>),
 }
 
+fn gemini_api_key_header(secret: &str) -> Result<reqwest::header::HeaderValue> {
+    if secret.trim().is_empty() {
+        return Err(ApiError::validation("Google Gemini 需要配置有效的 API Key"));
+    }
+    let mut val = reqwest::header::HeaderValue::from_str(secret.trim())
+        .map_err(|_| ApiError::validation("API Key 包含无效的 HTTP 头字符"))?;
+    val.set_sensitive(true);
+    Ok(val)
+}
+
+fn gemini_model_path(model: &str) -> String {
+    format!("models/{}", model.trim().trim_start_matches("models/"))
+}
+
+fn gemini_contents(messages: &[Value]) -> Vec<Value> {
+    messages
+        .iter()
+        .map(|msg| {
+            let role = if msg["role"].as_str() == Some("assistant") {
+                "model"
+            } else {
+                "user"
+            };
+            json!({
+                "role": role,
+                "parts": [{ "text": text_content(&msg["content"]) }],
+            })
+        })
+        .collect()
+}
+
+fn gemini_response_text(response: &Value) -> String {
+    response["candidates"][0]["content"]["parts"]
+        .as_array()
+        .map(|parts| {
+            parts
+                .iter()
+                .filter(|part| part["thought"] != true)
+                .filter_map(|part| part["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("")
+        })
+        .unwrap_or_default()
+}
+
 async fn request_chat(
     state: &AppState,
     provider: &ProviderSnapshot,
@@ -221,6 +267,26 @@ async fn request_chat(
             .header("x-api-key", secret)
             .header("anthropic-version", "2023-06-01")
             .json(&json!({"model":model,"max_tokens":output_limit,"system":system,"messages":messages,"stream":stream})),
+        "gemini" => {
+            let model_path = gemini_model_path(model);
+            let suffix = if stream {
+                format!("{model_path}:streamGenerateContent?alt=sse")
+            } else {
+                format!("{model_path}:generateContent")
+            };
+            let mut body = json!({
+                "contents": gemini_contents(messages),
+                "generationConfig": { "maxOutputTokens": output_limit },
+            });
+            if !system.trim().is_empty() {
+                body["systemInstruction"] = json!({ "parts": [{ "text": system }] });
+            }
+            state
+                .client
+                .post(endpoint(provider, &suffix))
+                .header("x-goog-api-key", gemini_api_key_header(&secret)?)
+                .json(&body)
+        }
         "ollama" => {
             let mut conversation = vec![json!({"role":"system","content":system})];
             conversation.extend_from_slice(messages);
@@ -258,6 +324,7 @@ async fn request_chat(
     streaming::check_buffered(kind, &response)?;
     let content = match kind {
         "anthropic" => text_content(&response["content"]),
+        "gemini" => gemini_response_text(&response),
         "ollama" => text_content(&response["message"]["content"]),
         _ => text_content(&response["choices"][0]["message"]["content"]),
     };
@@ -273,7 +340,15 @@ async fn request_chat(
             "模型没有返回最终回答（可能仅返回了推理过程）；请重试或调整模型",
         ));
     }
-    Ok((clean, response.get("usage").cloned().unwrap_or(Value::Null)))
+    let usage = if kind == "gemini" && response["usageMetadata"].is_object() {
+        json!({
+            "prompt_tokens": response["usageMetadata"]["promptTokenCount"],
+            "completion_tokens": response["usageMetadata"]["candidatesTokenCount"],
+        })
+    } else {
+        response.get("usage").cloned().unwrap_or(Value::Null)
+    };
+    Ok((clean, usage))
 }
 pub async fn embed(
     state: &AppState,
@@ -299,13 +374,30 @@ pub async fn embed(
             }
             request
         }
+        "gemini" => {
+            let model_path = gemini_model_path(model);
+            let requests = texts
+                .iter()
+                .map(|text| {
+                    json!({
+                        "model": model_path,
+                        "content": { "parts": [{ "text": text }] },
+                    })
+                })
+                .collect::<Vec<_>>();
+            state
+                .client
+                .post(endpoint(provider, &format!("{model_path}:batchEmbedContents")))
+                .header("x-goog-api-key", gemini_api_key_header(&secret)?)
+                .json(&json!({ "requests": requests }))
+        }
         "ollama" => state
             .client
             .post(endpoint(provider, "api/embed"))
             .json(&json!({"model":model,"input":texts})),
         _ => {
             return Err(ApiError::validation(
-                "此提供商没有配置受支持的 embedding 接口；请选择 OpenAI 兼容服务或 Ollama",
+                "此提供商没有配置受支持的 embedding 接口；请选择 OpenAI 兼容、Gemini 或 Ollama",
             ));
         }
     };
@@ -315,6 +407,13 @@ pub async fn embed(
             .as_array()
             .cloned()
             .ok_or_else(|| ApiError::provider("embedding 响应缺少 embeddings 数组"))?
+    } else if kind == "gemini" {
+        response["embeddings"]
+            .as_array()
+            .ok_or_else(|| ApiError::provider("Gemini embedding 响应缺少 embeddings 数组"))?
+            .iter()
+            .map(|entry| entry["values"].clone())
+            .collect::<Vec<_>>()
     } else {
         let data = response["data"]
             .as_array()
@@ -365,6 +464,271 @@ pub async fn embed(
         return Err(ApiError::provider("embedding 向量维度不一致"));
     }
     Ok(result)
+}
+
+pub async fn synthesize_speech(
+    state: &AppState,
+    provider: &ProviderSnapshot,
+    text: &str,
+    voice: &str,
+) -> Result<Vec<u8>> {
+    if provider["kind"].as_str() != Some("openai") {
+        return Err(ApiError::validation(
+            "语音合成目前使用 OpenAI 兼容的 /audio/speech 接口，请把默认连接设为这类服务",
+        ));
+    }
+    let allowed = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"];
+    let voice = if allowed.contains(&voice) { voice } else { "alloy" };
+    let secret = provider.secret.clone();
+    let mut request = state.client.post(endpoint(provider, "audio/speech")).json(&json!({
+        "model": "tts-1",
+        "input": text,
+        "voice": voice,
+        "response_format": "mp3",
+    }));
+    if !secret.is_empty() {
+        request = request.bearer_auth(secret);
+    }
+    let response = request.send().await.map_err(transport_error)?;
+    check_status(&response)?;
+    let bytes = bounded_bytes(response, 8 * 1024 * 1024).await?;
+    if bytes.len() < 32 {
+        return Err(ApiError::provider("语音服务没有返回可播放的音频"));
+    }
+    Ok(bytes)
+}
+
+pub async fn transcribe_audio(
+    state: &AppState,
+    provider: &ProviderSnapshot,
+    wav_16k: &[u8],
+) -> Result<String> {
+    let kind = provider["kind"].as_str().unwrap_or_default();
+    let secret = provider.secret.clone();
+    let transcript = match kind {
+        "gemini" => {
+            let model = provider["chat_model"].as_str().unwrap_or_default();
+            if model.trim().is_empty() {
+                return Err(ApiError::validation("请先为 Gemini 连接配置支持音频的模型（如 gemini-2.5-flash）"));
+            }
+            let model_path = gemini_model_path(model);
+            let body = json!({
+                "contents": [{
+                    "role": "user",
+                    "parts": [
+                        { "inlineData": { "mimeType": "audio/wav", "data": BASE64.encode(wav_16k) } },
+                        { "text": "请逐字准确转录这段音频的全部语音内容，保留原有语言与标点符号，不要总结，只输出转录正文。" }
+                    ]
+                }],
+                "generationConfig": { "maxOutputTokens": 8192 }
+            });
+            let response = state
+                .client
+                .post(endpoint(provider, &format!("{model_path}:generateContent")))
+                .header("x-goog-api-key", gemini_api_key_header(&secret)?)
+                .json(&body)
+                .send()
+                .await
+                .map_err(transport_error)?;
+            let val = json_response(response).await?;
+            streaming::check_buffered("gemini", &val)?;
+            gemini_response_text(&val)
+        }
+        "openai" => {
+            let boundary = format!("----OpenNotebookAudio{}", crate::id().replace('-', ""));
+            let mut body = Vec::with_capacity(wav_16k.len() + 512);
+            body.extend_from_slice(
+                format!(
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-1\r\n\
+                     --{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\njson\r\n\
+                     --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(wav_16k);
+            body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+            let mut req = state
+                .client
+                .post(endpoint(provider, "audio/transcriptions"))
+                .header(
+                    reqwest::header::CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(body);
+            if !secret.is_empty() {
+                req = req.bearer_auth(secret);
+            }
+            let response = req.send().await.map_err(transport_error)?;
+            let val = json_response(response).await?;
+            val["text"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .to_owned()
+        }
+        _ => {
+            return Err(ApiError::validation(
+                "音频语音转录需要默认模型连接为 OpenAI 兼容（Whisper /audio/transcriptions）或 Google Gemini",
+            ));
+        }
+    };
+    if transcript.trim().is_empty() {
+        return Err(ApiError::validation("音频未识别出可提取的语音文字"));
+    }
+    Ok(transcript)
+}
+
+pub async fn discover_models(state: &AppState, provider: &Value, secret: &str) -> Result<Value> {
+    let kind = provider["kind"].as_str().unwrap_or_default();
+    let mut chat_models = Vec::<String>::new();
+    let mut embedding_models = Vec::<String>::new();
+    match kind {
+        "openai" => {
+            let mut req = state.client.get(endpoint(provider, "models"));
+            if !secret.is_empty() {
+                req = req.bearer_auth(secret);
+            }
+            let res = json_response(req.send().await.map_err(transport_error)?).await?;
+            if let Some(items) = res["data"].as_array() {
+                for item in items {
+                    if let Some(id) = item["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                        let lower = id.to_ascii_lowercase();
+                        if lower.contains("embed") || lower.contains("bge") {
+                            embedding_models.push(id.to_owned());
+                        } else {
+                            chat_models.push(id.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+        "ollama" => {
+            let req = state.client.get(endpoint(provider, "api/tags"));
+            let res = json_response(req.send().await.map_err(transport_error)?).await?;
+            if let Some(items) = res["models"].as_array() {
+                for item in items {
+                    if let Some(name) = item["name"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                        let lower = name.to_ascii_lowercase();
+                        if lower.contains("embed") || lower.contains("bge") || lower.contains("nomic") {
+                            embedding_models.push(name.to_owned());
+                        }
+                        chat_models.push(name.to_owned());
+                    }
+                }
+            }
+        }
+        "gemini" => {
+            let req = state
+                .client
+                .get(endpoint(provider, "models"))
+                .header("x-goog-api-key", gemini_api_key_header(secret)?);
+            let res = json_response(req.send().await.map_err(transport_error)?).await?;
+            if let Some(items) = res["models"].as_array() {
+                for item in items {
+                    let Some(raw_name) = item["name"].as_str() else { continue };
+                    let name = raw_name.trim_start_matches("models/").to_owned();
+                    let methods = item["supportedGenerationMethods"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default();
+                    let supports = |m: &str| methods.iter().any(|v| v.as_str() == Some(m));
+                    if supports("generateContent") {
+                        chat_models.push(name.clone());
+                    }
+                    if supports("embedContent") || supports("batchEmbedContents") {
+                        embedding_models.push(name);
+                    }
+                }
+            }
+        }
+        "anthropic" => {
+            let suffix = if provider["base_url"]
+                .as_str()
+                .unwrap_or_default()
+                .trim_end_matches('/')
+                .ends_with("/v1")
+            {
+                "models"
+            } else {
+                "v1/models"
+            };
+            let req = state
+                .client
+                .get(endpoint(provider, suffix))
+                .header("x-api-key", secret)
+                .header("anthropic-version", "2023-06-01");
+            if let Ok(resp) = req.send().await
+                && resp.status().is_success()
+                && let Ok(res) = json_response(resp).await
+                && let Some(items) = res["data"].as_array()
+            {
+                for item in items {
+                    if let Some(id) = item["id"].as_str().filter(|s| !s.is_empty()) {
+                        chat_models.push(id.to_owned());
+                    }
+                }
+            }
+            if chat_models.is_empty() {
+                for preset in [
+                    "claude-sonnet-4-20250514",
+                    "claude-3-7-sonnet-latest",
+                    "claude-3-5-haiku-latest",
+                ] {
+                    chat_models.push(preset.to_owned());
+                }
+            }
+        }
+        _ => return Err(ApiError::validation("不支持此模型提供商类型")),
+    }
+    chat_models.sort();
+    chat_models.dedup();
+    embedding_models.sort();
+    embedding_models.dedup();
+    Ok(json!({
+        "chat_models": chat_models,
+        "embedding_models": embedding_models,
+    }))
+}
+
+pub async fn test_connection(state: &AppState, provider: &Value, secret: &str) -> Result<Value> {
+    let started = std::time::Instant::now();
+    let kind = provider["kind"].as_str().unwrap_or_default();
+    if kind == "anthropic" {
+        let model = provider["chat_model"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or("claude-3-5-haiku-latest");
+        let resp = state
+            .client
+            .post(endpoint(provider, "messages"))
+            .header("x-api-key", secret)
+            .header("anthropic-version", "2023-06-01")
+            .json(&json!({
+                "model": model,
+                "max_tokens": 8,
+                "messages": [{ "role": "user", "content": "ping" }]
+            }))
+            .send()
+            .await
+            .map_err(transport_error)?;
+        let _ = json_response(resp).await?;
+        let latency = started.elapsed().as_millis() as u64;
+        return Ok(json!({
+            "ok": true,
+            "latency_ms": latency,
+            "message": format!("连接成功（{latency} ms）"),
+        }));
+    }
+    let discovered = discover_models(state, provider, secret).await?;
+    let total = discovered["chat_models"].as_array().map_or(0, Vec::len)
+        + discovered["embedding_models"].as_array().map_or(0, Vec::len);
+    let latency = started.elapsed().as_millis() as u64;
+    Ok(json!({
+        "ok": true,
+        "latency_ms": latency,
+        "model_count": total,
+        "message": format!("连接成功（{latency} ms，发现 {total} 个可用模型）"),
+    }))
 }
 fn public_address(ip: IpAddr) -> bool {
     match ip {
@@ -419,7 +783,86 @@ pub(crate) fn validate_web_url(url: &Url) -> Result<()> {
     Ok(())
 }
 
-pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
+fn decode_web_bytes(bytes: &[u8], content_type: &str) -> String {
+    if let Some((enc, bom_len)) = encoding_rs::Encoding::for_bom(bytes) {
+        return enc.decode_without_bom_handling(&bytes[bom_len..]).0.into_owned();
+    }
+    let header_charset = content_type
+        .split(';')
+        .skip(1)
+        .find_map(|part| {
+            let (k, v) = part.trim().split_once('=')?;
+            k.eq_ignore_ascii_case("charset")
+                .then(|| v.trim().trim_matches('"').trim_matches('\''))
+        })
+        .and_then(|label| encoding_rs::Encoding::for_label(label.as_bytes()));
+    if let Some(enc) = header_charset {
+        return enc.decode(bytes).0.into_owned();
+    }
+    let head_ascii = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_ascii_lowercase();
+    if let Some(idx) = head_ascii.find("charset=") {
+        let rest = &head_ascii[idx + 8..];
+        let label = rest
+            .trim_start_matches(['"', '\'', ' '])
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+            .next()
+            .unwrap_or_default();
+        if let Some(enc) = encoding_rs::Encoding::for_label(label.as_bytes()) {
+            return enc.decode(bytes).0.into_owned();
+        }
+    }
+    if let Ok(utf8) = std::str::from_utf8(bytes) {
+        return utf8.to_owned();
+    }
+    encoding_rs::GB18030.decode(bytes).0.into_owned()
+}
+
+fn is_youtube_url(url: &Url) -> bool {
+    url.host_str().is_some_and(|host| {
+        let h = host.to_ascii_lowercase();
+        h == "youtu.be"
+            || h == "youtube.com"
+            || h == "www.youtube.com"
+            || h == "m.youtube.com"
+    })
+}
+
+fn extract_youtube_player_json(html: &str) -> Option<Value> {
+    let marker = "ytInitialPlayerResponse";
+    let pos = html.find(marker)?;
+    let rest = &html[pos + marker.len()..];
+    let brace_start = rest.find('{')?;
+    let slice = &rest[brace_start..];
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut escape = false;
+    for (idx, ch) in slice.char_indices() {
+        if in_string {
+            if escape {
+                escape = false;
+            } else if ch == '\\' {
+                escape = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return serde_json::from_str(&slice[..=idx]).ok();
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+async fn fetch_public_bytes(address: &str, max_bytes: usize) -> Result<(Vec<u8>, String, Url)> {
     let mut url = Url::parse(address).map_err(|_| ApiError::validation("网页地址无效"))?;
     for _ in 0..6 {
         validate_web_url(&url)?;
@@ -445,6 +888,7 @@ pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
         let response = client
             .get(url.clone())
             .header("User-Agent", "OpenNotebookRust/0.1")
+            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
             .send()
             .await
             .map_err(|_| ApiError::provider("网页访问失败，请检查地址或直接粘贴正文"))?;
@@ -471,66 +915,182 @@ pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default()
             .to_owned();
-        if !content_type.starts_with("text/") && !content_type.contains("html") {
-            return Err(ApiError::validation(
-                "此地址不是文本网页；PDF 请下载后通过「导入文件」添加",
-            ));
+        let bytes = bounded_bytes(response, max_bytes).await?;
+        return Ok((bytes, content_type, url));
+    }
+    Err(ApiError::provider("网页重定向次数过多"))
+}
+
+fn extract_readable_html(html: &scraper::Html) -> String {
+    let candidates = scraper::Selector::parse(
+        "article, main, [role='main'], .article-content, .post-content, .entry-content, .markdown-body",
+    )
+    .expect("static selector");
+    let body = scraper::Selector::parse("body").expect("static selector");
+    let selected = html
+        .select(&candidates)
+        .max_by_key(|el| el.text().map(|t| t.trim().len()).sum::<usize>())
+        .or_else(|| html.select(&body).next());
+    let Some(root) = selected else {
+        return String::new();
+    };
+    let mut lines = Vec::<String>::new();
+    for node in root.descendants() {
+        let Some(text_node) = node.value().as_text() else { continue };
+        let ignored = node.ancestors().any(|a| {
+            matches!(
+                a.value(),
+                scraper::node::Node::Element(e)
+                    if matches!(e.name(), "script" | "style" | "noscript" | "nav" | "footer" | "aside" | "svg")
+            )
+        });
+        if ignored {
+            continue;
         }
-        let bytes = bounded_bytes(response, 10 * 1024 * 1024).await?;
-        let raw = String::from_utf8(bytes)
-            .map_err(|_| ApiError::validation("网页不是 UTF-8 编码，请复制正文后以文本导入"))?;
-        let mut title = None;
-        let text = if content_type.contains("html") {
-            let html = scraper::Html::parse_document(&raw);
-            let titles = scraper::Selector::parse("title").expect("static selector");
-            title = html
-                .select(&titles)
-                .next()
-                .map(|node| {
-                    node.text()
-                        .collect::<String>()
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" ")
+        let piece = text_node.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if piece.is_empty() {
+            continue;
+        }
+        let prefix = node
+            .ancestors()
+            .find_map(|a| {
+                let scraper::node::Node::Element(e) = a.value() else { return None };
+                match e.name() {
+                    "h1" => Some("# "),
+                    "h2" => Some("## "),
+                    "h3" => Some("### "),
+                    "h4" => Some("#### "),
+                    "li" => Some("- "),
+                    "blockquote" => Some("> "),
+                    _ => None,
+                }
+            })
+            .unwrap_or("");
+        let formatted = format!("{prefix}{piece}");
+        if lines.last() != Some(&formatted) {
+            lines.push(formatted);
+        }
+    }
+    lines.join("\n")
+}
+
+pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
+    let (bytes, content_type, url) = fetch_public_bytes(address, 10 * 1024 * 1024).await?;
+    if !content_type.starts_with("text/")
+        && !content_type.contains("html")
+        && !content_type.contains("xml")
+        && !content_type.contains("vtt")
+    {
+        return Err(ApiError::validation(
+            "此地址不是文本网页；PDF 或音视频文件请下载后通过「添加资料 -> 上传文件」导入",
+        ));
+    }
+    let raw = decode_web_bytes(&bytes, &content_type);
+    if is_youtube_url(&url) && let Some(player) = extract_youtube_player_json(&raw) {
+        let video_title = player["videoDetails"]["title"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let description = player["videoDetails"]["shortDescription"]
+            .as_str()
+            .unwrap_or_default()
+            .trim();
+        if let Some(tracks) = player["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"].as_array()
+            && !tracks.is_empty()
+        {
+            let chosen = tracks
+                .iter()
+                .find(|t| t["languageCode"].as_str().is_some_and(|l| l.starts_with("zh")))
+                .or_else(|| {
+                    tracks
+                        .iter()
+                        .find(|t| t["languageCode"].as_str().is_some_and(|l| l.starts_with("en")))
                 })
-                .filter(|candidate| !candidate.is_empty());
-            let selector = scraper::Selector::parse("article, main").expect("static selector");
-            let body = scraper::Selector::parse("body").expect("static selector");
-            let selected = html
-                .select(&selector)
-                .next()
-                .or_else(|| html.select(&body).next());
-            let mut text = String::new();
-            if let Some(root) = selected {
-                for node in root.descendants() {
-                    if let scraper::node::Node::Text(value) = node.value() {
-                        let ignored=node.ancestors().any(|a|matches!(a.value(),scraper::node::Node::Element(e) if matches!(e.name(),"script"|"style"|"noscript"|"nav"|"footer")));
-                        if !ignored {
-                            let piece = value.text.trim();
-                            if !piece.is_empty() {
-                                text.push_str(piece);
-                                text.push('\n');
-                            }
+                .or_else(|| tracks.first());
+            if let Some(base_url) = chosen.and_then(|t| t["baseUrl"].as_str()) {
+                let vtt_url = if base_url.contains("fmt=") {
+                    base_url.to_owned()
+                } else if base_url.contains('?') {
+                    format!("{base_url}&fmt=vtt")
+                } else {
+                    format!("{base_url}?fmt=vtt")
+                };
+                if let Ok((cap_bytes, _, _)) = fetch_public_bytes(&vtt_url, 4 * 1024 * 1024).await {
+                    if let Ok(parsed) = notebook_subtitles::parse(&cap_bytes) {
+                        let transcript = parsed
+                            .cues
+                            .iter()
+                            .map(|cue| {
+                                let s = cue.start_ms / 1000;
+                                format!("[{:02}:{:02}] {}", s / 60, s % 60, cue.text)
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        if !transcript.trim().is_empty() {
+                            return Ok(WebContent {
+                                text: transcript,
+                                url: url.to_string(),
+                                title: video_title,
+                            });
+                        }
+                    } else {
+                        let xml_html = scraper::Html::parse_fragment(&String::from_utf8_lossy(&cap_bytes));
+                        let text_sel = scraper::Selector::parse("text").expect("static");
+                        let lines = xml_html
+                            .select(&text_sel)
+                            .map(|n| n.text().collect::<String>().trim().to_owned())
+                            .filter(|s| !s.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        if !lines.trim().is_empty() {
+                            return Ok(WebContent {
+                                text: lines,
+                                url: url.to_string(),
+                                title: video_title,
+                            });
                         }
                     }
                 }
             }
-            text
-        } else {
-            raw
-        };
-        if text.trim().is_empty() {
-            return Err(ApiError::validation(
-                "网页没有可提取正文，可能需要 JavaScript 或登录；请复制正文导入",
-            ));
         }
-        return Ok(WebContent {
-            text,
-            url: url.to_string(),
-            title,
-        });
+        if !description.is_empty() {
+            return Ok(WebContent {
+                text: description.to_owned(),
+                url: url.to_string(),
+                title: video_title,
+            });
+        }
     }
-    Err(ApiError::provider("网页重定向次数过多"))
+    let mut title = None;
+    let text = if content_type.contains("html") {
+        let html = scraper::Html::parse_document(&raw);
+        let titles = scraper::Selector::parse("title").expect("static selector");
+        title = html
+            .select(&titles)
+            .next()
+            .map(|node| {
+                node.text()
+                    .collect::<String>()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .filter(|candidate| !candidate.is_empty());
+        extract_readable_html(&html)
+    } else {
+        raw
+    };
+    if text.trim().is_empty() {
+        return Err(ApiError::validation(
+            "网页没有可提取正文，可能需要 JavaScript 或登录；请复制正文导入",
+        ));
+    }
+    Ok(WebContent {
+        text,
+        url: url.to_string(),
+        title,
+    })
 }
 
 #[cfg(test)]

@@ -157,7 +157,7 @@ pub(crate) fn publish(
             chunk.ordinal,
             chunk.content,
             vector.len() as i64,
-            serde_json::to_string(&vector)?
+            crate::retrieval::encode_vector(&vector)?
         ])?;
     }
     Ok(())

@@ -6,6 +6,6 @@
 
 迁移工具为 [erkamyaman/rust-anything](https://github.com/erkamyaman/rust-anything)，本次使用 5.1.1，工具按 MIT 或 Apache-2.0 授权。源码包包含项目的迁移证据和生成的 harness，不包含 CLI 自身的可执行文件。
 
-本地 DOC、PPT、XLS 二进制文本提取使用 [office_oxide](https://github.com/yfedoseev/office_oxide)（MIT 或 Apache-2.0）。本项目随桌面包分发其 [MIT 许可及版权声明](licenses/office_oxide-MIT.txt)；不包含 Microsoft Office、WPS 或 LibreOffice。
+本地 DOC、PPT、XLS 二进制文本提取使用 [office_oxide](https://github.com/yfedoseev/office_oxide)（MIT 或 Apache-2.0）。本项目随桌面包分发其 [MIT 许可及版权声明](licenses/office_oxide-MIT.txt)；不包含 Microsoft Office、WPS 或 LibreOffice。本地 WAV/MP3 音频归一化预处理（`notebook-audio-preprocess`）使用 [Hound](https://github.com/ruuda/hound)（Apache-2.0）与 [Symphonia](https://github.com/pdeljanov/Symphonia)（MPL-2.0）。
 
 Electron、React、PDF.js、Lucide、Rust crates 与 npm 依赖各自保留自己的许可。完整版本见 `Cargo.lock` 与 `package-lock.json`。本文是项目来源说明，不替代第三方依赖自带的许可和 notices。桌面分发的 Electron/Chromium notices 应随所用平台的打包结果一并保留。

@@ -261,7 +261,7 @@ async fn vector_ranking(state: &AppState, options: &Options, query: &str) -> Res
     let notebooks = options.notebooks.clone();
     let kinds = options.kinds.clone();
     let has_index = state
-        .db(move |db| {
+        .db_read(move |db| {
             let selection = checked_scope(db, &notebooks)?;
             has_vectors(
                 db,
@@ -334,7 +334,7 @@ fn vector_candidates(
             indexed = true;
             let raw: String = row.get(9)?;
             let dimensions: i64 = row.get(10)?;
-            let Ok(vector) = serde_json::from_str::<Vec<f64>>(&raw) else {
+            let Ok(vector) = retrieval::decode_vector(&raw) else {
                 return Ok(Err(DIMENSION_MISMATCH));
             };
             if vector.len() != query.len() || dimensions != vector.len() as i64 {
@@ -383,7 +383,7 @@ fn vector_candidates(
     Ok(Ok(candidates))
 }
 
-/// Ask uses the same indexed, scoped results, without a text fallback.
+/// Ask uses the same indexed, scoped results, without a text fallback unless requested.
 pub(crate) fn ask_hits(
     db: &Connection,
     scope: Option<&str>,
@@ -413,6 +413,26 @@ pub(crate) fn ask_hits(
     }
 }
 
+pub(crate) fn ask_text_hits(
+    db: &Connection,
+    scope: Option<&str>,
+    term: &str,
+) -> Result<Vec<Value>> {
+    let options = Options {
+        notebooks: BTreeSet::new(),
+        kinds: HashSet::from(Kind::ALL),
+        vector: false,
+        limit: 10,
+        offset: 0,
+    };
+    let candidates = Candidates::load(db, &options, scope)?;
+    let ranked = retrieval::bm25(&candidates.chunks, term, usize::MAX);
+    match candidates.page(ranked, &options, "text")["results"].take() {
+        Value::Array(results) => Ok(results),
+        _ => Err(ApiError::internal("Ask 检索结果格式无效")),
+    }
+}
+
 fn sort_vector_hits(ranked: &mut [Chunk]) {
     ranked.sort_unstable_by(|a, b| {
         b.score
@@ -436,7 +456,7 @@ pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
         Ranking::Text(if options.vector { "vector" } else { "text" })
     };
     let (options, snapshot) = state
-        .db(move |db| {
+        .db_read(move |db| {
             // Resolve live membership in the same DB operation as results, after any provider await.
             let selection = checked_scope(db, &options.notebooks)?;
             let selection = selection.as_deref();

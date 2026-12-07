@@ -8,16 +8,17 @@ import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { CoreProcess } from '../apps/desktop/electron/core-process.cjs'
+import { pdfFixture } from './pdf-fixture.mjs'
 
 const exec = promisify(execFile)
 const root = fileURLToPath(new URL('../',import.meta.url))
 const corePath = path.resolve(process.env.ON_CORE_BIN || path.join(root,'target/debug',`open-notebook-core${process.platform==='win32'?'.exe':''}`))
 const script = path.join(root, 'scripts/import-upstream.mjs')
 
-async function scenario(t, {count=2, emptyText=false, badCount=false}={}) {
+async function scenario(t, {count=2, emptyText=false, badCount=false, extras=false}={}) {
   const dir = await mkdtemp(path.join(tmpdir(),'on-migration-test-'))
   const book={id:'notebook:demo', name:'原版研究库', description:'Evidence lab', archived:true, created:'2026-01-01T00:00:00Z', updated:'2026-01-02T00:00:00Z', source_count:count+(badCount?1:0),note_count:1}
-  const docs=Array.from({length:count},(_,i)=>({id:`source:s${i}`, title:i===0?'论文 A':`资料 ${i}`, full_text:emptyText&&i===0?'':`研究文本 ${i}，β-sheet`,asset:i===0?{file_path:'/upstream/private/document.pdf',url:null}:i===1?{url:'https://example.org/original',file_path:null}:{file_path:`source-${i}.md`,url:null},topics:['研究'],created:book.created,updated:book.updated,notebooks:[book.id],embedded:false,embedded_chunks:0}))
+  const docs=Array.from({length:count},(_,i)=>({id:`source:s${i}`, title:i===0?'论文 A':`资料 ${i}`, full_text:emptyText&&i===0?'':`研究文本 ${i}，β-sheet`,asset:extras&&i===0?{file_path:'paper.pdf',url:null}:i===0?{file_path:'/upstream/private/document.pdf',url:null}:i===1?{url:'https://example.org/original',file_path:null}:{file_path:`source-${i}.md`,url:null},topics:['研究'],created:book.created,updated:book.updated,notebooks:[book.id],embedded:false,embedded_chunks:0}))
   const requestLog=[];const secret='ephemeral-migration-test-credential'
   const server=createServer((req,res)=>{
     const u=new URL(req.url,'http://localhost');requestLog.push({method:req.method,path:u.pathname,query:Object.fromEntries(u.searchParams),authorized:req.headers.authorization===`Bearer ${secret}`})
@@ -27,7 +28,15 @@ async function scenario(t, {count=2, emptyText=false, badCount=false}={}) {
     if(u.pathname==='/api/notebooks')data=[book]
     else if(u.pathname==='/api/sources'&&u.searchParams.get('notebook_id')===book.id&&u.searchParams.get('sort_by')==='created'&&u.searchParams.get('sort_order')==='asc'){
       const off=Number(u.searchParams.get('offset')), limit=Number(u.searchParams.get('limit'));assert.equal(limit,100);data=docs.slice(off,off+limit).map(({full_text,notebooks,...row})=>row)
-    }else if(u.pathname.startsWith('/api/sources/'))data=docs.find(d=>d.id===decodeURIComponent(u.pathname.slice('/api/sources/'.length)))
+    }else if(u.pathname.endsWith('/insights'))data=extras?[{id:'insight:1',insight_type:'摘要',content:'洞见正文'}]:undefined
+    else if(u.pathname==='/api/chat/sessions'&&u.searchParams.get('notebook_id')===book.id)data=extras?[{id:'chat_session:one',title:'讨论'}]:undefined
+    else if(u.pathname.startsWith('/api/chat/sessions/'))data=extras?{id:'chat_session:one',title:'讨论',messages:[{type:'human',content:'问题保留了。'},{type:'ai',content:'回答保留了。',citations:[{title:'论文 A'}]}]}:undefined
+    else if(u.pathname.endsWith('/download')){if(!extras)data=undefined;else{res.writeHead(200,{'content-type':'application/pdf'});res.end(pdfFixture());return}}
+    else if(u.pathname==='/api/transformations')data=extras?[{id:'transformation:custom',name:'迁移模板',title:'迁移模板',description:'从上游导入',prompt:'保留 {{ text }}。',apply_default:false}]:undefined
+    else if(u.pathname.startsWith('/api/sources/'))data=docs.find(d=>d.id===decodeURIComponent(u.pathname.slice('/api/sources/'.length)))
+    else if(u.pathname==='/api/models')data=extras?[{id:'model:chat',name:'fixture-chat',provider:'openai',type:'language',credential:'credential:one'},{id:'model:embed',name:'fixture-embed',provider:'openai',type:'embedding',credential:'credential:one'}]:undefined
+    else if(u.pathname==='/api/models/defaults')data=extras?{default_chat_model:'model:chat',default_embedding_model:'model:embed'}:undefined
+    else if(u.pathname==='/api/credentials')data=extras?[{id:'credential:one',name:'OpenAI',provider:'openai',base_url:'https://api.openai.com/v1',has_api_key:true}]:undefined
     else if(u.pathname==='/api/notes'&&u.searchParams.get('notebook_id')===book.id)data=[{id:'note:first',title:'结论',content:'# Research\n保留原格式 [source:old-id]',note_type:'ai',created:book.created,updated:book.updated}]
     if(data===undefined){res.writeHead(404);res.end('{}');return}res.end(JSON.stringify(data))
   })
@@ -51,6 +60,36 @@ test('read-only upstream REST migration: pagination, auth, archived state, nativ
   assert.deepEqual(requestLog.filter(r=>r.path==='/api/sources').map(r=>r.query.offset),['0','100']);assert(requestLog.every(r=>r.method==='GET'&&r.authorized));assert(!requestLog.some(r=>r.path.startsWith('/api/notebooks/')))
   await assert.rejects(cli(['--notebook',book.id,'--core',corePath,'--out',output]),/输出文件已经存在/)
   assert.equal(await readFile(output,'utf8'),raw)
+})
+
+test('upstream insights and chat turns survive in the native backup', async t=>{
+  const {dir,book,cli}=await scenario(t,{count:1,extras:true})
+  const output=path.join(dir,'extra.json')
+  await cli(['--notebook',book.id,'--core',corePath,'--out',output])
+  const bundle=JSON.parse(await readFile(output,'utf8'))
+  assert.match(bundle.sources[0].content,/Research evidence on page one/)
+  assert.equal(bundle.sources[0].source.kind,'pdf')
+  assert.equal(bundle.sources[0].chunks[0].page,1)
+  assert.equal(bundle.sources[0].insights[0].title,'摘要')
+  assert.equal(bundle.sources[0].insights[0].content,'洞见正文')
+  assert.equal(bundle.sessions[0].session.title,'讨论')
+  assert.equal(bundle.sessions[0].messages[1].content,'回答保留了。 [1]')
+  assert.equal(bundle.sessions[0].messages[1].citations[0].source_title,'论文 A')
+  assert.equal(bundle.sessions[0].messages[1].citations[0].page,1)
+  const report=JSON.parse(bundle.notes.find(note=>note.title==='Open Notebook · 迁移记录').content)
+  assert.deepEqual(report.providers[0],{name:'OpenAI',kind:'openai',base_url:'https://api.openai.com/v1',chat_model:'fixture-chat',embedding_model:'fixture-embed',has_api_key:true})
+  assert.deepEqual(report.transformations,[{id:'transformation:custom',name:'迁移模板'}])
+  assert.equal(report.sources[0].original_text,true)
+  assert(!JSON.stringify(bundle).includes('sk-'))
+  const restored=new CoreProcess(corePath,path.join(dir,'restore'))
+  try {
+    await restored.start()
+    await restored.request('POST','/api/import',{bundle})
+    const providers=await restored.request('GET','/api/providers')
+    assert.equal(providers.find(item=>item.chat_model==='fixture-chat')?.has_key,false)
+    const templates=await restored.request('GET','/api/transformations')
+    assert.ok(templates.some(item=>item.name==='迁移模板'))
+  } finally { await restored.stop() }
 })
 
 test('no partial backup on unavailable full_text, auth failure or list-count mismatch', async t=>{

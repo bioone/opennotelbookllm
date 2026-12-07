@@ -1,6 +1,6 @@
 'use strict'
 
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 async function invoke(channel, ...args) {
   const result = await ipcRenderer.invoke(channel, ...args)
   if (!result || !result.ok) throw new Error(result?.error || '应用请求失败。')
@@ -12,7 +12,14 @@ contextBridge.exposeInMainWorld('notebook', Object.freeze({
   readStream: handle => invoke('notebook:stream-read', handle),
   closeStream: handle => invoke('notebook:stream-close', handle),
   pickImportFiles: () => invoke('notebook:pick-import-files'),
+  dropImportFiles: files => {
+    if (!Array.isArray(files)) throw new Error('无效的拖拽文件列表。')
+    const paths = files.map(file => webUtils.getPathForFile(file)).filter(Boolean)
+    return invoke('notebook:drop-import-files', paths)
+  },
   importFiles: (selection, options) => invoke('notebook:import-files', selection, options),
+  readSourcePdf: sourceId => invoke('notebook:source-pdf', sourceId),
+  readPodcastAudio: episodeId => invoke('notebook:podcast-audio', episodeId),
   exportNotebook: (notebookId) => invoke('notebook:export', notebookId),
   importNotebook: () => invoke('notebook:import'),
   runtime: () => invoke('notebook:runtime'),

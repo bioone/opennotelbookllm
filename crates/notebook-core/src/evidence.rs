@@ -282,7 +282,7 @@ pub(crate) fn citations(
     scope: &ScopeStamp,
     insight_origins: &HashMap<String, InsightOrigin>,
 ) -> Result<Value> {
-    let records = retrieval::citation_labels(answer, chunks.len())?.into_iter().map(|label| {
+    let records = retrieval::parse_citation_labels(answer, chunks.len())?.into_iter().map(|label| {
         let chunk = &chunks[label - 1];
         if is_insight(chunk) {
             let origin = insight_origins.get(&chunk.id).ok_or_else(|| ApiError::internal("洞见引用缺少来源"))?;

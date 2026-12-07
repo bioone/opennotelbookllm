@@ -1,0 +1,6 @@
+[package]
+name = "notebook-subtitles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false

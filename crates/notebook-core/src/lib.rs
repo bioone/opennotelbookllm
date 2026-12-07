@@ -7,7 +7,10 @@ mod insights;
 mod jobs;
 mod library_search;
 mod live_chat;
+mod credential;
+mod mcp;
 mod notebook_chat;
+mod podcast;
 pub mod providers;
 mod record_index;
 pub mod retrieval;
@@ -100,6 +103,8 @@ impl From<serde_json::Error> for ApiError {
 #[derive(Clone)]
 pub struct AppState {
     pub(crate) connection: Arc<Mutex<Connection>>,
+    pub(crate) db_path: std::path::PathBuf,
+    pub(crate) readers: Arc<Mutex<Vec<Connection>>>,
     pub(crate) assets: std::path::PathBuf,
     pub(crate) keys: Arc<RwLock<HashMap<String, String>>>,
     pub(crate) token: Arc<String>,
@@ -132,12 +137,20 @@ impl AppState {
             .map_err(|_| ApiError::internal("无法初始化 HTTP 客户端"))?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
+            db_path: path.to_path_buf(),
+            readers: Arc::new(Mutex::new(Vec::with_capacity(8))),
             assets,
             keys: Arc::new(RwLock::new(HashMap::new())),
             token: Arc::new(token),
             provider_config_lock: Arc::new(RwLock::new(())),
             client,
-            job_slots: Arc::new(tokio::sync::Semaphore::new(2)),
+            job_slots: Arc::new(tokio::sync::Semaphore::new(
+                std::env::var("ON_JOB_CONCURRENCY")
+                    .ok()
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .filter(|&n| (1..=16).contains(&n))
+                    .unwrap_or(2),
+            )),
             ask_live: Default::default(),
             ask_updates: tokio::sync::watch::channel(()).0,
             session_locks: Arc::new(RwLock::new(HashMap::new())),
@@ -158,6 +171,45 @@ impl AppState {
         .await
         .map_err(|_| ApiError::internal("数据库任务中断"))?
     }
+    pub async fn db_read<T, F>(&self, f: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T> + Send + 'static,
+    {
+        if self.db_path == Path::new(":memory:") {
+            return self.db(move |conn| f(conn)).await;
+        }
+        let readers = self.readers.clone();
+        let db_path = self.db_path.clone();
+        tokio::task::spawn_blocking(move || {
+            let pooled = readers
+                .lock()
+                .map_err(|_| ApiError::internal("数据库连接池不可用，请重启应用"))?
+                .pop();
+            let conn = match pooled {
+                Some(conn) => conn,
+                None => {
+                    let conn = Connection::open_with_flags(
+                        &db_path,
+                        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+                            | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+                    )?;
+                    conn.busy_timeout(std::time::Duration::from_secs(5))?;
+                    conn.execute_batch("PRAGMA query_only=ON; PRAGMA foreign_keys=ON;")?;
+                    conn
+                }
+            };
+            let result = f(&conn);
+            if let Ok(mut pool) = readers.lock()
+                && pool.len() < 8
+            {
+                pool.push(conn);
+            }
+            result
+        })
+        .await
+        .map_err(|_| ApiError::internal("数据库读取中断"))?
+    }
     pub async fn session_lock(&self, session: &str) -> Arc<tokio::sync::Mutex<()>> {
         self.session_locks
             .write()
@@ -167,6 +219,10 @@ impl AppState {
             .clone()
     }
 }
+pub fn run_mcp(data_dir: &Path) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    mcp::run(data_dir)
+}
+
 pub fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }

@@ -91,7 +91,7 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         };
         sources.push(detail);
     }
-    let result = json!({"format":"open-notebook-rs","version":version,"notebook":notebook,"sources":sources,"notes":store::list_notes(db,notebook_id)?,"sessions":sessions});
+    let result = json!({"format":"open-notebook-rs","version":version,"notebook":notebook,"sources":sources,"notes":store::list_notes(db,notebook_id)?,"sessions":sessions,"providers":store::list_providers(db)?,"transformations":export_transformations(db)?});
     if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
         return Err(ApiError::validation(
             "备份超过本版 240 MB 导出上限，请将笔记本资料分组导出",
@@ -157,14 +157,16 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         let kind = required(source, "kind", 20)?;
         if !matches!(
             kind.as_str(),
-            "text" | "pdf" | "markdown" | "web" | "document"
+            "text" | "pdf" | "markdown" | "web" | "document" | "audio"
         ) {
             return Err(ApiError::validation("导入文件含未知资料类型"));
         }
         let pages: Vec<store::Page> = serde_json::from_value(item["pages"].clone())
             .map_err(|_| ApiError::validation("导入文件缺少有效的 pages 内容"))?;
         crate::api::validate_pages(&pages)?;
-        if kind == "document" && (pages.len() != 1 || pages[0].page.is_some()) {
+        if matches!(kind.as_str(), "document" | "audio")
+            && (pages.len() != 1 || pages[0].page.is_some())
+        {
             return Err(ApiError::validation("非 PDF 文档不能包含页码"));
         }
         let content = pages
@@ -369,9 +371,97 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             params![notebook_id, source_id],
         )?;
     }
+    if let Some(rows) = bundle.get("providers").and_then(Value::as_array) {
+        restore_providers(&tx, rows)?;
+    }
+    if let Some(rows) = bundle.get("transformations").and_then(Value::as_array) {
+        restore_transformations(&tx, rows)?;
+    }
     let result = store::notebook(&tx, notebook_id)?;
     tx.commit()?;
     Ok(result)
+}
+
+fn export_transformations(db: &Connection) -> Result<Vec<Value>> {
+    let mut stmt = db.prepare(
+        "SELECT id,name,title,description,prompt,apply_default FROM transformations ORDER BY rowid",
+    )?;
+    Ok(stmt
+        .query_map([], |row| {
+            Ok(json!({
+                "id": row.get::<_, String>(0)?,
+                "name": row.get::<_, String>(1)?,
+                "title": row.get::<_, String>(2)?,
+                "description": row.get::<_, String>(3)?,
+                "prompt": row.get::<_, String>(4)?,
+                "apply_default": row.get::<_, bool>(5)?,
+            }))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?)
+}
+
+fn restore_providers(db: &Connection, rows: &[Value]) -> Result<()> {
+    if rows.len() > 50 {
+        return Err(ApiError::validation("导入的模型连接超过 50 个"));
+    }
+    for row in rows {
+        if row.get("api_key").is_some() {
+            return Err(ApiError::validation("备份不能包含模型密钥"));
+        }
+        let name = required(row, "name", 200)?;
+        let kind = required(row, "kind", 20)?;
+        if !matches!(kind.as_str(), "openai" | "anthropic" | "ollama" | "gemini") {
+            continue;
+        }
+        let base = crate::providers::validate_base_url(&required(row, "base_url", 2048)?)?;
+        let chat = required(row, "chat_model", 200)?;
+        let embedding = optional_text(row, "embedding_model", 200)?.unwrap_or_default();
+        let exists: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM providers WHERE name=?1 AND base_url=?2)",
+            params![name, base],
+            |r| r.get(0),
+        )?;
+        if exists {
+            continue;
+        }
+        let has_default: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM providers WHERE is_default=1)",
+            [],
+            |r| r.get(0),
+        )?;
+        let is_default = row["is_default"].as_bool().unwrap_or(false) && !has_default;
+        db.execute(
+            "INSERT INTO providers(id,name,kind,base_url,chat_model,embedding_model,is_default) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![id(), name, kind, base, chat, embedding, is_default],
+        )?;
+    }
+    Ok(())
+}
+
+fn restore_transformations(db: &Connection, rows: &[Value]) -> Result<()> {
+    if rows.len() > 200 {
+        return Err(ApiError::validation("导入的分析模板超过 200 个"));
+    }
+    for row in rows {
+        let name = required(row, "name", 200)?;
+        let prompt = required(row, "prompt", 20_000)?;
+        let exists: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM transformations WHERE name=?1)",
+            [&name],
+            |r| r.get(0),
+        )?;
+        if exists {
+            continue;
+        }
+        let title = optional_text(row, "title", 200)?.unwrap_or_else(|| name.clone());
+        let description = optional_text(row, "description", 4_000)?.unwrap_or_default();
+        let apply_default = row["apply_default"].as_bool().unwrap_or(false);
+        db.execute(
+            "INSERT INTO transformations(id,name,title,description,prompt,apply_default) VALUES(?1,?2,?3,?4,?5,?6)",
+            params![id(), name, title, description, prompt, apply_default],
+        )?;
+    }
+    Ok(())
 }
 
 fn restore_note_citation(

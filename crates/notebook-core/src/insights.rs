@@ -207,6 +207,30 @@ fn insert(db: &Connection, insight: &Insight) -> Result<()> {
     Ok(())
 }
 
+pub(crate) async fn import_existing(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Insight>> {
+    let title = required(&body, "title", 200)?;
+    let content = required(&body, "content", 100_000)?;
+    let insight = Insight {
+        id: id(),
+        source_id,
+        title,
+        content,
+        created_at: now(),
+    };
+    state
+        .db(move |db| {
+            store::source(db, &insight.source_id)?;
+            insert(db, &insight)?;
+            Ok(insight)
+        })
+        .await
+        .map(Json)
+}
+
 pub(crate) fn restore(
     db: &Connection,
     old_source_id: &str,
@@ -460,10 +484,14 @@ pub(crate) async fn collect(
     input: String,
     total: usize,
 ) -> Result<Option<Vec<(String, String)>>> {
+    let default_prompt = state
+        .db_read(|db| Ok(store::get_setting(db, transformations::DEFAULT_PROMPT_KEY)?.unwrap_or_default()))
+        .await?;
     let messages = [json!({"role":"user","content":input})];
     let mut generated = Vec::with_capacity(runs.len());
     for (done, (template, provider)) in runs.into_iter().enumerate() {
-        let system = format!("{SYSTEM}\n\n分析模板：\n{}", template.prompt);
+        let effective = transformations::compose_prompt(&default_prompt, &template.prompt);
+        let system = format!("{SYSTEM}\n\n分析模板：\n{effective}");
         if !ticket.phase(state, "provider", done, total).await? {
             return Ok(None);
         }

@@ -30,6 +30,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/notebooks/{id}/workspace", get(workspace))
         .route("/api/notebooks/{id}/export", get(export_notebook))
+        .route("/api/notebooks/{id}/delete-preview", get(notebook_delete_preview))
         .route(
             "/api/notebooks/{notebook_id}/sources/{source_id}",
             post(link_source).delete(unlink_source),
@@ -37,6 +38,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sources", post(create_source))
         .route("/api/sources/{id}", get(source_detail))
         .route("/api/sources/{id}/insights", get(insights::list_library))
+        .route(
+            "/api/sources/{id}/imported-insights",
+            post(insights::import_existing),
+        )
         .route(
             "/api/sources/{source_id}/insights/{insight_id}",
             get(insights::get_library),
@@ -62,12 +67,20 @@ pub fn router(state: AppState) -> Router {
         .route("/api/sessions", post(create_session))
         .route(
             "/api/sessions/{id}",
-            get(session_detail).delete(delete_session),
+            get(session_detail).patch(rename_session).delete(delete_session),
+        )
+        .route(
+            "/api/sessions/{id}/imported-turns",
+            post(import_turn),
         )
         .merge(crate::notebook_chat::routes())
         .route("/api/providers", get(list_providers).post(save_provider))
+        .route("/api/providers/test", post(test_provider))
+        .route("/api/providers/models", post(discover_provider_models))
         .route("/api/providers/{id}", delete(delete_provider))
         .merge(transformations::routes())
+        .merge(crate::podcast::routes())
+        .route("/api/credentials/decrypt", post(decrypt_credentials))
         .route("/api/transformations/{id}/run", post(run_transformation))
         .route(
             "/api/import",
@@ -150,8 +163,48 @@ async fn delete_notebook(
     state.db(move|db|{store::notebook(db,&id)?;db.execute("UPDATE jobs SET status='cancelled',error='关联笔记本已删除',updated_at=?1 WHERE notebook_id=?2 AND status IN ('queued','running')",params![now(),id])?;db.execute("DELETE FROM notebooks WHERE id=?1",[id])?;Ok(())}).await?;
     Ok(Json(json!({"ok":true})))
 }
+async fn notebook_delete_preview(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>> {
+    Ok(Json(
+        state
+            .db_read(move |db| {
+                store::notebook(db, &id)?;
+                let note_count: i64 = db.query_row(
+                    "SELECT COUNT(*) FROM notes WHERE notebook_id=?1",
+                    [&id],
+                    |r| r.get(0),
+                )?;
+                let session_count: i64 = db.query_row(
+                    "SELECT COUNT(*) FROM sessions WHERE notebook_id=?1",
+                    [&id],
+                    |r| r.get(0),
+                )?;
+                let exclusive_source_count: i64 = db.query_row(
+                    "SELECT COUNT(*) FROM notebook_sources ns WHERE ns.notebook_id=?1
+                     AND NOT EXISTS(SELECT 1 FROM notebook_sources other WHERE other.source_id=ns.source_id AND other.notebook_id!=?1)",
+                    [&id],
+                    |r| r.get(0),
+                )?;
+                let shared_source_count: i64 = db.query_row(
+                    "SELECT COUNT(*) FROM notebook_sources ns WHERE ns.notebook_id=?1
+                     AND EXISTS(SELECT 1 FROM notebook_sources other WHERE other.source_id=ns.source_id AND other.notebook_id!=?1)",
+                    [&id],
+                    |r| r.get(0),
+                )?;
+                Ok(json!({
+                    "note_count": note_count,
+                    "session_count": session_count,
+                    "exclusive_source_count": exclusive_source_count,
+                    "shared_source_count": shared_source_count,
+                }))
+            })
+            .await?,
+    ))
+}
 async fn workspace(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    Ok(Json(state.db(move|db|Ok(json!({"notebook":store::notebook(db,&id)?,"sources":store::list_sources(db,&id)?,"notes":store::list_notes(db,&id)?,"sessions":store::list_sessions(db,&id)?,"jobs":store::list_jobs(db,&id)?}))).await?))
+    Ok(Json(state.db_read(move|db|Ok(json!({"notebook":store::notebook(db,&id)?,"sources":store::list_sources(db,&id)?,"notes":store::list_notes(db,&id)?,"sessions":store::list_sessions(db,&id)?,"jobs":store::list_jobs(db,&id)?}))).await?))
 }
 
 pub fn validate_pages(pages: &[store::Page]) -> Result<()> {
@@ -251,7 +304,7 @@ async fn source_detail(
     Path(id): Path<String>,
 ) -> Result<Json<Value>> {
     Ok(Json(
-        state.db(move |db| store::source_detail(db, &id)).await?,
+        state.db_read(move |db| store::source_detail(db, &id)).await?,
     ))
 }
 async fn link_source(
@@ -331,34 +384,100 @@ pub(crate) async fn rank_chunks(
     };
     let fingerprint = providers::fingerprint(&provider);
     let fp = fingerprint.clone();
-    let ids = chunks.iter().map(|c| c.id.clone()).collect::<HashSet<_>>();
-    let vectors = state
-        .db(move |db| {
-            let mut stmt = db.prepare(
-                "SELECT chunk_id,vector,dimensions FROM embeddings WHERE fingerprint=?1",
-            )?;
-            let rows = stmt
-                .query_map([fp], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, i64>(2)?,
-                    ))
-                })?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            let mut result = HashMap::new();
-            for (id, raw, dimension) in rows {
-                if ids.contains(&id) {
-                    let vector: Vec<f64> = serde_json::from_str(&raw)?;
-                    if vector.len() as i64 == dimension {
-                        result.insert(id, vector);
+    let mut source_chunk_ids = HashSet::new();
+    let mut note_chunk_keys = HashMap::<(String, i64), String>::new();
+    let mut insight_ids = HashSet::<String>::new();
+    for chunk in &chunks {
+        if evidence::is_note(chunk) {
+            note_chunk_keys.insert((chunk.source_id.clone(), chunk.ordinal), chunk.id.clone());
+        } else if let Some(insight_id) = chunk.id.strip_prefix("insight:") {
+            insight_ids.insert(insight_id.to_owned());
+        } else {
+            source_chunk_ids.insert(chunk.id.clone());
+        }
+    }
+    let (vectors, insight_vectors) = state
+        .db_read(move |db| {
+            let mut result = HashMap::<String, Vec<f64>>::new();
+            let mut insight_map = HashMap::<String, Vec<Vec<f64>>>::new();
+            if !source_chunk_ids.is_empty() {
+                let mut stmt = db.prepare(
+                    "SELECT chunk_id,vector,dimensions FROM embeddings WHERE fingerprint=?1",
+                )?;
+                let rows = stmt
+                    .query_map([&fp], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, i64>(2)?,
+                        ))
+                    })?
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                for (id, raw, dimension) in rows {
+                    if source_chunk_ids.contains(&id) {
+                        let vector = retrieval::decode_vector(&raw)?;
+                        if vector.len() as i64 == dimension {
+                            result.insert(id, vector);
+                        }
                     }
                 }
             }
-            Ok(result)
+            if !note_chunk_keys.is_empty() {
+                let mut stmt = db.prepare(
+                    "SELECT e.record_id,e.ordinal,e.vector,e.dimensions
+                     FROM record_embeddings e
+                     JOIN notes n ON n.id=e.note_id AND n.index_revision=e.revision
+                     WHERE e.kind='note' AND e.fingerprint=?1",
+                )?;
+                let rows = stmt
+                    .query_map([&fp], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, i64>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, i64>(3)?,
+                        ))
+                    })?
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                for (note_id, ordinal, raw, dimension) in rows {
+                    if let Some(chunk_id) = note_chunk_keys.get(&(note_id, ordinal)) {
+                        let vector = retrieval::decode_vector(&raw)?;
+                        if vector.len() as i64 == dimension {
+                            result.insert(chunk_id.clone(), vector);
+                        }
+                    }
+                }
+            }
+            if !insight_ids.is_empty() {
+                let mut stmt = db.prepare(
+                    "SELECT e.record_id,e.vector,e.dimensions
+                     FROM record_embeddings e
+                     JOIN source_insights i ON i.id=e.insight_id AND i.index_revision=e.revision
+                     WHERE e.kind='insight' AND e.fingerprint=?1
+                     ORDER BY e.ordinal",
+                )?;
+                let rows = stmt
+                    .query_map([&fp], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, i64>(2)?,
+                        ))
+                    })?
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                for (insight_id, raw, dimension) in rows {
+                    if insight_ids.contains(&insight_id) {
+                        let vector = retrieval::decode_vector(&raw)?;
+                        if vector.len() as i64 == dimension {
+                            insight_map.entry(insight_id).or_default().push(vector);
+                        }
+                    }
+                }
+            }
+            Ok((result, insight_map))
         })
         .await?;
-    if vectors.is_empty() {
+    if vectors.is_empty() && insight_vectors.is_empty() {
         return Ok((
             sparse.into_iter().take(limit).collect(),
             "text_fallback_no_index".into(),
@@ -386,6 +505,25 @@ pub(crate) async fn rank_chunks(
             if let Some(similarity) =
                 retrieval::cosine(vector, &query_embedding).filter(|score| *score > 0.0)
             {
+                chunk.score = Some(similarity);
+                dense.push(chunk);
+            }
+        } else if let Some(insight_id) = chunk.id.strip_prefix("insight:")
+            && let Some(passages) = insight_vectors.get(insight_id)
+        {
+            let mut best = None::<f64>;
+            for vector in passages {
+                if vector.len() != query_embedding.len() {
+                    dimension_mismatch = true;
+                    continue;
+                }
+                if let Some(similarity) =
+                    retrieval::cosine(vector, &query_embedding).filter(|score| *score > 0.0)
+                {
+                    best = Some(best.map_or(similarity, |cur| cur.max(similarity)));
+                }
+            }
+            if let Some(similarity) = best {
                 chunk.score = Some(similarity);
                 dense.push(chunk);
             }
@@ -451,7 +589,7 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
         .unwrap_or(10) as usize;
     let search_query = query.clone();
     let (chunks, insight_origins) = state
-        .db(move |db| {
+        .db_read(move |db| {
             let mut chunks = store::scoped_chunks(db, &notebook, selection.as_deref())?;
             if include_notes {
                 evidence::append_notes(
@@ -484,7 +622,7 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
     Ok(Json(json!({"results":results,"mode":mode})))
 }
 async fn note_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    state.db(move |db| store::note(db, &id)).await.map(Json)
+    state.db_read(move |db| store::note(db, &id)).await.map(Json)
 }
 
 async fn create_note(
@@ -553,6 +691,109 @@ async fn session_detail(
             .await?,
     ))
 }
+async fn rename_session(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let title = required(&body, "title", 500)?.trim().to_owned();
+    if title.is_empty() {
+        return Err(ApiError::validation("title 不能为空"));
+    }
+    Ok(Json(
+        state
+            .db(move |db| {
+                store::session(db, &id)?;
+                db.execute(
+                    "UPDATE sessions SET title=?1,updated_at=?2 WHERE id=?3",
+                    params![title, now(), id],
+                )?;
+                store::session(db, &id)
+            })
+            .await?,
+    ))
+}
+async fn import_turn(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let question = required(&body, "question", 8_000)?;
+    let answer = required(&body, "answer", 100_000)?;
+    let source_titles = match body.get("source_titles") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) if items.len() <= 20 => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::trim)
+                    .filter(|title| !title.is_empty() && title.chars().count() <= 500)
+                    .map(str::to_owned)
+                    .ok_or_else(|| ApiError::validation("source_titles 必须是不超过 20 个标题的列表"))
+            })
+            .collect::<Result<Vec<_>>>()?,
+        _ => return Err(ApiError::validation("source_titles 必须是不超过 20 个标题的列表")),
+    };
+    Ok(Json(
+        state
+            .db(move |db| {
+                let session = store::session(db, &id)?;
+                let notebook_id = session["notebook_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                let mut citations = Vec::new();
+                let mut unmatched = Vec::new();
+                for title in source_titles {
+                    let found = db.query_row(
+                        "SELECT c.id,c.source_id,s.title,c.page,c.content,c.content_hash
+                         FROM chunks c
+                         JOIN sources s ON s.id=c.source_id
+                         JOIN notebook_sources ns ON ns.source_id=s.id
+                         WHERE ns.notebook_id=?1 AND s.title=?2
+                         ORDER BY c.ordinal LIMIT 1",
+                        params![notebook_id, title],
+                        |row| {
+                            Ok(json!({
+                                "label": 0,
+                                "kind": "source",
+                                "chunk_id": row.get::<_, String>(0)?,
+                                "source_id": row.get::<_, String>(1)?,
+                                "source_title": row.get::<_, String>(2)?,
+                                "page": row.get::<_, Option<i64>>(3)?,
+                                "content": row.get::<_, String>(4)?,
+                                "content_hash": row.get::<_, String>(5)?,
+                            }))
+                        },
+                    ).optional()?;
+                    if let Some(mut citation) = found {
+                        let label = citations.len() + 1;
+                        citation["label"] = json!(label);
+                        citations.push(citation);
+                    } else {
+                        unmatched.push(title);
+                    }
+                }
+                let mut text = answer;
+                if !citations.is_empty() {
+                    let marks = (1..=citations.len())
+                        .map(|label| format!("[{label}]"))
+                        .collect::<Vec<_>>()
+                        .join("");
+                    text.push(' ');
+                    text.push_str(&marks);
+                }
+                if !unmatched.is_empty() {
+                    text.push_str("\n\n来源：\n");
+                    for title in unmatched {
+                        text.push_str(&format!("- {title}\n"));
+                    }
+                }
+                store::save_turn(db, &id, &question, &text, &Value::Array(citations))
+            })
+            .await?,
+    ))
+}
 async fn delete_session(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -586,9 +827,9 @@ async fn save_provider(
     }
     let name = required(&body, "name", 200)?;
     let kind = required(&body, "kind", 20)?;
-    if !matches!(kind.as_str(), "openai" | "anthropic" | "ollama") {
+    if !matches!(kind.as_str(), "openai" | "anthropic" | "ollama" | "gemini") {
         return Err(ApiError::validation(
-            "模型类型必须为 openai、anthropic 或 ollama",
+            "模型类型必须为 openai、anthropic、ollama 或 gemini",
         ));
     }
     let base = providers::validate_base_url(&required(&body, "base_url", 2048)?)?;
@@ -645,6 +886,49 @@ async fn delete_provider(
     Ok(Json(json!({"ok":true})))
 }
 
+async fn resolve_probe_secret(state: &AppState, body: &Value) -> Result<String> {
+    if let Some(explicit) = optional_text(body, "api_key", 8192)?
+        && !explicit.trim().is_empty()
+    {
+        return Ok(explicit.trim().to_owned());
+    }
+    if let Some(pid) = optional_text(body, "id", 100)?
+        && !pid.trim().is_empty()
+    {
+        return Ok(state.keys.read().await.get(pid.trim()).cloned().unwrap_or_default());
+    }
+    Ok(String::new())
+}
+
+async fn test_provider(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let kind = required(&body, "kind", 20)?;
+    if !matches!(kind.as_str(), "openai" | "anthropic" | "ollama" | "gemini") {
+        return Err(ApiError::validation("模型类型必须为 openai、anthropic、ollama 或 gemini"));
+    }
+    let base_url = providers::validate_base_url(&required(&body, "base_url", 2048)?)?;
+    let chat_model = optional_text(&body, "chat_model", 200)?.unwrap_or_default();
+    let secret = resolve_probe_secret(&state, &body).await?;
+    let probe = json!({ "kind": kind, "base_url": base_url, "chat_model": chat_model });
+    Ok(Json(providers::test_connection(&state, &probe, &secret).await?))
+}
+
+async fn discover_provider_models(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let kind = required(&body, "kind", 20)?;
+    if !matches!(kind.as_str(), "openai" | "anthropic" | "ollama" | "gemini") {
+        return Err(ApiError::validation("模型类型必须为 openai、anthropic、ollama 或 gemini"));
+    }
+    let base_url = providers::validate_base_url(&required(&body, "base_url", 2048)?)?;
+    let secret = resolve_probe_secret(&state, &body).await?;
+    let probe = json!({ "kind": kind, "base_url": base_url });
+    Ok(Json(providers::discover_models(&state, &probe, &secret).await?))
+}
+
 async fn run_transformation(
     State(state): State<AppState>,
     Path(tid): Path<String>,
@@ -655,17 +939,19 @@ async fn run_transformation(
     let provider_id = optional_text(&body, "provider_id", 100)?;
     let nb = notebook.clone();
     let selected = selection.clone();
-    let (transformation, chunks) = state
-        .db(move |db| {
+    let (transformation, chunks, default_prompt) = state
+        .db_read(move |db| {
             Ok((
                 transformations::load(db, &tid)?,
                 store::scoped_chunks(db, &nb, selected.as_deref())?,
+                store::get_setting(db, transformations::DEFAULT_PROMPT_KEY)?.unwrap_or_default(),
             ))
         })
         .await?;
     let provider = transformation.model(&state, provider_id).await?;
     let context = retrieval::context(&chunks)?;
-    let prompt = format!("{}\n\n本次证据：\n{}", transformation.prompt, context);
+    let effective_prompt = transformations::compose_prompt(&default_prompt, &transformation.prompt);
+    let prompt = format!("{effective_prompt}\n\n本次证据：\n{context}");
     let (answer, _) = providers::chat(
         &state,
         &provider,
@@ -673,25 +959,27 @@ async fn run_transformation(
         &[json!({"role":"user","content":prompt})],
     )
     .await?;
-    let citations = retrieval::citations(&answer, &chunks)?;
-    let references = citations
-        .as_array()
-        .unwrap_or(&vec![])
-        .iter()
-        .map(|c| {
+    let labels = retrieval::parse_citation_labels(&answer, chunks.len())?;
+    let references = labels
+        .into_iter()
+        .map(|label| {
+            let c = &chunks[label - 1];
             format!(
                 "[{}] {}{}",
-                c["label"],
-                c["source_title"].as_str().unwrap_or_default(),
-                c["page"]
-                    .as_i64()
+                label,
+                c.source_title,
+                c.page
                     .map(|p| format!("，第 {p} 页"))
                     .unwrap_or_default()
             )
         })
         .collect::<Vec<_>>()
         .join("\n");
-    let content = format!("{answer}\n\n---\n来源：\n{references}");
+    let content = if references.is_empty() {
+        answer
+    } else {
+        format!("{answer}\n\n---\n来源：\n{references}")
+    };
     let title = transformation.title;
     Ok(Json(
         state
@@ -710,6 +998,24 @@ async fn run_transformation(
             })
             .await?,
     ))
+}
+async fn decrypt_credentials(
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let passphrase = required(&body, "passphrase", 500)?;
+    let values = body["values"]
+        .as_array()
+        .filter(|items| (1..=20).contains(&items.len()))
+        .ok_or_else(|| ApiError::validation("请提供 1 到 20 条待解密内容"))?;
+    let mut plain = Vec::with_capacity(values.len());
+    for value in values {
+        let token = value
+            .as_str()
+            .filter(|item| item.len() <= 8_000 && !item.contains('\0'))
+            .ok_or_else(|| ApiError::validation("待解密内容必须是不超过 8000 字节的文本"))?;
+        plain.push(crate::credential::decrypt_credential(&passphrase, token)?);
+    }
+    Ok(Json(json!({"values": plain})))
 }
 async fn export_notebook(
     State(state): State<AppState>,

@@ -118,6 +118,7 @@ export function ImportWizard({ notebooks, notebookId, templates, providers, mode
   const [selection, setSelection] = useState(() => new Set(templates.filter(t => t.apply_default && templateProvider(t, providers)).map(t => t.id)))
   const [embed, setEmbed] = useState(true)
   const [busy, setBusy] = useState<'pick' | 'submit' | null>(null)
+  const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const [batch, setBatch] = useState<{ id: string; count: number } | null>(null)
   const defaultProvider = providers.find(provider => provider.is_default) ?? providers[0]
@@ -142,6 +143,16 @@ export function ImportWizard({ notebooks, notebookId, templates, providers, mode
     setBusy('pick'); setError('')
     try {
       const selectedFile = await nativeBridge().pickImportFiles()
+      if (selectedFile) setFile(selectedFile)
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(null) }
+  }
+
+  async function handleDrop(dropped: File[]) {
+    if (!dropped.length || busy) return
+    setBusy('pick'); setError('')
+    try {
+      const selectedFile = await nativeBridge().dropImportFiles(dropped)
       if (selectedFile) setFile(selectedFile)
     } catch (cause) { setError(errorMessage(cause)) }
     finally { setBusy(null) }
@@ -180,12 +191,25 @@ export function ImportWizard({ notebooks, notebookId, templates, providers, mode
             onClick={() => { if (kind !== tab.id) setTitle(''); setKind(tab.id); setError('') }}><tab.Icon size={16} />{tab.text}</button>)}
       </div>
       {kind === 'file' && <>
-        <button className="file-drop-area" type="button" disabled={Boolean(busy)} onClick={() => void pick()}><Upload size={23} /><strong>选择要添加的文件</strong><span>PDF、Office、OpenDocument、EPUB、HTML、TXT、Markdown · 最多 50 个</span></button>
+        <button
+          className={`file-drop-area ${dragging ? 'dragging' : ''}`}
+          type="button"
+          disabled={Boolean(busy)}
+          onClick={() => void pick()}
+          onDragEnter={e => { e.preventDefault(); if (!busy) setDragging(true) }}
+          onDragOver={e => { e.preventDefault(); if (!busy) setDragging(true) }}
+          onDragLeave={e => { e.preventDefault(); setDragging(false) }}
+          onDrop={e => {
+            e.preventDefault()
+            setDragging(false)
+            void handleDrop(Array.from(e.dataTransfer.files))
+          }}
+        ><Upload size={23} /><strong>{dragging ? '松开以添加这些文件' : '选择要添加的文件（或直接拖拽到此处）'}</strong><span>PDF、Office、EPUB、HTML、字幕(VTT/SRT)、音频(WAV/MP3)、TXT、MD · 最多 50 个</span></button>
         {file && <div className="import-files"><strong>已选择 {file.names.length} 个文件</strong><ul>{file.names.map((name, index) => <li key={index}>{name}</li>)}</ul></div>}
-        <p className="form-hint">PDF 保留真实页码，扫描件须先 OCR。其他文档仅提取正文，不保留原版式。</p>
+        <p className="form-hint">PDF 保留真实页码；音频自动重采样并经默认语音模型转录；字幕自动去重并保留时间轴。</p>
       </>}
-      {kind === 'web' && <label>网页地址<textarea rows={5} value={urls} placeholder="https://…（每行一个链接）" disabled={Boolean(busy)} onChange={e => setUrls(e.target.value)} />
-        <span className="form-hint">仅公开网页 · 最多 50 个链接{links.length > 1 && ` · 当前 ${links.length} 个`}</span></label>}
+      {kind === 'web' && <label>网页地址（含公开视频字幕）<textarea rows={5} value={urls} placeholder="https://…（支持普通网页与 YouTube 视频字幕链接，每行一个）" disabled={Boolean(busy)} onChange={e => setUrls(e.target.value)} />
+        <span className="form-hint">自动兼容 UTF-8 / GB18030 等多编码网页正文与公开视频字幕 · 最多 50 个{links.length > 1 && ` · 当前 ${links.length} 个`}</span></label>}
       {(kind === 'text' || count === 1) && <label>资料标题{kind !== 'text' && <span className="optional">选填</span>}
         <input value={title} maxLength={500} onChange={e => setTitle(e.target.value)} placeholder="给资料取一个便于查找的名字" disabled={Boolean(busy)} /></label>}
       {kind === 'text' && <label>文字内容<textarea rows={7} placeholder="在这里粘贴文章、阅读摘录或研究材料…" value={content} onChange={e => setContent(e.target.value)} disabled={Boolean(busy)} /></label>}

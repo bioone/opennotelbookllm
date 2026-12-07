@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/notebook-core", "crates/notebook-doc-import"]
+members = [
+  "crates/notebook-core",
+  "crates/notebook-doc-import",
+  "crates/notebook-audio-preprocess",
+  "crates/notebook-subtitles",
+]
 resolver = "2"
 
 [workspace.package]

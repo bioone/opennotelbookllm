@@ -1,0 +1,25 @@
+WEBVTT - Authored WebVTT fixture
+Kind: captions
+Language: zh-CN
+
+STYLE
+::cue(.accent) { color: white; }
+
+REGION
+id:front
+width:40%
+lines:3
+
+NOTE title-only note
+This is not spoken text.
+
+scene one
+00:00:01.000 --> 00:00:03.500 region:front
+<v Narrator><c.accent><b>你好</b></c> &amp; <lang ja><ruby>東京<rt>とうきょう</rt></ruby></lang></v>
+<00:00:01.500>5 &lt; 7 &gt; 4&nbsp;kg &lrm;✦
+
+00:03.500 --> 00:06.000
+<i>Keep</i> literal &lt;b&gt;, &unknown; and <3.
+
+NOTE
+This is not spoken either.

@@ -81,10 +81,35 @@ function registerBridge() {
     return result
   })
   register('notebook:pick-import-files', imports.pickFiles)
+  register('notebook:drop-import-files', imports.acceptFiles)
   register('notebook:stream-open', streams.open)
   register('notebook:stream-read', streams.read)
   register('notebook:stream-close', id => streams.close(id))
   register('notebook:import-files', imports.importFiles)
+  register('notebook:podcast-audio', async episodeId => {
+    if (typeof episodeId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(episodeId)) return null
+    try {
+      const directory = await fs.realpath(path.join(dataDir, 'assets', 'podcasts'))
+      const candidate = path.join(directory, `${episodeId}.mp3`)
+      const stat = await fs.lstat(candidate)
+      if (!stat.isFile() || stat.size > 24 * 1024 * 1024) return null
+      const real = await fs.realpath(candidate)
+      if (path.dirname(real) !== directory) return null
+      return new Uint8Array(await fs.readFile(real))
+    } catch { return null }
+  })
+  register('notebook:source-pdf', async sourceId => {
+    if (typeof sourceId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(sourceId)) return null
+    try {
+      const assetsDir = await fs.realpath(path.join(dataDir, 'assets'))
+      const candidate = path.join(assetsDir, `${sourceId}.pdf`)
+      const stat = await fs.lstat(candidate)
+      if (!stat.isFile() || stat.size > 50 * 1024 * 1024) return null
+      const real = await fs.realpath(candidate)
+      if (path.dirname(real) !== assetsDir) return null
+      return new Uint8Array(await fs.readFile(real))
+    } catch { return null }
+  })
   register('notebook:export', async notebookId => {
     requireId(notebookId)
     const bundle = await core.request('GET', `/api/notebooks/${notebookId}/export`)
@@ -190,6 +215,8 @@ else {
     quitting = true
     documentStop.abort()
     for (const child of extractors) child.kill()
-    Promise.resolve(core?.stop()).finally(() => app.quit())
+    Promise.resolve(core?.stop()).catch(() => {
+      console.error('Rust 核心未在退出期限内关闭。')
+    }).finally(() => app.quit())
   })
 }

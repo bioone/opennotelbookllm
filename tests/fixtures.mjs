@@ -43,12 +43,17 @@ export async function mockProvider({ reply, beforeEmbed, stream, finishReason, e
       const latest=messages.at(-1)?.content||''
       if(String(latest).includes('FAIL_PROVIDER')){res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:'fixture unauthorized'}}));return}
       res.setHeader('content-type','application/json')
+      if(req.url.endsWith('/audio/speech')) {
+        res.setHeader('content-type','audio/mpeg')
+        res.end(Buffer.from('ID3fake-podcast-audio-bytes-for-tests'))
+        return
+      }
       if(req.url.endsWith('/embeddings')) {
         if (beforeEmbed) await beforeEmbed(body)
         res.end(JSON.stringify({data:body.input.map((text,index)=>({index,embedding:embedding(text,body)}))}))
       } else {
         if (stream && await stream(body, res)) return
-        const content = reply ? await reply(body) : String(latest).includes('BAD_CITATION') ? 'This citation is invalid [999].' : '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
+        const content = reply ? await reply(body) : String(latest).includes('BAD_CITATION') ? 'This citation is invalid [999].' : String(latest).includes('NO_CITATION') ? '根据目前所选资料，尚未提及具体的临床试验剂量。' : '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
         res.end(JSON.stringify({choices:[{message:{role:'assistant',content},finish_reason:finishReason}],usage:{prompt_tokens:100,completion_tokens:30}}))
       }
     } catch {res.writeHead(400);res.end('{}')}
