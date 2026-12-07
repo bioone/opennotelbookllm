@@ -359,3 +359,171 @@ test('editing evidence during a visible delta prevents publication of a late sou
     assert.deepEqual((await app.core.request('GET', sourcePath)).turns, [])
   } finally { finish.release(); await app.cleanup(); await remote.close() }
 })
+
+// T06-A. One notebook turn must fit the configured model window: the whole
+// outbound request (system, history, question, evidence) plus a reserved
+// output allowance. Buffered and streaming must send the same thing.
+const budgetProvider = async () => {
+  const calls = []
+  const server = createServer(async (req, res) => {
+    req.setEncoding('utf8')
+    let raw = ''
+    for await (const data of req) raw += data
+    const body = JSON.parse(raw)
+    calls.push(body)
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({
+      choices: [{ message: { role: 'assistant', content: '结论需要实验确认。[1]' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    }))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  return { calls, url: `http://127.0.0.1:${server.address().port}/v1`, close: async () => {
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  } }
+}
+
+// Sizes the outbound request in the same conservative unit the planner uses:
+// one UTF-8 byte per token, plus 8 bytes of framing per message.
+const outboundBytes = body => {
+  const messages = body.messages ?? []
+  return messages.reduce((total, message) => total + Buffer.byteLength(String(message.content ?? '')) + 8, 0)
+}
+
+async function budgetWorkspace(t, { window, sources = 1, noteText = '抗体设计需要实验验证。' } = {}) {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const model = await budgetProvider()
+  t.after(model.close)
+  const request = (method, url, body) => app.core.request(method, url, body)
+  await request('POST', '/api/providers', {
+    name: 'Budget fixture', kind: 'openai', base_url: model.url, chat_model: 'fixture-chat',
+    is_default: true, ...(window ? { source_chat_context_tokens: window } : {}),
+  })
+  const book = await request('POST', '/api/notebooks', { name: '预算验收' })
+  const ids = []
+  for (let index = 0; index < sources; index++) {
+    const source = await request('POST', '/api/sources', {
+      notebook_id: book.id, title: `资料 ${index + 1}`, kind: 'text',
+      content: `${noteText} 第 ${index + 1} 份。`.repeat(40),
+    })
+    ids.push(source.id)
+  }
+  const session = await request('POST', '/api/sessions', { notebook_id: book.id, title: '预算会话' })
+  return { request, book, session, ids, model, app }
+}
+
+test('T06-A: a 4096 window sends a whole request that fits it and reserves a quarter for output', { timeout: 20000 }, async t => {
+  const { request, session, ids, model } = await budgetWorkspace(t, { window: 4096 })
+  const result = await request('POST', '/api/chat', { session_id: session.id, message: '抗体设计需要什么验证？', source_ids: ids })
+  assert.equal(model.calls.length, 1)
+  const body = model.calls[0]
+  // The output allowance is now actually sent, not left unbounded.
+  assert.equal(body.max_tokens, 1024)
+  const plan = result.context_plan
+  assert.equal(plan.window_tokens, 4096)
+  assert.equal(plan.output_reserve_tokens, 1024)
+  assert.equal(plan.encoding, 'utf8-bytes-estimate')
+  assert.equal(plan.estimated, true)
+  // Whole request, including the system message, fits the input budget.
+  assert.ok(outboundBytes(body) <= 4096 - 1024, `outbound ${outboundBytes(body)} exceeds 3072`)
+  // Every returned label points at evidence that was actually sent.
+  assert.ok(plan.evidence_count > 0)
+  assert.deepEqual(result.message.citations.map(c => c.label), [1])
+})
+
+test('T06-A: an 8192 window and a Chinese question use the same budget rules', { timeout: 20000 }, async t => {
+  const { request, session, ids, model } = await budgetWorkspace(t, { window: 8192 })
+  const result = await request('POST', '/api/chat', { session_id: session.id, message: '请说明抗体设计需要哪些实验验证步骤？', source_ids: ids })
+  const body = model.calls[0]
+  assert.equal(body.max_tokens, 2048)
+  assert.equal(result.context_plan.window_tokens, 8192)
+  assert.ok(outboundBytes(body) <= 8192 - 2048)
+  // The question itself is never truncated.
+  assert.match(body.messages.at(-1).content, /请说明抗体设计需要哪些实验验证步骤？$/)
+})
+
+test('T06-A: an English question over a long history drops whole old pairs, never half a pair', { timeout: 20000 }, async t => {
+  const { request, session, ids, model } = await budgetWorkspace(t, { window: 4096, noteText: 'Antibody design needs experimental validation.' })
+  // Long enough turns that the whole history cannot fit a 4K window.
+  for (let turn = 0; turn < 6; turn++) {
+    const reply = await request('POST', '/api/chat', {
+      session_id: session.id,
+      message: `Earlier question number ${turn}: which experimental validation steps are required, and why does structure prediction alone not establish binding? `.repeat(4),
+      source_ids: ids,
+    })
+    assert.equal(reply.message.citations.length, 1)
+  }
+  model.calls.length = 0
+  const result = await request('POST', '/api/chat', { session_id: session.id, message: 'Summarize the validation steps.', source_ids: ids })
+  const body = model.calls[0]
+  const plan = result.context_plan
+  assert.ok(plan.history_pairs_omitted > 0, `a small window must drop old history, got ${JSON.stringify(plan)}`)
+  assert.equal(plan.omitted_reason, 'history_exceeds_window')
+  // History arrives as intact user/assistant pairs after the system message.
+  const history = body.messages.slice(1, -1)
+  assert.equal(history.length % 2, 0)
+  for (let index = 0; index < history.length; index += 2) {
+    assert.equal(history[index].role, 'user')
+    assert.equal(history[index + 1].role, 'assistant')
+  }
+  assert.equal(history.length / 2, plan.history_pairs_included)
+  assert.ok(outboundBytes(body) <= 4096 - 1024)
+})
+
+test('T06-A: full-text mode that cannot fit fails with an actionable error instead of silently truncating', { timeout: 20000 }, async t => {
+  const { request, session, ids, model } = await budgetWorkspace(t, { window: 2048, sources: 6 })
+  await assert.rejects(
+    request('POST', '/api/chat', { session_id: session.id, message: '全文总结', source_ids: ids, mode: 'context' }),
+    /全文上下文约 .*超出当前模型窗口 2048 token.*改用检索模式/,
+  )
+  // No model call was made, so nothing was silently sent as "full text".
+  assert.equal(model.calls.length, 0)
+})
+
+test('T06-A: retrieval mode sends only whole ranked chunks that fit, and cites only those', { timeout: 20000 }, async t => {
+  const { request, session, ids, model } = await budgetWorkspace(t, { window: 4096, sources: 4 })
+  const result = await request('POST', '/api/chat', { session_id: session.id, message: '验证步骤？', source_ids: ids })
+  const body = model.calls[0]
+  const plan = result.context_plan
+  assert.ok(plan.evidence_count >= 1)
+  // Labels in the request are contiguous from 1 and match the plan count.
+  const sent = [...body.messages.at(-1).content.matchAll(/^\[(\d+)\] /gm)].map(match => Number(match[1]))
+  assert.deepEqual(sent, Array.from({ length: plan.evidence_count }, (_, index) => index + 1))
+  assert.equal(plan.evidence_chunk_ids.length, plan.evidence_count)
+  assert.ok(outboundBytes(body) <= 4096 - 1024)
+})
+
+test('T06-A: a 2048 window rejects an over-long question before any outbound call', { timeout: 20000 }, async t => {
+  const { request, session, ids, model } = await budgetWorkspace(t, { window: 2048 })
+  const question = '请详细说明'.repeat(800)
+  await assert.rejects(
+    request('POST', '/api/chat', { session_id: session.id, message: question, source_ids: ids }),
+    /问题约 .* 字节，超出当前模型窗口 2048 token/,
+  )
+  assert.equal(model.calls.length, 0, 'the question must be diagnosed before ranking or dispatch')
+})
+
+test('T06-A: buffered and streaming send the same evidence and the same output allowance', { timeout: 20000 }, async t => {
+  const { request, book, session, ids, model, app } = await budgetWorkspace(t, { window: 4096 })
+  // Compare under the same input: the second turn must not see the first turn
+  // as history, so it runs in a fresh session with identical content.
+  const twin = await request('POST', '/api/sessions', { notebook_id: book.id, title: '预算会话（流式）' })
+  const buffered = await request('POST', '/api/chat', { session_id: session.id, message: '验证步骤？', source_ids: ids })
+  const terminal = await until(
+    events(response(app.core, 'POST', '/api/chat/stream', { session_id: twin.id, message: '验证步骤？', source_ids: ids })),
+    'complete',
+  )
+  assert.equal(model.calls.length, 2)
+  const [first, second] = model.calls
+  assert.equal(first.max_tokens, second.max_tokens)
+  assert.equal(first.max_tokens, 1024)
+  assert.deepEqual(buffered.context_plan, terminal.result.context_plan)
+  assert.deepEqual(
+    first.messages.at(-1).content,
+    second.messages.at(-1).content,
+    'both modes must send the same evidence block',
+  )
+})

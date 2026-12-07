@@ -8,13 +8,13 @@ const unrelated = 'UNRELATED-STAKE-53 另一条观测记录。'
 const analysis = '## 校准洞见\n潮位计需要在同一位置校准。'
 const insights = (notebook, source) => `/api/notebooks/${notebook.id}/sources/${source.id}/insights`
 
-async function seed(core, provider) {
+async function seed(core, provider, extra = {}) {
   const request = (method, url, body) => core.request(method, url, body)
   const a = await request('POST', '/api/notebooks', { name: '潮位研究' })
   const b = await request('POST', '/api/notebooks', { name: '另一笔记本' })
   const source = await request('POST', '/api/sources', { notebook_id: a.id, kind: 'text', title: '潮位计', content })
   const another = await request('POST', '/api/sources', { notebook_id: a.id, kind: 'text', title: '其他观测', content: unrelated })
-  await request('POST', '/api/providers', { name: 'Fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true })
+  await request('POST', '/api/providers', { name: 'Fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true, ...extra })
   const template = await request('POST', '/api/transformations', { name: '校准检查', prompt: '列出校准要求。' })
   return { request, a, b, source, another, template }
 }
@@ -70,7 +70,10 @@ test('backup round-trips a near-budget insight citation without restoring unlink
   const snapshot = `${'观'.repeat(49_000)}\n只保留回答时的洞见。`
   const provider = await mockProvider({ reply: body => body.messages[0].content.includes('你是资料分析助手') ? snapshot : 'Evidence [1]' })
   try {
-    const { request, a, source, template } = await seed(app.core, provider)
+    // This test deliberately builds a near-budget insight citation. T06-A makes
+    // the model window an explicit budget, so give the provider a window large
+    // enough for the intended context instead of weakening the assertion.
+    const { request, a, source, template } = await seed(app.core, provider, { source_chat_context_tokens: 262144 })
     const url = insights(a, source)
     const job = await waitForJob(request, await request('POST', url, { transformation_id: template.id }))
     assert.equal(job.status, 'completed', job.error)
@@ -94,7 +97,7 @@ test('backup round-trips a near-budget insight citation without restoring unlink
     assert.notEqual(mappedSource.id, source.id)
     assert.deepEqual(restored.citation, { ...original, source_id: mappedSource.id })
     assert.equal((await clean.core.request('GET', `${insights(restored.ws.notebook, mappedSource)}/${entry.id}`)).content, snapshot)
-    await clean.core.request('POST', '/api/providers', { name: 'Restored fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true })
+    await clean.core.request('POST', '/api/providers', { name: 'Restored fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true, source_chat_context_tokens: 262144 })
     await clean.core.request('POST', '/api/chat', { session_id: restored.ws.sessions[0].id, message: '导入后再问', source_context: { [mappedSource.id]: 'insights' } })
     assert(!provider.calls.at(-1).body.messages.some(message => message.role === 'assistant'), 'backup history is readable but has no prompt provenance')
 

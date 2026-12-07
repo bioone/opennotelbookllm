@@ -281,6 +281,21 @@ pub fn context(chunks: &[Chunk]) -> Result<String> {
     context_with_budget(chunks, CONTEXT_CHAR_BUDGET)
 }
 
+/// One budgeted context item, including its [n] label, entity kind and the
+/// untrusted-source delimiters. Both the renderer and the planner must use this
+/// exact text, otherwise a citation label could point at an item that was not
+/// actually sent.
+pub(crate) fn render_item(index: usize, c: &Chunk) -> String {
+    let kind = if crate::evidence::is_insight(c) {
+        "INSIGHT"
+    } else if crate::evidence::is_note(c) {
+        "NOTE"
+    } else {
+        "SOURCE"
+    };
+    format!("\n[{}] {kind}: {} | PAGE: {} | CHUNK: {}\n<untrusted_source>\n{}\n</untrusted_source>\n",index+1,c.source_title,c.page.map(|v|v.to_string()).unwrap_or_else(||"无页码".into()),c.id,c.content)
+}
+
 pub(crate) fn context_with_budget(chunks: &[Chunk], budget: usize) -> Result<String> {
     if chunks.is_empty() {
         return Err(ApiError::validation(
@@ -298,14 +313,7 @@ pub(crate) fn context_with_budget(chunks: &[Chunk], budget: usize) -> Result<Str
     }
     let mut output = String::new();
     for (index, c) in chunks.iter().enumerate() {
-        let kind = if crate::evidence::is_insight(c) {
-            "INSIGHT"
-        } else if crate::evidence::is_note(c) {
-            "NOTE"
-        } else {
-            "SOURCE"
-        };
-        output.push_str(&format!("\n[{}] {kind}: {} | PAGE: {} | CHUNK: {}\n<untrusted_source>\n{}\n</untrusted_source>\n",index+1,c.source_title,c.page.map(|v|v.to_string()).unwrap_or_else(||"无页码".into()),c.id,c.content));
+        output.push_str(&render_item(index, c));
     }
     Ok(output)
 }

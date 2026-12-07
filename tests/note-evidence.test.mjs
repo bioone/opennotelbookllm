@@ -162,7 +162,11 @@ test('v2 backup round-trips a valid turn with more than 200 note citations', { t
   const provider = await mockProvider({ reply: () => Array.from({ length: size }, (_, i) => `[${i + 1}]`).join('') })
   try {
     const request = (method, url, body) => app.core.request(method, url, body)
-    await connect(request, provider)
+    // This test deliberately exercises a very large context: 201 citations must
+    // all round-trip. T06-A makes the window an explicit budget, so give this
+    // provider a window large enough for the whole evidence set instead of
+    // weakening the assertion.
+    await connect(request, provider, { source_chat_context_tokens: 65536 })
     // Seed through the native bulk import transaction. The boundary under test is
     // citation round-tripping, not 201 separate durable commits on the CI disk.
     const a = await request('POST', '/api/import', { bundle: {

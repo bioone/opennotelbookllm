@@ -1,7 +1,7 @@
 //! Notebook-scoped chat: one in-flight turn per session, shared by both HTTP modes.
 use crate::{
-    ApiError, AppState, Result, api::rank_chunks, evidence, live_chat, optional_text, providers,
-    required, retrieval, store,
+    ApiError, AppState, Result, api::rank_chunks, context_plan, evidence, live_chat, optional_text,
+    providers, required, retrieval, store,
 };
 use axum::{
     Json, Router,
@@ -74,6 +74,13 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
         })
         .await?;
 
+    // Resolve the model window before ranking: an over-long question must fail
+    // before any embedding or provider call is made.
+    let provider = providers::snapshot(&state, provider_id.clone()).await?;
+    let configured_window = provider["source_chat_context_tokens"].as_u64();
+    let provider_kind = provider["kind"].as_str().unwrap_or_default().to_owned();
+    context_plan::precheck(configured_window, &provider_kind, &question)?;
+
     let (chunks, retrieval_mode) = if mode == "context" {
         (candidates, "context".into())
     } else {
@@ -87,42 +94,55 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
         )
         .await?
     };
-    let provider = providers::snapshot(&state, provider_id).await?;
-    let context_budget = provider["source_chat_context_tokens"]
-        .as_u64()
-        .map(|tokens| (tokens as usize).saturating_mul(2).clamp(retrieval::CONTEXT_CHAR_BUDGET, 400_000))
-        .unwrap_or(retrieval::CONTEXT_CHAR_BUDGET);
-    let context = retrieval::context_with_budget(&chunks, context_budget)?;
-    let mut turns = vec![];
-    let mut budget = 0usize;
-    let old_citations = regex::Regex::new(r"\[\d+\]").expect("static regex");
-    for pair in history.as_chunks::<2>().0.iter().rev() {
-        let (user, assistant) = (&pair[0], &pair[1]);
-        if user.role != "user"
-            || assistant.role != "assistant"
-            || !assistant
-                .scope
-                .as_ref()
-                .is_some_and(|earlier| scope.allows(earlier))
-        {
-            continue;
-        }
-        let answer = old_citations.replace_all(&assistant.content, "");
-        let size = user.content.chars().count() + answer.chars().count();
-        if budget + size > 20_000 {
-            break;
-        }
-        budget += size;
-        turns.push(vec![
-            json!({"role":"user","content":user.content}),
-            json!({"role":"assistant","content":answer}),
-        ]);
-    }
-    turns.reverse();
-    let mut conversation = turns.into_iter().flatten().collect::<Vec<_>>();
-    conversation.push(
-        json!({"role":"user","content":format!("本次证据：\n{context}\n\n我的问题：{question}")}),
-    );
+
+    // Scope-compatible history pairs, oldest first. Old citation labels referred
+    // to an earlier turn's evidence, so they are stripped before sending.
+    let old_citations = context_plan::strip_citations;
+    let _ = old_citations;
+    let pairs = history
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter(|pair| {
+            pair[0].role == "user"
+                && pair[1].role == "assistant"
+                && pair[1]
+                    .scope
+                    .as_ref()
+                    .is_some_and(|earlier| scope.allows(earlier))
+        })
+        .map(|pair| (pair[0].clone(), pair[1].clone()))
+        .collect::<Vec<_>>();
+    let plan = context_plan::plan(&context_plan::PlanRequest {
+        configured_window,
+        provider_kind: &provider_kind,
+        full_text: mode == "context",
+        question: &question,
+        chunks: &chunks,
+        history: &pairs,
+    })?;
+    let sent = plan
+        .selected
+        .iter()
+        .filter_map(|index| chunks.get(*index).cloned())
+        .collect::<Vec<_>>();
+    let context = retrieval::context_with_budget(&sent, usize::MAX)?;
+    let mut conversation = pairs
+        .iter()
+        .skip(pairs.len() - plan.included_pairs)
+        .flat_map(|(user, assistant)| {
+            [
+                json!({"role":"user","content":user.content}),
+                json!({"role":"assistant","content":context_plan::strip_citations(&assistant.content)}),
+            ]
+        })
+        .collect::<Vec<_>>();
+    conversation.push(json!({"role":"user","content":format!(
+        "{}{context}{}{question}",
+        context_plan::EVIDENCE_PREFIX,
+        context_plan::QUESTION_PREFIX
+    )}));
+    let plan_summary = context_plan::summary(&plan, &chunks);
     live_chat::phase(feed.as_ref(), "answering").await?;
     let (nb, sid, selected, expected) = (
         notebook_id.clone(),
@@ -139,15 +159,33 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
             evidence::verify_chat_scope(db, &nb, &selected, &expected)
         })
         .await?;
+    // Both modes get the same output allowance, so a small window behaves the
+    // same whether the user is streaming or buffering.
     let (answer, usage) = if let Some(feed) = &feed {
-        providers::chat_stream(&state, &provider, SYSTEM, &conversation, None, Some(feed)).await?
+        providers::chat_stream(
+            &state,
+            &provider,
+            SYSTEM,
+            &conversation,
+            Some(plan.output_reserve),
+            Some(feed),
+        )
+        .await?
     } else {
-        providers::chat(&state, &provider, SYSTEM, &conversation).await?
+        providers::source_chat(
+            &state,
+            &provider,
+            SYSTEM,
+            &conversation,
+            plan.output_reserve,
+        )
+        .await?
     };
     if answer.contains('\0') {
         return Err(ApiError::provider("模型返回了无法保存的文本"));
     }
-    let citations = evidence::citations(&answer, &chunks, &scope, &insight_origins)?;
+    // Labels must only ever point at evidence that was actually sent.
+    let citations = evidence::citations(&answer, &sent, &scope, &insight_origins)?;
     live_chat::phase(feed.as_ref(), "publish").await?;
     let message = state
         .db(move |db| {
@@ -169,5 +207,5 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
             )
         })
         .await?;
-    Ok(json!({"message":message,"usage":usage,"retrieval_mode":retrieval_mode}))
+    Ok(json!({"message":message,"usage":usage,"retrieval_mode":retrieval_mode,"context_plan":plan_summary}))
 }
