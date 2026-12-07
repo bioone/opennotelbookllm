@@ -168,6 +168,83 @@ try {
     await assert.rejects(readFile(asset), { code: 'ENOENT' })
   }
   assert.equal(fetched, 0)
+
+  // T03-A / A02. Two PDFs whose extracted text is identical but whose figures
+  // differ must each open to their own original in the real reader. Sampling
+  // known in-figure pixels avoids depending on text antialiasing differences
+  // between rendering engines.
+  const identityRoot = path.join(root, 'agent-handoff', 'fixtures')
+  const bars = ['same-text-bars-a.pdf', 'same-text-bars-b.pdf']
+  await mkdir(selected, { recursive: true })
+  for (const name of bars) {
+    await writeFile(path.join(selected, name), await readFile(path.join(identityRoot, name)))
+  }
+  // The reader opened earlier for the HTML case is still up; its backdrop would
+  // otherwise intercept the import button.
+  const staleClose = page.getByRole('button', { name: '关闭窗口' })
+  if (await staleClose.count()) await staleClose.first().click()
+  const identityDialog = await submit(page, bars)
+  await identityDialog.getByRole('status').filter({ hasText: '已完成 2/2' }).waitFor({ timeout: 30_000 })
+  await identityDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await identityDialog.waitFor({ state: 'hidden' })
+  const identitySources = (await request(page, 'GET', `/api/notebooks/${notebook.id}/workspace`)).sources
+    .filter(item => bars.includes(item.title))
+  assert.equal(identitySources.length, 2)
+  assert.notEqual(identitySources[0].id, identitySources[1].id, 'different originals were merged')
+  // Both carry the same extracted caption, so only the figure can tell them apart.
+  const details = await Promise.all(identitySources.map(item => request(page, 'GET', `/api/sources/${item.id}`)))
+  assert.equal(details[0].content, details[1].content)
+
+  // The blue bar is drawn at PDF x=30..30+width, y=42..72 on a 320x140 page.
+  // In image coordinates that is y=68..98, so y=83 sits inside the bar and
+  // x=62 is inside both bars while x=190 is inside only the 224-point one.
+  // Closing a PDF reader used to throw in an effect cleanup and blank the app.
+  // Collect page errors so a regression fails the run instead of hanging it.
+  const pageErrors = []
+  page.on('pageerror', error => pageErrors.push(error.message))
+  const sampleFigure = async source => {
+    // The reader is a modal, so close whatever is open before opening the next one.
+    const open = page.getByRole('button', { name: '关闭窗口' })
+    if (await open.count()) await open.first().click()
+    await page.locator('.source-open').filter({ hasText: source.title }).first().click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'PDF 页面' }).click()
+    await dialog.locator('.reader-content canvas').waitFor({ timeout: 20_000 })
+    // Wait until the page is actually painted, not merely present.
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('.reader-content canvas')
+      if (!canvas) return false
+      const context = canvas.getContext('2d')
+      const data = context.getImageData(Math.round(canvas.width / 2), Math.round(canvas.height / 2), 1, 1).data
+      return data[3] === 255
+    }, undefined, { timeout: 20_000 })
+    const pixels = await page.evaluate(() => {
+      const canvas = document.querySelector('.reader-content canvas')
+      const context = canvas.getContext('2d')
+      // Derive the scale from the real canvas so the fixture is checked at
+      // whatever device pixel ratio and zoom the reader chose.
+      const scale = canvas.width / 320
+      const at = (x, y) => Array.from(context.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data)
+      return { scale, short: at(62, 83), long: at(190, 83) }
+    })
+    await dialog.getByRole('button', { name: '关闭窗口' }).click()
+    return pixels
+  }
+  const isBlue = ([r, g, b]) => Math.abs(r - 46) < 14 && Math.abs(g - 107) < 14 && Math.abs(b - 158) < 14
+  const isPaper = ([r, g, b]) => r > 240 && g > 240 && b > 240
+  const shortBar = identitySources.find(item => item.title === bars[0])
+  const longBar = identitySources.find(item => item.title === bars[1])
+  const shortPixels = await sampleFigure(shortBar)
+  const longPixels = await sampleFigure(longBar)
+  assert.ok(isBlue(shortPixels.short), `A must show a blue bar at x=62: ${shortPixels.short}`)
+  assert.ok(isPaper(shortPixels.long), `A's bar must end before x=190: ${shortPixels.long}`)
+  assert.ok(isBlue(longPixels.short), `B must show a blue bar at x=62: ${longPixels.short}`)
+  assert.ok(isBlue(longPixels.long), `B's bar must reach x=190: ${longPixels.long}`)
+  // The reader must still be usable after closing it twice.
+  assert.deepEqual(pageErrors, [], 'closing the PDF reader raised page errors')
+  assert.equal(await page.locator('.app-shell').count(), 1, 'the app shell must survive closing a reader')
+  console.log('PASS same-text PDFs open to their own originals; bars are 64 and 224 PDF points wide')
+
   console.log(`PASS ${cases.length} document extensions, ${failures.length} failed items, restart, backup/restore, and original lifecycle`)
 } finally {
   try { if (app) await close() } finally {

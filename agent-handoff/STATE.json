@@ -260,6 +260,42 @@
       "status": "passed",
       "assertion": "Rust 0 failed；typecheck 0；integration 114/114；desktop 18/18；UI 35 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "node --test --test-name-pattern=\"A04:\" tests/source-imports.test.mjs && env -u ELECTRON_RUN_AS_NODE node tests/ui-document-import.mjs",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "A04 三项独立成测并通过：嵌入先失败时 assets 为空且无 .snapshot 残留、暂存输入保留，重试后发布的原件字节与夹具一致且暂存清空；同父 job 并发两次 retry 返回同一回执且只产生一个子任务；提交后中断（重放暂存与快照）重启后原件保留、多余 stage 被回收。A02 桌面像素断言通过：按各 source ID 打开阅读器，canvas 实际比例换算后 A 在 x=62 为蓝、x=190 为纸白，B 两处均为蓝，即 64 与 224 PDF 点宽。",
+      "evidence": "tests/source-imports.test.mjs, tests/ui-document-import.mjs"
+    },
+    {
+      "ticket": "T06-A",
+      "command": "node --test --test-name-pattern=\"T06-A\" tests/streaming.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "10 个匹配、10 通过。补齐首尾来源（各 label 指向其声明的资料且从 1 连续）、全空（空选择在任何模型调用之前被拒）、停流（中断后已发出的请求仍符合预算）。同时修正一处回归：空选择原先会返回预算错误，现在恢复为“没有可用证据”。",
+      "evidence": "tests/streaming.test.mjs"
+    },
+    {
+      "ticket": "T08-A",
+      "command": "env -u ELECTRON_RUN_AS_NODE node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "新增两步并通过：保存后的笔记带 origin 与快照、列表不含 origin，整应用重启后原答与快照仍在；从搜索入口可按标题找到并打开该笔记。",
+      "evidence": "tests/ui-smoke.mjs"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 0 failed；typecheck 0；integration 120/120；desktop 18/18；UI 37 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
+      "evidence": "本机运行输出"
     }
   ],
   "checkpoint": {
@@ -277,7 +313,8 @@
       "crates/notebook-core/src/api.rs",
       "apps/desktop/electron/policy.cjs",
       "apps/desktop/src/App.tsx",
-      "apps/desktop/src/types.ts"
+      "apps/desktop/src/types.ts",
+      "apps/desktop/src/PdfViewer.tsx"
     ],
     "test_files_changed": [
       "crates/notebook-core/tests/source_identity.rs",
@@ -293,9 +330,10 @@
       "tests/streaming.test.mjs",
       "tests/note-evidence.test.mjs",
       "tests/source-insights.test.mjs",
-      "tests/desktop.test.mjs"
+      "tests/desktop.test.mjs",
+      "tests/ui-document-import.mjs"
     ],
-    "last_product_assertion": "T08-A: a saved answer keeps its original answer and snapshots after the chat is deleted",
+    "last_product_assertion": "PASS same-text PDFs open to their own originals; bars are 64 and 224 PDF points wide",
     "what_changed": [
       "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
       "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
@@ -312,7 +350,7 @@
       "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
       "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
     ],
-    "remaining": "T03-A 的 A04 三项（嵌入先失败再成功、同父并发 retry、提交前后退出）与 A02 的 72dpi 像素断言未单独成测；T06-A 的“首尾来源/全空/停流”未单独成测。T08-A 已验收；其“保存后从全库搜索打开笔记”的 UI 断言未补（当前由 note-evidence 的 API 层断言覆盖）。T03-B、T03-C、T08-B 及 QUEUE 其余父任务按票另做。",
+    "remaining": "T03-A、T06-A、T08-A 的遗留子项已全部补成独立断言并通过。T03-B、T03-C、T08-B 及 QUEUE 其余父任务按票另做。",
     "resume_command": "node agent-handoff/checks/source-identity.mjs",
     "setup": "AGENT_START_HERE.md",
     "environment_notes": [
@@ -325,6 +363,10 @@
       "store::note_origin 暴露 original_answer_hash 与 body_matches_original（当前正文是否仍等于原答）；笔记详情返回 provenance，工作区列表只带 has_origin。create_note/update_note 统一返回详情形状。",
       "transfer 导出对有来源的笔记附 origin 并抬到 bundle v8，导入接受 v1–v8；来源在所有 note/message/source/insight ID 映射完成后同事务插入，source_id/note_id 重映射、无法映射则置空，insight_id 仅在洞见确实随已映射资料导入时保留。",
       "policy.cjs 白名单只新增该确切 POST 路由；桌面 answerToNote 改走结构化路由，NoteDialog 以每次保存一个 request_id 提交，不再把引用压成文本附录。"
+    ],
+    "fixed_bugs": [
+      "PdfViewer 在 pdf.js 6 下对文档代理调用 destroy()，而 destroy() 只存在于加载任务上；该调用位于 effect cleanup，抛错后 React 卸载整棵树，打开 PDF 原件再关闭即让应用白屏。改为持有并销毁加载任务。ui-document-import.mjs 现在收集 pageerror 并断言应用外壳仍在，防止回归。",
+      "context_plan 对空证据选择返回预算错误，误导用户去调窗口；恢复为“没有可用证据。请勾选资料或笔记…”。"
     ]
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"

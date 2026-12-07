@@ -115,10 +115,17 @@ pub(crate) fn plan(request: &PlanRequest<'_>) -> Result<Plan> {
         + MESSAGE_FRAMING * 2;
     let mut remaining = input - fixed - (request.question.len() + MESSAGE_FRAMING);
 
-    // Evidence is chosen before history: a long question must never push out the
+    // Evidence is chosen before history. A long question must never push out the
     // evidence the answer has to cite.
     let mut selected = Vec::new();
     let mut used = 0usize;
+    if request.chunks.is_empty() {
+        // Selecting nothing is not a budget problem, and saying so would send the
+        // user to the wrong setting.
+        return Err(ApiError::validation(
+            "没有可用证据。请勾选资料或笔记，或改用「全文上下文」模式提问",
+        ));
+    }
     // The per-turn citation ceiling is a resource cap, independent of the window.
     let item_cap = retrieval::MAX_CITATIONS_PER_TURN;
     if request.full_text {

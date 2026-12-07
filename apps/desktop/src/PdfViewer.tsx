@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from 'lucide-react'
 import { errorMessage, nativeBridge } from './api'
 
+// pdf.js 6 puts destroy() on the loading task, not on the document proxy. The
+// proxy only has cleanup(). Calling destroy() on the proxy throws and, because
+// it happens in an effect cleanup, React tears down the whole tree.
 type PdfDoc = {
   numPages: number
   getPage(pageNumber: number): Promise<{
@@ -9,10 +12,11 @@ type PdfDoc = {
     render(params: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }): { promise: Promise<void>; cancel(): void }
     cleanup(): void
   }>
-  destroy(): Promise<void>
+  cleanup(): void
 }
+type PdfLoadingTask = { promise: Promise<PdfDoc>; destroy(): Promise<void> }
 
-let pdfjsPromise: Promise<{ getDocument(src: Record<string, unknown>): { promise: Promise<PdfDoc>; destroy(): Promise<void> } }> | null = null
+let pdfjsPromise: Promise<{ getDocument(src: Record<string, unknown>): PdfLoadingTask }> | null = null
 
 async function loadPdfJs() {
   if (!pdfjsPromise) {
@@ -20,7 +24,7 @@ async function loadPdfJs() {
       const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
       // @ts-expect-error pdfjs-dist does not ship .d.ts for pdf.worker.mjs
       await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
-      return pdfjs as unknown as { getDocument(src: Record<string, unknown>): { promise: Promise<PdfDoc>; destroy(): Promise<void> } }
+      return pdfjs as unknown as { getDocument(src: Record<string, unknown>): PdfLoadingTask }
     })()
   }
   return pdfjsPromise
@@ -44,7 +48,7 @@ export function PdfViewer({ sourceId, initialPage = 1 }: { sourceId: string; ini
 
   useEffect(() => {
     let cancelled = false
-    let activeDoc: PdfDoc | null = null
+    let activeTask: PdfLoadingTask | null = null
     setStatus('loading')
     setError('')
     ;(async () => {
@@ -67,12 +71,12 @@ export function PdfViewer({ sourceId, initialPage = 1 }: { sourceId: string; ini
           useWorkerFetch: false,
           disableAutoFetch: true,
         })
+        activeTask = task
         const doc = await task.promise
         if (cancelled) {
-          await doc.destroy()
+          await task.destroy()
           return
         }
-        activeDoc = doc
         docRef.current = doc
         setNumPages(doc.numPages)
         setPage(current => Math.min(Math.max(1, current), doc.numPages))
@@ -87,7 +91,8 @@ export function PdfViewer({ sourceId, initialPage = 1 }: { sourceId: string; ini
     return () => {
       cancelled = true
       docRef.current = null
-      if (activeDoc) void activeDoc.destroy().catch(() => {})
+      // Destroy the loading task, which owns the worker and the transport.
+      if (activeTask) void activeTask.destroy().catch(() => {})
     }
   }, [sourceId])
 

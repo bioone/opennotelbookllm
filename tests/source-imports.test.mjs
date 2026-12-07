@@ -413,3 +413,113 @@ test('PDF identity: a renamed copy reuses the canonical source and a pages-only 
   assert.notEqual(snapshot.id, idA, 'a text snapshot impersonated a verified original')
   assert.deepEqual((await request('GET', '/api/sources')).items.length, 2)
 })
+
+// T03-A / A04. Retry, failure and interruption boundaries around the hashed
+// snapshot and the published original.
+const pdfFixture = async name => readFile(path.join(fixtures, name))
+const PDF_TEXT = 'Figure 1. Same extracted caption.'
+
+test('A04: an embedding failure leaves no final original, and the retry publishes the same bytes', { timeout: 20_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  let failing = true
+  const model = await mockProvider({ beforeEmbed: () => { if (failing) throw Error('late index failure') } })
+  t.after(model.close)
+  const request = app.core.request.bind(app.core)
+  await connect(request, model)
+  const stage = path.join(app.dataDir, 'import-staging')
+  const assets = path.join(app.dataDir, 'assets')
+  await mkdir(stage)
+  const bytes = await pdfFixture('same-text-bars-a.pdf')
+  const key = `${randomUUID()}.pdf`
+  await writeFile(path.join(stage, key), bytes)
+
+  const [receipt] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'file', name: 'bars-a.pdf', asset: key }], embed: true,
+  })
+  const handoff = id => request('POST', `/api/source-imports/${id}/file`, { pages: [{ page: 1, text: PDF_TEXT }] })
+  const failed = await finished(request, await handoff(receipt.id))
+  assert.equal(failed.status, 'failed')
+  assert.equal(failed.retryable, true)
+  // Nothing was published, and no hashed snapshot was left behind.
+  assert.deepEqual(await readdir(assets).catch(e => e.code === 'ENOENT' ? [] : Promise.reject(e)), [])
+  assert.deepEqual((await readdir(stage)).filter(name => name.endsWith('.snapshot')), [])
+  // The staged input survives so the retry can use it.
+  assert.equal(await readFile(path.join(stage, key)).then(b => b.equals(bytes)), true)
+
+  failing = false
+  const retry = await request('POST', `/api/jobs/${failed.id}/retry`, {})
+  const done = await finished(request, await handoff(retry.id))
+  assert.equal(done.status, 'completed', done.error)
+  // The published original is exactly the staged bytes, and the stage is clean.
+  assert.equal(await readFile(path.join(assets, `${done.source_id}.pdf`)).then(b => b.equals(bytes)), true)
+  assert.deepEqual(await readdir(stage), [])
+  assert.deepEqual(await readdir(assets), [`${done.source_id}.pdf`])
+})
+
+test('A04: two concurrent retries of one failed job return the same receipt', { timeout: 20_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const model = await mockProvider({ beforeEmbed: () => { throw Error('late index failure') } })
+  t.after(model.close)
+  const request = app.core.request.bind(app.core)
+  await connect(request, model)
+  const stage = path.join(app.dataDir, 'import-staging')
+  await mkdir(stage)
+  const bytes = await pdfFixture('same-text-bars-b.pdf')
+  const key = `${randomUUID()}.pdf`
+  await writeFile(path.join(stage, key), bytes)
+  const [receipt] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'file', name: 'bars-b.pdf', asset: key }], embed: true,
+  })
+  const failed = await finished(request, await request('POST', `/api/source-imports/${receipt.id}/file`, {
+    pages: [{ page: 1, text: PDF_TEXT }],
+  }))
+  assert.equal(failed.status, 'failed')
+  assert.equal(failed.retryable, true)
+
+  // A double click must not create two jobs from one parent.
+  const [first, second] = await Promise.all([
+    request('POST', `/api/jobs/${failed.id}/retry`, {}),
+    request('POST', `/api/jobs/${failed.id}/retry`, {}),
+  ])
+  assert.equal(first.id, second.id, 'concurrent retries must return one receipt')
+  const jobs = await request('GET', '/api/source-imports')
+  assert.equal(jobs.filter(job => job.retry_of === failed.id).length, 1)
+})
+
+test('A04: an interruption after commit keeps the original and reclaims leftover staging', { timeout: 20_000 }, async t => {
+  const app = await startCore()
+  let reopened
+  t.after(async () => { await reopened?.cleanup(); await app.cleanup() })
+  const request = app.core.request.bind(app.core)
+  const stage = path.join(app.dataDir, 'import-staging')
+  const assets = path.join(app.dataDir, 'assets')
+  await mkdir(stage)
+  const bytes = await pdfFixture('same-text-bars-a.pdf')
+  const key = `${randomUUID()}.pdf`
+  await writeFile(path.join(stage, key), bytes)
+  const [receipt] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'file', name: 'bars-a.pdf', asset: key }], embed: false,
+  })
+  const done = await finished(request, await request('POST', `/api/source-imports/${receipt.id}/file`, {
+    pages: [{ page: 1, text: PDF_TEXT }],
+  }))
+  assert.equal(done.status, 'completed', done.error)
+  const original = path.join(assets, `${done.source_id}.pdf`)
+  assert.equal(await readFile(original).then(b => b.equals(bytes)), true)
+  await app.core.stop()
+
+  // Model the window after the SQLite commit but before staging cleanup: the
+  // staged copy and its hashed snapshot are still on disk.
+  await writeFile(path.join(stage, key), bytes)
+  await writeFile(path.join(stage, `${key}.snapshot`), bytes)
+  assert.equal((await readdir(stage)).length, 2)
+
+  reopened = await startCore(app.dataDir)
+  const read = reopened.core.request.bind(reopened.core)
+  // The committed original must survive, and the leftover staging must be gone.
+  assert.equal(await readFile(original).then(b => b.equals(bytes)), true)
+  assert.deepEqual(await readdir(stage), [])
+  assert.deepEqual((await read('GET', '/api/sources')).items.map(item => item.id), [done.source_id])
+})

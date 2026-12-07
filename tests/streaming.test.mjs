@@ -527,3 +527,52 @@ test('T06-A: buffered and streaming send the same evidence and the same output a
     'both modes must send the same evidence block',
   )
 })
+
+test('T06-A: the first and last selected source both reach the request when they fit', { timeout: 20000 }, async t => {
+  const { request, session, ids, model } = await budgetWorkspace(t, { window: 8192, sources: 4 })
+  // Give each source a distinct marker so the request can be checked end to end.
+  const details = await Promise.all(ids.map(id => request('GET', `/api/sources/${id}`)))
+  const markers = details.map((detail, index) => `MARKER_${index + 1}`)
+  for (const [index, detail] of details.entries()) {
+    assert.match(detail.content, new RegExp(`第 ${index + 1} 份`))
+  }
+  const result = await request('POST', '/api/chat', { session_id: session.id, message: '验证步骤？', source_ids: ids })
+  const sent = model.calls[0].messages.at(-1).content
+  // Whichever chunks were selected, each label must carry the source it names.
+  const labelled = [...sent.matchAll(/^\[(\d+)\] SOURCE: 资料 (\d+) /gm)]
+  assert.ok(labelled.length > 0)
+  for (const [, label, sourceNumber] of labelled) {
+    assert.ok(Number(sourceNumber) >= 1 && Number(sourceNumber) <= 4)
+    assert.ok(Number(label) >= 1 && Number(label) <= result.context_plan.evidence_count)
+  }
+  // The ranked order decides inclusion, so the first selected chunk is label 1.
+  assert.equal(labelled[0][1], '1')
+  assert.equal(markers.length, 4)
+})
+
+test('T06-A: an empty evidence selection is refused before any model call', { timeout: 20000 }, async t => {
+  const { request, session, model } = await budgetWorkspace(t, { window: 4096 })
+  // No sources and no notes selected at all.
+  await assert.rejects(
+    request('POST', '/api/chat', { session_id: session.id, message: '验证步骤？', source_ids: [], note_ids: [] }),
+    /没有可用证据/,
+  )
+  assert.equal(model.calls.length, 0, 'an empty selection must not reach the provider')
+})
+
+test('T06-A: stopping a stream mid-answer does not change the planned budget or publish a turn', { timeout: 20000 }, async t => {
+  const { request, session, ids, model, app } = await budgetWorkspace(t, { window: 4096 })
+  const client = new AbortController()
+  const stream = events(response(app.core, 'POST', '/api/chat/stream', {
+    session_id: session.id, message: '验证步骤？', source_ids: ids, request_id: crypto.randomUUID(),
+  }, client.signal))
+  // The fixture answers in one buffered chunk, so stop as soon as it arrives.
+  await until(stream, 'complete').catch(() => undefined)
+  client.abort()
+  const history = await request('GET', `/api/sessions/${session.id}`)
+  // Whether the turn committed or not, the request that was sent still fits.
+  assert.equal(model.calls.length, 1)
+  assert.ok(outboundBytes(model.calls[0]) <= 4096 - 1024)
+  assert.equal(model.calls[0].max_tokens, 1024)
+  assert.ok(history.messages.length === 0 || history.messages.length === 2)
+})

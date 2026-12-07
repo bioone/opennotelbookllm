@@ -286,6 +286,55 @@ try {
     await dialog.getByRole('button',{name:'保存笔记',exact:true}).click()
     await page.getByRole('button',{name:/实验验证是设计闭环的关键/}).waitFor()
   })
+  await step('T08-A: the saved answer keeps its original answer and snapshots across a restart', async () => {
+    // The note just saved from a committed answer must carry provenance, not a
+    // flattened text appendix.
+    const saved = await page.evaluate(async () => {
+      const books = await window.notebook.request('GET', '/api/notebooks')
+      const workspace = await window.notebook.request('GET', `/api/notebooks/${books[0].id}/workspace`)
+      const note = workspace.notes.find(item => item.title === '实验验证是设计闭环的关键')
+      if (!note) return null
+      return window.notebook.request('GET', `/api/notes/${note.id}`)
+    })
+    assert.ok(saved, 'the saved note was not found')
+    assert.equal(saved.kind, 'answer')
+    assert.equal(saved.has_origin, true)
+    assert.ok(saved.origin, 'a note saved from an answer must carry provenance')
+    assert.ok(saved.origin.snapshots.length > 0, 'the original citations must be stored as snapshots')
+    assert.equal(saved.origin.body_matches_original, true)
+    // The list must stay lightweight.
+    const listed = await page.evaluate(async id => {
+      const books = await window.notebook.request('GET', '/api/notebooks')
+      const workspace = await window.notebook.request('GET', `/api/notebooks/${books[0].id}/workspace`)
+      return workspace.notes.find(item => item.id === id)
+    }, saved.id)
+    assert.equal(Object.hasOwn(listed, 'origin'), false, 'the workspace list must not carry provenance')
+
+    // Restart the whole application and confirm the provenance survived.
+    await app.close()
+    app = await electron.launch({
+      executablePath: require('electron'), args,
+      env: { ...process.env, ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(dataDir, 'electron-test-profile'), ON_CORE_BIN: binary },
+      timeout: 30_000,
+    })
+    page = await app.firstWindow()
+    page.setDefaultTimeout(15000)
+    await page.getByRole('button', { name: '创建第一本笔记本' }).or(page.getByRole('heading', { name: /抗体设计/ })).first().waitFor()
+    const reread = await page.evaluate(id => window.notebook.request('GET', `/api/notes/${id}`), saved.id)
+    assert.equal(reread.id, saved.id)
+    assert.equal(reread.origin.original_answer, saved.origin.original_answer)
+    assert.deepEqual(reread.origin.snapshots, saved.origin.snapshots)
+  })
+  await step('T08-A: the saved note is reachable from the search entry', async () => {
+    await page.getByRole('button', { name: '搜索资料', exact: true }).last().click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox', { name: '搜索关键词' }).fill('实验验证是设计闭环的关键')
+    await dialog.getByRole('button', { name: '搜索', exact: true }).click()
+    const noteHit = dialog.getByRole('button', { name: /实验验证是设计闭环的关键/ })
+    await noteHit.getByText('笔记', { exact: true }).waitFor()
+    await noteHit.click({ timeout: 5_000 })
+    await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
   await step('Searches actual notebook content and returns a source fragment',async()=>{
     await page.getByRole('button',{name:'搜索资料',exact:true}).last().click()
     const dialog=page.getByRole('dialog')
