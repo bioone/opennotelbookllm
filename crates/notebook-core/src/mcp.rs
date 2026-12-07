@@ -3,9 +3,11 @@ use crate::store;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{Value, json};
 use std::{
-    io::{Read, Write},
+    io::{BufRead, Read, Write},
     path::Path,
 };
+
+const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 
 pub(crate) fn run(data_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     if !data_dir.is_absolute() {
@@ -29,41 +31,31 @@ pub(crate) fn run(data_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn read_frame(input: &mut impl Read) -> Result<Option<Vec<u8>>, Box<dyn std::error::Error>> {
-    let mut header = Vec::new();
-    let mut byte = [0u8; 1];
-    loop {
-        if input.read(&mut byte)? == 0 {
-            return Ok(None);
-        }
-        header.push(byte[0]);
-        if header.ends_with(b"\r\n\r\n") {
-            break;
-        }
-        if header.len() > 8 * 1024 {
-            return Err("MCP header is too large".into());
-        }
+fn read_frame(input: &mut impl BufRead) -> Result<Option<Vec<u8>>, Box<dyn std::error::Error>> {
+    let mut body = Vec::new();
+    let mut limited = input.take((MAX_MESSAGE_BYTES + 2) as u64);
+    if limited.read_until(b'\n', &mut body)? == 0 {
+        return Ok(None);
     }
-    let text = String::from_utf8_lossy(&header);
-    let length = text
-        .lines()
-        .find_map(|line| line.split_once(':').and_then(|(name, value)| {
-            name.eq_ignore_ascii_case("Content-Length").then_some(value.trim())
-        }))
-        .ok_or("MCP frame is missing Content-Length")?
-        .parse::<usize>()?;
-    if length > 1024 * 1024 {
+    if body.last() != Some(&b'\n') {
+        if body.len() > MAX_MESSAGE_BYTES {
+            return Err("MCP message is too large".into());
+        }
+        return Err("MCP message is missing its newline delimiter".into());
+    }
+    body.pop();
+    if body.last() == Some(&b'\r') {
+        body.pop();
+    }
+    if body.len() > MAX_MESSAGE_BYTES {
         return Err("MCP message is too large".into());
     }
-    let mut body = vec![0u8; length];
-    input.read_exact(&mut body)?;
     Ok(Some(body))
 }
 
 fn write_frame(output: &mut impl Write, message: &Value) -> Result<(), Box<dyn std::error::Error>> {
-    let body = serde_json::to_vec(message)?;
-    write!(output, "Content-Length: {}\r\n\r\n", body.len())?;
-    output.write_all(&body)?;
+    serde_json::to_writer(&mut *output, message)?;
+    output.write_all(b"\n")?;
     output.flush()?;
     Ok(())
 }
