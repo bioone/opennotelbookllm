@@ -1,0 +1,15 @@
+channel	file	registration_line
+notebook:drop-import-files	apps/desktop/electron/main.cjs	194
+notebook:export	apps/desktop/electron/main.cjs	223
+notebook:import	apps/desktop/electron/main.cjs	233
+notebook:import-files	apps/desktop/electron/main.cjs	198
+notebook:pick-import-files	apps/desktop/electron/main.cjs	193
+notebook:podcast-audio	apps/desktop/electron/main.cjs	199
+notebook:request	apps/desktop/electron/main.cjs	183
+notebook:runtime	apps/desktop/electron/main.cjs	162
+notebook:source-pdf	apps/desktop/electron/main.cjs	211
+notebook:stream-close	apps/desktop/electron/main.cjs	197
+notebook:stream-open	apps/desktop/electron/main.cjs	195
+notebook:stream-read	apps/desktop/electron/main.cjs	196
+notebook:workspace-backup	apps/desktop/electron/main.cjs	118
+notebook:workspace-restore	apps/desktop/electron/main.cjs	130

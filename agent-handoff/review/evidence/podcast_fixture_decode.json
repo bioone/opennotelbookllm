@@ -1,0 +1,23 @@
+{
+  "scope": "isolated decoding of the exact two concatenated bytestrings produced by the default mock, not a running desktop or real TTS service",
+  "feature_id": "G50",
+  "fixture_source": "tests/fixtures.mjs:42",
+  "sha256": "50c8ad3498b6849a807b84f82b3ad1b0d7238a3f47a5a3124d1172e9c84a4186",
+  "length": 74,
+  "command": [
+    "ffprobe",
+    "-v",
+    "error",
+    "-show_entries",
+    "format=format_name,duration",
+    "-of",
+    "json",
+    "-f",
+    "mp3",
+    "pipe:0"
+  ],
+  "tool_version": "ffprobe version 7.1.5-0+deb13u1 Copyright (c) 2007-2026 the FFmpeg developers",
+  "exit_code": 1,
+  "stdout": "{\n\n}\n",
+  "stderr": "[mp3 @ <addr>] Failed to find two consecutive MPEG audio frames.\npipe:0: Invalid data found when processing input\n"
+}

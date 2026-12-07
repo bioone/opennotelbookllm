@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "project": "open-notebook-rs",
+  "as_of": "2026-12-07",
+  "current_ticket": "T08-A",
+  "next_action": "T03-A 与 T06-A 均已验收并全绿。按默认开发顺序进入 T08-A：读 agent-handoff/tasks/chat-and-notes.md 的 T08-A 段，使用下一个可用的单一 SQLite 迁移编号（本包 T03-A 已用到 v11，故新迁移为 v12）新增 note_origins；先在 tests/note-evidence.test.mjs 建立失败用例（已提交回答 → 保存 → 重读 → 删除原消息/会话后仍可核对原答与快照），再改 store.rs / api.rs / transfer.rs 与桌面 NoteDialog。开始前先跑 node agent-handoff/checks/source-identity.mjs 与 npm run test:integration 确认本机基线仍绿。",
+  "queue": "agent-handoff/QUEUE.md",
+  "backlog": "agent-handoff/review/development_backlog.json",
+  "tickets": [
+    {
+      "id": "T01-A",
+      "status": "verified_component",
+      "card": "agent-handoff/tasks/T01-A.md",
+      "evidence": "agent-handoff/verification/baseline/receipt.json"
+    },
+    {
+      "id": "T03-A",
+      "status": "verified",
+      "card": "agent-handoff/tasks/T03-A.md",
+      "checks": [
+        "agent-handoff/checks/source-identity.mjs",
+        "tests/source-imports.test.mjs",
+        "tests/source-library.test.mjs",
+        "crates/notebook-core/tests/source_identity.rs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T06-A",
+      "status": "verified",
+      "card": "agent-handoff/tasks/chat-and-notes.md",
+      "depends_on_slices": [],
+      "checks": [
+        "tests/streaming.test.mjs",
+        "tests/note-evidence.test.mjs",
+        "tests/source-chat.test.mjs",
+        "tests/core-integration.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T08-A",
+      "status": "ready",
+      "card": "agent-handoff/tasks/chat-and-notes.md",
+      "depends_on_slices": []
+    },
+    {
+      "id": "T08-B",
+      "status": "pending_dependency",
+      "card": "agent-handoff/tasks/chat-and-notes.md",
+      "depends_on_slices": [
+        "T08-A"
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "ticket": "T01-A",
+      "command": "node tests/baseline-receipt.mjs",
+      "platform": "linux-x64 node v24.22.3",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "PASS: real assertion, failing assertion, missing prerequisite, input digest, log digest",
+      "evidence": "agent-handoff/verification/RESULTS.md"
+    },
+    {
+      "ticket": "T01-A",
+      "command": "node scripts/review-baseline.mjs --out <new-directory>",
+      "platform": "linux-x64 node v24.22.3",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "1 named core shutdown regression passed",
+      "evidence": "agent-handoff/verification/baseline/receipt.json"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "node agent-handoff/checks/source-identity.mjs --fixtures-only",
+      "platform": "linux-x64 node v24.22.3",
+      "exit_code": 0,
+      "status": "passed_fixture",
+      "assertion": "PASS fixture signatures and SHA-256. No application behavior was exercised.",
+      "evidence": "agent-handoff/fixtures/verification.json"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "node agent-handoff/checks/source-identity.mjs",
+      "platform": "linux-x64 node v24.22.3",
+      "exit_code": 2,
+      "status": "not_run",
+      "assertion": null,
+      "reason": "锁定 Playwright 缺失；本环境亦无 cargo，未构建 Rust 核心。",
+      "evidence": "agent-handoff/verification/RESULTS.md"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "node tests/baseline-receipt.mjs",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, rustc 1.100.1, Python 3.13.14",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "PASS: real assertion, failing assertion, missing prerequisite, input digest, log digest",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "node agent-handoff/checks/source-identity.mjs --fixtures-only",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed_fixture",
+      "assertion": "PASS fixture signatures and SHA-256. No application behavior was exercised.",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "npm ci && cargo build --locked -p open-notebook-core && npm run build:web",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "added 425 packages；core 编译完成；renderer 产出 dist/index.html 与 pdf.worker chunk",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "node agent-handoff/checks/source-identity.mjs   # 改动前",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1, Playwright 1.65.2",
+      "exit_code": 1,
+      "status": "red_as_expected",
+      "assertion": "AssertionError: regression: different originals were merged —— notStrictEqual，actual 与 expected 均为 fb677a90-c9bd-444b-85d7-b3b163e8814d。导入作业本身两次都是 completed，缺陷在去重键而非导入流程。",
+      "evidence": "source-identity.mjs:96"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "node agent-handoff/checks/source-identity.mjs   # 改动后",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1, Playwright 1.65.2",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "PASS desktop bridge: A/B distinct, renamed A reused, originals correct after restart。A/B 两个 source_id 不同、提取文本相同；改名 A 复用原 ID；重启后按各 ID 读回的字节 SHA-256 分别等于 22fe455b…e048 与 b4a11554…68f。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "node --test --test-name-pattern=\"PDF identity\" tests/source-imports.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "2 个匹配、2 通过、0 失败（非零匹配）。A01：两个 source_id 不同、公开 content_hash 相同、chunk ID 不重叠、assets 下两份原件分别匹配 A/B。 A03：改名 A 复用 canonical 并产生两个 membership；仅含 pages 的 PDF 不冒充已验证原件，库内共 2 条。",
+      "evidence": "tests/source-imports.test.mjs"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "cargo test --locked --workspace",
+      "platform": "win32-x64 cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "全部 test result: ok，0 failed。含新增 crates/notebook-core/tests/source_identity.rs 4 项：v10 PDF 迁移后保留 ID/chunk/membership 并采用经字节核验的 identity_key；原件缺失记为 missing 且不补绑；两个旧 ID 字节相同则保留两行并选定 canonical、另一条记为 alias；新物理 PDF 与未核验旧行不冲突且同字节复用 canonical。",
+      "evidence": "crates/notebook-core/tests/source_identity.rs"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "tsc --noEmit 无错误",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "tests 100 / pass 100 / fail 0。v6→v11、v7→v11、v9→v11 三个历史夹具均已改为还原真实旧列形状后升级。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "tests 18 / pass 18 / fail 0",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-A",
+      "command": "env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "35 个 PASS 步骤、退出 0。含“Keeps two same-text PDF originals separate, then reclaims one on global deletion without losing the citation or user files”与“workspace backup and replacement restore preserve PDF, Office and playable podcast bytes”。",
+      "reason": "本机 shell 预设 ELECTRON_RUN_AS_NODE=1，会让 Electron 以纯 Node 启动并报 “Process failed to launch!”。source-identity.mjs 会自行剔除该变量，UI 脚本不会，必须在命令前 unset。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T06-A",
+      "command": "node --test --test-name-pattern=\"T06-A\" tests/streaming.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "7 个匹配、7 通过、0 失败（非零匹配）。4096 窗口整轮出站 ≤ 3072 且 max_tokens=1024；8192 中文问题同规则且问题未被截断；长历史按整对丢弃并标注 history_exceeds_window；全文装不下时返回可操作错误且模型调用数为 0；检索模式只发整块且 [n] 连续对应已发证据；2048 超长问题在排序与外发之前失败且模型调用数为 0；缓冲与流式在同输入下证据块与输出余量完全一致。",
+      "evidence": "tests/streaming.test.mjs"
+    },
+    {
+      "ticket": "T06-A",
+      "command": "cargo test --locked --workspace && cargo build --locked -p open-notebook-core",
+      "platform": "win32-x64 cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "全部 test result: ok，0 failed；核心构建成功。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T06-A",
+      "command": "node --test tests/note-evidence.test.mjs tests/streaming.test.mjs tests/source-chat.test.mjs tests/core-integration.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "tests 38 / pass 38 / fail 0。原有 “v2 backup round-trips a valid turn with more than 200 note citations” 断言保留（仍为 201），改为给该 provider 显式设置 65536 窗口。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T06-A",
+      "command": "npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "typecheck 0；integration 107/107；desktop 18/18；UI 35 个 PASS 步骤。source-insights 的 near-budget 洞见用例保留原断言，改为显式设置 262144 窗口。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T06-A",
+      "command": "env -u ELECTRON_RUN_AS_NODE node agent-handoff/checks/source-identity.mjs",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "T06-A 未使 T03-A 回退：PASS desktop bridge: A/B distinct, renamed A reused, originals correct after restart",
+      "evidence": "本机运行输出"
+    }
+  ],
+  "checkpoint": {
+    "product_files_changed": [
+      "crates/notebook-core/src/store.rs",
+      "crates/notebook-core/src/source_imports.rs",
+      "crates/notebook-core/src/source_imports/assets.rs",
+      "crates/notebook-core/src/source_library.rs",
+      "crates/notebook-core/src/transfer.rs",
+      "crates/notebook-core/src/lib.rs",
+      "crates/notebook-core/src/retrieval.rs",
+      "crates/notebook-core/src/notebook_chat.rs",
+      "crates/notebook-core/src/context_plan.rs"
+    ],
+    "test_files_changed": [
+      "crates/notebook-core/tests/source_identity.rs",
+      "crates/notebook-core/tests/core.rs",
+      "crates/notebook-core/tests/insight_lifecycle.rs",
+      "tests/fixtures.mjs",
+      "tests/source-imports.test.mjs",
+      "tests/source-library.test.mjs",
+      "tests/library-index.test.mjs",
+      "tests/jobs.test.mjs",
+      "tests/core-integration.test.mjs",
+      "tests/ui-smoke.mjs",
+      "tests/streaming.test.mjs",
+      "tests/note-evidence.test.mjs",
+      "tests/source-insights.test.mjs"
+    ],
+    "last_product_assertion": "PASS desktop bridge: A/B distinct, renamed A reused, originals correct after restart",
+    "what_changed": [
+      "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
+      "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
+      "PDF 导入改为先在事务外把暂存字节流式复制成排他私有快照并同时计算 raw SHA-256，再以 pdf-bytes-v1:<digest> 作为身份；仅 created 时从该快照发布原件，去重命中时只丢弃本次 staging，不覆盖已提交原件。",
+      "旧 v10 PDF 在启动时按有界批次读 assets/<id>.pdf 核验：可读则采用 pdf-bytes-v1:<digest>，缺失记 missing 并保留旧键与摘录，字节相同的多个旧 ID 保留全部行与原件、选定 canonical 并把其余记为 alias；临时 I/O 失败保持 pending 下次重试。",
+      "apply_web_text 的查重改查 identity_key，并在更新正文时同步两列，保留网页三种基线。",
+      "单本 JSON 对 PDF 使用 portable-pdf-v1:<uuid>，每个旧 source ID 独立快照；含 PDF 的导出标记 original=snapshot-only 并把版本抬到 max(7)，导入接受 v1–v7。",
+      "reconcile 额外清理中断遗留的 import-staging/*.snapshot。"
+    ],
+    "t06a_what_changed": [
+      "新增 crates/notebook-core/src/context_plan.rs：纯规划函数，按配置窗口（2048–1048576，未配置时 Ollama 4096、其他 8192）预留 min(window/4, 8192) 输出 token，并按 UTF-8 字节保守估算加逐消息框架开销；输出 ContextPlan 摘要（编码策略、窗口、输出余量、已选 chunk IDs 与顺序、纳入/省略历史对数与原因），不写入文献正文。",
+      "notebook_chat.rs 改为先取 provider snapshot 并在排序与任何外发之前诊断超长问题；证据优先于历史，历史按整对从新到旧丢弃；全文模式装不下时返回可操作错误而非静默截断；检索模式只取整块。",
+      "缓冲与流式都传入同一个 output_reserve（缓冲改用 providers::source_chat），两者请求体一致。",
+      "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
+      "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
+    ],
+    "remaining": "T03-A 的 A/B/改名 A/重启、旧库迁移与两种备份路径均已实测通过。A04 中“嵌入先失败再成功检查 stage/final assets”“同父 job 并发点两次 retry 返回同一回执”“提交前/提交后分别退出”这三项尚未单独成测，目前由既有 retry/取消用例与新快照清理逻辑间接覆盖；A02 的 72dpi 已知像素断言未补（按 ID 读回字节 SHA 已覆盖正确原件）。T03-B、T03-C 按票另做。T06-A 已验收；其“首尾来源”“全空”“停流”三项未单独成测，目前由既有 streaming 停流用例与新的预算断言间接覆盖。T08-A、T08-B 按票另做。",
+    "resume_command": "node agent-handoff/checks/source-identity.mjs",
+    "setup": "AGENT_START_HERE.md",
+    "environment_notes": [
+      "本机 shell 预设 ELECTRON_RUN_AS_NODE=1；运行 npm run test:ui 前必须 env -u ELECTRON_RUN_AS_NODE，否则 Electron 以纯 Node 启动并失败。",
+      "Windows 核心二进制后缀为 .exe，调试构建位于 target/debug/open-notebook-core.exe。"
+    ]
+  },
+  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"
+}

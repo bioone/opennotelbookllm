@@ -50,6 +50,12 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
             })?;
         detail["pages"] = serde_json::from_str(&raw)?;
         detail["linked"] = json!(linked.contains(&source_id));
+        // This bundle carries no PDF bytes. Mark it so a restore never claims a
+        // verified original, and bump the format so old clients refuse it.
+        if detail["source"]["kind"] == "pdf" {
+            detail["original"] = json!("snapshot-only");
+            version = version.max(7);
+        }
         // A backup of one notebook must not reveal IDs of other notebooks sharing a source.
         detail["source"]["notebook_ids"] = if linked.contains(&source_id) {
             if detail["source"]["topics"]
@@ -121,9 +127,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=6).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=7).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1–v6 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v7 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -185,8 +191,23 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             return Err(ApiError::validation("导入文件的正文与页面内容不一致"));
         }
         let url = optional_text(source, "url", 8192)?;
-        let (inserted, fresh) =
-            store::insert_library_source(&tx, Some(notebook_id), &title, &kind, pages, url)?;
+        // A JSON bundle carries no PDF bytes, so two old IDs with identical text
+        // must not collapse into one. Each restored PDF gets its own snapshot key.
+        let identity = if kind == "pdf" {
+            store::SourceIdentity::portable_pdf()
+        } else {
+            store::SourceIdentity::LegacyContent
+        };
+        let (inserted, fresh) = store::insert_library_source_with_id(
+            &tx,
+            Some(notebook_id),
+            &title,
+            &kind,
+            pages,
+            url,
+            None,
+            identity,
+        )?;
         let new_source_id = inserted["id"].as_str().unwrap_or_default().to_owned();
         let linked = item
             .get("linked")

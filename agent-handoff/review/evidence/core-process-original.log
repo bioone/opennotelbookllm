@@ -1,0 +1,12 @@
+$ node --test tests/core-process.test.mjs
+✔ forced core shutdown waits for exit before the SQLite workspace can be removed (2092.738857ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2211.774294
+
+exit = 0

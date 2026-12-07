@@ -1,0 +1,1073 @@
+[
+  {
+    "task_id": "T01",
+    "phase": 0,
+    "issue_ids": [
+      "I01"
+    ],
+    "feature_ids": [
+      "G01",
+      "G06",
+      "G09",
+      "G25",
+      "G61"
+    ],
+    "evaluation_ids": [
+      "E01"
+    ],
+    "title": "锁定可复现的桌面基线",
+    "current_problem": "历史清单与上传源码不完全匹配，Linux 无本轮锁版桌面运行",
+    "depends_on": [],
+    "existing_files_and_symbols": [
+      "README.md",
+      "SOURCE-MANIFEST.sha256",
+      ".github/workflows/desktop-build.yml",
+      "docs/validation.md"
+    ],
+    "proposed_new_files": [
+      "scripts/review-baseline.mjs"
+    ],
+    "implementation": "CI 为实际 ZIP/commit、lock、工具链、夹具和安装包写哈希。现有单元、集成、UI、packaged 分开存日志和退出状态；补仅构建离线恢复样例。",
+    "contract_or_schema_change": "test_receipt(snapshot,toolchain,fixture_hash,real_provider,report_hash)",
+    "test_plan": "固定 Windows x64 和 Linux 运行相同输入；篡改候选快照标识必须拒绝复用旧证据。",
+    "acceptance": "新快照有唯一 CI 凭证，能从安装包创建本、导入 PDF、提问、点回并保存；mock/真实模型分列。",
+    "priority": "P0",
+    "estimated_engineer_days": "2–4",
+    "risk": "旧测试环境漂移",
+    "rollback": "保留上一版本构建与证据，重建门禁独立于产品",
+    "definition_of_done": "新快照有唯一 CI 凭证，能从安装包创建本、导入 PDF、提问、点回并保存；mock/真实模型分列。 通过对应 E01，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T02",
+    "phase": 0,
+    "issue_ids": [
+      "I02"
+    ],
+    "feature_ids": [
+      "G17",
+      "G39",
+      "G65",
+      "G66"
+    ],
+    "evaluation_ids": [
+      "E02"
+    ],
+    "title": "模型能力与外发策略",
+    "current_problem": "来源、STT/TTS/embedding 会依赖不同供应商；本机工作区标签无法说明数据目的地",
+    "depends_on": [
+      "T01"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/providers.rs:11 (validate_base_url)",
+      "crates/notebook-core/src/source_imports/files.rs:101 (handoff)",
+      "apps/desktop/src/App.tsx:739 (ProviderForm)",
+      "apps/desktop/electron/key-vault.cjs"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/model_policy.rs"
+    ],
+    "implementation": "按 chat/embed/stt/tts 分配 endpoint 与 capability，统一 dispatch 先判工作区网络策略、允许的 origin 与输入种类；仅持久化配置标识，钥匙沿用 vault。",
+    "contract_or_schema_change": "ModelCapability, EgressPolicy, dispatch_receipt(kind,destination,estimated_size)",
+    "test_plan": "在本机可记录流量的假端点验证脱网、LAN/云切换、重定向和音频转录；测试只记录元数据。",
+    "acceptance": "offline 模式零外部连接；Hybrid 在运行前说明所发材料，缺能力给明确恢复操作。",
+    "priority": "P0",
+    "estimated_engineer_days": "4–7",
+    "risk": "旧配置默认为何种信任",
+    "rollback": "保留原 provider，逐工作区显式开启新策略；禁止隐式放宽离线承诺",
+    "definition_of_done": "offline 模式零外部连接；Hybrid 在运行前说明所发材料，缺能力给明确恢复操作。 通过对应 E02，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T03",
+    "phase": 1,
+    "issue_ids": [
+      "I03"
+    ],
+    "feature_ids": [
+      "G03",
+      "G06",
+      "G09",
+      "G12",
+      "G23",
+      "G29"
+    ],
+    "evaluation_ids": [
+      "E03"
+    ],
+    "title": "原件身份和不可变来源版本",
+    "current_problem": "kind+pages 去重可能合并不同图形原件；原版导入仅在 created 保存文件",
+    "depends_on": [
+      "T01"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/store.rs:219 (insert_library_source_with_id)",
+      "crates/notebook-core/src/source_imports.rs:519 (run)",
+      "crates/notebook-core/src/transfer.rs:122 (import)",
+      "crates/notebook-core/src/workspace_backup.rs:103 (export)",
+      "crates/notebook-core/src/source_imports/assets.rs"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/source_version.rs"
+    ],
+    "implementation": "分开 raw_sha256、提取哈希、来源 origin；给共享正文建立不同来源/版本。回填 v10、建立引用投影、加 backup manifest，保留无原件状态。",
+    "contract_or_schema_change": "source_versions/assets_v2；单本导出可增可选 version/evidence 字段",
+    "test_plan": "同字异图/同文件异名/镜像 URL/陈旧数据四组；恢复新旧归档后逐字节比对与 FK 对账。",
+    "acceptance": "不同像素原件可各自打开；共享内容不覆盖出处；旧快照仍可阅读。",
+    "priority": "P0",
+    "estimated_engineer_days": "5–8",
+    "risk": "旧 UNIQUE 约束和引用迁移",
+    "rollback": "迁移前快照恢复；先加表双读，验证后改去重写入",
+    "definition_of_done": "不同像素原件可各自打开；共享内容不覆盖出处；旧快照仍可阅读。 通过对应 E03，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T04",
+    "phase": 1,
+    "issue_ids": [
+      "I04"
+    ],
+    "feature_ids": [
+      "G09",
+      "G10",
+      "G11",
+      "G18",
+      "G19",
+      "G24",
+      "G29"
+    ],
+    "evaluation_ids": [
+      "E04"
+    ],
+    "title": "结构化解析与 PDF 锚点",
+    "current_problem": "页文本丢几何、图表、读序，单段 OCR 无结构",
+    "depends_on": [
+      "T03"
+    ],
+    "existing_files_and_symbols": [
+      "apps/desktop/electron/extract.mjs:74 (extractFile)",
+      "apps/desktop/electron/ocr.mjs:87 (createRecognizer)",
+      "crates/notebook-doc-import/src/lib.rs:56 (extract)",
+      "crates/notebook-core/src/document_worker.rs:48 (read_document)",
+      "crates/notebook-core/src/retrieval.rs:30 (chunk_pages)",
+      "apps/desktop/src/PdfViewer.tsx:29 (PdfViewer)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/doc_blocks.rs"
+    ],
+    "implementation": "发出 Page/Block/Quad 结构与坐标约定，入库版本、标题树及子块；先原生 PDF 和 OCR 行，图表格建立候选裁片。保留旧 pages 投影。",
+    "contract_or_schema_change": "doc_blocks(version_id,parent_id,kind,ordinal,locator,quality)",
+    "test_plan": "双栏/旋转/跨页表注/中英文/scanned 金标，逐页遮罩检查，人工核对 2 种缩放。",
+    "acceptance": "能回定位原句；缺 bbox 诚实降级；复杂表格过不了门槛时显示待核。",
+    "priority": "P0",
+    "estimated_engineer_days": "7–14",
+    "risk": "OCR 定位与旋转坐标不一",
+    "rollback": "按来源保留旧 parser 以及旧块；禁用高级解析包",
+    "definition_of_done": "能回定位原句；缺 bbox 诚实降级；复杂表格过不了门槛时显示待核。 通过对应 E04，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T05",
+    "phase": 1,
+    "issue_ids": [
+      "I05"
+    ],
+    "feature_ids": [
+      "G16",
+      "G17",
+      "G24",
+      "G65"
+    ],
+    "evaluation_ids": [
+      "E05"
+    ],
+    "title": "标识媒体材料与 STT 阶段",
+    "current_problem": "字幕失败后可能退成描述；STT 在提取交接内发请求，缺分段级结果契约",
+    "depends_on": [
+      "T02",
+      "T03"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/providers.rs:977 (fetch_web_source)",
+      "crates/notebook-core/src/source_imports/files.rs:101 (handoff)",
+      "crates/notebook-core/src/document_worker.rs:26 (read_subtitle)",
+      "apps/desktop/src/SourceImports.tsx"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/media_source.rs"
+    ],
+    "implementation": "记录 transcript/description/web_text 的 provenance，保留 cue 起止；转录按模型限制分段，领取步骤后才外发。",
+    "contract_or_schema_change": "SourceMediaKind, CueSpan, transcription_attempt, consent_ref",
+    "test_plan": "三个公开自制录制回放夹具：无字幕、有字幕、无对白；合成标尺音频测试取消及重复手交。",
+    "acceptance": "描述不被称为转录；重复交接不重复发送，失效字幕留清晰解释。",
+    "priority": "P1",
+    "estimated_engineer_days": "4–8",
+    "risk": "外部字幕页面变化、模型时长限制",
+    "rollback": "保留旧纯文显示和手工贴字幕入口",
+    "definition_of_done": "描述不被称为转录；重复交接不重复发送，失效字幕留清晰解释。 通过对应 E05，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T06",
+    "phase": 2,
+    "issue_ids": [
+      "I06"
+    ],
+    "feature_ids": [
+      "G25",
+      "G27",
+      "G28",
+      "G31",
+      "G33"
+    ],
+    "evaluation_ids": [
+      "E06"
+    ],
+    "title": "统一上下文预算与长文路由",
+    "current_problem": "Notebook 最低 50k 字符、小模型易超窗；单来源读取前缀",
+    "depends_on": [
+      "T01"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/notebook_chat.rs:30 (run)",
+      "crates/notebook-core/src/source_chat/answer.rs:111 (evidence)",
+      "crates/notebook-core/src/retrieval.rs:284 (context_with_budget)",
+      "crates/notebook-core/src/evidence.rs:100 (chat_evidence)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/context_plan.rs"
+    ],
+    "implementation": "给最终请求减去系统/问题/历史/工具/输出占用；按任务选择全文、定向检索或章节覆盖。复用 ScopeStamp，披露截断与所读章节。",
+    "contract_or_schema_change": "ContextPlan(max_input,output_reserve,scope,mode,coverage,estimated)",
+    "test_plan": "4K/8K/长窗下中英+长历史，答案置首页/末页，mock 端拒绝超预算体；对比现版。",
+    "acceptance": "约定模型无超预算请求；末页唯一答案可检索；整篇总结显示已读章节。",
+    "priority": "P0",
+    "estimated_engineer_days": "4–8",
+    "risk": "估算误差与模型限额漂移",
+    "rollback": "按协议回退保守计量和旧检索，保留输出预留",
+    "definition_of_done": "约定模型无超预算请求；末页唯一答案可检索；整篇总结显示已读章节。 通过对应 E06，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T07",
+    "phase": 2,
+    "issue_ids": [
+      "I07"
+    ],
+    "feature_ids": [
+      "G25",
+      "G26",
+      "G27",
+      "G30",
+      "G35"
+    ],
+    "evaluation_ids": [
+      "E07"
+    ],
+    "title": "按范围检索与混合排序",
+    "current_problem": "BM25 查询时重分词，向量按 fingerprint 扫后过滤；Ask 的 hybrid 与普通聊天定义不同",
+    "depends_on": [
+      "T01",
+      "T03"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/api.rs:367 (rank_chunks)",
+      "crates/notebook-core/src/retrieval.rs:185 (bm25)",
+      "crates/notebook-core/src/library_search.rs:450 (search)",
+      "crates/notebook-core/src/ask.rs:400 (run)",
+      "crates/notebook-core/src/record_index.rs"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/search_index.rs"
+    ],
+    "implementation": "先下推范围和字段投影，复用稀疏/向量候选融合；以固定分词数据比较 FTS5；按 generation 原子切换，保留精确对照。",
+    "contract_or_schema_change": "SearchPlan(scope,kind,mode,k), index_generation, explain_mode",
+    "test_plan": "固定术语、相同缩写、多语、两库隔离；每题记录候选、Recall/MRR、读取行数、P50/P95。",
+    "acceptance": "10k 场景候选读取随选集收敛；质量不劣于基线；无外本内容参与模型输入。",
+    "priority": "P0",
+    "estimated_engineer_days": "5–9",
+    "risk": "中文分词损失、切换期间漏索引",
+    "rollback": "按特性开关回精确检索，保留旧代索引",
+    "definition_of_done": "10k 场景候选读取随选集收敛；质量不劣于基线；无外本内容参与模型输入。 通过对应 E07，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T08",
+    "phase": 2,
+    "issue_ids": [
+      "I08"
+    ],
+    "feature_ids": [
+      "G20",
+      "G26",
+      "G29",
+      "G30",
+      "G31",
+      "G32",
+      "G41"
+    ],
+    "evaluation_ids": [
+      "E08"
+    ],
+    "title": "统一可核对回答、拒答与笔记引用",
+    "current_problem": "普通聊天可发布无引事实，Ask 的结构化引用未延续到普通笔记；PDF 只到页",
+    "depends_on": [
+      "T03",
+      "T04",
+      "T06"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/evidence.rs:279 (citations)",
+      "crates/notebook-core/src/retrieval.rs:322 (parse_citation_labels)",
+      "crates/notebook-core/src/ask/grounding.rs:120 (parse_reply)",
+      "crates/notebook-core/src/ask/save.rs:85 (format_note)",
+      "apps/desktop/src/App.tsx:460 (answerToNote)",
+      "apps/desktop/src/PdfViewer.tsx:29 (PdfViewer)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/claims.rs",
+      "apps/desktop/src/EvidenceInspector.tsx"
+    ],
+    "implementation": "共用 AnswerOutcome 与 claim-evidence，接受独立 insufficient；数字/单位检查；保存到笔记时存关系；citation reader 显示快照、原文、高亮和变更。",
+    "contract_or_schema_change": "evidence_refs/claim_edges；API 旧消息继续有 citations 字段",
+    "test_plan": "合法编号错文、冲突、范围改变、没有材料、缺原件、笔记脱离会话、重启再点引文。",
+    "acceptance": "普通回答→笔记→重新打开→精确原文可通；无据不造引用，错引标识。",
+    "priority": "P0",
+    "estimated_engineer_days": "6–12",
+    "risk": "过严验证误拒答",
+    "rollback": "双写旧消息和新结构；失去 anchor 时保留历史摘录",
+    "definition_of_done": "普通回答→笔记→重新打开→精确原文可通；无据不造引用，错引标识。 通过对应 E08，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T09",
+    "phase": 4,
+    "issue_ids": [
+      "I09"
+    ],
+    "feature_ids": [
+      "G41",
+      "G42",
+      "G43",
+      "G44",
+      "G50",
+      "G59"
+    ],
+    "evaluation_ids": [
+      "E09"
+    ],
+    "title": "作品版本与有据报告",
+    "current_problem": "模板生成文字笔记；跨作品没有统一的依据、对象、版本与重渲染",
+    "depends_on": [
+      "T08",
+      "T10"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/api.rs:957 (run_transformation)",
+      "crates/notebook-core/src/transformations.rs:148 (compose_prompt)",
+      "crates/notebook-core/src/store.rs:406 (create_note)",
+      "crates/notebook-core/src/ask/save.rs:85 (format_note)",
+      "apps/desktop/src/App.tsx:890 (NoteDialog)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/artifacts.rs",
+      "apps/desktop/src/ArtifactEditor.tsx"
+    ],
+    "implementation": "先接 Report/FAQ/StudyGuide，单节或题独立 id；run、模型/提示版本、evidence_id 和人工修订一起写。Markdown 继续作为导出视图。",
+    "contract_or_schema_change": "artifact_versions, artifact_claim_evidence, patch(base_version,node_id)",
+    "test_plan": "编辑一节、生成失败、并发编辑 409、旧 Markdown 导入、导出引用的往返。",
+    "acceptance": "Report 可编辑、导出、复核；失败不覆盖现有作品，人工修改可恢复。",
+    "priority": "P1",
+    "estimated_engineer_days": "6–11",
+    "risk": "首版 schema 过度泛化",
+    "rollback": "先限三种文本产物；回读旧笔记/导出 MD",
+    "definition_of_done": "Report 可编辑、导出、复核；失败不覆盖现有作品，人工修改可恢复。 通过对应 E09，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T10",
+    "phase": 3,
+    "issue_ids": [
+      "I10"
+    ],
+    "feature_ids": [
+      "G34",
+      "G36",
+      "G40",
+      "G50",
+      "G62"
+    ],
+    "evaluation_ids": [
+      "E10"
+    ],
+    "title": "长任务 checkpoint 与任务中心",
+    "current_problem": "后台任务真实存在；重启标失败，外部副作用和局部重算不能区分",
+    "depends_on": [
+      "T01"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/jobs.rs:445 (Ticket)",
+      "crates/notebook-core/src/store.rs:6 (initialize)",
+      "crates/notebook-core/src/ask.rs:400 (run)",
+      "crates/notebook-core/src/podcast.rs:440 (generate_speech)",
+      "apps/desktop/src/job-status.ts"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/job_steps.rs",
+      "apps/desktop/src/TaskCenter.tsx"
+    ],
+    "implementation": "扩充 recipe 和实际 step receipt，领取/重试/取消/发布同事务边界，事件游标，连接关闭可继续观察。 稍后执行使用本机持久 not_before，重启后重新计算到期项；关闭程序时不承诺按时唤醒。",
+    "contract_or_schema_change": "workflow_steps, attempts, budget, last_event_id, idempotency_key",
+    "test_plan": "逐阶段中断/重启/并发重试，检查输出唯一、未知收费操作暂停、原完成子步可重用。 另用假时钟覆盖到时、休眠错过、重启与取消延期任务。",
+    "acceptance": "对确定性步骤断点恢复；远程状态未知可见；取消后不发布结果。",
+    "priority": "P0",
+    "estimated_engineer_days": "5–10",
+    "risk": "供应商幂等能力不一",
+    "rollback": "旧 recipe 走现有 failed+人工 retry，保留兼容读取",
+    "definition_of_done": "对确定性步骤断点恢复；远程状态未知可见；取消后不发布结果。 通过对应 E10，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T11",
+    "phase": 3,
+    "issue_ids": [
+      "I11"
+    ],
+    "feature_ids": [
+      "G15",
+      "G35",
+      "G36",
+      "G37",
+      "G40"
+    ],
+    "evaluation_ids": [
+      "E11"
+    ],
+    "title": "Web 发现、候选审阅与有界研究",
+    "current_problem": "当前库内 Ask 与 URL 导入没有相连的外部搜索、逐项审核及缺口追加步骤",
+    "depends_on": [
+      "T02",
+      "T07",
+      "T08",
+      "T10"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/ask.rs:400 (run)",
+      "crates/notebook-core/src/providers.rs:977 (fetch_web_source)",
+      "crates/notebook-core/src/source_imports.rs:519 (run)",
+      "apps/desktop/src/LibraryAsk.tsx"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/research_candidates.rs",
+      "apps/desktop/src/ResearchInbox.tsx"
+    ],
+    "implementation": "先用录制 SearchProvider 做 Fast Research；Deep 只允许有预算的 plan/search/read/propose，外部候选审阅后入库。",
+    "contract_or_schema_change": "ResearchRun/Candidate/decision/import_receipt，记录 origin 与 scope",
+    "test_plan": "相同检索录制、候选重复、拒绝入库、超预算、跳转失效、关窗重开、研究不足。",
+    "acceptance": "可区分发现/已读/已导入，报告逐项有据，达到预算停止。",
+    "priority": "P1",
+    "estimated_engineer_days": "7–14",
+    "risk": "检索许可、网页风格变化",
+    "rollback": "禁用外部连接器，原库内 Ask 和手工导入继续可用",
+    "definition_of_done": "可区分发现/已读/已导入，报告逐项有据，达到预算停止。 通过对应 E11，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T12",
+    "phase": 4,
+    "issue_ids": [
+      "I12"
+    ],
+    "feature_ids": [
+      "G13",
+      "G30",
+      "G45"
+    ],
+    "evaluation_ids": [
+      "E12"
+    ],
+    "title": "单元格级表格与科研比较表",
+    "current_problem": "XLSX 文字化，缺 CSV/schema/单位/可引用数据表",
+    "depends_on": [
+      "T04",
+      "T09"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-doc-import/src/xlsx.rs:22 (extract)",
+      "crates/notebook-doc-import/src/lib.rs:56 (extract)",
+      "crates/notebook-core/src/document_worker.rs:48 (read_document)",
+      "crates/notebook-core/src/api.rs:957 (run_transformation)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/tables.rs",
+      "apps/desktop/src/TableArtifact.tsx"
+    ],
+    "implementation": "先 CSV+XLSX 保留 sheet/坐标、原值/解析值/单位与空值原因，聚合记录输入行，生成后核验每格。",
+    "contract_or_schema_change": "TableIR/CellRef/aggregation_plan；导出 CSV/XLSX 带证据侧表",
+    "test_plan": "带行合并、单位换算、缺失分母、前导零数据；复读导出，再点单元格。",
+    "acceptance": "关键数字、单位、行列和出处全匹配金标，无据填空。",
+    "priority": "P1",
+    "estimated_engineer_days": "5–10",
+    "risk": "日期区域格式与扫描表歧义",
+    "rollback": "导出保持原串，无法解析降级只读表格并附裁片",
+    "definition_of_done": "关键数字、单位、行列和出处全匹配金标，无据填空。 通过对应 E12，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T13",
+    "phase": 4,
+    "issue_ids": [
+      "I13"
+    ],
+    "feature_ids": [
+      "G17",
+      "G50",
+      "G51",
+      "G59"
+    ],
+    "evaluation_ids": [
+      "E13"
+    ],
+    "title": "从资料生成可核验播客",
+    "current_problem": "手输简报、六句内稿、脚本异常可降级发布且未验证音频解码",
+    "depends_on": [
+      "T02",
+      "T09",
+      "T10"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/podcast.rs:197 (create_episode)",
+      "crates/notebook-core/src/podcast.rs:440 (generate_speech)",
+      "crates/notebook-core/src/providers.rs:473 (synthesize_speech)",
+      "apps/desktop/src/PodcastStudio.tsx:38 (PodcastStudio)",
+      "tests/podcast.test.mjs"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/podcast_segments.rs"
+    ],
+    "implementation": "从 EvidenceSet 规划章节/说话人，先校验可编辑台词再 TTS；独立语音 provider/词典；每段缓存、解码、测时、拼接并记录时间线。",
+    "contract_or_schema_change": "PodcastIR,line_id,voice,segment_hash,duration_ms,claim_ids",
+    "test_plan": "可合法解码的开源测试音、畸形台词、TS 时长偏差、改一句、取消、重启再播放。",
+    "acceptance": "最终音频可从头到尾播放与跳转；改一句只重合成一句；异常情形不标正常完成。",
+    "priority": "P1",
+    "estimated_engineer_days": "6–12",
+    "risk": "本机 TTS 自然度与音频授权",
+    "rollback": "保留旧 episode/player，按版本区分短简报与来源概览",
+    "definition_of_done": "最终音频可从头到尾播放与跳转；改一句只重合成一句；异常情形不标正常完成。 通过对应 E13，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T14",
+    "phase": 5,
+    "issue_ids": [
+      "I14"
+    ],
+    "feature_ids": [
+      "G56",
+      "G57",
+      "G58",
+      "G59"
+    ],
+    "evaluation_ids": [
+      "E14"
+    ],
+    "title": "可编辑幻灯片和信息图",
+    "current_problem": "只有幻灯输入与 Markdown；无布局对象、单页改写、导出格式",
+    "depends_on": [
+      "T09",
+      "T12"
+    ],
+    "existing_files_and_symbols": [
+      "apps/desktop/src/App.tsx:116 (App)",
+      "crates/notebook-doc-import/src/lib.rs:56 (extract)",
+      "crates/notebook-core/src/api.rs:17 (router)",
+      "apps/desktop/src/RichMarkdown.tsx"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/slides.rs",
+      "apps/desktop/src/SlideEditor.tsx"
+    ],
+    "implementation": "用布局模板、约束求解/文本测量；页、图、轴、数据和证据各有 id；PPTX/PDF/PNG/SVG 的输出按对象能力分级。",
+    "contract_or_schema_change": "SlideIR/FigureIR, editable_object, bounds, citation_ids, renderer_version",
+    "test_plan": "中文字体、长公式、可编辑图表、16:9 和单页重写，目标办公软件开档比对。",
+    "acceptance": "编辑页后其他页内容不变，0 文本溢出；图与讲稿引用可回查。",
+    "priority": "P1",
+    "estimated_engineer_days": "8–15",
+    "risk": "Office/PDF 字体度量不同",
+    "rollback": "先用保真 PDF 输出，保留旧作品文件和版本",
+    "definition_of_done": "编辑页后其他页内容不变，0 文本溢出；图与讲稿引用可回查。 通过对应 E14，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T15",
+    "phase": 5,
+    "issue_ids": [
+      "I15"
+    ],
+    "feature_ids": [
+      "G52",
+      "G53",
+      "G55",
+      "G59"
+    ],
+    "evaluation_ids": [
+      "E15"
+    ],
+    "title": "叙述视频、短片与科学动画",
+    "current_problem": "缺分镜与时间轴、字幕、局部渲染和成片验证",
+    "depends_on": [
+      "T13",
+      "T14"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/podcast.rs:440 (generate_speech)",
+      "crates/notebook-core/src/api.rs:17 (router)",
+      "apps/desktop/src/App.tsx:116 (App)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/video_jobs.rs",
+      "apps/desktop/src/StoryboardEditor.tsx"
+    ],
+    "implementation": "基于 slide/scene IR、旁白、ASS/VTT 字幕与授权原图，分段合成；动画首期用允许的图元/关键帧，CPU 渲染限额。",
+    "contract_or_schema_change": "SceneIR, timeline, render_manifest, source_figure, dependency_hash",
+    "test_plan": "真实 MP4 解码/音画同步/字幕与纸面数字；改一景，核算重渲染的 scene id。",
+    "acceptance": "分镜可审；两种视频模板和一类参数动画能稳定导出并恢复；测 RTF。",
+    "priority": "P2",
+    "estimated_engineer_days": "10–20",
+    "risk": "编码器字体现实分发成本",
+    "rollback": "保留逐页与音轨交付；禁用某编码器时有明确说明",
+    "definition_of_done": "分镜可审；两种视频模板和一类参数动画能稳定导出并恢复；测 RTF。 通过对应 E15，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T16",
+    "phase": 4,
+    "issue_ids": [
+      "I16"
+    ],
+    "feature_ids": [
+      "G46",
+      "G47",
+      "G48",
+      "G49"
+    ],
+    "evaluation_ids": [
+      "E16"
+    ],
+    "title": "导图、卡片、测验和学习记录",
+    "current_problem": "文本学习指南已有，缺题目对象、评分、跳源与复习状态",
+    "depends_on": [
+      "T09"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/transformations.rs:14 (BUILTINS)",
+      "apps/desktop/src/App.tsx:116 (App)",
+      "crates/notebook-core/src/api.rs:957 (run_transformation)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/learning.rs",
+      "apps/desktop/src/StudySession.tsx"
+    ],
+    "implementation": "区分 MapNode、Flashcard、Question；将练习成绩归到用户进度，不污染来源版本。按题验证唯一答案、证据、干扰项。",
+    "contract_or_schema_change": "LearningIR, learner_state(item,revision), review_history",
+    "test_plan": "断点复习，编辑答案触发新 revision，删除来源保留解释快照，安排具有相反证据题。",
+    "acceptance": "单卡可编辑复习，测验有反馈与可审答案，导图节点可回原文。",
+    "priority": "P2",
+    "estimated_engineer_days": "6–12",
+    "risk": "模型生成歧义选项",
+    "rollback": "隐藏低质题，文本指南仍可使用",
+    "definition_of_done": "单卡可编辑复习，测验有反馈与可审答案，导图节点可回原文。 通过对应 E16，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T17",
+    "phase": 2,
+    "issue_ids": [
+      "I17"
+    ],
+    "feature_ids": [
+      "G26",
+      "G29",
+      "G30",
+      "G31",
+      "G44"
+    ],
+    "evaluation_ids": [
+      "E17"
+    ],
+    "title": "建立论断支持的盲评门禁",
+    "current_problem": "仓库通过/失败与引用编号不能说明语义正确率",
+    "depends_on": [
+      "T01"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/evidence.rs:279 (citations)",
+      "crates/notebook-core/src/ask/grounding.rs:120 (parse_reply)",
+      "tests/note-evidence.test.mjs",
+      "docs/validation.md"
+    ],
+    "proposed_new_files": [
+      "tests/eval/claims_schema.json",
+      "tests/eval/score_claims.mjs"
+    ],
+    "implementation": "冻结金标与裁判说明；独立评审员标支持、相反、不可判；保留模型与人工分歧。",
+    "contract_or_schema_change": "claim_gold, annotator, adjudication, confidence_interval",
+    "test_plan": "固定检索+固定证据，比较真实模型和有意错引输出，按语种/资料类型汇总。",
+    "acceptance": "评估可重复运行、能检出正确数字错条件，标注一致性和失败案例有报告。",
+    "priority": "P1",
+    "estimated_engineer_days": "3–6",
+    "risk": "LLM-as-judge 偏好",
+    "rollback": "只作告警直到人工与自动裁判达到预定一致性",
+    "definition_of_done": "评估可重复运行、能检出正确数字错条件，标注一致性和失败案例有报告。 通过对应 E17，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T18",
+    "phase": 5,
+    "issue_ids": [
+      "I18"
+    ],
+    "feature_ids": [
+      "G51",
+      "G54",
+      "G63"
+    ],
+    "evaluation_ids": [
+      "E18"
+    ],
+    "title": "高级实时和电影式媒体可行性",
+    "current_problem": "未见实时交互播客、移动语音或 Cinematic 端到端产品",
+    "depends_on": [
+      "T13",
+      "T15"
+    ],
+    "existing_files_and_symbols": [
+      "apps/desktop/src/PodcastStudio.tsx:22 (PodcastPlayer)",
+      "crates/notebook-core/src/podcast.rs:75 (routes)",
+      "apps/desktop/src/App.tsx:116 (App)"
+    ],
+    "proposed_new_files": [
+      "apps/desktop/src/LiveMediaSession.tsx",
+      "crates/notebook-core/src/generative_media.rs"
+    ],
+    "implementation": "按三个可独立关闭的实验线验收：实时语音打断/继续、播客角色有据应答、镜头生成引用与一致性。",
+    "contract_or_schema_change": "RealtimeSession, ApprovedShot, media_rights, budget_ledger",
+    "test_plan": "各自检查中断、同场连续性、稿到画面数字一致、超预算与人工否决。",
+    "acceptance": "每项单独出可行性/质量/成本，不能用动态幻灯通过电影式验收。",
+    "priority": "P3",
+    "estimated_engineer_days": "10–25",
+    "risk": "云模型成本、版权、实时延迟",
+    "rollback": "不达标则该实验关闭，已有播客/讲解视频继续工作",
+    "definition_of_done": "每项单独出可行性/质量/成本，不能用动态幻灯通过电影式验收。 通过对应 E18，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。",
+    "estimate_scope": "估算只涵盖首个可行性/本地增量；完整云服务、移动客户端、媒体模型和运营人力需单列。"
+  },
+  {
+    "task_id": "T19",
+    "phase": 0,
+    "issue_ids": [
+      "I19"
+    ],
+    "feature_ids": [
+      "G08",
+      "G26",
+      "G40",
+      "G62",
+      "G66"
+    ],
+    "evaluation_ids": [
+      "E19"
+    ],
+    "title": "全链路可观测与性能基线",
+    "current_problem": "无绑定快照的本机硬件基线、任务成本与质量分层证据",
+    "depends_on": [
+      "T01"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/lib.rs",
+      "crates/notebook-core/src/providers.rs:244 (request_chat)",
+      "crates/notebook-core/src/library_search.rs:450 (search)",
+      "crates/notebook-core/src/live_chat.rs:64 (stream_chat)"
+    ],
+    "proposed_new_files": [
+      "tests/eval/perf_driver.mjs"
+    ],
+    "implementation": "每运行只记录匿名 id、模型、规模、阶段时延/内存/调用量/缓存命中与读取行数；建立冷暖启动、1k/10k/50k 对照。",
+    "contract_or_schema_change": "run_metrics(cpu,gpu,rss,ttft,p95,call_count,unit_cost,estimate)",
+    "test_plan": "重复 5 次以上并保存原样本；对锁等待和真实模型期限另分层，断网不上传遥测。",
+    "acceptance": "环境和误差有记录，能从一次慢问答区分模型、检索或渲染。",
+    "priority": "P1",
+    "estimated_engineer_days": "3–6",
+    "risk": "平台计数器不全",
+    "rollback": "缺项显式 null；关闭详细采样",
+    "definition_of_done": "环境和误差有记录，能从一次慢问答区分模型、检索或渲染。 通过对应 E19，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T20",
+    "phase": 5,
+    "issue_ids": [
+      "I20"
+    ],
+    "feature_ids": [
+      "G01",
+      "G02",
+      "G21",
+      "G22",
+      "G61",
+      "G64"
+    ],
+    "evaluation_ids": [
+      "E20"
+    ],
+    "title": "工作区、来源导航与桌面易用性",
+    "current_problem": "侧栏动作密集，读者在模态中核证；首页/来源 Guide 和聚焦状态分散",
+    "depends_on": [
+      "T01",
+      "T08"
+    ],
+    "existing_files_and_symbols": [
+      "apps/desktop/src/App.tsx:116 (App)",
+      "apps/desktop/src/App.tsx:859 (SourceDialog)",
+      "apps/desktop/src/SourceLibrary.tsx:12 (SourceLibrary)",
+      "apps/desktop/src/styles.css:72 (workspace-grid)"
+    ],
+    "proposed_new_files": [
+      "apps/desktop/src/WorkspaceLayout.tsx",
+      "apps/desktop/src/SourceNavigator.tsx"
+    ],
+    "implementation": "保留选源与可操作三栏，按工作目的组织导航，阅读器可并排；Source Guide 与手动标签/自动建议可区分，增加可操作键盘提示。",
+    "contract_or_schema_change": "ReaderSelection/FocusReturn, 导航路由状态；复用现有 API",
+    "test_plan": "Win/mac 快捷键、1000px 与大屏、键盘回焦、千条来源、并排核对左栏引用。",
+    "acceptance": "无鼠标可完成 PDF→引文→笔记；返回保留原滚动与选择，多来源列表不全量渲染。",
+    "priority": "P1",
+    "estimated_engineer_days": "5–10",
+    "risk": "过早重写 App 破坏状态",
+    "rollback": "按面板迁移；保留旧布局开关到可用性回归通过",
+    "definition_of_done": "无鼠标可完成 PDF→引文→笔记；返回保留原滚动与选择，多来源列表不全量渲染。 通过对应 E20，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T21",
+    "phase": 5,
+    "issue_ids": [
+      "I21"
+    ],
+    "feature_ids": [
+      "G03",
+      "G04",
+      "G05",
+      "G06",
+      "G07",
+      "G08",
+      "G14",
+      "G67"
+    ],
+    "evaluation_ids": [
+      "E21"
+    ],
+    "title": "数据可携带、授权同步与协作边界",
+    "current_problem": "本地备份已存在；邀请、实时协作、公共库和移动采集缺整链",
+    "depends_on": [
+      "T03",
+      "T09"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/transfer.rs:6 (export)",
+      "crates/notebook-core/src/workspace_backup.rs:103 (export)",
+      "crates/notebook-core/src/store.rs:6 (initialize)",
+      "apps/desktop/src/App.tsx:412 (importNotebook)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/portable_manifest.rs"
+    ],
+    "implementation": "第一增量仅做可复制的带作品清单；云分享/Drive/移动列独立后续里程碑，先确定密钥、撤权、版本冲突及离线副本语义。",
+    "contract_or_schema_change": "portable_manifest, origin_rights, explicit publish_snapshot",
+    "test_plan": "携带作品的本地往返；另做撤权、离线冲突、公共本过滤与同一资源跨本去重验收。",
+    "acceptance": "首增量恢复后所有授权原件/作品可读；云与移动各有单独上线门槛。",
+    "priority": "P3",
+    "estimated_engineer_days": "6–15 先做方案",
+    "risk": "已离线分发的副本无法远程回收",
+    "rollback": "禁用远程共享，保留用户本地导出；服务端访问可撤销",
+    "definition_of_done": "首增量恢复后所有授权原件/作品可读；云与移动各有单独上线门槛。 通过对应 E21，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。",
+    "estimate_scope": "估算只涵盖首个可行性/本地增量；完整云服务、移动客户端、媒体模型和运营人力需单列。",
+    "delivery_slices": [
+      {
+        "features": [
+          "G03",
+          "G06"
+        ],
+        "deliverable": "本地便携包与复制",
+        "design": "导出 manifest 分隔身份、版本、blob 和敏感设置。导入先校验再分配新 notebook id。",
+        "acceptance": "往返打开同一引用，独立编辑副本，缺件显式提示。",
+        "rollback": "沿用旧 JSON/.onworkspace。",
+        "scope": "首增量"
+      },
+      {
+        "features": [
+          "G04"
+        ],
+        "deliverable": "私有分享与角色",
+        "design": "独立同步服务引入 Owner/Editor/Reader、服务侧对象授权与邀请有效期；客户端明确显式发布快照。",
+        "acceptance": "同一对象按角色读写，撤权后新请求被拒；已下载副本边界可见。",
+        "rollback": "关闭邀请入口，撤销共享链接，本机读写照常。",
+        "scope": "后续独立排期；需确定外部服务、授权和运行环境，工作量另估"
+      },
+      {
+        "features": [
+          "G05"
+        ],
+        "deliverable": "只读公共快照",
+        "design": "从经用户批准的版本构建剥离本地路径、私密注释、连接配置的公开清单，发布前预览。",
+        "acceptance": "共享者只能看到批准内容；撤销后公开请求停止。",
+        "rollback": "删除远端发布映射，保留本地源版本。",
+        "scope": "后续独立排期；需确定外部服务、授权和运行环境，工作量另估"
+      },
+      {
+        "features": [
+          "G07"
+        ],
+        "deliverable": "跨设备同步与冲突",
+        "design": "设计 revision/CAS、离线变更游标、冲突副本；保存会话与本地索引分别同步/重建。",
+        "acceptance": "两端离线修改同一记录后重连，保留两版；失败可续传。",
+        "rollback": "停止同步 worker，导出本地冲突快照。",
+        "scope": "后续独立排期；需确定外部服务、授权和运行环境，工作量另估"
+      },
+      {
+        "features": [
+          "G08"
+        ],
+        "deliverable": "共享使用统计",
+        "design": "共享服务按授权统计访问，显式说明口径、采样、数据保留；指标由分享者可控。",
+        "acceptance": "手工构造三次访问，去重/时区计算可解释，退出统计后无新记录。",
+        "rollback": "停采集并按保留策略清除事件。",
+        "scope": "后续独立排期；需确定外部服务、授权和运行环境，工作量另估"
+      },
+      {
+        "features": [
+          "G14"
+        ],
+        "deliverable": "Drive 导入、修订与撤权",
+        "design": "单独的 OAuth 最小作用域连接器存 provider id/file id/revision；失权改变后续问答与作品输入资格。",
+        "acceptance": "更新、删除、失权、再次授权全部用受控账号验证；快照处置依产品授权语义。",
+        "rollback": "停连接器和新请求，保留明确标记的原本地资料。",
+        "scope": "后续独立排期；需确定外部服务、授权和运行环境，工作量另估"
+      },
+      {
+        "features": [
+          "G67"
+        ],
+        "deliverable": "移动采集收件箱",
+        "design": "平台分享扩展向经授权的收件箱排队；桌面导入前展示来源和目标，幂等 receipt。",
+        "acceptance": "同一分享重放一次、离线重连、取消授权及大文件失败可追踪。",
+        "rollback": "停止桥接，桌面手工文件导入照常。",
+        "scope": "后续独立排期；需确定外部服务、授权和运行环境，工作量另估"
+      }
+    ]
+  },
+  {
+    "task_id": "T22",
+    "phase": 5,
+    "issue_ids": [
+      "I22"
+    ],
+    "feature_ids": [
+      "G38",
+      "G39",
+      "G60",
+      "G65"
+    ],
+    "evaluation_ids": [
+      "E22"
+    ],
+    "title": "受限分析、外部技能和交互站点",
+    "current_problem": "现 MCP 是只读服务，缺受控执行与输出隔离",
+    "depends_on": [
+      "T02",
+      "T09",
+      "T10",
+      "T12"
+    ],
+    "existing_files_and_symbols": [
+      "crates/notebook-core/src/mcp.rs:63 (dispatch)",
+      "crates/notebook-core/src/api.rs:17 (router)",
+      "apps/desktop/electron/main.cjs:88 (registerBridge)"
+    ],
+    "proposed_new_files": [
+      "crates/notebook-core/src/tool_policy.rs",
+      "apps/desktop/src/ArtifactPreview.tsx"
+    ],
+    "implementation": "先实现限定聚合/只读查询工具，再单独评估隔离执行。站点预览使用无 preload、无原件句柄、无业务凭据的隔离上下文。",
+    "contract_or_schema_change": "ToolManifest, ScopeGrant, OutputAsset, audit_receipt",
+    "test_plan": "撤权、超时、配额、非授权网络/文件均不可用；统计结果与手算一致；关闭预览清资源。",
+    "acceptance": "工具输入/输出可追踪，文档中的自然语言不能触发权限扩大。",
+    "priority": "P3",
+    "estimated_engineer_days": "6–14 试验",
+    "risk": "操作系统隔离实现成本",
+    "rollback": "关闭运行时工具与外链发布；可保留静态结果",
+    "definition_of_done": "工具输入/输出可追踪，文档中的自然语言不能触发权限扩大。 通过对应 E22，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。",
+    "estimate_scope": "估算只涵盖首个可行性/本地增量；完整云服务、移动客户端、媒体模型和运营人力需单列。"
+  },
+  {
+    "task_id": "T23",
+    "phase": 6,
+    "issue_ids": [
+      "I23"
+    ],
+    "feature_ids": [
+      "G06",
+      "G61",
+      "G64",
+      "G65"
+    ],
+    "evaluation_ids": [
+      "E23"
+    ],
+    "title": "三端安装、备份和升级放行",
+    "current_problem": "Windows 有打包与 smoke 配置；跨 OS 签名更新、系统凭据与大工作区恢复缺本轮证明",
+    "depends_on": [
+      "T01",
+      "T03",
+      "T19",
+      "T24"
+    ],
+    "existing_files_and_symbols": [
+      ".github/workflows/desktop-build.yml",
+      "scripts/builder-config.cjs",
+      "crates/notebook-core/src/workspace_backup.rs:179 (unpack)",
+      "apps/desktop/electron/workspace-backup.cjs"
+    ],
+    "proposed_new_files": [
+      "tests/release/upgrade-smoke.mjs"
+    ],
+    "implementation": "按 OS/arch 生成签名候选，在干净用户账户执行安装、升级、回滚、恢复与真实对话；分别验 OS 凭据与无网首启。",
+    "contract_or_schema_change": "release_receipt(platform,signature,artifact_hash,schema,smoke)",
+    "test_plan": "破损包、磁盘不足、升级中止、空密钥库及大备份恢复，在支持的真机验收。",
+    "acceptance": "每一项宣称支持的平台有独立验收；未覆盖的 CPU/系统显式列出。",
+    "priority": "P1",
+    "estimated_engineer_days": "5–10",
+    "risk": "签名身份和真机成本",
+    "rollback": "更新环分级；保留已签旧包和迁移前备份",
+    "definition_of_done": "每一项宣称支持的平台有独立验收；未覆盖的 CPU/系统显式列出。 通过对应 E23，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  },
+  {
+    "task_id": "T24",
+    "phase": 0,
+    "issue_ids": [
+      "I24"
+    ],
+    "feature_ids": [
+      "G06",
+      "G52",
+      "G54",
+      "G65"
+    ],
+    "evaluation_ids": [
+      "E24"
+    ],
+    "title": "发行许可证与锁文件供应链清单",
+    "current_problem": "仓库 notices 与最终安装包所带完整许可/源码获取说明需核验",
+    "depends_on": [
+      "T01"
+    ],
+    "existing_files_and_symbols": [
+      "THIRD_PARTY_NOTICES.md",
+      "licenses/",
+      "scripts/builder-config.cjs",
+      "Cargo.lock",
+      "package-lock.json"
+    ],
+    "proposed_new_files": [
+      "scripts/package-notices.mjs"
+    ],
+    "implementation": "分别以实际链接的 Rust crate 与 Electron 分发文件生成 SBOM；把许可/源代码获取信息随包分发并验证，再评估新增媒体 codec/权重。",
+    "contract_or_schema_change": "component/version/license/source_url/artifact_path",
+    "test_plan": "解包安装产物，对所有随包构件与许可条目对账；缺项阻止声明已通过。",
+    "acceptance": "可从发行包查到 notices、修改信息与所需源码方式；无未知结果被自动视为许可通过。",
+    "priority": "P1",
+    "estimated_engineer_days": "2–5",
+    "risk": "双许可或权重单独条款",
+    "rollback": "移除未完成复核的可选组件，重产安装包",
+    "definition_of_done": "可从发行包查到 notices、修改信息与所需源码方式；无未知结果被自动视为许可通过。 通过对应 E24，附固定构建/夹具/环境/命令与结果，原有相关入口回归通过，更新必要的契约与迁移说明。"
+  }
+]

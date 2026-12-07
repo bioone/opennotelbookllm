@@ -1,0 +1,480 @@
+{
+  "python_sqlite": "3.53.1",
+  "method": "execute DDL extracted from store::initialize, migrate functions and idx_podcast_speech_episode; Python SQLite in a temporary file; version 2 transition has no version=2 assignment in original. Did not run Rust binary, seed data, recovery or transactional crash semantics.",
+  "checks": [
+    "v1 synthetic notebook, source, membership and note through v10 DDL",
+    "existing link backfilled to 32 chars at v4",
+    "existing note retained after schema migration",
+    "v10 note update deleted stale embedding and changed revision",
+    "SQLite integrity_check OK; foreign_key_check empty"
+  ],
+  "tables": {
+    "app_settings": {
+      "columns": [
+        "key",
+        "value"
+      ],
+      "fk": []
+    },
+    "chunks": {
+      "columns": [
+        "id",
+        "source_id",
+        "content",
+        "page",
+        "ordinal",
+        "start_char",
+        "end_char",
+        "content_hash"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "sources",
+          "source_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "embeddings": {
+      "columns": [
+        "chunk_id",
+        "fingerprint",
+        "dimensions",
+        "vector"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "chunks",
+          "chunk_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "index_work": {
+      "columns": [
+        "job_id",
+        "kind",
+        "record_id",
+        "revision",
+        "outcome"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "jobs",
+          "job_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "jobs": {
+      "columns": [
+        "id",
+        "kind",
+        "status",
+        "error",
+        "source_id",
+        "notebook_id",
+        "created_at",
+        "updated_at",
+        "phase",
+        "progress_done",
+        "progress_total",
+        "recipe",
+        "scope",
+        "result",
+        "retry_of"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "jobs",
+          "retry_of",
+          "id",
+          "NO ACTION",
+          "NO ACTION",
+          "NONE"
+        ],
+        [
+          1,
+          0,
+          "notebooks",
+          "notebook_id",
+          "id",
+          "NO ACTION",
+          "SET NULL",
+          "NONE"
+        ],
+        [
+          2,
+          0,
+          "sources",
+          "source_id",
+          "id",
+          "NO ACTION",
+          "SET NULL",
+          "NONE"
+        ]
+      ]
+    },
+    "messages": {
+      "columns": [
+        "seq",
+        "id",
+        "session_id",
+        "role",
+        "content",
+        "citations",
+        "created_at",
+        "evidence_scope"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "sessions",
+          "session_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "notebook_sources": {
+      "columns": [
+        "notebook_id",
+        "source_id",
+        "chat_revision"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "sources",
+          "source_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ],
+        [
+          1,
+          0,
+          "notebooks",
+          "notebook_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "notebooks": {
+      "columns": [
+        "id",
+        "name",
+        "description",
+        "archived",
+        "created_at",
+        "updated_at"
+      ],
+      "fk": []
+    },
+    "notes": {
+      "columns": [
+        "id",
+        "notebook_id",
+        "title",
+        "content",
+        "kind",
+        "created_at",
+        "updated_at",
+        "index_revision"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "notebooks",
+          "notebook_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "pending_source_file_cleanup": {
+      "columns": [
+        "source_id"
+      ],
+      "fk": []
+    },
+    "podcast_episodes": {
+      "columns": [
+        "id",
+        "notebook_id",
+        "title",
+        "briefing",
+        "speaker_ids",
+        "outline",
+        "status",
+        "audio_name",
+        "created_at",
+        "updated_at"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "notebooks",
+          "notebook_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "providers": {
+      "columns": [
+        "id",
+        "name",
+        "kind",
+        "base_url",
+        "chat_model",
+        "embedding_model",
+        "is_default",
+        "source_chat_context_tokens"
+      ],
+      "fk": []
+    },
+    "record_embeddings": {
+      "columns": [
+        "kind",
+        "record_id",
+        "note_id",
+        "insight_id",
+        "revision",
+        "fingerprint",
+        "ordinal",
+        "content",
+        "dimensions",
+        "vector"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "source_insights",
+          "insight_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ],
+        [
+          1,
+          0,
+          "notes",
+          "note_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "schema_meta": {
+      "columns": [
+        "version"
+      ],
+      "fk": []
+    },
+    "sessions": {
+      "columns": [
+        "id",
+        "notebook_id",
+        "title",
+        "created_at",
+        "updated_at"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "notebooks",
+          "notebook_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "source_chat_sessions": {
+      "columns": [
+        "id",
+        "source_id",
+        "title",
+        "provider_id",
+        "created_at",
+        "updated_at",
+        "instance"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "providers",
+          "provider_id",
+          "id",
+          "NO ACTION",
+          "SET NULL",
+          "NONE"
+        ],
+        [
+          1,
+          0,
+          "sources",
+          "source_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "source_chat_turns": {
+      "columns": [
+        "seq",
+        "id",
+        "session_id",
+        "question",
+        "answer",
+        "citations",
+        "context_truncated",
+        "created_at",
+        "evidence_scope"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "source_chat_sessions",
+          "session_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "source_import_settings": {
+      "columns": [
+        "id",
+        "embedding"
+      ],
+      "fk": []
+    },
+    "source_imports": {
+      "columns": [
+        "job_id",
+        "batch_id",
+        "position",
+        "label",
+        "input",
+        "asset_name"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "jobs",
+          "job_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "source_insights": {
+      "columns": [
+        "id",
+        "source_id",
+        "title",
+        "content",
+        "created_at",
+        "index_revision"
+      ],
+      "fk": [
+        [
+          0,
+          0,
+          "sources",
+          "source_id",
+          "id",
+          "NO ACTION",
+          "CASCADE",
+          "NONE"
+        ]
+      ]
+    },
+    "sources": {
+      "columns": [
+        "id",
+        "title",
+        "kind",
+        "url",
+        "content",
+        "pages",
+        "content_hash",
+        "status",
+        "created_at",
+        "updated_at",
+        "topics",
+        "evidence_revision"
+      ],
+      "fk": []
+    },
+    "speaker_profiles": {
+      "columns": [
+        "id",
+        "name",
+        "role",
+        "voice",
+        "style"
+      ],
+      "fk": []
+    },
+    "transformations": {
+      "columns": [
+        "id",
+        "name",
+        "prompt",
+        "title",
+        "description",
+        "apply_default",
+        "provider_id"
+      ],
+      "fk": []
+    }
+  }
+}

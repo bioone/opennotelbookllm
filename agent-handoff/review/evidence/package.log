@@ -1,0 +1,34 @@
+$ npm run dist
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> open-notebook-rs@0.1.0 dist
+> node scripts/package.mjs
+
+node:internal/child_process:316
+      const err = new ErrnoException(exitCode, syscall);
+                  ^
+
+Error: spawn cargo ENOENT
+    at ChildProcess._handle.onexit (node:internal/child_process:316:19)
+    at onErrorNT (node:internal/child_process:554:16)
+    at process.processTicksAndRejections (node:internal/process/task_queues:90:21) {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'spawn cargo',
+  path: 'cargo',
+  spawnargs: [ 'build', '--release', '-p', 'open-notebook-core' ]
+}
+
+Node.js v24.22.3
+file:///workspace/scratch/6573f7c2286d/work/opennotelbookllm-main/scripts/run.mjs:7
+    child.on('exit', code => code === 0 ? resolve() : reject(new Error(`${command} exited with ${code}`)))
+                                                             ^
+
+Error: node exited with 1
+    at ChildProcess.<anonymous> (file:///workspace/scratch/6573f7c2286d/work/opennotelbookllm-main/scripts/run.mjs:7:62)
+    at ChildProcess.emit (node:events:514:28)
+    at ChildProcess._handle.onexit (node:internal/child_process:324:12)
+
+Node.js v24.22.3
+
+exit = 1

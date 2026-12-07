@@ -1,0 +1,26 @@
+Original test and worker sources in a temporary copy; alternate installed dependencies pdfjs-dist 5.6.205, @napi-rs/canvas 0.1.100, image-size 1.2.1. Not a locked build.
+✔ backup refuses active desktop or core work before pausing the workspace (2.219541ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (31.72595ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (519.841543ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (0.396334ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (3.087646ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (0.242044ms)
+✔ renderer bridge permits only the scoped source chat methods (0.503383ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.597308ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.298494ms)
+✔ Ask IPC allows exact research and save methods only (0.422833ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.3995ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.384409ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (26.742721ms)
+✔ unavailable OS encryption never writes plaintext API keys (4.298584ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (212.980046ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1641.489217
+
+exit=0

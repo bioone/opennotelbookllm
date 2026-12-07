@@ -21,6 +21,18 @@ export const removeV10Index = `
   ALTER TABLE source_insights DROP COLUMN index_revision;
 `
 
+// v11 split sources.content_hash into a UNIQUE identity_key plus a public
+// body hash. Lowering only the version number would leave the new columns and
+// make the next RENAME fail, so a historical fixture must restore the real v10
+// column shape: drop the v11 index and the public hash, then rename the unique
+// identity column back. The UNIQUE auto index follows the rename.
+export const removeV11Identity = `
+  DROP INDEX IF EXISTS idx_sources_content_hash_v11;
+  DROP TABLE IF EXISTS source_identity_backfill;
+  ALTER TABLE sources DROP COLUMN content_hash;
+  ALTER TABLE sources RENAME COLUMN identity_key TO content_hash;
+`
+
 export async function startCore(existingDirectory) {
   const dataDir=existingDirectory||await mkdtemp(path.join(tmpdir(),'on-native-test-'))
   const core=new CoreProcess(binary,dataDir)

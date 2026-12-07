@@ -1,0 +1,255 @@
+file	line	test_case
+crates/notebook-audio-preprocess/tests/preprocess.rs	39	normalizes_stereo_wav_to_mono_at_the_default_rate
+crates/notebook-audio-preprocess/tests/preprocess.rs	59	input_byte_limit_includes_the_file_header
+crates/notebook-audio-preprocess/tests/preprocess.rs	88	mp3_uses_playable_frames_after_encoder_delay_and_padding
+crates/notebook-audio-preprocess/tests/preprocess.rs	109	mp3_rejects_truncated_or_discontinuous_audio_instead_of_resyncing
+crates/notebook-audio-preprocess/tests/preprocess.rs	136	bare_mp3_uses_complete_decoded_frames_without_claiming_gapless_timing
+crates/notebook-audio-preprocess/tests/preprocess.rs	150	decoded_source_duration_cap_is_exact_for_both_formats
+crates/notebook-audio-preprocess/tests/preprocess.rs	173	output_byte_cap_includes_header_and_the_final_partial_resample_window
+crates/notebook-audio-preprocess/tests/preprocess.rs	209	only_documented_sample_rates_are_accepted
+crates/notebook-audio-preprocess/tests/preprocess.rs	254	wav_rejects_inconsistent_riff_and_incomplete_pcm_frames
+crates/notebook-audio-preprocess/tests/preprocess.rs	280	wav_skips_padded_ancillary_chunks_by_their_envelope
+crates/notebook-audio-preprocess/tests/preprocess.rs	289	wav_integer_pcm_uses_the_container_scale
+crates/notebook-audio-preprocess/tests/preprocess.rs	329	wav_float32_saturates_finite_values
+crates/notebook-audio-preprocess/tests/preprocess.rs	353	wav_float32_rejects_nonfinite_samples
+crates/notebook-audio-preprocess/tests/preprocess.rs	370	wav_requires_playable_audio_in_a_supported_channel_layout
+crates/notebook-audio-preprocess/tests/preprocess.rs	385	unsupported_container_and_wav_encoding_have_distinct_errors
+crates/notebook-audio-preprocess/tests/preprocess.rs	400	caller_cannot_raise_the_hard_duration_or_output_ceiling
+crates/notebook-core/src/credential.rs	116	python_fernet_tokens_decrypt
+crates/notebook-core/src/credential.rs	125	marked_values_use_pbkdf2_and_legacy_values_keep_working
+crates/notebook-core/src/live_chat/tests.rs	33	deadline_during_a_provider_body_sends_timeout_and_leaves_no_turn
+crates/notebook-core/src/mcp.rs	203	lists_only_the_requested_notebook
+crates/notebook-core/src/providers.rs	1100	in_flight_job_keeps_its_endpoint_and_key_when_provider_is_edited
+crates/notebook-core/src/source_library/tests.rs	39	web_refresh_keeps_shared_identity_and_portable_snapshots_but_replaces_live_evidence
+crates/notebook-core/src/source_library/tests.rs	143	duplicate_refresh_and_late_replies_leave_the_database_unchanged
+crates/notebook-core/tests/core.rs	22	unicode_chunk_offsets_and_page_provenance_survive_overlaps
+crates/notebook-core/tests/core.rs	55	notebook_scope_never_leaks_and_empty_selection_is_empty
+crates/notebook-core/tests/core.rs	88	chinese_bm25_and_english_tokens_return_relevant_evidence
+crates/notebook-core/tests/core.rs	126	duplicate_source_is_shared_and_notebook_delete_does_not_destroy_it
+crates/notebook-core/tests/core.rs	153	citations_only_include_referenced_chunks_and_reject_unknown_ids
+crates/notebook-core/tests/core.rs	169	export_import_rewrites_citations_and_rolls_back_invalid_bundle
+crates/notebook-core/tests/core.rs	229	version_one_workspace_upgrades_without_rewriting_displayed_history
+crates/notebook-core/tests/core.rs	274	incomplete_jobs_fail_explicitly_on_restart
+crates/notebook-core/tests/core.rs	284	persistent_state_reopens_and_secrets_stay_ephemeral
+crates/notebook-core/tests/core.rs	300	backup_after_unlink_preserves_historical_evidence_without_relinking
+crates/notebook-core/tests/document_extract.rs	30	html_import_reads_body_and_table_without_rendering
+crates/notebook-core/tests/document_extract.rs	45	html_with_no_body_text_fails_without_including_document_bytes
+crates/notebook-core/tests/document_extract.rs	63	html_paragraphs_inside_cells_do_not_break_table_rows
+crates/notebook-core/tests/document_extract.rs	72	htm_respects_a_declared_legacy_encoding_without_guessing
+crates/notebook-core/tests/document_extract.rs	82	legacy_doc_preserves_body_unicode_without_layout_pages
+crates/notebook-core/tests/document_extract.rs	90	legacy_ppt_labels_slides_in_order
+crates/notebook-core/tests/document_extract.rs	101	legacy_xls_keeps_sheet_order_and_blank_cells
+crates/notebook-core/tests/document_extract.rs	111	legacy_compound_file_labeled_as_another_format_is_rejected
+crates/notebook-core/tests/document_extract.rs	120	pptx_import_reads_slide_and_table_structure
+crates/notebook-core/tests/document_extract.rs	129	ods_import_preserves_sheets_repeats_and_uses_only_saved_values
+crates/notebook-core/tests/document_extract.rs	138	odp_import_reads_slides_in_content_order_and_keeps_table_cells
+crates/notebook-core/tests/insight_lifecycle.rs	13	dropping_the_request_during_enqueue_does_not_orphan_the_insight_job
+crates/notebook-core/tests/insight_lifecycle.rs	88	upgrading_v5_templates_keeps_legacy_identity_and_does_not_enable_a_collision
+crates/notebook-core/tests/insight_lifecycle.rs	126	upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope
+crates/notebook-core/tests/mcp_stdio.rs	9	newline_delimited_client_initializes_and_calls_a_tool
+crates/notebook-core/tests/workspace_backup.rs	6	workspace_backup_retains_database_originals_and_podcast_audio
+crates/notebook-core/tests/workspace_backup.rs	77	workspace_unpack_rejects_paths_outside_its_staging_directory
+crates/notebook-doc-import/src/package.rs	191	rereading_an_entry_spends_the_compressed_byte_budget
+crates/notebook-doc-import/tests/extraction.rs	47	docx_joins_runs_and_preserves_unicode_paragraphs
+crates/notebook-doc-import/tests/extraction.rs	61	docx_keeps_tables_in_body_order_with_cell_boundaries
+crates/notebook-doc-import/tests/extraction.rs	86	docx_follows_the_internal_main_document_relationship
+crates/notebook-doc-import/tests/extraction.rs	101	docx_preserves_tabs_and_manual_line_breaks_from_runs
+crates/notebook-doc-import/tests/extraction.rs	111	docx_reads_strict_wordprocessingml
+crates/notebook-doc-import/tests/extraction.rs	126	docx_preserves_opc_percent_encoding_in_zip_part_names
+crates/notebook-doc-import/tests/extraction.rs	187	epub_uses_spine_order_instead_of_manifest_or_zip_order
+crates/notebook-doc-import/tests/extraction.rs	200	epub_keeps_readable_paragraphs_without_scripts_or_styles
+crates/notebook-doc-import/tests/extraction.rs	218	epub_accepts_a_plain_xhtml_doctype
+crates/notebook-doc-import/tests/extraction.rs	225	rejects_empty_documents_instead_of_returning_a_successful_import
+crates/notebook-doc-import/tests/extraction.rs	234	docx_reports_a_missing_main_part
+crates/notebook-doc-import/tests/extraction.rs	240	epub_rejects_a_malformed_later_chapter_without_partial_success
+crates/notebook-doc-import/tests/extraction.rs	246	epub_reports_a_missing_spine_part
+crates/notebook-doc-import/tests/extraction.rs	252	rejects_truncated_zip_archives
+crates/notebook-doc-import/tests/extraction.rs	264	docx_rejects_malformed_main_xml
+crates/notebook-doc-import/tests/extraction.rs	274	epub_checks_member_crc_before_using_its_contents
+crates/notebook-doc-import/tests/extraction.rs	286	epub_rejects_nonlocal_spine_paths
+crates/notebook-doc-import/tests/extraction.rs	304	docx_rejects_external_main_relationships
+crates/notebook-doc-import/tests/extraction.rs	311	epub_rejects_entity_declarations_in_a_chapter
+crates/notebook-doc-import/tests/extraction.rs	318	epub_rejects_an_excessively_deep_xml_tree
+crates/notebook-doc-import/tests/extraction.rs	325	epub_bounds_xml_namespace_declarations
+crates/notebook-doc-import/tests/extraction.rs	334	docx_rejects_a_required_zip_symlink
+crates/notebook-doc-import/tests/extraction.rs	348	docx_bounds_either_side_of_the_member_size_limit
+crates/notebook-doc-import/tests/extraction.rs	370	epub_bounds_cumulative_inflated_bytes
+crates/notebook-doc-import/tests/extraction.rs	381	docx_rejects_mismatched_zip_local_names
+crates/notebook-doc-import/tests/extraction.rs	390	epub_rejects_even_internal_entity_declarations
+crates/notebook-doc-import/tests/office.rs	73	xlsx_reads_sheets_in_workbook_order_with_unicode_cells
+crates/notebook-doc-import/tests/office.rs	112	xlsx_uses_only_saved_formula_results
+crates/notebook-doc-import/tests/office.rs	163	odt_keeps_paragraphs_and_basic_tables_in_body_order
+crates/notebook-doc-import/tests/office.rs	182	xlsx_rejects_declared_external_workbooks
+crates/notebook-doc-import/tests/office.rs	210	odt_rejects_linked_content
+crates/notebook-doc-import/tests/office.rs	224	odt_preserves_repeated_table_positions
+crates/notebook-doc-import/tests/office.rs	245	odt_counts_discarded_whitespace_toward_work_limit
+crates/notebook-doc-import/tests/office.rs	256	odt_reads_body_paragraphs_inside_local_sections_and_lists
+crates/notebook-doc-import/tests/office.rs	271	xlsx_keeps_blank_worksheet_names_in_a_nonempty_workbook
+crates/notebook-doc-import/tests/office.rs	302	xlsx_does_not_import_a_name_or_uncached_formula_as_cell_text
+crates/notebook-doc-import/tests/office.rs	308	odt_reports_no_text_for_empty_body
+crates/notebook-doc-import/tests/office.rs	317	xlsx_reports_a_missing_worksheet
+crates/notebook-doc-import/tests/office.rs	323	odt_reports_missing_content_xml
+crates/notebook-doc-import/tests/office.rs	328	xlsx_fails_the_whole_import_if_a_later_worksheet_is_corrupt
+crates/notebook-doc-import/tests/office.rs	349	odt_rejects_malformed_content_xml
+crates/notebook-doc-import/tests/office.rs	358	office_formats_reject_truncated_archives
+crates/notebook-doc-import/tests/office.rs	370	xlsx_never_reads_an_external_worksheet_target
+crates/notebook-doc-import/tests/office.rs	379	xlsx_caps_output_from_reused_shared_strings
+crates/notebook-doc-import/tests/office.rs	401	odt_caps_expanded_text_bytes_without_rejecting_the_exact_limit
+crates/notebook-doc-import/tests/office.rs	417	office_formats_inherit_the_inflated_part_size_limit
+crates/notebook-doc-import/tests/structured.rs	14	ods_ignores_unused_trailing_grid_but_retains_gaps_before_data
+crates/notebook-doc-import/tests/structured.rs	87	pptx_uses_presentation_order_not_zip_or_relationship_order
+crates/notebook-doc-import/tests/structured.rs	96	pptx_does_not_publish_partial_text_if_a_later_slide_is_external
+crates/notebook-doc-import/tests/structured.rs	106	pptx_does_not_treat_slide_labels_as_content
+crates/notebook-gemini-adapter/tests/protocol.rs	78	generates_native_multiturn_chat
+crates/notebook-gemini-adapter/tests/protocol.rs	107	rejects_truncated_or_blocked_answers
+crates/notebook-subtitles/tests/parse.rs	3	webvtt_import_preserves_timed_unicode_text
+crates/notebook-subtitles/tests/parse.rs	25	srt_import_accepts_utf8_bom_and_windows_line_endings
+crates/notebook-subtitles/tests/parse.rs	41	webvtt_import_extracts_readable_cue_payload
+crates/notebook-subtitles/tests/parse.rs	53	srt_import_cleans_common_markup_without_erasing_literal_text
+crates/notebook-subtitles/tests/parse.rs	64	captions_fold_rolling_repeats_without_erasing_later_speech
+crates/notebook-subtitles/tests/parse.rs	85	webvtt_accepts_bom_and_mixed_physical_line_endings
+crates/notebook-subtitles/tests/parse.rs	94	corrupt_encodings_and_embedded_controls_never_produce_a_transcript
+crates/notebook-subtitles/tests/parse.rs	107	malformed_blocks_do_not_swallow_following_cues
+crates/notebook-subtitles/tests/parse.rs	133	broken_intervals_error_before_returning_partial_text
+crates/notebook-subtitles/tests/parse.rs	149	timestamp_bounds_are_checked_without_overflow
+crates/notebook-subtitles/tests/parse.rs	173	input_size_limit_is_inclusive_and_precedes_decoding
+crates/notebook-subtitles/tests/parse.rs	187	distinct_simultaneous_cues_are_not_treated_as_rolling_text
+crates/notebook-subtitles/tests/parse.rs	195	orphaned_ruby_tags_do_not_erase_readable_text
+migration/text-utils/rust/text-utils-rs/src/js.rs	459	prints_numbers_as_js_does
+migration/text-utils/rust/text-utils-rs/src/js.rs	487	rounds_as_math_round
+migration/text-utils/rust/text-utils-rs/src/port.rs	264	reasoning_tags_preserve_answer_and_unicode
+migration/text-utils/rust/text-utils-rs/src/port.rs	289	normalization_and_content_parts
+migration/text-utils/rust/text-utils-rs/src/port.rs	305	long_input_limit_counts_python_codepoints
+tests/ask.test.mjs	48	Ask runs scoped planned searches before synthesis and saves the grounded result to several notebooks
+tests/ask.test.mjs	98	an Ask note with evidence snapshots survives native export and restore
+tests/ask.test.mjs	112	no supported claims skips synthesis even when the vector search has a match
+tests/ask.test.mjs	130	Ask stops after a malformed or empty strategy and before a malformed scope leaves the core
+tests/ask.test.mjs	153	unknown references in individual and final answers cannot become citations or notes
+tests/ask.test.mjs	181	no matches in selected notebooks never sends an excluded source or asks for a language-model answer
+tests/ask.test.mjs	199	a scope with no index completes without embedding or text fallback
+tests/ask.test.mjs	212	whole-library Ask preserves insight, note and PDF passage identities, including unlinked evidence
+tests/ask.test.mjs	243	an uncited excerpt changed during later retrieval prevents further evidence disclosure
+tests/ask.test.mjs	269	relinking a cited source during synthesis rejects publication of the late reply
+tests/ask.test.mjs	294	reopening after core termination does not replay a paid Ask or persist partial answers
+tests/ask.test.mjs	325	Ask text search_mode completes grounded research without an embedding model or vector index
+tests/core-integration.test.mjs	8	saved model credentials are scoped to a provider type and base URL
+tests/core-integration.test.mjs	42	native research workflow, persistence and scope isolation
+tests/core-integration.test.mjs	49	requires the private loopback bearer token
+tests/core-integration.test.mjs	53	creates notebooks and imports unicode/page-addressable shared sources
+tests/core-integration.test.mjs	64	enforces selected-source and notebook boundaries including empty selection
+tests/core-integration.test.mjs	75	configured provider produces evidence-grounded answer and hides its key
+tests/core-integration.test.mjs	86	provider errors and fabricated citation IDs do not commit a partial turn, while zero-citation replies save cleanly
+tests/core-integration.test.mjs	97	embeddings complete as a real job and hybrid search stays in scope
+tests/core-integration.test.mjs	108	notes and native backup restore messages with remapped citations
+tests/core-integration.test.mjs	123	deleting a notebook unlinks rather than destroys a shared source
+tests/core-integration.test.mjs	136	restart retains notebooks and sources without persisting provider secrets
+tests/core-process.test.mjs	13	forced core shutdown waits for exit before the SQLite workspace can be removed
+tests/desktop.test.mjs	15	backup refuses active desktop or core work before pausing the workspace
+tests/desktop.test.mjs	30	workspace restore rolls back failed activation and repairs an interrupted swap
+tests/desktop.test.mjs	72	renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize
+tests/desktop.test.mjs	93	IPC verifies both webContents identity and the trusted top-level frame
+tests/desktop.test.mjs	104	stream IPC uses a separate exact allowlist and does not expose ordinary RPC
+tests/desktop.test.mjs	119	template IPC exposes only CRUD and explicit preview/run actions
+tests/desktop.test.mjs	130	renderer bridge permits only the scoped source chat methods
+tests/desktop.test.mjs	141	library IPC allows only encoded list filters and UUID-scoped mutations
+tests/desktop.test.mjs	154	job IPC permits status, cancel and retry only at their exact native methods
+tests/desktop.test.mjs	165	Ask IPC allows exact research and save methods only
+tests/desktop.test.mjs	177	renderer can read and start a full index rebuild only on the exact native route
+tests/desktop.test.mjs	187	renderer can submit web/text batches and settings, but cannot hand off files or see staging keys
+tests/desktop.test.mjs	196	key vault persists only encrypted bytes, rehydrates, and removes deleted credentials
+tests/desktop.test.mjs	267	unavailable OS encryption never writes plaintext API keys
+tests/desktop.test.mjs	282	document importer preserves UTF-8 text and actual one-based PDF pages
+tests/jobs.test.mjs	38	failed embedding retains progress without replacing an earlier index; retry is explicit and deduplicated
+tests/jobs.test.mjs	79	failed multi-template command retries the same templates and provider without publishing the first output
+tests/jobs.test.mjs	112	retry rejects a failed job after its original membership was removed and recreated
+tests/jobs.test.mjs	128	queued cancellation and unlink during a batch stop subsequent batches and publish no vectors
+tests/jobs.test.mjs	165	core termination after a partial paid job fails explicitly on restart without replay
+tests/jobs.test.mjs	207	a publish transaction that rejects the second vector does not expose the first or mark the job complete
+tests/jobs.test.mjs	226	v7 jobs reopen with their original IDs and no fabricated retry options
+tests/library-index.test.mjs	39	full rebuild indexes every eligible kind; semantic results use current scope and invalidation
+tests/library-index.test.mjs	99	records edited during rebuild are skipped and retries keep the admitted model and pending records
+tests/library-index.test.mjs	145	termination leaves the committed index usable and does not replay paid rebuild requests
+tests/library-index.test.mjs	187	retry rejects a changed vector dimension without replacing a valid index
+tests/library-index.test.mjs	215	cancelling a rebuild keeps completed records and discards its late reply
+tests/library-index.test.mjs	250	v9 workspaces retain source vectors and note/insight data through the v10 migration
+tests/library-search.test.mjs	20	library search scopes parent records before relevance ranking and exact pagination
+tests/library-search.test.mjs	112	vector pages use only current in-scope indexed sources and send only the query
+tests/library-search.test.mjs	189	equal scores have stable identities across pages past legacy candidate limits and after reopening
+tests/library-search.test.mjs	220	staged and failed batch imports cannot enter search before atomic publication
+tests/note-evidence.test.mjs	17	open notebook search finds current notes by title and content, never another notebook
+tests/note-evidence.test.mjs	47	chat only sends explicitly selected notebook notes and prevents unreferenced note text reappearing through history
+tests/note-evidence.test.mjs	76	changed note revisions reject stale chat writes and preserve historical citation snapshots through v2 backup
+tests/note-evidence.test.mjs	126	editing a note during hybrid ranking aborts before stale evidence reaches the chat provider
+tests/note-evidence.test.mjs	159	v2 backup round-trips a valid turn with more than 200 note citations
+tests/ocr.test.mjs	9	extracts scanned PDF pages and images with local OCR and preserves native PDF text
+tests/ocr.test.mjs	27	OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone
+tests/packaged-smoke.test.mjs	41	shutdown timeout fails promptly and terminates descendants of a stuck launcher
+tests/packaged-smoke.test.mjs	65	packaged Windows app imports PDF, DOCX and scans, preserves originals, and reopens the workspace
+tests/parity-http/replay.test.mjs	28	replays the notebook list across two HTTP fixtures despite different JSON formatting
+tests/parity-http/replay.test.mjs	34	rejects a redirect even when the response body and redirect destination would match
+tests/parity-http/replay.test.mjs	44	reports the path of a missing required notebook field without dumping body values
+tests/parity-http/replay.test.mjs	53	rejects a reversed notebook array even when all rows are present
+tests/parity-http/replay.test.mjs	60	rejects matching JSON served with a non-JSON media type
+tests/parity-http/replay.test.mjs	69	rejects malformed candidate JSON without reflecting the response body
+tests/parity-http/replay.test.mjs	80	replays the 400 detail for an unsupported notebook sort field
+tests/parity-http/replay.test.mjs	89	replays scoped notes in updated order without exposing stored content
+tests/parity-http/replay.test.mjs	105	replays the 404 detail for notes in a nonexistent notebook
+tests/parity-http/replay.test.mjs	112	rejects the native error envelope even when the note lookup status matches
+tests/parity-http/replay.test.mjs	120	replays a notebook-scoped source page sorted by title
+tests/parity-http/replay.test.mjs	132	replays the 400 detail for an unsupported source sort direction
+tests/podcast.test.mjs	7	podcast synthesis uses durable receipts, handles cancellation and retry, and preserves unrelated audio
+tests/source-chat.test.mjs	24	source sessions are independently managed and require a linked source
+tests/source-chat.test.mjs	51	source chat cites only the linked original and insights within the selected model budget
+tests/source-chat.test.mjs	124	native v5 backups restore linked source chats transactionally without model settings or trusted history
+tests/source-chat.test.mjs	189	deleted or relinked sessions discard late responses; changed evidence blocks uncited history
+tests/source-chat.test.mjs	247	source chat insight snapshots survive backup after deletion without a false live target
+tests/source-imports.test.mjs	27	an import publishes shared text, chunks, and insights only after all selected work succeeds
+tests/source-imports.test.mjs	79	import embedding honors persisted Ask, Always, and Never without publishing a failed index
+tests/source-imports.test.mjs	124	a link batch keeps per-item receipts and never stores an authenticated web URL
+tests/source-imports.test.mjs	155	file import owns a staged snapshot and publishes bytes only with the successful job
+tests/source-imports.test.mjs	201	global source reads expose committed insights even without a notebook
+tests/source-imports.test.mjs	220	atomic file publication removes the final copy if SQLite rejects the completion
+tests/source-imports.test.mjs	249	reopening after interrupted file processing keeps retry input but removes unpublished originals and never replays a model
+tests/source-imports.test.mjs	297	a full retained import queue asks the user to discard before admitting more input
+tests/source-insights.test.mjs	31	notebook chat sends and cites only the requested source context
+tests/source-insights.test.mjs	68	backup round-trips a near-budget insight citation without restoring unlinked raw text
+tests/source-insights.test.mjs	117	a source removed and reattached during hybrid ranking invalidates the outgoing turn and old history
+tests/source-insights.test.mjs	151	excluded or downgraded source evidence cannot leak through uncited history
+tests/source-insights.test.mjs	182	removing an uncited insight during generation keeps the existing snapshot but drops stale history
+tests/source-insights.test.mjs	219	a transformation produces a source-owned insight rather than a notebook note
+tests/source-insights.test.mjs	247	text search opts into insight titles and bodies with stable source and insight identities
+tests/source-insights.test.mjs	279	insight search respects live notebook links and explicit source selections
+tests/source-insights.test.mjs	344	insight flags leave the old source-only response intact and reject unsupported modes
+tests/source-insights.test.mjs	363	an insight can be copied to a notebook or deleted without deleting the resulting note
+tests/source-insights.test.mjs	387	unlink cancels the original insight job even if the same source is immediately linked again
+tests/source-insights.test.mjs	413	insights export with their linked source and restore without duplicates or overwrites
+tests/source-insights.test.mjs	461	a model response stopped at its output limit does not become an insight
+tests/source-insights.test.mjs	474	a provider response marked as filtered is not saved as a complete insight
+tests/source-library.test.mjs	13	global library searches and pages across notebooks, including unlinked sources
+tests/source-library.test.mjs	38	bulk linking is atomic and idempotent; metadata is shared without replacing content
+tests/source-library.test.mjs	69	undoing a title edit does not replay invalidated history in either chat mode
+tests/source-library.test.mjs	92	native backup restores topics on a fresh source without overwriting an existing shared copy
+tests/source-library.test.mjs	108	global deletion preserves historical evidence and removes only owned local originals
+tests/source-library.test.mjs	165	web refresh uses the saved URL, rejects private destinations, and preserves committed content on failure
+tests/source-library.test.mjs	193	import into the global library does not require a notebook
+tests/source-library.test.mjs	205	cleanup refuses a redirected workspace assets directory
+tests/source-library.test.mjs	219	a v6 SQLite workspace reopens as v10 without changing its source IDs, links, chunks or originals
+tests/streaming.test.mjs	95	notebook chat streams split OpenAI text before any turn is saved
+tests/streaming.test.mjs	157	Ask reconnects to a durable receipt and explicit cancellation closes the active provider stream
+tests/streaming.test.mjs	195	a committed request ID can be reconciled from history without resending to the model
+tests/streaming.test.mjs	219	an explicitly truncated buffered notebook reply is rejected without a saved turn
+tests/streaming.test.mjs	233	a dropped notebook observer aborts the provider and a concurrent duplicate never starts
+tests/streaming.test.mjs	257	premature EOF, provider error and length limits cannot publish a streamed source answer
+tests/streaming.test.mjs	284	validated Ask steps stream while synthesis is still incomplete and only the finished result is saved
+tests/streaming.test.mjs	343	editing evidence during a visible delta prevents publication of a late source answer
+tests/transformations.test.mjs	13	studio notes also use the template model unless the caller overrides it
+tests/transformations.test.mjs	46	playground sends only pasted text and literal template instructions, without writing workspace state
+tests/transformations.test.mjs	76	template changes persist and deleted templates cannot run
+tests/transformations.test.mjs	126	playground validates pasted input and rejects incomplete model output
+tests/transformations.test.mjs	154	six built-ins seed once, with only Dense Summary preselected
+tests/transformations.test.mjs	175	selected templates run as one source job with their own models and display titles
+tests/upstream-import.test.mjs	56	read-only upstream REST migration: pagination, auth, archived state, native reimport and provenance
+tests/upstream-import.test.mjs	72	upstream insights and chat turns survive in the native backup
+tests/upstream-import.test.mjs	103	all listed chat sessions migrate and restore beyond the former 200-session cap
+tests/upstream-import.test.mjs	125	an oversized chat list or missing listed chat stops migration before publishing
+tests/upstream-import.test.mjs	137	no partial backup on unavailable full_text, auth failure or list-count mismatch

@@ -1,7 +1,7 @@
 //! Initial source imports stage work outside every library and notebook view.
 mod assets;
 mod files;
-pub(crate) use assets::{original_extensions, reconcile};
+pub(crate) use assets::{original_extensions, raw_digest, reconcile, verify_legacy_identities};
 
 use crate::{
     ApiError, AppState, Result, api, id, insights, jobs, now, providers, retrieval, store,
@@ -17,8 +17,25 @@ const MAX_ITEMS: usize = 50;
 const MAX_RETAINED_INPUTS: i64 = 100;
 const KIND: &str = "source_import";
 
-pub(crate) fn routes() -> Router<AppState> {
-    Router::new()
+/// Verifies pending legacy PDF identities against the managed originals in
+/// `assets`. A row whose original cannot be read stays on its legacy key, so a
+/// text snapshot is never rebound to a file this run did not actually check.
+pub fn verify_legacy_pdf_identities(
+    db: &Connection,
+    assets: &std::path::Path,
+) -> Result<usize> {
+    verify_legacy_identities(db, |source_id| {
+        let file = assets.join(format!("{source_id}.pdf"));
+        match std::fs::symlink_metadata(&file) {
+            Ok(meta) if meta.file_type().is_file() => raw_digest(&file).map(Some),
+            Ok(_) => Ok(None),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    })
+}
+
+pub(crate) fn routes() -> Router<AppState> {    Router::new()
         .route("/api/source-imports", get(history).post(start))
         .route(
             "/api/source-imports/{id}/file",
@@ -632,13 +649,28 @@ async fn run(
     }
     let ticket = ticket.clone();
     let directory = state.assets.clone();
+    // Hash the bytes this import will actually publish. For a physical PDF that
+    // is what makes two files with identical extracted text two distinct sources.
+    // Other kinds still get a hashed snapshot, but keep deduping on parsed text.
+    let (identity, snapshot) = match asset.as_ref() {
+        Some(asset) => {
+            let snapshot = asset.snapshot(&directory)?;
+            let identity = if asset.kind == "pdf" {
+                store::SourceIdentity::verified_pdf(snapshot.digest.clone())?
+            } else {
+                store::SourceIdentity::LegacyContent
+            };
+            (identity, Some(snapshot))
+        }
+        None => (store::SourceIdentity::LegacyContent, None),
+    };
     state.db(move |db| {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             if !ticket.check(&tx, "running")? { return Ok(()); }
             let job = ticket.id;
             let db = &tx;
             let (source, created) =
-                store::insert_library_source_with_id(db, None, &title, kind, pages, url, asset.as_ref().map(|asset| asset.source_id.clone()))?;
+                store::insert_library_source_with_id(db, None, &title, kind, pages, url, asset.as_ref().map(|asset| asset.source_id.clone()), identity)?;
             let source_id = source["id"]
                 .as_str()
                 .ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))?;
@@ -660,7 +692,13 @@ async fn run(
             }
             insights::insert_generated(db, &job, source_id, generated)?;
             discard_input(db, &job)?;
-            let original = asset.as_ref().filter(|_| created).map(|asset| asset.install(&directory)).transpose()?;
+            // Only a newly created source owns an original. A deduplicated import
+            // must never overwrite or delete the bytes already committed for the
+            // canonical source, so its own staging copy is simply discarded.
+            let original = match (asset.as_ref(), snapshot.as_ref()) {
+                (Some(asset), Some(snapshot)) if created => Some(asset.publish(&directory, snapshot)?),
+                _ => None,
+            };
             let result = json!({"source_id":source_id,"created":created}).to_string();
             db.execute("UPDATE jobs SET source_id=?1,status='completed',phase='done',result=?2,updated_at=?3 WHERE id=?4",
                 params![source_id,result,now(),job])?;

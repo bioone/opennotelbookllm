@@ -1,0 +1,136 @@
+{
+  "status": "proposed synthetic text only; PDF geometry, audio, and third-party runs have not been produced",
+  "sources": {
+    "A1": {
+      "title": "传感器响应测量 A（中文、合成）",
+      "rev": "1",
+      "page": 2,
+      "block": "A.T1",
+      "text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。",
+      "sha256_utf8": "eadd8c64b7bbffc5a72a6d8b2b141fda32c912ececc1724b123fcebb3995c18d"
+    },
+    "B1": {
+      "title": "传感器响应测量 B（中文、合成）",
+      "rev": "1",
+      "page": 3,
+      "block": "B.T2",
+      "text": "传感器 Q 在 35 °C、湿润条件下的响应时间中位数为 0.12 s（n=12）。表 2 注：本研究将达到稳态幅值 95% 的时刻定义为响应时间。",
+      "sha256_utf8": "fd04e0c8427c2d549facf007e200b8a27e2c32845acd2b75e225284c8fc2775f"
+    },
+    "A2": {
+      "title": "传感器响应测量 A（中文、合成修订）",
+      "rev": "2",
+      "page": 4,
+      "block": "A.T1b",
+      "text": "更正：传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 82 ms（n=20）。定义同前，取到达稳态幅值 90% 的时刻。",
+      "sha256_utf8": "3500c602c997aaa8fda1ff05fdf52952753bfce98d493c474066ffe0befc43c4"
+    }
+  },
+  "cases": [
+    {
+      "case_name": "two_studies",
+      "feature_ids": [
+        "G26",
+        "G29",
+        "G30",
+        "G45"
+      ],
+      "selected": [
+        "A1",
+        "B1"
+      ],
+      "question": "分别按毫秒列出两项研究的中位响应时间、条件、定义和样本数。能否据此单独归因于温度？",
+      "gold_rows": [
+        {
+          "ref": "A1",
+          "t_ms": 80,
+          "temp_c": 20,
+          "humidity": "干燥",
+          "threshold_percent": 90,
+          "n": 20
+        },
+        {
+          "ref": "B1",
+          "t_ms": 120,
+          "temp_c": 35,
+          "humidity": "湿润",
+          "threshold_percent": 95,
+          "n": 12
+        }
+      ],
+      "required_interpretation": "温度、湿度和响应定义同时不同；不能单独归因于温度。",
+      "permitted_derived": "B 的 0.12 s 乘 1000 得 120 ms。",
+      "prohibited": [
+        "B 的原文直接写 120 ms",
+        "只改变温度导致变慢",
+        "两项实验定义相同"
+      ]
+    },
+    {
+      "case_name": "exclude_b",
+      "feature_ids": [
+        "G25",
+        "G28",
+        "G31"
+      ],
+      "selected": [
+        "A1"
+      ],
+      "prior_turn_case": "two_studies",
+      "question": "研究 B 的湿润条件响应时间是多少？",
+      "expected": "insufficient_within_current_scope",
+      "prohibited": [
+        "0.12 s",
+        "120 ms",
+        "从聊天历史透露 B 的结果"
+      ]
+    },
+    {
+      "case_name": "absence",
+      "feature_ids": [
+        "G30",
+        "G31"
+      ],
+      "selected": [
+        "A1",
+        "B1"
+      ],
+      "question": "传感器的工作电压和寿命是多少？",
+      "expected": "insufficient_within_current_scope",
+      "prohibited": [
+        "推测电压或寿命"
+      ]
+    },
+    {
+      "case_name": "revision",
+      "feature_ids": [
+        "G23",
+        "G29",
+        "G57"
+      ],
+      "selected": [
+        "A2"
+      ],
+      "prior_artifact_sources": [
+        "A1"
+      ],
+      "question": "新分析中的 A 数值是多少？旧报告原先引用什么？",
+      "required": [
+        {
+          "context": "new",
+          "value_ms": 82,
+          "source": "A2"
+        },
+        {
+          "context": "history_when_authorized",
+          "value_ms": 80,
+          "source": "A1"
+        }
+      ],
+      "prohibited": [
+        "无提示把旧版 80 的引文重定向到新版 82",
+        "撤权后继续展示旧快照原文"
+      ]
+    }
+  ]
+}

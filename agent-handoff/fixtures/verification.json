@@ -1,0 +1,34 @@
+{
+  "method": "Unmodified uploaded extractFile, alternate local PDF.js, no Rust service or packaged Electron run",
+  "pdfjs": "5.6.205",
+  "node": "v24.22.3",
+  "specimens": [
+    {
+      "name": "same-text-bars-a.pdf",
+      "raw_bytes": 654,
+      "raw_sha256": "22fe455b5fd41db1c3705ec49e3da2c493308efc02f5ad137a20ce1ecb24e048",
+      "pages": [
+        {
+          "page": 1,
+          "text": "Figure 1. Same extracted caption."
+        }
+      ],
+      "v10_content_hash": "657fd10536826250ca04b723576bfd6b4a31f1dfa04a2c2123b0d68ff712f11a",
+      "poppler_72dpi_ppm_sha256": "2c114b03f2f8b9c74af5282bb87cd7ed3f985806a26199d8fda6ccc9a4b329bb"
+    },
+    {
+      "name": "same-text-bars-b.pdf",
+      "raw_bytes": 655,
+      "raw_sha256": "b4a11554ee5bfa3178536d2cbaa8ea6f65089aa44c5f7282ee88cdf8768f168f",
+      "pages": [
+        {
+          "page": 1,
+          "text": "Figure 1. Same extracted caption."
+        }
+      ],
+      "v10_content_hash": "657fd10536826250ca04b723576bfd6b4a31f1dfa04a2c2123b0d68ff712f11a",
+      "poppler_72dpi_ppm_sha256": "8de489178b6f0c6e320a8ec53ea707d45d8c8cb43798bf983a2583c98987b3b7"
+    }
+  ],
+  "secondary_check": "Poppler pdftotext -layout produced the same caption. pdftoppm -singlefile -r 72 produced different page raster hashes."
+}

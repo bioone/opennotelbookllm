@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import { once } from 'node:events'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -314,4 +314,102 @@ test('a full retained import queue asks the user to discard before admitting mor
   await request('POST', `/api/jobs/${groups[0][0].id}/cancel`, {})
   const [next] = await submit(1)
   assert.equal((await finished(request, next)).status, 'failed')
+})
+
+// T03-A. Two PDFs whose extracted text is byte-identical but whose figures differ
+// must stay two traceable originals. Deduplication now keys on the raw bytes of
+// the file this import actually publishes, not on the parsed page text.
+const fixtures = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'agent-handoff', 'fixtures')
+const specimen = async name => ({
+  name,
+  bytes: await readFile(path.join(fixtures, name)),
+})
+const SAME_TEXT = 'Figure 1. Same extracted caption.'
+
+test('PDF identity: same text with different graphics stays two sources with their own originals', { timeout: 20_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const stage = path.join(app.dataDir, 'import-staging')
+  const assets = path.join(app.dataDir, 'assets')
+  await mkdir(stage)
+  const a = await specimen('same-text-bars-a.pdf')
+  const b = await specimen('same-text-bars-b.pdf')
+  const book = await request('POST', '/api/notebooks', { name: 'Same text, different figures' })
+
+  // Publish both through the real file handoff, each with its own staging UUID.
+  const publish = async ({ name, bytes }) => {
+    const key = `${randomUUID()}.pdf`
+    await writeFile(path.join(stage, key), bytes)
+    const [job] = await request('POST', '/api/source-imports', {
+      items: [{ kind: 'file', name, asset: key }], notebook_ids: [book.id], embed: false,
+    })
+    assert.equal(job.phase, 'extract')
+    const done = await finished(request, await request('POST', `/api/source-imports/${job.id}/file`, {
+      pages: [{ page: 1, text: SAME_TEXT }],
+    }))
+    assert.equal(done.status, 'completed', done.error)
+    return done.source_id
+  }
+
+  const idA = await publish(a)
+  const idB = await publish(b)
+  assert.notEqual(idA, idB, 'different originals were merged')
+
+  // The public body hash is still the parsed-text digest, so both are equal.
+  const [detailA, detailB] = await Promise.all([idA, idB].map(id => request('GET', `/api/sources/${id}`)))
+  assert.equal(detailA.content, SAME_TEXT)
+  assert.equal(detailA.content, detailB.content, 'precondition: equal extracted text')
+  assert.equal(detailA.source.content_hash, detailB.source.content_hash)
+
+  // Each source keeps its own chunks, and their IDs never overlap.
+  const chunkIds = detail => detail.chunks.map(chunk => chunk.id)
+  assert.ok(chunkIds(detailA).length > 0)
+  assert.deepEqual(chunkIds(detailA).filter(id => chunkIds(detailB).includes(id)), [])
+
+  // Reading each original by its own source ID returns its own bytes.
+  const savedSha = async id => createHash('sha256').update(await readFile(path.join(assets, `${id}.pdf`))).digest('hex')
+  const fixtureSha = ({ bytes }) => createHash('sha256').update(bytes).digest('hex')
+  assert.equal(await savedSha(idA), fixtureSha(a), 'reader opened the wrong original for A')
+  assert.equal(await savedSha(idB), fixtureSha(b), 'reader opened the wrong original for B')
+  assert.notEqual(await savedSha(idA), await savedSha(idB))
+  assert.deepEqual((await request('GET', `/api/notebooks/${book.id}/workspace`)).sources.map(s => s.id).sort(), [idA, idB].sort())
+})
+
+test('PDF identity: a renamed copy reuses the canonical source and a pages-only request cannot impersonate it', { timeout: 20_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const stage = path.join(app.dataDir, 'import-staging')
+  await mkdir(stage)
+  const a = await specimen('same-text-bars-a.pdf')
+  const [n1, n2] = await Promise.all(['First', 'Second'].map(name => request('POST', '/api/notebooks', { name })))
+
+  const publish = async (name, bytes, notebookId) => {
+    const key = `${randomUUID()}.pdf`
+    await writeFile(path.join(stage, key), bytes)
+    const [job] = await request('POST', '/api/source-imports', {
+      items: [{ kind: 'file', name, asset: key }], notebook_ids: [notebookId], embed: false,
+    })
+    const done = await finished(request, await request('POST', `/api/source-imports/${job.id}/file`, {
+      pages: [{ page: 1, text: SAME_TEXT }],
+    }))
+    assert.equal(done.status, 'completed', done.error)
+    return done.source_id
+  }
+
+  const idA = await publish('original-name.pdf', a.bytes, n1.id)
+  // Same bytes under a different name and a different staging UUID.
+  const renamed = await publish('same-bytes-another-name.pdf', a.bytes, n2.id)
+  assert.equal(renamed, idA, 'identical original was duplicated')
+  assert.deepEqual((await request('GET', `/api/sources/${idA}`)).source.notebook_ids.sort(), [n1.id, n2.id].sort())
+
+  // A pages-only PDF carries no verified bytes, so equal text must not bind it
+  // to the physical original.
+  const snapshot = await request('POST', '/api/sources', {
+    notebook_id: n1.id, title: 'Parsed snapshot only', kind: 'pdf',
+    pages: [{ page: 1, text: SAME_TEXT }],
+  })
+  assert.notEqual(snapshot.id, idA, 'a text snapshot impersonated a verified original')
+  assert.deepEqual((await request('GET', '/api/sources')).items.length, 2)
 })

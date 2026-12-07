@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=10 => {}
+        2..=11 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -79,10 +79,100 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     if version < 10 {
         crate::record_index::migrate(&tx)?;
     }
+    if version < 11 {
+        migrate_identity_key(&tx)?;
+    }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     crate::podcast::seed(&tx)?;
     tx.commit()?;
     Ok(())
+}
+
+/// v10 → v11. `content_hash` keeps its public "kind + parsed pages" meaning and
+/// loses its UNIQUE constraint; `identity_key` becomes the internal dedup key.
+/// The old UNIQUE was a table-constraint auto index, so it follows the rename.
+fn migrate_identity_key(tx: &Connection) -> Result<()> {
+    let has_identity: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sources') WHERE name='identity_key')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has_identity {
+        tx.execute_batch(
+            "ALTER TABLE sources RENAME COLUMN content_hash TO identity_key;
+             ALTER TABLE sources ADD COLUMN content_hash TEXT NOT NULL DEFAULT '';
+             UPDATE sources SET content_hash = identity_key;",
+        )?;
+    }
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_sources_content_hash_v11 ON sources(content_hash);
+         CREATE TABLE IF NOT EXISTS source_identity_backfill(
+            source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+            state TEXT NOT NULL CHECK(state IN ('pending','verified','missing','alias')),
+            canonical_id TEXT
+         );
+         INSERT OR IGNORE INTO source_identity_backfill(source_id,state)
+            SELECT id,'pending' FROM sources
+            WHERE kind='pdf' AND identity_key NOT LIKE 'pdf-bytes-v1:%';
+         UPDATE schema_meta SET version=11;",
+    )?;
+    Ok(())
+}
+
+/// Internal dedup key. Two imports collapse into one source only when their
+/// identity keys match, so same text from different PDFs stays two sources.
+pub enum SourceIdentity {
+    /// Deduplicate by parsed text, as before. Never binds a physical original,
+    /// so a pages-only `kind=pdf` request cannot impersonate a verified PDF.
+    LegacyContent,
+    /// A PDF whose managed bytes were hashed by this core. Only core code can
+    /// build one, because only core code can read the staged copy.
+    VerifiedPdf { digest: String },
+    /// A PDF snapshot restored from a single-notebook JSON bundle, which carries
+    /// no bytes. Each restored old ID gets its own key.
+    PortablePdf { snapshot_key: String },
+}
+
+pub const PDF_BYTES_PREFIX: &str = "pdf-bytes-v1:";
+pub const PORTABLE_PDF_PREFIX: &str = "portable-pdf-v1:";
+
+impl SourceIdentity {
+    pub fn verified_pdf(digest: String) -> Result<Self> {
+        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(ApiError::internal("原件字节摘要无效"));
+        }
+        Ok(Self::VerifiedPdf {
+            digest: digest.to_ascii_lowercase(),
+        })
+    }
+
+    pub fn portable_pdf() -> Self {
+        Self::PortablePdf {
+            snapshot_key: crate::id(),
+        }
+    }
+
+    fn key(&self, content_hash: &str) -> String {
+        match self {
+            Self::LegacyContent => content_hash.to_owned(),
+            Self::VerifiedPdf { digest } => format!("{PDF_BYTES_PREFIX}{digest}"),
+            Self::PortablePdf { snapshot_key } => format!("{PORTABLE_PDF_PREFIX}{snapshot_key}"),
+        }
+    }
+}
+
+/// Public entry point for callers outside this crate, such as integration tests
+/// that need to exercise a specific identity without going through an import.
+pub fn insert_library_source_with_identity(
+    db: &Connection,
+    notebook_id: Option<&str>,
+    title: &str,
+    kind: &str,
+    pages: Vec<Page>,
+    url: Option<String>,
+    identity: SourceIdentity,
+) -> Result<(Value, bool)> {
+    insert_library_source_with_id(db, notebook_id, title, kind, pages, url, None, identity)
 }
 
 pub fn get_setting(db: &Connection, key: &str) -> Result<Option<String>> {
@@ -214,7 +304,16 @@ pub(crate) fn insert_library_source(
     pages: Vec<Page>,
     url: Option<String>,
 ) -> Result<(Value, bool)> {
-    insert_library_source_with_id(db, notebook_id, title, kind, pages, url, None)
+    insert_library_source_with_id(
+        db,
+        notebook_id,
+        title,
+        kind,
+        pages,
+        url,
+        None,
+        SourceIdentity::LegacyContent,
+    )
 }
 pub(crate) fn insert_library_source_with_id(
     db: &Connection,
@@ -224,16 +323,18 @@ pub(crate) fn insert_library_source_with_id(
     pages: Vec<Page>,
     url: Option<String>,
     new_id: Option<String>,
+    identity: SourceIdentity,
 ) -> Result<(Value, bool)> {
     if let Some(notebook_id) = notebook_id {
         notebook(db, notebook_id)?;
     }
     let encoded = serde_json::to_string(&pages)?;
     let hash = retrieval::hash(&format!("{kind}\n{encoded}"));
+    let identity_key = identity.key(&hash);
     let existing = db
         .query_row(
-            "SELECT id FROM sources WHERE content_hash=?1",
-            [&hash],
+            "SELECT id FROM sources WHERE identity_key=?1",
+            [&identity_key],
             |r| r.get::<_, String>(0),
         )
         .optional()?;
@@ -256,7 +357,7 @@ pub(crate) fn insert_library_source_with_id(
             "资料中没有可检索的文字；扫描版 PDF 需要先进行 OCR",
         ));
     }
-    db.execute("INSERT INTO sources(id,title,kind,url,content,pages,content_hash,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?8)",params![source_id,title,kind,url,content,encoded,hash,timestamp])?;
+    db.execute("INSERT INTO sources(id,title,kind,url,content,pages,identity_key,content_hash,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9)",params![source_id,title,kind,url,content,encoded,identity_key,hash,timestamp])?;
     insert_chunks(db, chunks)?;
     if let Some(notebook_id) = notebook_id {
         attach_source(db, notebook_id, &source_id)?;
@@ -451,6 +552,7 @@ pub fn messages(db: &Connection, session_id: &str) -> Result<Vec<Value>> {
     let mut stmt=db.prepare("SELECT id,session_id,role,content,citations,created_at FROM messages WHERE session_id=?1 ORDER BY seq")?;
     Ok(stmt.query_map([session_id],|r|{let citations:String=r.get(4)?;Ok(json!({"id":r.get::<_,String>(0)?,"session_id":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,"content":r.get::<_,String>(3)?,"citations":serde_json::from_str::<Value>(&citations).unwrap_or(json!([])),"created_at":r.get::<_,String>(5)?}))})?.collect::<std::result::Result<_,_>>()?)
 }
+#[derive(Clone)]
 pub(crate) struct PromptMessage {
     pub role: String,
     pub content: String,

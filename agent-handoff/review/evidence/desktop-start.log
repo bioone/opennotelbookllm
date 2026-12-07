@@ -1,0 +1,9 @@
+$ npm start
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> open-notebook-rs@0.1.0 start
+> electron apps/desktop
+
+sh: 1: electron: not found
+
+exit = 127

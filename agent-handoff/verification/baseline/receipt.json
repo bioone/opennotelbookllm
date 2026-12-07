@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "task": "T01-A",
+  "evaluation": "E01",
+  "platform": "linux",
+  "arch": "x64",
+  "node": "v24.22.3",
+  "recorded_at": "2026-12-07T08:51:00.319Z",
+  "inputs": [
+    {
+      "path": "Cargo.lock",
+      "sha256": "b3aee3b0a129742a08ea350f415a3384eaa06ae778c52b19eb76609f90f5b9e5"
+    },
+    {
+      "path": "apps/desktop/electron/core-process.cjs",
+      "sha256": "53a691f08bf3f4a67e8c6417b7d9f583eaf92d039cea45e11347494c03d0a1ca"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "27af31be9080a72337503fce98bbaacb710a7e3afba436989ad5d751add6bb13"
+    },
+    {
+      "path": "scripts/review-baseline.mjs",
+      "sha256": "00197ec61c915dc5535fef80e026d071e0e49c3a1eb151164098aa4ee8112327"
+    },
+    {
+      "path": "tests/core-process.test.mjs",
+      "sha256": "c89bcba2920d479cecb2cc4994b664bfffca6fee504d7cb3958f03bb1173ab53"
+    }
+  ],
+  "input_fingerprint": "1e90d14f57cdc830a3a0c00fecc34edf069f602aa5fdddbfed409eb7020f95c6",
+  "command": [
+    "node",
+    "--test",
+    "--test-reporter=tap",
+    "tests/core-process.test.mjs"
+  ],
+  "status": "passed",
+  "blocked": [],
+  "exit_code": 0,
+  "signal": null,
+  "log_sha256": "c6b6a718b86b769d14ecc70337f26d978f3cdc0260b06e49a1ea8f44fa32a1e9",
+  "model_calls": 0,
+  "scope": "core-process component, Node SQLite fixture"
+}

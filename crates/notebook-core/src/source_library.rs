@@ -82,7 +82,7 @@ pub(crate) fn apply_web_text(
         return Ok(false);
     }
     let duplicate: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sources WHERE content_hash=?1)",
+        "SELECT EXISTS(SELECT 1 FROM sources WHERE identity_key=?1)",
         [&hash],
         |row| row.get(0),
     )?;
@@ -101,7 +101,10 @@ pub(crate) fn apply_web_text(
         "DELETE FROM source_insights WHERE source_id=?1",
         [source_id],
     )?;
-    tx.execute("UPDATE sources SET content=?1,pages=?2,content_hash=?3,updated_at=?4,evidence_revision=?5,status='ready' WHERE id=?6",
+    // A web source dedups on its parsed text, so the identity key and the public
+    // body hash move together; updating only one would make the next refresh
+    // match the stale identity.
+    tx.execute("UPDATE sources SET content=?1,pages=?2,identity_key=?3,content_hash=?3,updated_at=?4,evidence_revision=?5,status='ready' WHERE id=?6",
         params![pages[0].text, encoded, hash, now(), id(), source_id])?;
     store::insert_chunks(tx, chunks)?;
     Ok(true)

@@ -16,6 +16,7 @@ mod record_index;
 pub mod retrieval;
 mod source_chat;
 mod source_imports;
+pub use source_imports::verify_legacy_pdf_identities;
 mod source_library;
 pub mod store;
 pub mod transfer;
@@ -138,7 +139,10 @@ impl AppState {
             .connect_timeout(std::time::Duration::from_secs(15))
             .build()
             .map_err(|_| ApiError::internal("无法初始化 HTTP 客户端"))?;
-        Ok(Self {
+        // Old v10 PDF rows keep their legacy identity until their managed bytes
+        // are actually verified. Run bounded batches off the write lock.
+        let assets_for_backfill = assets.clone();
+        let state = Self {
             connection: Arc::new(Mutex::new(connection)),
             db_path: path.to_path_buf(),
             readers: Arc::new(Mutex::new(Vec::with_capacity(8))),
@@ -158,7 +162,28 @@ impl AppState {
             ask_live: Default::default(),
             ask_updates: tokio::sync::watch::channel(()).0,
             session_locks: Arc::new(RwLock::new(HashMap::new())),
-        })
+        };
+        state.spawn_identity_backfill(assets_for_backfill);
+        Ok(state)
+    }
+
+    /// Verifies legacy PDF identities in bounded batches. Failures are logged and
+    /// retried on the next start; they never block opening the workspace.
+    ///
+    /// A plain OS thread, not a Tokio task: `open` is also called from
+    /// synchronous callers such as workspace restore validation, which have no
+    /// reactor, and the work here is blocking file I/O anyway.
+    fn spawn_identity_backfill(&self, assets: std::path::PathBuf) {
+        let connection = self.connection.clone();
+        std::thread::spawn(move || {
+            let result = connection
+                .lock()
+                .map_err(|_| ApiError::internal("数据库连接不可用"))
+                .and_then(|connection| verify_legacy_pdf_identities(&connection, &assets));
+            if let Err(error) = result {
+                eprintln!("legacy PDF identity verification deferred: {error}");
+            }
+        });
     }
     pub async fn db<T, F>(&self, f: F) -> Result<T>
     where

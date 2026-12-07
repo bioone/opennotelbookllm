@@ -44,7 +44,7 @@ test('native research workflow, persistence and scope isolation', {timeout:12000
   const provider=await mockProvider()
   let core=app.core
   const request=(method,url,body)=>core.request(method,url,body)
-  let a,b,source,session,configured
+  let a,b,source,session,configured,restored
   try {
     await t.test('requires the private loopback bearer token',async()=>{
       const response=await fetch(`http://127.0.0.1:${core.port}/api/notebooks`)
@@ -110,7 +110,7 @@ test('native research workflow, persistence and scope isolation', {timeout:12000
       const bundle=await request('GET',`/api/notebooks/${a.id}/export`)
       assert.equal(bundle.format,'open-notebook-rs')
       assert(!JSON.stringify(bundle).includes('fixture-api-key-never-persist'))
-      const restored=await request('POST','/api/import',{bundle})
+      restored=await request('POST','/api/import',{bundle})
       assert.notEqual(restored.id,a.id)
       const workspace=await request('GET',`/api/notebooks/${restored.id}/workspace`)
       assert.equal(workspace.notes.length,1)
@@ -124,7 +124,14 @@ test('native research workflow, persistence and scope isolation', {timeout:12000
       const previewBBefore=await request('GET',`/api/notebooks/${b.id}/delete-preview`)
       assert.deepEqual(previewBBefore,{note_count:0,session_count:0,exclusive_source_count:1,shared_source_count:0})
       const previewA=await request('GET',`/api/notebooks/${a.id}/delete-preview`)
-      assert.deepEqual(previewA,{note_count:1,session_count:1,exclusive_source_count:0,shared_source_count:1})
+      // T03-A: restoring the bundle gave that PDF its own snapshot instead of
+      // relinking to this row, because a JSON bundle carries no original bytes.
+      // So this notebook's PDF is now exclusive until it is linked elsewhere.
+      assert.deepEqual(previewA,{note_count:1,session_count:1,exclusive_source_count:1,shared_source_count:0})
+      const restoredPreview=await request('GET',`/api/notebooks/${restored.id}/delete-preview`)
+      assert.deepEqual(restoredPreview,{note_count:1,session_count:1,exclusive_source_count:1,shared_source_count:0})
+      assert.notEqual((await request('GET',`/api/notebooks/${restored.id}/workspace`)).sources[0].id,source.id,
+        'a restored PDF snapshot must not bind to an existing source')
       await request('POST',`/api/notebooks/${b.id}/sources/${source.id}`,{})
       const previewBAfter=await request('GET',`/api/notebooks/${b.id}/delete-preview`)
       assert.deepEqual(previewBAfter,{note_count:0,session_count:0,exclusive_source_count:1,shared_source_count:1})

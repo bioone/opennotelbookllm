@@ -1,0 +1,33 @@
+$ node --test --test-name-pattern read-only upstream REST migration tests/upstream-import.test.mjs
+✖ read-only upstream REST migration: pagination, auth, archived state, native reimport and provenance (270.166048ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 440.620116
+
+✖ failing tests:
+
+test at tests/upstream-import.test.mjs:56:1
+✖ read-only upstream REST migration: pagination, auth, archived state, native reimport and provenance (270.166048ms)
+  Error: Command failed: /opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node /workspace/scratch/6573f7c2286d/work/opennotelbookllm-main/scripts/import-upstream.mjs --url http://127.0.0.1:43227 --notebook notebook:demo --core /workspace/scratch/6573f7c2286d/work/opennotelbookllm-main/target/debug/open-notebook-core --out /tmp/on-migration-test-xWORoO/source-export.json
+  转换失败：ENOENT: no such file or directory, access '/workspace/scratch/6573f7c2286d/work/opennotelbookllm-main/target/debug/open-notebook-core'
+  
+      at genericNodeError (node:internal/errors:986:15)
+      at wrappedFn (node:internal/errors:540:14)
+      at ChildProcess.exithandler (node:child_process:417:12)
+      at ChildProcess.emit (node:events:514:28)
+      at maybeClose (node:internal/child_process:1172:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:335:5) {
+    code: 1,
+    killed: false,
+    signal: null,
+    cmd: '/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node /workspace/scratch/6573f7c2286d/work/opennotelbookllm-main/scripts/import-upstream.mjs --url http://127.0.0.1:43227 --notebook notebook:demo --core /workspace/scratch/6573f7c2286d/work/opennotelbookllm-main/target/debug/open-notebook-core --out /tmp/on-migration-test-xWORoO/source-export.json',
+    stdout: '',
+    stderr: "转换失败：ENOENT: no such file or directory, access '/workspace/scratch/6573f7c2286d/work/opennotelbookllm-main/target/debug/open-notebook-core'\n"
+  }
+
+exit = 1

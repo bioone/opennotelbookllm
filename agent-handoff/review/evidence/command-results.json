@@ -1,0 +1,160 @@
+[
+  {
+    "name": "cargo-check",
+    "command": [
+      "cargo",
+      "check",
+      "--locked",
+      "--workspace",
+      "--offline"
+    ],
+    "exit": 127,
+    "seconds": 0.003
+  },
+  {
+    "name": "cargo-test",
+    "command": [
+      "cargo",
+      "test",
+      "--locked",
+      "--workspace",
+      "--offline"
+    ],
+    "exit": 127,
+    "seconds": 0.004
+  },
+  {
+    "name": "cargo-clippy",
+    "command": [
+      "cargo",
+      "clippy",
+      "--locked",
+      "--workspace",
+      "--all-targets",
+      "--offline"
+    ],
+    "exit": 127,
+    "seconds": 0.004
+  },
+  {
+    "name": "cargo-audit",
+    "command": [
+      "cargo",
+      "audit",
+      "--version"
+    ],
+    "exit": 127,
+    "seconds": 0.003
+  },
+  {
+    "name": "node-typecheck",
+    "command": [
+      "npm",
+      "run",
+      "typecheck"
+    ],
+    "exit": 127,
+    "seconds": 1.708
+  },
+  {
+    "name": "web-build",
+    "command": [
+      "npm",
+      "run",
+      "build:web"
+    ],
+    "exit": 127,
+    "seconds": 0.607
+  },
+  {
+    "name": "desktop-suite",
+    "command": [
+      "npm",
+      "run",
+      "test:desktop"
+    ],
+    "exit": 1,
+    "seconds": 2.744
+  },
+  {
+    "name": "desktop-start",
+    "command": [
+      "npm",
+      "start"
+    ],
+    "exit": 127,
+    "seconds": 0.27
+  },
+  {
+    "name": "package",
+    "command": [
+      "npm",
+      "run",
+      "dist"
+    ],
+    "exit": 1,
+    "seconds": 0.538
+  },
+  {
+    "name": "ui-e2e",
+    "command": [
+      "npm",
+      "run",
+      "test:ui"
+    ],
+    "exit": 1,
+    "seconds": 0.26
+  },
+  {
+    "name": "packaged-test",
+    "command": [
+      "npm",
+      "run",
+      "test:packaged"
+    ],
+    "exit": 1,
+    "seconds": 0.82
+  },
+  {
+    "name": "source-manifest",
+    "command": [
+      "sha256sum",
+      "-c",
+      "SOURCE-MANIFEST.sha256"
+    ],
+    "exit": 1,
+    "seconds": 0.029
+  },
+  {
+    "name": "core-process-original",
+    "command": [
+      "node",
+      "--test",
+      "tests/core-process.test.mjs"
+    ],
+    "exit": 0,
+    "seconds": 2.292
+  },
+  {
+    "name": "core-integration-smoke",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern",
+      "native research workflow",
+      "tests/core-integration.test.mjs"
+    ],
+    "exit": 1
+  },
+  {
+    "name": "migration-smoke",
+    "command": [
+      "node",
+      "--test",
+      "--test-name-pattern",
+      "read-only upstream REST migration",
+      "tests/upstream-import.test.mjs"
+    ],
+    "exit": 1
+  }
+]

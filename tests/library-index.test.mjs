@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { readFile, readdir } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { startCore, mockProvider, removeV10Index } from './fixtures.mjs'
+import { startCore, mockProvider, removeV10Index, removeV11Identity } from './fixtures.mjs'
 
 const url = '/api/search/index'
 async function terminal(request, job) {
@@ -264,7 +264,7 @@ test('v9 workspaces retain source vectors and note/insight data through the v10 
   await app.core.stop()
   const file = path.join(app.dataDir, 'notebook.sqlite3')
   const v9 = new DatabaseSync(file)
-  try { v9.exec(`BEGIN; ${removeV10Index} UPDATE schema_meta SET version=9; COMMIT;`) }
+  try { v9.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} UPDATE schema_meta SET version=9; COMMIT;`) }
   finally { v9.close() }
   const reopened = await startCore(app.dataDir)
   try {
@@ -282,7 +282,7 @@ test('v9 workspaces retain source vectors and note/insight data through the v10 
     assert.doesNotMatch(JSON.stringify(native), /index_revision|fingerprint|index_rebuild/)
     const migrated = new DatabaseSync(file)
     try {
-      assert.equal(migrated.prepare('SELECT version FROM schema_meta').get().version, 10)
+      assert.equal(migrated.prepare('SELECT version FROM schema_meta').get().version, 11)
       // There is no insight-edit UI in this product. Exercise the actual storage
       // invariant too, so a future writer cannot bypass index invalidation.
       migrated.prepare('UPDATE source_insights SET content=? WHERE id=?').run('binding updated insight', insight.id)

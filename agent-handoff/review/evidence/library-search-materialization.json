@@ -1,0 +1,45 @@
+{
+  "scope": "Candidate SELECT only, not Rust application BM25/ranking, Electron, I/O, GPU or end-to-end benchmark",
+  "db": "Python stdlib SQLite 3.53.1",
+  "python": "3.12.16",
+  "query": "SELECT c.id,c.source_id,s.title,c.content,c.page,c.ordinal,c.start_char,c.end_char,c.content_hash FROM chunks c JOIN sources s ON s.id=c.source_id WHERE s.status='ready' AND (?1 IS NULL OR s.id IN (\n    SELECT source_id FROM notebook_sources WHERE notebook_id IN (SELECT value FROM json_each(?1))\n))",
+  "model": "in-memory, warm-cache, one source, 1024 ASCII bytes per chunk, one warmup, 5 repeats; no note or insight",
+  "results": [
+    {
+      "chunks": 1000,
+      "returned_body_bytes": 1024000,
+      "median_ms": 1.65,
+      "runs_ms": [
+        2.06,
+        1.74,
+        1.65,
+        1.62,
+        1.44
+      ]
+    },
+    {
+      "chunks": 10000,
+      "returned_body_bytes": 10240000,
+      "median_ms": 20.98,
+      "runs_ms": [
+        22.08,
+        25.41,
+        20.98,
+        19.74,
+        18.32
+      ]
+    },
+    {
+      "chunks": 50000,
+      "returned_body_bytes": 51200000,
+      "median_ms": 121.98,
+      "runs_ms": [
+        121.98,
+        200.54,
+        104.13,
+        119.44,
+        132.1
+      ]
+    }
+  ]
+}

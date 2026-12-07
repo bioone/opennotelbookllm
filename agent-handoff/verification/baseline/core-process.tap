@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: forced core shutdown waits for exit before the SQLite workspace can be removed
+ok 1 - forced core shutdown waits for exit before the SQLite workspace can be removed
+  ---
+  duration_ms: 2153.535124
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2300.156724

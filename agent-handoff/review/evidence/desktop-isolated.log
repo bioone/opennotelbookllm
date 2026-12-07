@@ -1,0 +1,25 @@
+Projection of tests/desktop.test.mjs: first 14 node:test cases, original assertion bodies; omitted document-import case and two unused ESM imports.
+✔ backup refuses active desktop or core work before pausing the workspace (2.335722ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (31.987011ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (485.947256ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (0.583338ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (3.535774ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (0.281835ms)
+✔ renderer bridge permits only the scoped source chat methods (0.344253ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.910116ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.255824ms)
+✔ Ask IPC allows exact research and save methods only (0.489527ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.186449ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.627872ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (22.455027ms)
+✔ unavailable OS encryption never writes plaintext API keys (2.414937ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 743.640736
+
+exit=0

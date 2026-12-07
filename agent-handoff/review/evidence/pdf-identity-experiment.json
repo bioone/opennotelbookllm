@@ -1,0 +1,19 @@
+{
+  "experiment": "EVID-DUP-01",
+  "type": "independent algorithm illustration, not an execution of the application",
+  "method": "Two PDFs generated with PyMuPDF: identical caption, vector rectangles have different widths. Extracted page text with PyMuPDF. Applied the input and hash formula from store.rs. The desktop extractor uses PDF.js; confirm on the real desktop in regression test.",
+  "observations": [
+    {
+      "file_sha256": "f1fff9b41373c828105f59beef913c796b08cacd63a8a1dce6039af00bf480ba",
+      "raster_sha256": "9207fd1aa051013759ba60f7f2612a9b4825ad7ab936cf51082249cfa88c53cf",
+      "page_string": "Figure 1. Same extracted caption.",
+      "derived_source_key": "657fd10536826250ca04b723576bfd6b4a31f1dfa04a2c2123b0d68ff712f11a"
+    },
+    {
+      "file_sha256": "d8b6633fd1b04cc5d1c1cc4c763e5429d6e4b6ec871618ee1d6f40ff6c0d8f78",
+      "raster_sha256": "dcef8d06f5321a78c35d72043a8697317393054832a51938be33a086738b72be",
+      "page_string": "Figure 1. Same extracted caption.",
+      "derived_source_key": "657fd10536826250ca04b723576bfd6b4a31f1dfa04a2c2123b0d68ff712f11a"
+    }
+  ]
+}

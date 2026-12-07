@@ -139,7 +139,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         params![scope, message["id"].as_str().unwrap()],
     )
     .unwrap();
-    // Remove the v3–v10 additions to model a v2 workspace with its original rows.
+    // Remove the v3–v11 additions to model a v2 workspace with its original rows.
     db.execute_batch(
         "DROP TABLE index_work;
          DROP TRIGGER new_note_index_revision;
@@ -161,6 +161,13 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         DROP TABLE pending_source_file_cleanup;
         DROP INDEX idx_sources_updated;
         DROP INDEX idx_notebook_sources_reverse;
+        -- v11 split content_hash into a UNIQUE identity_key plus a public body
+        -- hash. Dropping only the version number would leave both columns and
+        -- make the next RENAME fail, so restore the real v10 column shape.
+        DROP INDEX idx_sources_content_hash_v11;
+        DROP TABLE source_identity_backfill;
+        ALTER TABLE sources DROP COLUMN content_hash;
+        ALTER TABLE sources RENAME COLUMN identity_key TO content_hash;
         ALTER TABLE sources DROP COLUMN updated_at;
         ALTER TABLE sources DROP COLUMN topics;
         ALTER TABLE sources DROP COLUMN evidence_revision;
@@ -176,7 +183,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         db.query_row("SELECT version FROM schema_meta", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
-        10
+        11
     );
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM source_insights", [], |row| row
