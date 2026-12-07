@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { mockProvider, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, startCore } from './fixtures.mjs'
+import { mockProvider, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, startCore } from './fixtures.mjs'
 
 const endpoint = (source) => `/api/sources/${source.id}`
 const workspace = (book) => `/api/notebooks/${book.id}/workspace`
@@ -150,7 +150,10 @@ test('global deletion preserves historical evidence and removes only owned local
   assert(!backup.sources.some(item => item.source.id === source.id))
   const restored = await request('POST', '/api/import', { bundle: backup })
   const imported = (await request('GET', workspace(restored))).sessions[0]
-  assert.deepEqual((await request('GET', `/api/sessions/${imported.id}`)).messages[1].citations[0], { ...saved, source_id: null, chunk_id: null })
+  // A version ID names a parse in this workspace, so a bundle read elsewhere
+  // keeps the excerpt but not the ID.
+  const { version_id: _workspaceOnly, ...portable } = saved
+  assert.deepEqual((await request('GET', `/api/sessions/${imported.id}`)).messages[1].citations[0], { ...portable, source_id: null, chunk_id: null })
   const bad = structuredClone(backup)
   bad.sessions[0].messages[1].citations[0].content = 'tampered'
   await assert.rejects(request('POST', '/api/import', { bundle: bad }), /引用/)
@@ -233,7 +236,7 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
   // Reconstruct the exact v6 table shape with SQLite's DDL, not a mocked migration call.
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
+    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
       DROP INDEX idx_notebook_sources_reverse; ALTER TABLE sources DROP COLUMN updated_at;
       ALTER TABLE sources DROP COLUMN topics; ALTER TABLE sources DROP COLUMN evidence_revision;
       DROP TABLE source_imports; DROP TABLE source_import_settings;
@@ -246,7 +249,7 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
     assert.equal(await readFile(file, 'utf8'), before.content)
   } finally { await opened.cleanup() }
   const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
-  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 13) }
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 14) }
   finally { check.close() }
 })
 

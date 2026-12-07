@@ -73,6 +73,7 @@ pub fn router(state: AppState) -> Router {
             "/api/notebooks/{notebook_id}/notes/{note_id}/citations/{label}/resolve",
             get(resolve_note_citation),
         )
+        .route("/api/source-versions/{version_id}", get(source_version_detail))
         .route("/api/sessions", post(create_session))
         .route(
             "/api/sessions/{id}",
@@ -665,6 +666,19 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
 async fn note_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
     state
         .db_read(move |db| store::note_detail(db, &id))
+        .await
+        .map(Json)
+}
+
+/// One immutable parse of a source, with the chunk set it produced.
+async fn source_version_detail(
+    State(state): State<AppState>,
+    Path(version_id): Path<String>,
+) -> Result<Json<Value>> {
+    state
+        .db_read(move |db| {
+            store::source_version(db, &version_id)?.ok_or_else(|| ApiError::missing("资料版本"))
+        })
         .await
         .map(Json)
 }

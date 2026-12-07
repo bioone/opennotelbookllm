@@ -539,3 +539,82 @@ test('T08-B: a physical PDF proves its original, and an identical-text pages-onl
   assert.equal(stillProven.source_id, pdf.id, 'a same-text twin must not be substituted')
   assert.equal(stillProven.verified_original, true)
 })
+
+// T03-C. An answer is written against an immutable parse, so a later re-parse
+// cannot change what that answer cited.
+test('T03-C: a citation names its parse, and the old version stays readable after a re-parse', { timeout: 30000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider({ reply: () => '见原文。[1]' })
+  t.after(provider.close)
+  const request = (method, url, body) => app.core.request(method, url, body)
+  await connect(request, provider, { source_chat_context_tokens: 65536 })
+  const book = await request('POST', '/api/notebooks', { name: '版本' })
+  const source = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: '报告', kind: 'pdf', pages: [{ page: 1, text: '第一版解析的正文。' }],
+  })
+  const session = await request('POST', '/api/sessions', { notebook_id: book.id, title: '版本会话' })
+  const answer = await request('POST', '/api/chat', {
+    session_id: session.id, message: '原文说了什么？', source_context: { [source.id]: 'full' },
+  })
+  const citation = answer.message.citations[0]
+  assert.ok(citation.version_id, 'a citation must name the parse it was written against')
+
+  const saved = await request('POST', `/api/notebooks/${book.id}/messages/${answer.message.id}/save-as-note`, {
+    title: '版本笔记', request_id: crypto.randomUUID(),
+  })
+  // The cited version is readable on its own.
+  const version = await request('GET', `/api/source-versions/${citation.version_id}`)
+  assert.equal(version.source_id, source.id)
+  const versionChunk = version.chunks.find(chunk => chunk.id === citation.chunk_id)
+  assert.ok(versionChunk, 'the cited chunk must exist in the cited version')
+  assert.equal(versionChunk.content, '第一版解析的正文。')
+
+  // Re-parse the same source with different text, behind the same ID and title.
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.prepare('UPDATE chunks SET content=?, content_hash=? WHERE id=?').run(
+      '第二版解析的正文。', 'b'.repeat(64), citation.chunk_id,
+    )
+  } finally { db.close() }
+
+  const resolved = await request('GET', `/api/notebooks/${book.id}/notes/${saved.note.id}/citations/${citation.label}/resolve`)
+  // The current text no longer matches, so the current original must not be offered.
+  assert.equal(resolved.status, 'snapshot_only')
+  assert.equal(resolved.open_current, false)
+  // The immutable version the answer was written against is still readable.
+  assert.equal(resolved.open_version, true)
+  assert.equal(resolved.version_chunk.content, '第一版解析的正文。')
+  assert.equal(resolved.version_chunk.page, 1)
+})
+
+test('T03-C: a citation without a version keeps its excerpt and never claims a version', { timeout: 20000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider({ reply: () => '见原文。[1]' })
+  t.after(provider.close)
+  const request = (method, url, body) => app.core.request(method, url, body)
+  await connect(request, provider, { source_chat_context_tokens: 65536 })
+  const book = await request('POST', '/api/notebooks', { name: '无锚点' })
+  const source = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: '报告', kind: 'pdf', pages: [{ page: 1, text: '正文。' }],
+  })
+  const session = await request('POST', '/api/sessions', { notebook_id: book.id, title: '会话' })
+  const answer = await request('POST', '/api/chat', {
+    session_id: session.id, message: '原文？', source_context: { [source.id]: 'full' },
+  })
+  const saved = await request('POST', `/api/notebooks/${book.id}/messages/${answer.message.id}/save-as-note`, {
+    title: '无锚点笔记', request_id: crypto.randomUUID(),
+  })
+  // Model a message written before versions existed.
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const snapshots = JSON.parse(db.prepare('SELECT snapshots FROM note_origins WHERE note_id=?').get(saved.note.id).snapshots)
+    delete snapshots[0].version_id
+    db.prepare('UPDATE note_origins SET snapshots=? WHERE note_id=?').run(JSON.stringify(snapshots), saved.note.id)
+  } finally { db.close() }
+  const resolved = await request('GET', `/api/notebooks/${book.id}/notes/${saved.note.id}/citations/${answer.message.citations[0].label}/resolve`)
+  // No anchor means no claim about a version; the excerpt still reads.
+  assert.equal(resolved.open_version, false)
+  assert.equal(resolved.citation.content, '正文。')
+})

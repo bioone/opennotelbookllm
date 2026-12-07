@@ -185,7 +185,10 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
         return Err(ApiError::provider("模型返回了无法保存的文本"));
     }
     // Labels must only ever point at evidence that was actually sent.
-    let citations = evidence::citations(&answer, &sent, &scope, &insight_origins)?;
+    let versions = state
+        .db_read(|db| store::current_versions(db))
+        .await?;
+    let citations = evidence::citations(&answer, &sent, &scope, &insight_origins, &versions)?;
     live_chat::phase(feed.as_ref(), "publish").await?;
     let message = state
         .db(move |db| {

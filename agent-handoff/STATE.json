@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-07",
-  "current_ticket": "T03-C",
-  "next_action": "T03-A、T03-B、T06-A、T08-A、T08-B 均已验收并推送。下一张是 T03-C（通用不可变 SourceVersion 与旧引用）：把网页历次修订、同一 PDF 的两版 OCR/分块与定位/索引世代存为不可变对象；读旧消息精确回到旧版本，对没有 anchor 的旧消息保留摘录。A 区分两个原件已完成；同一原件多版解析、源间共享物理 blob 及其回收策略须另设 schema、备份和回滚测试。注意 SQLite 版本已到 v13（v11 identity_key、v12 note_origins、v13 sources.final_url），T03-C 的新迁移应为 v14。开始前先跑 node agent-handoff/checks/source-identity.mjs 与 npm run test:integration 确认基线仍绿。",
+  "current_ticket": "T02-A",
+  "next_action": "T03 三张票（T03-A 原件身份、T03-B 网页出处、T03-C 不可变版本）与 T06-A、T08-A、T08-B 均已验收并推送。T03 父任务本身尚未关闭：T03-C 卡面要求的「源间共享物理 blob 及其回收策略」只做了版本回收，跨来源共享同一份物理原件（content-addressed blob + 引用计数）尚未实现，见 checkpoint.remaining。下一张按 QUEUE 为 T02-A（外发策略）：用本地计数测试服务模拟远程目的地，策略设为只允许本机后，即便选了音频，向被策略标为远程的模拟端点发送的请求数仍为 0；显式允许后为 1。SQLite 版本已到 v14（v11 identity_key、v12 note_origins、v13 final_url、v14 source_versions）。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -80,8 +80,19 @@
     },
     {
       "id": "T03-C",
-      "status": "ready",
+      "status": "verified",
       "card": "agent-handoff/tasks/T03-A.md",
+      "depends_on_slices": [],
+      "checks": [
+        "tests/note-evidence.test.mjs",
+        "crates/notebook-core/tests/source_identity.rs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T02-A",
+      "status": "ready",
+      "card": "agent-handoff/tasks/T02-A.md",
       "depends_on_slices": []
     }
   ],
@@ -357,6 +368,24 @@
       "status": "passed",
       "assertion": "Rust 0 failed；typecheck 0；integration 132/132；desktop 18/18；UI 39 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T03-C",
+      "command": "cargo test --locked -p open-notebook-core --test source_identity && node --test --test-name-pattern=\"T03-C\" tests/note-evidence.test.mjs",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "6 个 Rust 用例 + 2 个集成用例全部通过。每次解析都成为不可变版本且当前版本指针可移动，重复记录同一内容复用同一行；回收只删除既非当前、又未被任何引用点名的版本；引用携带 version_id，重新解析后当前原文降级为 snapshot_only 但被引用的旧版本仍可精确读回（含原页码）；没有 version_id 的旧引用保留摘录且不声明版本。",
+      "evidence": "crates/notebook-core/tests/source_identity.rs, tests/note-evidence.test.mjs"
+    },
+    {
+      "ticket": "T03-C",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 0 failed；typecheck 0；integration 134/134；desktop 18/18；UI 39 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
+      "evidence": "本机运行输出"
     }
   ],
   "checkpoint": {
@@ -379,7 +408,8 @@
       "crates/notebook-core/src/citation_resolve.rs",
       "crates/notebook-core/src/evidence.rs",
       "crates/notebook-core/src/source_library.rs",
-      "crates/notebook-core/src/jobs.rs"
+      "crates/notebook-core/src/jobs.rs",
+      "crates/notebook-core/src/citation_resolve.rs"
     ],
     "test_files_changed": [
       "crates/notebook-core/tests/source_identity.rs",
@@ -399,7 +429,7 @@
       "tests/ui-document-import.mjs",
       "crates/notebook-core/src/source_library/tests.rs"
     ],
-    "last_product_assertion": "T03-B: two addresses serving the same words stay two sources",
+    "last_product_assertion": "T03-C: a citation names its parse, and the old version stays readable after a re-parse",
     "what_changed": [
       "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
       "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
@@ -416,7 +446,7 @@
       "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
       "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
     ],
-    "remaining": "T03-A、T03-B、T06-A、T08-A、T08-B 已全部验收。QUEUE 其余父任务按票另做，下一张为 T03-C。",
+    "remaining": "T03 父任务尚未关闭：T03-C 卡面还要求「源间共享物理 blob 及其回收策略」，本次只实现了版本回收，跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。其余 QUEUE 父任务按票另做，下一张为 T02-A。",
     "resume_command": "node agent-handoff/checks/source-identity.mjs",
     "setup": "AGENT_START_HERE.md",
     "environment_notes": [
@@ -448,6 +478,14 @@
       "SQLite v12→v13 新增 sources.final_url：url 保留用户请求的地址（刷新重放与身份判定都基于它），final_url 记录抓取实际落点，仅供出处审阅。",
       "apply_web_text 不再因「与另一份资料正文重复」而冲突；刷新只移动 content_hash，identity_key 不变，因此同一出处刷新保留来源 ID。",
       "刷新任务的 fetch adapter 现在返回 (正文, 最终 URL)；抓取失败时不发布，旧正文、旧片段与请求地址全部保持可读。"
+    ],
+    "t03c_what_changed": [
+      "SQLite v13→v14 新增不可变表 source_versions(id, source_id, kind, content_hash, pages, chunks, created_at)，并给 sources 加 version_id 指向当前版本。chunks 仍是当前版本的快路径，历史 chunk 集以不可变快照存于版本内，因此热读路径不变、旧版本自包含。",
+      "插入与网页刷新都会 record_version；同一来源同一内容重复记录复用同一行，不会让历史无限增长。",
+      "引用新增 version_id，指向本次回答所依据的解析；resolve 在当前原文不再匹配时仍可按 version_id 精确读回旧版本（open_version / version_chunk，含原页码与原片段）。",
+      "新增 GET /api/source-versions/{id} 与对应白名单。",
+      "reclaim_versions 只删除既非当前、也未被 messages/note_origins/source_chat_turns 任一引用点名的版本；引用即使指向已回收版本也仍保留自己的摘录，因此回收不会丢失可读证据。",
+      "单本 JSON 导出时剥离 version_id：版本 ID 属于本工作区，bundle 在别处读取无意义，引用保留摘录。"
     ]
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"

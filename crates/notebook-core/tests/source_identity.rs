@@ -5,7 +5,7 @@
 //! bytes instead of guessing from text.
 
 use open_notebook_core::{store, verify_legacy_pdf_identities};
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use rusqlite::fallible_streaming_iterator::FallibleStreamingIterator;
 use sha2::{Digest, Sha256};
 use std::{fs, path::PathBuf};
@@ -70,6 +70,8 @@ fn upgraded_v10(
         "DROP INDEX idx_sources_content_hash_v11;
          DROP TABLE source_identity_backfill;
          ALTER TABLE sources DROP COLUMN final_url;
+         DROP TABLE source_versions;
+         ALTER TABLE sources DROP COLUMN version_id;
          ALTER TABLE sources DROP COLUMN content_hash;
          ALTER TABLE sources RENAME COLUMN identity_key TO content_hash;
          UPDATE schema_meta SET version=10;",
@@ -120,7 +122,7 @@ fn v10_pdf_rows_keep_their_ids_and_adopt_a_verified_identity() {
     assert_eq!(
         db.query_row("SELECT version FROM schema_meta", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        13
+        14
     );
     // The migration alone must not invent an identity.
     assert_eq!(identity(&db, "11111111-1111-4111-8111-111111111111"), "legacy-hash");
@@ -271,4 +273,138 @@ fn a_new_physical_pdf_does_not_collide_with_an_unverified_legacy_row() {
     // The unverified legacy row is untouched and still resolvable.
     assert_eq!(identity(&db, "55555555-5555-4555-8555-555555555555"), "legacy-hash-5");
     let _ = assets;
+}
+
+// T03-C. Every parse is an immutable version, so a citation written against an
+// earlier parse can be read back exactly.
+#[test]
+fn each_parse_becomes_an_immutable_version_and_the_current_one_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Connection::open(dir.path().join("notebook.sqlite3")).unwrap();
+    store::initialize(&db).unwrap();
+    let book = store::create_notebook(&db, "Book", "").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let source = store::insert_library_source_with_identity(
+        &db,
+        Some(&book),
+        "Report",
+        "pdf",
+        vec![store::Page {
+            page: Some(1),
+            text: "First parse of the report.".into(),
+        }],
+        None,
+        store::SourceIdentity::LegacyContent,
+    )
+    .unwrap()
+    .0;
+    let source_id = source["id"].as_str().unwrap().to_owned();
+    let first: String = db
+        .query_row("SELECT version_id FROM sources WHERE id=?1", [&source_id], |r| {
+            r.get(0)
+        })
+        .unwrap();
+
+    // A second parse of the same source is a new immutable version.
+    let second: String = store::record_version(
+        &db,
+        &source_id,
+        "parse",
+        &open_notebook_core::retrieval::hash("second"),
+        "[]",
+        &[],
+    )
+    .unwrap();
+    assert_ne!(first, second);
+    assert_eq!(
+        db.query_row("SELECT version_id FROM sources WHERE id=?1", [&source_id], |r| {
+            r.get::<_, String>(0)
+        })
+        .unwrap(),
+        second
+    );
+
+    // Both versions are still readable, each with the parse it captured.
+    let first_version = store::source_version(&db, &first).unwrap().unwrap();
+    assert_eq!(first_version["kind"], "parse");
+    assert!(!first_version["chunks"].as_array().unwrap().is_empty());
+    let second_version = store::source_version(&db, &second).unwrap().unwrap();
+    assert!(second_version["chunks"].as_array().unwrap().is_empty());
+
+    // Re-recording identical content reuses the row rather than growing history.
+    let again = store::record_version(&db, &source_id, "parse", &second_version["content_hash"].as_str().unwrap().to_owned(), "[]", &[]).unwrap();
+    assert_eq!(again, second);
+}
+
+#[test]
+fn reclaiming_removes_only_versions_nobody_can_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Connection::open(dir.path().join("notebook.sqlite3")).unwrap();
+    store::initialize(&db).unwrap();
+    let book = store::create_notebook(&db, "Book", "").unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let source = store::insert_library_source_with_identity(
+        &db,
+        Some(&book),
+        "Report",
+        "pdf",
+        vec![store::Page {
+            page: Some(1),
+            text: "Cited evidence.".into(),
+        }],
+        None,
+        store::SourceIdentity::LegacyContent,
+    )
+    .unwrap()
+    .0;
+    let source_id = source["id"].as_str().unwrap().to_owned();
+    let current: String = db
+        .query_row("SELECT version_id FROM sources WHERE id=?1", [&source_id], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let cited = store::record_version(
+        &db,
+        &source_id,
+        "parse",
+        &open_notebook_core::retrieval::hash("cited"),
+        "[]",
+        &[],
+    )
+    .unwrap();
+    let orphan = store::record_version(
+        &db,
+        &source_id,
+        "parse",
+        &open_notebook_core::retrieval::hash("orphan"),
+        "[]",
+        &[],
+    )
+    .unwrap();
+    // Make `orphan` non-current again and record which one a citation names.
+    db.execute("UPDATE sources SET version_id=?1 WHERE id=?2", params![current, source_id])
+        .unwrap();
+    db.execute(
+        "INSERT INTO sessions(id,notebook_id,title,created_at,updated_at)
+         VALUES('s',?1,'Session','t','t')",
+        [&book],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO messages(id,session_id,role,content,citations,created_at)
+         VALUES('m','s','assistant','Answer [1]',?1,'t')",
+        [format!("[{{\"label\":1,\"version_id\":\"{cited}\"}}]")],
+    )
+    .unwrap();
+
+    let removed = store::reclaim_versions(&db, 100).unwrap();
+    assert_eq!(removed, 1, "only the unreferenced, non-current version may go");
+    assert!(store::source_version(&db, &orphan).unwrap().is_none());
+    // The current version and the cited one are untouched.
+    assert!(store::source_version(&db, &current).unwrap().is_some());
+    assert!(store::source_version(&db, &cited).unwrap().is_some());
 }

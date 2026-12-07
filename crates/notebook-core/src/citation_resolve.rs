@@ -265,6 +265,25 @@ pub(crate) fn resolve(
         Some("insight") => resolve_insight(db, notebook_id, origin_message_id, citation)?,
         _ => resolve_source(db, assets, notebook_id, origin_message_id, citation)?,
     };
+    // T03-C. The exact immutable parse the answer was written against is
+    // readable on its own, independent of whatever the source looks like now.
+    let version = match citation["version_id"].as_str() {
+        Some(id) => store::source_version(db, id)?,
+        None => None,
+    };
+    let version_chunk = version.as_ref().and_then(|version| {
+        version["chunks"].as_array().and_then(|chunks| {
+            chunks
+                .iter()
+                .find(|chunk| chunk["id"] == citation["chunk_id"])
+                .cloned()
+        })
+    });
+    result["open_version"] = json!(version_chunk.is_some());
+    result["version_id"] = citation["version_id"].clone();
+    if let Some(chunk) = version_chunk {
+        result["version_chunk"] = chunk;
+    }
     result["label"] = json!(label);
     result["note_id"] = json!(note_id);
     Ok(result)

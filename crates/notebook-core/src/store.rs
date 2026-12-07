@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=13 => {}
+        2..=14 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -87,6 +87,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 13 {
         migrate_web_provenance(&tx)?;
+    }
+    if version < 14 {
+        migrate_source_versions(&tx)?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     crate::podcast::seed(&tx)?;
@@ -208,6 +211,144 @@ impl SourceIdentity {
             Self::WebUrl { digest } => format!("{WEB_URL_PREFIX}{digest}"),
         }
     }
+}
+
+/// v13 → v14. Every parse of a source becomes an immutable version, so a
+/// citation written against an earlier parse can be read back exactly instead of
+/// being compared against whatever the source looks like now.
+///
+/// `chunks` deliberately stays the current version's fast path for search. The
+/// historical chunk sets live inside `source_versions.chunks` as an immutable
+/// snapshot, which keeps the hot read path unchanged and makes an old version
+/// self-contained.
+fn migrate_source_versions(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS source_versions(
+            id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            pages TEXT NOT NULL,
+            chunks TEXT NOT NULL,
+            created_at TEXT NOT NULL
+         );
+         CREATE UNIQUE INDEX IF NOT EXISTS idx_source_versions_unique
+            ON source_versions(source_id,kind,content_hash);
+         CREATE INDEX IF NOT EXISTS idx_source_versions_source ON source_versions(source_id);
+         ALTER TABLE sources ADD COLUMN version_id TEXT;
+         UPDATE schema_meta SET version=14;",
+    )?;
+    Ok(())
+}
+
+/// Records an immutable parse of a source and makes it current. Re-recording the
+/// same content for the same source reuses the existing row, so a no-op refresh
+/// never creates a second version.
+pub fn record_version(
+    db: &Connection,
+    source_id: &str,
+    kind: &str,
+    content_hash: &str,
+    pages: &str,
+    chunks: &[retrieval::Chunk],
+) -> Result<String> {
+    let existing: Option<String> = db
+        .query_row(
+            "SELECT id FROM source_versions WHERE source_id=?1 AND kind=?2 AND content_hash=?3",
+            params![source_id, kind, content_hash],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let version_id = match existing {
+        Some(id) => id,
+        None => {
+            let id = id();
+            let serialized = serde_json::to_string(
+                &chunks
+                    .iter()
+                    .map(|c| {
+                        json!({
+                            "id": c.id, "source_id": c.source_id, "source_title": c.source_title,
+                            "content": c.content, "page": c.page, "ordinal": c.ordinal,
+                            "start_char": c.start_char, "end_char": c.end_char,
+                            "content_hash": c.content_hash,
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            )?;
+            db.execute(
+                "INSERT INTO source_versions(id,source_id,kind,content_hash,pages,chunks,created_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                params![id, source_id, kind, content_hash, pages, serialized, now()],
+            )?;
+            id
+        }
+    };
+    db.execute(
+        "UPDATE sources SET version_id=?1 WHERE id=?2",
+        params![version_id, source_id],
+    )?;
+    Ok(version_id)
+}
+
+/// The current immutable version of every source, keyed by source ID.
+pub fn current_versions(db: &Connection) -> Result<std::collections::HashMap<String, String>> {
+    let mut statement =
+        db.prepare("SELECT id,version_id FROM sources WHERE version_id IS NOT NULL")?;
+    Ok(statement
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<std::result::Result<_, _>>()?)
+}
+
+/// One immutable version, with its chunk set.
+pub fn source_version(db: &Connection, version_id: &str) -> Result<Option<Value>> {
+    let row: Option<(String, String, String, String, String, String)> = db
+        .query_row(
+            "SELECT id,source_id,kind,content_hash,pages,chunks FROM source_versions WHERE id=?1",
+            [version_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+        )
+        .optional()?;
+    Ok(row.map(|(id, source_id, kind, content_hash, pages, chunks)| {
+        json!({
+            "id": id,
+            "source_id": source_id,
+            "kind": kind,
+            "content_hash": content_hash,
+            "pages": serde_json::from_str::<Value>(&pages).unwrap_or(Value::Null),
+            "chunks": serde_json::from_str::<Value>(&chunks).unwrap_or(Value::Array(vec![])),
+        })
+    }))
+}
+
+/// Reclaims versions nobody can still read: not the source's current version, and
+/// not named by any stored citation. A citation that names a missing version
+/// still keeps its own excerpt, so reclaiming can never lose readable evidence.
+pub fn reclaim_versions(db: &Connection, limit: usize) -> Result<usize> {
+    let mut statement = db.prepare(
+        "SELECT id FROM source_versions
+         WHERE id NOT IN (SELECT version_id FROM sources WHERE version_id IS NOT NULL)
+         ORDER BY created_at, id LIMIT ?1",
+    )?;
+    let candidates = statement
+        .query_map([limit as i64], |r| r.get::<_, String>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut removed = 0usize;
+    for version_id in candidates {
+        let pattern = format!("%\"{version_id}\"%");
+        let cited: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM messages WHERE citations LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM note_origins WHERE snapshots LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM source_chat_turns WHERE citations LIKE ?1)",
+            [&pattern],
+            |r| r.get(0),
+        )?;
+        if cited {
+            continue;
+        }
+        removed += db.execute("DELETE FROM source_versions WHERE id=?1", [&version_id])?;
+    }
+    Ok(removed)
 }
 
 /// v12 → v13. A web source records where the fetch actually landed, next to the
@@ -444,6 +585,9 @@ pub(crate) fn insert_library_source_with_id(
         ));
     }
     db.execute("INSERT INTO sources(id,title,kind,url,content,pages,identity_key,content_hash,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9)",params![source_id,title,kind,url,content,encoded,identity_key,hash,timestamp])?;
+    // The parse becomes an immutable version before its chunks are published, so
+    // a citation can always be read back against the parse it was written for.
+    record_version(db, &source_id, "parse", &hash, &encoded, &chunks)?;
     insert_chunks(db, chunks)?;
     if let Some(notebook_id) = notebook_id {
         attach_source(db, notebook_id, &source_id)?;

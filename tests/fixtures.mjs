@@ -30,6 +30,12 @@ export const removeV10Index = `
 // table behind, so a historical fixture must drop it too.
 // v13 added sources.final_url. SQLite cannot drop a column that a later
 // migration re-adds by name, so a historical fixture must drop it too.
+// v14 added source_versions and sources.version_id.
+export const removeV14SourceVersions = `
+  DROP TABLE IF EXISTS source_versions;
+  ALTER TABLE sources DROP COLUMN version_id;
+`
+
 export const removeV13WebProvenance = `
   ALTER TABLE sources DROP COLUMN final_url;
 `

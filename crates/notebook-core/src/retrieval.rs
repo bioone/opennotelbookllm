@@ -349,7 +349,21 @@ pub(crate) fn parse_citation_labels(answer: &str, evidence_count: usize) -> Resu
 }
 
 pub(crate) fn source_citation(label: usize, c: &Chunk) -> Value {
-    json!({"label":label,"chunk_id":c.id,"source_id":c.source_id,"source_title":c.source_title,"page":c.page,"content":c.content,"content_hash":c.content_hash})
+    source_citation_in_version(label, c, None)
+}
+
+/// A citation names the immutable version it was written against, so it can be
+/// read back against that parse even after the source has been re-parsed.
+pub(crate) fn source_citation_in_version(
+    label: usize,
+    c: &Chunk,
+    version_id: Option<&str>,
+) -> Value {
+    let mut value = json!({"label":label,"chunk_id":c.id,"source_id":c.source_id,"source_title":c.source_title,"page":c.page,"content":c.content,"content_hash":c.content_hash});
+    if let Some(version) = version_id {
+        value["version_id"] = json!(version);
+    }
+    value
 }
 
 pub fn citations(answer: &str, chunks: &[Chunk]) -> Result<Value> {

@@ -106,6 +106,9 @@ pub(crate) fn apply_web_text(
     // identity_key is left alone: it names the address, not the words.
     tx.execute("UPDATE sources SET content=?1,pages=?2,content_hash=?3,updated_at=?4,evidence_revision=?5,status='ready',final_url=COALESCE(?6,final_url) WHERE id=?7",
         params![pages[0].text, encoded, hash, now(), id(), final_url, source_id])?;
+    // Each refresh is an immutable revision, so an answer written against an
+    // earlier revision can still be read back exactly.
+    store::record_version(tx, source_id, "web", &hash, &encoded, &chunks)?;
     store::insert_chunks(tx, chunks)?;
     Ok(true)
 }

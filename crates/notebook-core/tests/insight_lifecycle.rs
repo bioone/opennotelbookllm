@@ -176,6 +176,8 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         DROP TABLE jobs;
         DROP TABLE note_origins;
         ALTER TABLE sources DROP COLUMN final_url;
+        DROP TABLE source_versions;
+        ALTER TABLE sources DROP COLUMN version_id;
         UPDATE schema_meta SET version=2;",
     )
     .unwrap();
@@ -185,7 +187,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         db.query_row("SELECT version FROM schema_meta", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
-        13
+        14
     );
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM source_insights", [], |row| row

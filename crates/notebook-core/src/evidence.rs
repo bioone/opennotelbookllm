@@ -345,6 +345,7 @@ pub(crate) fn citations(
     chunks: &[retrieval::Chunk],
     scope: &ScopeStamp,
     insight_origins: &HashMap<String, InsightOrigin>,
+    versions: &HashMap<String, String>,
 ) -> Result<Value> {
     let records = retrieval::parse_citation_labels(answer, chunks.len())?.into_iter().map(|label| {
         let chunk = &chunks[label - 1];
@@ -354,7 +355,12 @@ pub(crate) fn citations(
                 "insight_id":origin.id,"insight_title":origin.title,"page":null,"content":chunk.content,"content_hash":chunk.content_hash}));
         }
         if !is_note(chunk) {
-            return Ok(retrieval::source_citation(label, chunk));
+            // Name the version this turn was answered against.
+            return Ok(retrieval::source_citation_in_version(
+                label,
+                chunk,
+                versions.get(&chunk.source_id).map(String::as_str),
+            ));
         }
         let revision = scope.notes.get(&chunk.source_id)
             .ok_or_else(|| ApiError::internal("笔记引用缺少上下文版本"))?;

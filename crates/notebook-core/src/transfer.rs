@@ -17,6 +17,12 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         for message in &mut messages {
             if let Some(citations) = message["citations"].as_array_mut() {
                 for citation in citations {
+                    // A version ID names a parse in this workspace. A bundle is
+                    // read in another one, so the ID would be meaningless there;
+                    // the citation keeps its excerpt instead.
+                    if let Some(fields) = citation.as_object_mut() {
+                        fields.remove("version_id");
+                    }
                     if citation["kind"] == "insight" {
                         // The snapshot stands alone; do not export unrelated raw source data.
                         version = version.max(4);
