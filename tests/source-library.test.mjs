@@ -320,3 +320,18 @@ test('T03-B: the requested address is stored and the final address is recorded s
   // `final_url` records where the fetch landed, when it is known.
   assert.ok(detail.source.final_url === null || typeof detail.source.final_url === 'string')
 })
+
+// Review fix. A credentialed address must never become a stored provenance or
+// an identity, not only be refused at fetch time.
+test('FIX: a web address carrying credentials is refused before anything is stored', { timeout: 15000 }, async t => {
+  const { request } = await webWorkspace(t)
+  const book = await request('POST', '/api/notebooks', { name: '凭据' })
+  await assert.rejects(
+    request('POST', '/api/sources', {
+      notebook_id: book.id, title: '带凭据', kind: 'web',
+      url: 'https://user:secret@example.org/page', content: '正文。',
+    }),
+    /用户名或密码/,
+  )
+  assert.equal((await request('GET', `/api/notebooks/${book.id}/workspace`)).sources.length, 0)
+})

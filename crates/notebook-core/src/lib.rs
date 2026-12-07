@@ -177,12 +177,25 @@ impl AppState {
     /// synchronous callers such as workspace restore validation, which have no
     /// reactor, and the work here is blocking file I/O anyway.
     fn spawn_identity_backfill(&self, assets: std::path::PathBuf) {
+        // One pass at a time. Opening a workspace repeatedly, as the tests do,
+        // must not pile up threads that all contend for the same connection.
+        static RUNNING: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if RUNNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         let connection = self.connection.clone();
         std::thread::spawn(move || {
             let result = connection
                 .lock()
                 .map_err(|_| ApiError::internal("数据库连接不可用"))
-                .and_then(|connection| verify_legacy_pdf_identities(&connection, &assets));
+                .and_then(|connection| {
+                    verify_legacy_pdf_identities(&connection, &assets)?;
+                    // Reclaim parses nobody can read any more, in a bounded
+                    // batch, so version history cannot grow without limit.
+                    store::reclaim_versions(&connection, 200)
+                });
+            RUNNING.store(false, std::sync::atomic::Ordering::SeqCst);
             if let Err(error) = result {
                 eprintln!("legacy PDF identity verification deferred: {error}");
             }

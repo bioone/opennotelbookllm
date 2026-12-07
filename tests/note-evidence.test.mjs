@@ -618,3 +618,41 @@ test('T03-C: a citation without a version keeps its excerpt and never claims a v
   assert.equal(resolved.open_version, false)
   assert.equal(resolved.citation.content, '正文。')
 })
+
+// Review fixes. Each of these was a real defect found by re-reading the
+// implementation, not a hypothetical.
+test('FIX: a source edited after the answer is no longer a proven generation', { timeout: 20000 }, async t => {
+  const { request, a, source, saved, resolve } = await citedWorkspace(t)
+  const sourceCitation = saved.note.origin.snapshots.find(c => c.kind !== 'note' && c.kind !== 'insight')
+  assert.equal((await resolve(a, saved.note.id, sourceCitation.label)).generation_proven, true)
+  // Change the source's own metadata, which moves its live revision while the
+  // recorded scope still names it.
+  await request('PATCH', `/api/sources/${source.id}`, { title: '改名后的潮位计' })
+  const after = await resolve(a, saved.note.id, sourceCitation.label)
+  // Appearing in the recorded scope is not enough: the revision has moved.
+  assert.equal(after.generation_proven, false, 'a moved revision must not stay proven')
+})
+
+test('FIX: a version ID borrowed from another source is refused', { timeout: 20000 }, async t => {
+  const { request, a, source, saved, resolve, app } = await citedWorkspace(t)
+  const sourceCitation = saved.note.origin.snapshots.find(c => c.kind !== 'note' && c.kind !== 'insight')
+  // A second source with its own parse, so there is a foreign version to point at.
+  const other = await request('POST', '/api/sources', {
+    notebook_id: a.id, title: '别的资料', kind: 'pdf', pages: [{ page: 1, text: '别的正文。' }],
+  })
+  const foreignVersion = (await request('GET', `/api/sources/${other.id}`)).source
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  let foreignVersionId
+  try {
+    foreignVersionId = db.prepare('SELECT version_id FROM sources WHERE id=?').get(other.id).version_id
+    const snapshots = JSON.parse(db.prepare('SELECT snapshots FROM note_origins WHERE note_id=?').get(saved.note.id).snapshots)
+    const target = snapshots.find(c => c.label === sourceCitation.label)
+    target.version_id = foreignVersionId
+    db.prepare('UPDATE note_origins SET snapshots=? WHERE note_id=?').run(JSON.stringify(snapshots), saved.note.id)
+  } finally { db.close() }
+  assert.ok(foreignVersion.version_id !== undefined || foreignVersionId)
+  const resolved = await resolve(a, saved.note.id, sourceCitation.label)
+  // The cited source keeps its own status; the foreign version is not borrowed.
+  assert.equal(resolved.open_version, false, 'a version from another source must not be opened')
+  assert.equal(resolved.source_id, source.id)
+})

@@ -166,6 +166,12 @@ pub fn normalize_web_url(raw: &str) -> Result<String> {
     if url.host_str().is_none() {
         return Err(ApiError::validation("网页 URL 缺少主机名"));
     }
+    // Credentials in an address would end up stored as the source's provenance.
+    // Reject them here too, not only at fetch time, so an identity can never be
+    // built from one.
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(ApiError::validation("网页 URL 不能包含用户名或密码"));
+    }
     url.set_fragment(None);
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     url.set_host(Some(&host))

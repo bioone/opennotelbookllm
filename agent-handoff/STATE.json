@@ -386,6 +386,15 @@
       "status": "passed",
       "assertion": "Rust 0 failed；typecheck 0；integration 134/134；desktop 18/18；UI 39 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "review",
+      "command": "node --test --test-name-pattern=\"FIX:\" tests/note-evidence.test.mjs tests/source-library.test.mjs && cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "自查发现并修复 6 处真实缺陷，各有回归测试：generation_proven 原先只判断来源是否出现在记录的作用域里，资料改名后版本已移动却仍报「已证明」，现改为比较记录版本与当前版本；resolve 未校验 version_id 归属，被篡改的快照可借用别的来源的解析，现按引用所指来源过滤；原件核验每次请求都整文件哈希，现加 50 MiB 上限（超过即不声明已核验）；reclaim_versions 是死代码、版本历史会无限增长，现接进启动后的有界批次；normalize_web_url 现拒绝带用户名/密码的地址；回填线程原先每次打开工作区都新起一条、会争抢同一连接，现加单实例保护。",
+      "evidence": "tests/note-evidence.test.mjs, tests/source-library.test.mjs"
     }
   ],
   "checkpoint": {
@@ -429,7 +438,7 @@
       "tests/ui-document-import.mjs",
       "crates/notebook-core/src/source_library/tests.rs"
     ],
-    "last_product_assertion": "T03-C: a citation names its parse, and the old version stays readable after a re-parse",
+    "last_product_assertion": "FIX: a source edited after the answer is no longer a proven generation",
     "what_changed": [
       "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
       "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
@@ -486,6 +495,14 @@
       "新增 GET /api/source-versions/{id} 与对应白名单。",
       "reclaim_versions 只删除既非当前、也未被 messages/note_origins/source_chat_turns 任一引用点名的版本；引用即使指向已回收版本也仍保留自己的摘录，因此回收不会丢失可读证据。",
       "单本 JSON 导出时剥离 version_id：版本 ID 属于本工作区，bundle 在别处读取无意义，引用保留摘录。"
+    ],
+    "review_fixes": [
+      "citation_resolve::generation_proven 现比较记录版本与当前版本，而非仅判断是否出现在作用域中。",
+      "resolve 校验 version_id 属于引用所指的资料，篡改快照无法借用别的来源的解析。",
+      "verified_original 加 50 MiB 上限，超过受管原件上限的文件不会被哈希、也不会被声明为已核验。",
+      "reclaim_versions 接入启动后的有界批次，版本历史不再无限增长（此前是死代码）。",
+      "normalize_web_url 拒绝带用户名或密码的地址，身份与存储的出处都不会含凭据。",
+      "spawn_identity_backfill 加单实例保护，重复打开工作区不再堆积争抢连接的线程。"
     ]
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"

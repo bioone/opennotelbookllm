@@ -13,6 +13,9 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 /// The three honest outcomes, plus "not visible any more".
+/// The largest a managed original can legitimately be, in bytes.
+const ORIGINAL_CEILING: u64 = 50 * 1024 * 1024;
+
 pub(crate) const SNAPSHOT_ONLY: &str = "snapshot_only";
 pub(crate) const CURRENT_TEXT_MATCH: &str = "current_text_match";
 pub(crate) const VERIFIED_ORIGINAL: &str = "verified_original";
@@ -40,8 +43,13 @@ fn snapshot_only(reason: &str, citation: &Value, generation_proven: bool) -> Res
 /// Whether the answer's recorded scope still covers this material with the same
 /// revision. Without a live origin message there is no stamp, so the membership
 /// generation the answer was written against cannot be proven.
+/// Whether the membership and version the answer was written against still
+/// match the live workspace. Merely appearing in the recorded scope is not
+/// enough: a source that was edited afterwards is still named there, but its
+/// revision has moved, so the generation can no longer be proven.
 fn generation_proven(
     db: &Connection,
+    notebook_id: &str,
     origin_message_id: Option<&str>,
     cited_id: &str,
     is_note: bool,
@@ -52,10 +60,22 @@ fn generation_proven(
     let Ok(Some(scope)) = evidence::message_scope(db, message_id) else {
         return false;
     };
+    if scope.notebook_id() != notebook_id {
+        return false;
+    }
     if is_note {
-        scope.note_revision(cited_id).is_some()
+        let Some(recorded) = scope.note_revision(cited_id) else {
+            return false;
+        };
+        matches!(evidence::live_note_revision(db, cited_id), Ok(Some(live)) if live == recorded)
     } else {
-        scope.source_revision(cited_id).is_some()
+        let Some(recorded) = scope.source_revision(cited_id) else {
+            return false;
+        };
+        matches!(
+            evidence::live_source_revision(db, notebook_id, cited_id),
+            Ok(Some(live)) if live == recorded
+        )
     }
 }
 
@@ -75,7 +95,9 @@ fn verified_original(db: &Connection, assets: &std::path::Path, source_id: &str)
     };
     let file = assets.join(format!("{source_id}.pdf"));
     match std::fs::symlink_metadata(&file) {
-        Ok(meta) if meta.file_type().is_file() => {
+        // A managed original can never exceed the import ceiling, so anything
+        // larger is not the file this source published and must not be hashed.
+        Ok(meta) if meta.file_type().is_file() && meta.len() <= ORIGINAL_CEILING => {
             raw_digest(&file).is_ok_and(|actual| actual == digest)
         }
         _ => false,
@@ -104,7 +126,7 @@ fn resolve_source(
     if !member {
         return unavailable("资料已不在当前笔记本中", citation);
     }
-    let proven = generation_proven(db, origin_message_id, source_id, false);
+    let proven = generation_proven(db, notebook_id, origin_message_id, source_id, false);
     // The chunk must still exist, still belong to that source, and still be the
     // exact text the answer cited.
     let current: Option<(String, String, Option<i64>)> = db
@@ -162,7 +184,7 @@ fn resolve_note(
     if !exists {
         return unavailable("笔记已删除或不在当前笔记本中", citation);
     }
-    let proven = generation_proven(db, origin_message_id, note_id, true);
+    let proven = generation_proven(db, notebook_id, origin_message_id, note_id, true);
     let recorded = citation["note_revision"].as_str().unwrap_or_default();
     let live = evidence::live_note_revision(db, note_id)?;
     if live.as_deref() != Some(recorded) {
@@ -199,7 +221,7 @@ fn resolve_insight(
     if !member {
         return unavailable("资料已不在当前笔记本中", citation);
     }
-    let proven = generation_proven(db, origin_message_id, source_id, false);
+    let proven = generation_proven(db, notebook_id, origin_message_id, source_id, false);
     let current: Option<String> = db
         .query_row(
             "SELECT content FROM source_insights WHERE id=?1 AND source_id=?2",
@@ -267,8 +289,12 @@ pub(crate) fn resolve(
     };
     // T03-C. The exact immutable parse the answer was written against is
     // readable on its own, independent of whatever the source looks like now.
+    // A version ID must name a parse of the source this citation actually cites.
+    // A tampered snapshot must not be able to borrow another source's text.
     let version = match citation["version_id"].as_str() {
-        Some(id) => store::source_version(db, id)?,
+        Some(id) => store::source_version(db, id)?.filter(|version| {
+            citation["source_id"].as_str() == version["source_id"].as_str()
+        }),
         None => None,
     };
     let version_chunk = version.as_ref().and_then(|version| {
