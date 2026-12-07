@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 notebook-audio-preprocess = { path = "../notebook-audio-preprocess" }
 notebook-doc-import = { path = "../notebook-doc-import" }
+notebook-gemini-adapter = { path = "../notebook-gemini-adapter" }
 notebook-subtitles = { path = "../notebook-subtitles" }
 open-notebook-text-utils = { path = "../../migration/text-utils/native" }
 aes = "0.8"

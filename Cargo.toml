@@ -3,6 +3,7 @@ members = [
   "crates/notebook-core",
   "crates/notebook-doc-import",
   "crates/notebook-audio-preprocess",
+  "crates/notebook-gemini-adapter",
   "crates/notebook-subtitles",
 ]
 resolver = "2"

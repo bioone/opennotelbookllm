@@ -1,4 +1,4 @@
-use notebook_gemini_adapter::{Message, Request, Role, parse_chat, prepare_chat};
+use notebook_gemini_adapter::{Error, Message, Request, Role, parse_chat, prepare_chat};
 use reqwest::blocking::Client;
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
@@ -82,14 +82,36 @@ fn generates_native_multiturn_chat() {
         "models/gemini-2.5-flash",
         Some("仅回答合成资料。"),
         &[
-            Message { role: Role::User, text: "第一问" },
-            Message { role: Role::Assistant, text: "第一答" },
-            Message { role: Role::User, text: "第二问？" },
+            Message {
+                role: Role::User,
+                text: "第一问",
+            },
+            Message {
+                role: Role::Assistant,
+                text: "第一答",
+            },
+            Message {
+                role: Role::User,
+                text: "第二问？",
+            },
         ],
         Some(128),
-    ).expect("build native chat request");
+    )
+    .expect("build native chat request");
     let (status, body) = fixture.exchange(&request);
     assert_eq!(status, 200, "fixture rejected the native chat request");
     let answer = parse_chat(status, &body).expect("parse native chat response");
     assert_eq!(answer.text, "合成结果。\nSecond part.");
+}
+
+#[test]
+fn rejects_truncated_or_blocked_answers() {
+    let truncated = br#"{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"partial"}]}}]}"#;
+    let blocked = br#"{"promptFeedback":{"blockReason":"SAFETY"}}"#;
+    for body in [&truncated[..], &blocked[..]] {
+        assert!(matches!(
+            parse_chat(200, body),
+            Err(Error::IncompleteResponse)
+        ));
+    }
 }

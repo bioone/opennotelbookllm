@@ -18,7 +18,11 @@ const chat = {
   },
   response: {
     candidates: [{
-      content: { role: 'model', parts: [{ text: '合成结果。' }, { text: '\nSecond part.' }] },
+      content: { role: 'model', parts: [
+        { text: 'Internal fixture text', thought: true },
+        { text: '合成结果。' },
+        { text: '\nSecond part.' },
+      ] },
       finishReason: 'STOP',
     }],
   },

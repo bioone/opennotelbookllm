@@ -1,6 +1,7 @@
 use crate::{ApiError, AppState, Result, retrieval};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use futures_util::StreamExt;
+use notebook_gemini_adapter as gemini;
 use serde_json::{Value, json};
 use std::net::{IpAddr, SocketAddr};
 use url::Url;
@@ -203,48 +204,10 @@ enum ChatResponse<'a> {
 }
 
 fn gemini_api_key_header(secret: &str) -> Result<reqwest::header::HeaderValue> {
-    if secret.trim().is_empty() {
-        return Err(ApiError::validation("Google Gemini 需要配置有效的 API Key"));
-    }
-    let mut val = reqwest::header::HeaderValue::from_str(secret.trim())
-        .map_err(|_| ApiError::validation("API Key 包含无效的 HTTP 头字符"))?;
-    val.set_sensitive(true);
-    Ok(val)
-}
-
-fn gemini_model_path(model: &str) -> String {
-    format!("models/{}", model.trim().trim_start_matches("models/"))
-}
-
-fn gemini_contents(messages: &[Value]) -> Vec<Value> {
-    messages
-        .iter()
-        .map(|msg| {
-            let role = if msg["role"].as_str() == Some("assistant") {
-                "model"
-            } else {
-                "user"
-            };
-            json!({
-                "role": role,
-                "parts": [{ "text": text_content(&msg["content"]) }],
-            })
-        })
-        .collect()
-}
-
-fn gemini_response_text(response: &Value) -> String {
-    response["candidates"][0]["content"]["parts"]
-        .as_array()
-        .map(|parts| {
-            parts
-                .iter()
-                .filter(|part| part["thought"] != true)
-                .filter_map(|part| part["text"].as_str())
-                .collect::<Vec<_>>()
-                .join("")
-        })
-        .unwrap_or_default()
+    gemini::api_key_header(secret).map_err(|error| match error {
+        gemini::Error::MissingApiKey => ApiError::validation("Google Gemini 需要配置有效的 API Key"),
+        _ => ApiError::validation("API Key 包含无效的 HTTP 头字符"),
+    })
 }
 
 async fn request_chat(
@@ -268,24 +231,25 @@ async fn request_chat(
             .header("anthropic-version", "2023-06-01")
             .json(&json!({"model":model,"max_tokens":output_limit,"system":system,"messages":messages,"stream":stream})),
         "gemini" => {
-            let model_path = gemini_model_path(model);
+            let model_path = gemini::model_path(model);
             let suffix = if stream {
                 format!("{model_path}:streamGenerateContent?alt=sse")
             } else {
                 format!("{model_path}:generateContent")
             };
-            let mut body = json!({
-                "contents": gemini_contents(messages),
-                "generationConfig": { "maxOutputTokens": output_limit },
+            let messages = messages.iter().map(|message| {
+                let role = if message["role"].as_str() == Some("assistant") {
+                    gemini::Role::Assistant
+                } else {
+                    gemini::Role::User
+                };
+                (role, text_content(&message["content"]))
             });
-            if !system.trim().is_empty() {
-                body["systemInstruction"] = json!({ "parts": [{ "text": system }] });
-            }
             state
                 .client
                 .post(endpoint(provider, &suffix))
                 .header("x-goog-api-key", gemini_api_key_header(&secret)?)
-                .json(&body)
+                .json(&gemini::chat_body(Some(system), messages, Some(output_limit)))
         }
         "ollama" => {
             let mut conversation = vec![json!({"role":"system","content":system})];
@@ -324,7 +288,7 @@ async fn request_chat(
     streaming::check_buffered(kind, &response)?;
     let content = match kind {
         "anthropic" => text_content(&response["content"]),
-        "gemini" => gemini_response_text(&response),
+        "gemini" => gemini::response_text(&response),
         "ollama" => text_content(&response["message"]["content"]),
         _ => text_content(&response["choices"][0]["message"]["content"]),
     };
@@ -375,7 +339,7 @@ pub async fn embed(
             request
         }
         "gemini" => {
-            let model_path = gemini_model_path(model);
+            let model_path = gemini::model_path(model);
             let requests = texts
                 .iter()
                 .map(|text| {
@@ -511,7 +475,7 @@ pub async fn transcribe_audio(
             if model.trim().is_empty() {
                 return Err(ApiError::validation("请先为 Gemini 连接配置支持音频的模型（如 gemini-2.5-flash）"));
             }
-            let model_path = gemini_model_path(model);
+            let model_path = gemini::model_path(model);
             let body = json!({
                 "contents": [{
                     "role": "user",
@@ -532,7 +496,7 @@ pub async fn transcribe_audio(
                 .map_err(transport_error)?;
             let val = json_response(response).await?;
             streaming::check_buffered("gemini", &val)?;
-            gemini_response_text(&val)
+            gemini::response_text(&val)
         }
         "openai" => {
             let boundary = format!("----OpenNotebookAudio{}", crate::id().replace('-', ""));
