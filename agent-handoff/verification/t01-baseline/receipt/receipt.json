@@ -1,0 +1,202 @@
+{
+  "schema": 2,
+  "task": "T01-A",
+  "evaluation": "E01",
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v26.13.1",
+  "recorded_at": "2026-12-08T08:03:33.074Z",
+  "inputs": [
+    {
+      "path": "Cargo.lock",
+      "sha256": "b3aee3b0a129742a08ea350f415a3384eaa06ae778c52b19eb76609f90f5b9e5"
+    },
+    {
+      "path": "apps/desktop/electron/core-process.cjs",
+      "sha256": "8f0dbbac389944eacba9d1ef1136c1c6ddbcf1a8a42f6a5109baea40bca1a505"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "27af31be9080a72337503fce98bbaacb710a7e3afba436989ad5d751add6bb13"
+    },
+    {
+      "path": "scripts/review-baseline.mjs",
+      "sha256": "6bee053f4e1f9362074bba721ad183c83d69d306bbf7df72b6eebe25a4fbaf43"
+    },
+    {
+      "path": "tests/core-process.test.mjs",
+      "sha256": "c89bcba2920d479cecb2cc4994b664bfffca6fee504d7cb3958f03bb1173ab53"
+    }
+  ],
+  "input_fingerprint": "b7d0d873db1e9c9b0abaf5c32aaf7a6793b6858032a40232b6192d3d979e5d78",
+  "command": [
+    "node",
+    "--test",
+    "--test-reporter=tap",
+    "tests/core-process.test.mjs"
+  ],
+  "status": "passed",
+  "blocked": [],
+  "exit_code": 0,
+  "signal": null,
+  "log_sha256": "730505e47119a7f4f5857bfcbc07fda7d5e081005205fb65e30729264ee65cfa",
+  "model_calls": 0,
+  "model_calls_basis": "real_provider.calls + mock_provider.calls as measured by the injected probe; a connect attempt is necessary but not sufficient for a model call",
+  "snapshot": {
+    "status": "observed",
+    "method": "git-worktree-v1",
+    "vcs": "git",
+    "commit": "4a30137081b2b6245a6a17ca7a61a853d53f464e",
+    "worktree_clean": false,
+    "dirty_entries": [
+      " M .github/workflows/desktop-build.yml",
+      " M apps/desktop/src/ResearchInbox.tsx",
+      " M crates/notebook-core/src/anchors.rs",
+      " M crates/notebook-core/src/providers.rs",
+      " M crates/notebook-core/src/research_candidates.rs",
+      " M crates/notebook-core/src/video.rs",
+      " M scripts/review-baseline.mjs",
+      " M tests/research.test.mjs",
+      " M tests/video.test.mjs",
+      "?? agent-handoff/verification/t01-baseline/",
+      "?? crates/notebook-core/tests/real_search_contract.rs",
+      "?? crates/notebook-core/tests/research_live_search.rs",
+      "?? tests/doc-blocks.test.mjs",
+      "?? tests/receipt-contract.test.mjs",
+      "?? tests/source-manifest.test.mjs"
+    ],
+    "dirty_digest": "0e0f99b73e8b2b4700bfc12a0c2e3d3a6d06a3ec6592f6378fd4df4e187f3607",
+    "inputs_fingerprint": "b7d0d873db1e9c9b0abaf5c32aaf7a6793b6858032a40232b6192d3d979e5d78",
+    "id": "5f69af58ff9fd39cde891fcc10a815a89729854b0f77e8e47f0458973c24e95e",
+    "observed_by": [
+      "git -C <root> rev-parse HEAD",
+      "git -C <root> status --porcelain=v1 -z",
+      "sha256 of every file in inputs[]"
+    ],
+    "reproduce": [
+      "git -C <root> rev-parse HEAD",
+      "git -C <root> status --porcelain=v1 -z   # split on NUL, drop empty tokens, sort",
+      "dirty_digest = sha256(JSON.stringify(dirty_entries sorted the same way))",
+      "id = sha256(JSON.stringify(['git-worktree-v1', commit, worktree_clean, dirty_digest, inputs_fingerprint]))"
+    ],
+    "reason": null
+  },
+  "toolchain": {
+    "status": "observed",
+    "components": {
+      "node": {
+        "status": "observed",
+        "version": "v26.13.1",
+        "observed_by": "\"C:\\Program Files\\nodejs\\node.exe\" --version",
+        "exit_code": 0
+      },
+      "npm": {
+        "status": "observed",
+        "version": "11.20.0",
+        "observed_by": "npm --version",
+        "exit_code": 0
+      },
+      "cargo": {
+        "status": "observed",
+        "version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+        "observed_by": "cargo --version",
+        "exit_code": 0
+      },
+      "rustc": {
+        "status": "observed",
+        "version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "observed_by": "rustc --version",
+        "exit_code": 0
+      }
+    },
+    "observed_by": [
+      "\"C:\\Program Files\\nodejs\\node.exe\" --version",
+      "npm --version",
+      "cargo --version",
+      "rustc --version"
+    ],
+    "reason": null
+  },
+  "fixture_hash": {
+    "status": "observed",
+    "files": [
+      {
+        "path": "tests/core-process.test.mjs",
+        "sha256": "c89bcba2920d479cecb2cc4994b664bfffca6fee504d7cb3958f03bb1173ab53"
+      }
+    ],
+    "id": "ee68fec27cd0662109b6be5860fffd7117ad2be30f4e31539ab2ace8fd875b06",
+    "observed_by": "sha256 of each fixture file read from <root>: tests/core-process.test.mjs",
+    "reproduce": [
+      "sha256 of each file in files[]",
+      "id = sha256(JSON.stringify(files))"
+    ],
+    "reason": null
+  },
+  "real_provider": {
+    "status": "observed",
+    "used": false,
+    "calls": 0,
+    "destinations": [],
+    "definition": "a TCP connect attempt to a destination that is neither a loopback address nor a local unix socket. A real model provider is one instance of that class",
+    "measured_by": "NODE_OPTIONS=--import \"network-probe.mjs\" patches net.Socket.prototype.connect, net.connect, net.createConnection and tls.connect in every Node process of this run; each process appends its attempts to $ON_NET_PROBE_DIR/<pid>.json, and 1 process dump(s) were collected and summarised here",
+    "reason": null
+  },
+  "mock_provider": {
+    "status": "observed",
+    "used": false,
+    "calls": 0,
+    "destinations": [],
+    "definition": "a TCP connect attempt to a loopback address or a local unix socket. The repository's HTTP fixtures and mock providers are this class",
+    "measured_by": "NODE_OPTIONS=--import \"network-probe.mjs\" patches net.Socket.prototype.connect, net.connect, net.createConnection and tls.connect in every Node process of this run; each process appends its attempts to $ON_NET_PROBE_DIR/<pid>.json, and 1 process dump(s) were collected and summarised here",
+    "reason": null
+  },
+  "report_hash": {
+    "status": "observed",
+    "files": [
+      {
+        "path": "core-process.tap",
+        "sha256": "730505e47119a7f4f5857bfcbc07fda7d5e081005205fb65e30729264ee65cfa"
+      },
+      {
+        "path": "network-probe.mjs",
+        "sha256": "59bc95537ef64989784668eee9809b85b0cab81c5c231830689f7e4b831ad896"
+      }
+    ],
+    "id": "d5f0b3dc1331af661ae9b18b665f4a0dd2b74b017fa5a0929759e3d8b849eeac",
+    "observed_by": "sha256 of each artifact written next to receipt.json in <out>: core-process.tap, network-probe.mjs",
+    "reproduce": [
+      "sha256 of each file in files[]",
+      "id = sha256(JSON.stringify(files))"
+    ],
+    "reason": null
+  },
+  "contract": {
+    "signature": "test_receipt(snapshot,toolchain,fixture_hash,real_provider,report_hash)",
+    "required": [
+      "snapshot",
+      "toolchain",
+      "fixture_hash",
+      "real_provider",
+      "report_hash"
+    ],
+    "observed": [
+      "snapshot",
+      "toolchain",
+      "fixture_hash",
+      "real_provider",
+      "report_hash"
+    ],
+    "not_run": [],
+    "complete": true
+  },
+  "not_covered": [
+    "Covers one Electron component regression: core process shutdown against a local SQLite file. It is not evidence about the product, the installer, other platforms or the performance of anything.",
+    "toolchain records --version output only. This receipt does not claim that a Rust build, a test suite, a packaging step or the app itself ran.",
+    "real_provider and mock_provider count TCP connect attempts seen by the injected probe. An attempt is not a successful model response, and work a provider SDK did inside a process this run never started is invisible here.",
+    "The probe reports when a process exits normally; a process killed outright contributes no records.",
+    "snapshot pins the whole tree by commit and the files in inputs[] by digest. On a dirty worktree it also pins the list of dirty paths, not the bytes of the dirty files outside inputs[].",
+    "A receipt proves that this run happened and what it observed. It does not prove that the product answers correctly, that a real model was used correctly, or that another machine reproduces the same numbers."
+  ],
+  "scope": "core-process component, Node SQLite fixture"
+}

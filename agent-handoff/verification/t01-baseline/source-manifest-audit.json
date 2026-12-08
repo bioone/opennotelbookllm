@@ -1,0 +1,1025 @@
+{
+  "manifest": "SOURCE-MANIFEST.sha256",
+  "manifest_sha256": "61c9e978039243ec517e91950ed0f7912532968a3f3c0f37ba795a0de2f9aa43",
+  "git_head": "4a30137081b2b6245a6a17ca7a61a853d53f464e",
+  "import_commit": "834ef79",
+  "import_commit_resolved": "834ef797dc144308f4a0c1a60f9d37f67095dd6a",
+  "entries": 95,
+  "matched": 53,
+  "mismatched": 42,
+  "missing": [],
+  "problems": [],
+  "categories": {
+    "expired_manifest": 42,
+    "line_ending_variant": 0,
+    "unexplained": 0
+  },
+  "mismatches": [
+    {
+      "path": ".github/workflows/desktop-build.yml",
+      "kind": "expired_manifest",
+      "manifest_sha256": "7f5c866f8db18b667edb0db6c1b58291c233102886469a90401209bbdeff7229",
+      "observed_sha256": "b67eee2d8517283b164a12143ad0e1c47089e3ec88772c6a3fa78430be151560",
+      "commits_touching_path": [
+        "ecab939708ca36108832d8b50b87cd1149c5e554",
+        "12c962bccefa4e9b485cebdec6b7e8ff10274f9c",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "CHANGELOG.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "dc99e466ea3609f87278f7d53680d4f66d3629d7c1efe60445f2e831c05f6b57",
+      "observed_sha256": "cb89a8fa842a4282facfd09826175ba7a0bf100ff5fcaceba1e1650bb6e4b41e",
+      "commits_touching_path": [
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "2983ac059aaa834c6ab130eaa6bca9466644526c",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "7c34342cf5a1aa3e47a8bb987cd05ecf473ed0e5",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "51960138d820eaf194711ed05cd16688fbec350e",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "f658768849d770da7b2b35de462cc2d945e3e3ee",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "12c962bccefa4e9b485cebdec6b7e8ff10274f9c",
+        "34e99bb898dfffce1e7079b705cc4a7ec9658b1f",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "Cargo.lock",
+      "kind": "expired_manifest",
+      "manifest_sha256": "7bbefc05c7286d4cfcc2907319e8f6eafb3eab7e97a9749c61ec0bbe21e1ef49",
+      "observed_sha256": "b3aee3b0a129742a08ea350f415a3384eaa06ae778c52b19eb76609f90f5b9e5",
+      "commits_touching_path": [
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "b3f9a11b8644e0bd89b00c5352d52f93e07cc861",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "Cargo.toml",
+      "kind": "expired_manifest",
+      "manifest_sha256": "cb40a025be850c2f0100fdd0b254769eeedf262ecac7395786c4180503586884",
+      "observed_sha256": "b4049e1c231b6ec2dc59ac1aac5abe31011b3370076d0b420746ac358aa90785",
+      "commits_touching_path": [
+        "b3f9a11b8644e0bd89b00c5352d52f93e07cc861",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "README.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "1273253e6cd99ca3ee96b4bcb80d9d4dddbfee6b2008af3ec3261a93cdae8b13",
+      "observed_sha256": "65c91267c253597cb7c2f62ef2284d0232a4a8ebf89c0db494d28e6d1b136c87",
+      "commits_touching_path": [
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "12c962bccefa4e9b485cebdec6b7e8ff10274f9c",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "ca7723a3bc326e21a531a9f0095182770058c1839ff07498c5a54ae99842e232",
+      "observed_sha256": "99cf6c00e77d75246f2fc5b9786d1bb0b717fa527fb7688b13b822de9fc03a56",
+      "commits_touching_path": [
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/electron/core-process.cjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "7955b61515fecd9295659883eaf0986888f67ecd1bee90c48caf8492f6f5e13d",
+      "observed_sha256": "8f0dbbac389944eacba9d1ef1136c1c6ddbcf1a8a42f6a5109baea40bca1a505",
+      "commits_touching_path": [
+        "460f7bf2e58d3a1830d4044a3107839f3714ec6f",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/electron/extract.mjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "09fa05c2955bb97f31b5fb77b2b208f5f28c66ee85849643ea2562ae375859b1",
+      "observed_sha256": "a29b7d532c73197ae3889f04827148ee1f4348b960253b3427c7e9eb9e919f12",
+      "commits_touching_path": [
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "12c962bccefa4e9b485cebdec6b7e8ff10274f9c",
+        "34e99bb898dfffce1e7079b705cc4a7ec9658b1f",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/electron/key-vault.cjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "7134b6756544fe10dfc3f0d6495278100204304b5eafecf40cd14541cef5164b",
+      "observed_sha256": "1aa3a565a959dcb1e220a5cc276b0018929f0c48333fdb90dfdd9d51e195b1f4",
+      "commits_touching_path": [
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/electron/main.cjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "8eabd8c5add304727c72b219e1042a6298eb170f60de9d701d622c43e81befac",
+      "observed_sha256": "f96781580ecc302ec802ed928363c71557a2e345b81659682043400dacd2126e",
+      "commits_touching_path": [
+        "460f7bf2e58d3a1830d4044a3107839f3714ec6f",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "a485d96a55508e2980ebc574187beafc25925fda",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/electron/policy.cjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "cac5cb1ee204e46f7e8313335c8d5631546753bcd6dbbba4ae2d57175c42b8e4",
+      "observed_sha256": "09ec4a490fd00e50ccaf94b2f1217fa54bae4bcd7e640b4f0e3c889f6ec88750",
+      "commits_touching_path": [
+        "24230e5da8a5afbe7a05f0e8d5c912d299cdecc0",
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "32f392b44979573e19acea14e799d3daa9ab1043",
+        "9dabf8fd5154694a6c17a475fb2f7f6e9ca57f63",
+        "a0772cbad52bccd7695927036a190514e29ceff0",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/electron/preload.cjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "23f0a82a1839cbd75c9e421022cde4cd89eb20db8d07c52cb609b65c3faa15a0",
+      "observed_sha256": "b887c8f49ecd326c26c7e9ca675ab982888fbc6873768745e8600b74dd8c1f0e",
+      "commits_touching_path": [
+        "460f7bf2e58d3a1830d4044a3107839f3714ec6f",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/package.json",
+      "kind": "expired_manifest",
+      "manifest_sha256": "405c7a2431d76d1f73e321a1e996f51cbbef15db3dff527ecb4c5871557ce61b",
+      "observed_sha256": "37322ef1abe65367c43ab43433cf600a7389526748065e966781e0c102f472ce",
+      "commits_touching_path": [
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/src/App.tsx",
+      "kind": "expired_manifest",
+      "manifest_sha256": "568b446021e926543012603d515a96c807738f63c401e2ed59248276173a5ae9",
+      "observed_sha256": "964e94ae490119908e3a4bdecc19b1d419cfe9385405522d23c7e84b87dab9e4",
+      "commits_touching_path": [
+        "5a94e887a4b58737e70368207046fbc38724afa7",
+        "6e38c73e0a15ed12df9b45c2b9c61d85c04a9578",
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "98a5277742b4e1abe7b65effbf4d44bc355f53f5",
+        "a0772cbad52bccd7695927036a190514e29ceff0",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "a485d96a55508e2980ebc574187beafc25925fda",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "2983ac059aaa834c6ab130eaa6bca9466644526c",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "7c34342cf5a1aa3e47a8bb987cd05ecf473ed0e5",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "51960138d820eaf194711ed05cd16688fbec350e",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "f658768849d770da7b2b35de462cc2d945e3e3ee",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/src/api.ts",
+      "kind": "expired_manifest",
+      "manifest_sha256": "98df27b4e2697617c4e7fe25e4405b3db36214f649e0a1b1f75898b6bd6d067d",
+      "observed_sha256": "2c2bfa8b7473009971e8fab36a368abcb9cad8f2a62ff875055ab586abdf5021",
+      "commits_touching_path": [
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/src/styles.css",
+      "kind": "expired_manifest",
+      "manifest_sha256": "bf6c98ac213c2d9c6071e1daac5597da6ffe107dc69497a796fb1797c75d5ef3",
+      "observed_sha256": "ee7010d18e718403454f2e5a38b8b86f32a6f5e7af939c5cb1df065ab7feba86",
+      "commits_touching_path": [
+        "6e38c73e0a15ed12df9b45c2b9c61d85c04a9578",
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "apps/desktop/src/types.ts",
+      "kind": "expired_manifest",
+      "manifest_sha256": "5aa89685736d5cba94e6455e93bfd1c011fcac72335d86743a8a9e7036b225f8",
+      "observed_sha256": "12fefca6b00b78f9659ae0c7a05eed5d9445bb9cef623e53866e759da1ec1269",
+      "commits_touching_path": [
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "98a5277742b4e1abe7b65effbf4d44bc355f53f5",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "f658768849d770da7b2b35de462cc2d945e3e3ee",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/Cargo.toml",
+      "kind": "expired_manifest",
+      "manifest_sha256": "94584d2b66ae494b03ccc24c43c56ad3939ca25f29ed7163cb2e1432560a4567",
+      "observed_sha256": "e0b96ffce0351b68acdcd956e1fe6fd83240a456c4a2476ed0f0a68c7ecc6029",
+      "commits_touching_path": [
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "b3f9a11b8644e0bd89b00c5352d52f93e07cc861",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/src/api.rs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "827a299a124cbd9072a199f9fbb0641bedc766173fbefc5964ec187af3127d0d",
+      "observed_sha256": "03d59c96678c08c82a02607c590740d0d0d173e951c97a097a39e22e3d2e9cfc",
+      "commits_touching_path": [
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "98a5277742b4e1abe7b65effbf4d44bc355f53f5",
+        "32f392b44979573e19acea14e799d3daa9ab1043",
+        "9dabf8fd5154694a6c17a475fb2f7f6e9ca57f63",
+        "1bf588f55c2ad6c263d3be5d3defba276082fcfd",
+        "a0772cbad52bccd7695927036a190514e29ceff0",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "f658768849d770da7b2b35de462cc2d945e3e3ee",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/src/lib.rs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "23eb7ab243f0f8b9bd40696a57bf1f29604cd8aac560f95bc1be5526a9e2747d",
+      "observed_sha256": "f5230762daaa8121ecffc7f08ff751d1d225fbdd2b38e0d611650b3a67dfd629",
+      "commits_touching_path": [
+        "55a896e1d302971c28107cc70a1fee80bbc619ad",
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "32f392b44979573e19acea14e799d3daa9ab1043",
+        "27cc59ab80435ef70b063d0ad00f2b08b4986dfa",
+        "a0772cbad52bccd7695927036a190514e29ceff0",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "f39cc3b3b33572ae75a9b05cd29c38924715e3aa",
+        "79b9f38f94049b2691ba181a4be80050576d719c",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/src/main.rs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "528509e06492abfc377eb6ecc7e56f6cae6491179f592ae235412f54bec1214f",
+      "observed_sha256": "bede413958a5b65192c0c12163f2dc3f06ae0c5ddb9443308a7fbe94a74c1e36",
+      "commits_touching_path": [
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/src/providers.rs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "4a58e3c3247ce698d4cfbd5c7736484b833d1f7831a0f06abc9f820cb0a6d0ed",
+      "observed_sha256": "557d67350bc03522c2335d5005bd8b2431c511ec44967ed7178cf45650314df4",
+      "commits_touching_path": [
+        "cf99bc4a3c300e4a3e66170277b18ce08534b7f5",
+        "98a5277742b4e1abe7b65effbf4d44bc355f53f5",
+        "32f392b44979573e19acea14e799d3daa9ab1043",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "b3f9a11b8644e0bd89b00c5352d52f93e07cc861",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/src/retrieval.rs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "0603df37cc03e13a4a93d62c6c91f705548e40066899a66d4a428ee714ec853c",
+      "observed_sha256": "87dbc7b2b7f0685bfd704a3ba9ded46a50613de9e93973488ae340f746ad8031",
+      "commits_touching_path": [
+        "9dabf8fd5154694a6c17a475fb2f7f6e9ca57f63",
+        "f39cc3b3b33572ae75a9b05cd29c38924715e3aa",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/src/store.rs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "2ef106c472e22dcf23272b74626a806712539fb8c029a28120d77ff4c9b601c3",
+      "observed_sha256": "689c9a28c55b337a1baac268e5b1b4e0f536e52d3e46454f011bfafb62509f3b",
+      "commits_touching_path": [
+        "7cc7b048a61725ccbf2953e6d55e1e6e09e3a48a",
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "fefda29091c588369b207bfb56508c6ebdaf6af9",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "98a5277742b4e1abe7b65effbf4d44bc355f53f5",
+        "27cc59ab80435ef70b063d0ad00f2b08b4986dfa",
+        "9dabf8fd5154694a6c17a475fb2f7f6e9ca57f63",
+        "1bf588f55c2ad6c263d3be5d3defba276082fcfd",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "79b9f38f94049b2691ba181a4be80050576d719c",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/src/transfer.rs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "44e13c23bfd8163b10914dec1dc2942f166c2fe3f19520a6ce7c2e0ec9cd6d5d",
+      "observed_sha256": "75c8477344003ab99e44ef654ae8edb7eced7a0d690faa0d99ba4f7a7541f2bc",
+      "commits_touching_path": [
+        "dd758498783fb30947a31bb8c02b9b38836dad73",
+        "9dabf8fd5154694a6c17a475fb2f7f6e9ca57f63",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "79b9f38f94049b2691ba181a4be80050576d719c",
+        "ed8dfcfff6e9e24d9f7db5206ca88b441a5d79e2",
+        "1325be15670feffd6fd5c72e46bd6bea0f72fb6f",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "crates/notebook-core/tests/core.rs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "0eb2db5a018a6fb78cbe33c2e48dcbac9c82f140fec7029031cf154661861056",
+      "observed_sha256": "cb0afa1cffcf1484c6e3ccfc0f774a0955d575d47ed32227e4073874ab72460e",
+      "commits_touching_path": [
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "98a5277742b4e1abe7b65effbf4d44bc355f53f5",
+        "9dabf8fd5154694a6c17a475fb2f7f6e9ca57f63",
+        "1bf588f55c2ad6c263d3be5d3defba276082fcfd",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "79b9f38f94049b2691ba181a4be80050576d719c",
+        "ed8dfcfff6e9e24d9f7db5206ca88b441a5d79e2",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "docs/architecture-and-migration.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "fb3745131328344e1ede5834e238a7d67cab35188cdede5016919421d0be753e",
+      "observed_sha256": "c251284be52025c367fb4725ed579dc84309ff4645ee52965f349fb32f250e3c",
+      "commits_touching_path": [
+        "c33d4c15870868aa53d54a3ead8264c86109ee60",
+        "ecab939708ca36108832d8b50b87cd1149c5e554",
+        "d664d587fdb44c5f3ef22cc8bfb832bc3d42d586",
+        "4d508f2415345f0b5a5b80db26adb45c257a2fa5",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "f658768849d770da7b2b35de462cc2d945e3e3ee",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "docs/build-windows.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "6757e1b0e5e034ce59a4e463e7cbef6865054e19545e48cbf327fd5667803652",
+      "observed_sha256": "9beeffbb18295503aa6765fb4da4c1454f4920cecdceb5acb54f43e3b6258faf",
+      "commits_touching_path": [
+        "9f5c170ac5fc09f4529bfe8814b4d3420d3a0369",
+        "12c962bccefa4e9b485cebdec6b7e8ff10274f9c",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "docs/contract.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "d05b629125a2debf5daaa4bb91fc2ab0e897d9f5efbc4f635c0f3c7d29006735",
+      "observed_sha256": "6158e9a0b37edc91ee4dcb6c88d813b699b26b9bd5e85c37b7fb05e12fcca8c2",
+      "commits_touching_path": [
+        "c33d4c15870868aa53d54a3ead8264c86109ee60",
+        "ecab939708ca36108832d8b50b87cd1149c5e554",
+        "d664d587fdb44c5f3ef22cc8bfb832bc3d42d586",
+        "4d508f2415345f0b5a5b80db26adb45c257a2fa5",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "f658768849d770da7b2b35de462cc2d945e3e3ee",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "docs/feature-parity.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "7e4bf2bddfd0c52c40ae5c792237ad4a23f8762e6f26f03ced395ff037e73ed8",
+      "observed_sha256": "475b3b20f72bf25e01b79874cc4adca564777cda0e2f0ef79449a35c2f137e8a",
+      "commits_touching_path": [
+        "c33d4c15870868aa53d54a3ead8264c86109ee60",
+        "ecab939708ca36108832d8b50b87cd1149c5e554",
+        "d664d587fdb44c5f3ef22cc8bfb832bc3d42d586",
+        "4d508f2415345f0b5a5b80db26adb45c257a2fa5",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "2983ac059aaa834c6ab130eaa6bca9466644526c",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "f658768849d770da7b2b35de462cc2d945e3e3ee",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "docs/import-from-open-notebook.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "fcc613089ccbf85e29d8c65aed16da8a72fc15e91d8a60d43a3fd720a17a2959",
+      "observed_sha256": "699f0ede60d1351ba4e31d0df5d3a7e89b2427185b3f30b3b960deb9e77343fe",
+      "commits_touching_path": [
+        "ed8dfcfff6e9e24d9f7db5206ca88b441a5d79e2",
+        "34e99bb898dfffce1e7079b705cc4a7ec9658b1f",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "docs/validation.md",
+      "kind": "expired_manifest",
+      "manifest_sha256": "f9a74a6630c1c00a3e89ad812d044da5773e0e5cd4fc76d232f41f3af0879e23",
+      "observed_sha256": "e5e6245fa3a5f30e1fad2bf3c93cfe37cfcad1684a0245b1d71e4df9eaff39fa",
+      "commits_touching_path": [
+        "c33d4c15870868aa53d54a3ead8264c86109ee60",
+        "ecab939708ca36108832d8b50b87cd1149c5e554",
+        "d664d587fdb44c5f3ef22cc8bfb832bc3d42d586",
+        "4d508f2415345f0b5a5b80db26adb45c257a2fa5",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "package-lock.json",
+      "kind": "expired_manifest",
+      "manifest_sha256": "2634fe1a8b7b80ef568060abaab184e629076836ee5177121a6ee6e240030b86",
+      "observed_sha256": "27af31be9080a72337503fce98bbaacb710a7e3afba436989ad5d751add6bb13",
+      "commits_touching_path": [
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "package.json",
+      "kind": "expired_manifest",
+      "manifest_sha256": "6ec1f0c022705e2f519db0291db267c5c81c5bc3176a1e9a949364f42ab7851a",
+      "observed_sha256": "730262dde49d1463c2f10865f2428b8e017f90b93e328e89dd7224bd35940ad1",
+      "commits_touching_path": [
+        "b024266028dd29e95db2f0ef900a9e1b5ba1b03b",
+        "ecab939708ca36108832d8b50b87cd1149c5e554",
+        "cf99bc4a3c300e4a3e66170277b18ce08534b7f5",
+        "2dc1e3d6deb44cded06c566a7b8ab678f9667465",
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "12c962bccefa4e9b485cebdec6b7e8ff10274f9c",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "scripts/builder-config.cjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "22ef4c1b54fcea71fb1a821046f912f4373ea7de0922f02bd17226f029311177",
+      "observed_sha256": "3e1779fe2475142c3a7eb9573bc45df4cb65adf13791f5663bae04e62e6961fe",
+      "commits_touching_path": [
+        "b024266028dd29e95db2f0ef900a9e1b5ba1b03b",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "9260edde4af4f18e3800ea83c1bd46aa354cabe6",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "scripts/import-upstream.mjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "11c2db7d624d5746a5fd812aca3da402c98c7151851ff28c610c69d1d9ec3b1c",
+      "observed_sha256": "9a764c69676b06fdaf03453c8af6eeb21e49c334e407dd8a849e6d03d173ad22",
+      "commits_touching_path": [
+        "ed8dfcfff6e9e24d9f7db5206ca88b441a5d79e2",
+        "1325be15670feffd6fd5c72e46bd6bea0f72fb6f",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "tests/core-integration.test.mjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "fe1b712cfbbd8a11a30e3cc2c09830eb9337414e5ef07560c1949e0a644f54d5",
+      "observed_sha256": "26f919842caa7a725a9265173a452a147047e9916414e4509a9edb4589276f6a",
+      "commits_touching_path": [
+        "fefda29091c588369b207bfb56508c6ebdaf6af9",
+        "79b9f38f94049b2691ba181a4be80050576d719c",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "tests/desktop.test.mjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "e26b15bfef5c73db1a08d150092df5806ec3afaab5dcca6e1e744680cc69af68",
+      "observed_sha256": "d885450c08fb4e0af06a8568740373648feaa45418f2b1d90381650297ef8022",
+      "commits_touching_path": [
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "12c962bccefa4e9b485cebdec6b7e8ff10274f9c",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "tests/electron-harness.cjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "c1cdb40fff4095d17e5c2a14aecf3967e3a59b0da43cebcea7b73b02055f5b79",
+      "observed_sha256": "6c73d12bb0afcc2acca577971d21b3d40162a33308c336350e5163cf78238cd0",
+      "commits_touching_path": [
+        "d5e7bf92fca84b19cf814e28cbd85efbbe3f3a5e",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "tests/fixtures.mjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "9f97db7a6e6fcd95eb587b25dce1d05d4b0e599018adaad2abe14fe3b1a28064",
+      "observed_sha256": "73eb7050b3756af0918198e73831b40fc98bb0e918f1a5b3040bae5fa38f3129",
+      "commits_touching_path": [
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "4490fef3ece19683c78be69a5dcc6ed744dba309",
+        "98a5277742b4e1abe7b65effbf4d44bc355f53f5",
+        "9dabf8fd5154694a6c17a475fb2f7f6e9ca57f63",
+        "1bf588f55c2ad6c263d3be5d3defba276082fcfd",
+        "a71882cdec4a91c86fe1c11e26be669203451914",
+        "79b9f38f94049b2691ba181a4be80050576d719c",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "a485d96a55508e2980ebc574187beafc25925fda",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "tests/ui-smoke.mjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "e7594fa3172fbdbf82656281ecbab7ffb20cf2ae9d546b249808b8eb3a7151cd",
+      "observed_sha256": "b49ae978af6f5434fa4f47a8c057e1c8e53c8698e15f72ade64ee34fa0900f3d",
+      "commits_touching_path": [
+        "4f8778a49faceed829946e1027e4873ee0ba771d",
+        "5a94e887a4b58737e70368207046fbc38724afa7",
+        "6e38c73e0a15ed12df9b45c2b9c61d85c04a9578",
+        "f7562123075a7b43e2a86eed019720ceea7f1dc2",
+        "98a5277742b4e1abe7b65effbf4d44bc355f53f5",
+        "a0772cbad52bccd7695927036a190514e29ceff0",
+        "a1d3c8af61a2b134f07dde7a9ec11f8e9cf63fe3",
+        "79b9f38f94049b2691ba181a4be80050576d719c",
+        "7066b83f02aad68c3fb208942e3c6a042db6cf1d",
+        "a485d96a55508e2980ebc574187beafc25925fda",
+        "ea4bd327991a5377638d97045744a0ef4616febb",
+        "24a09cf814d2c10ab3a3e00f17897b3854fedbf2",
+        "2c61bde8c4b28e9d6d71adc8a1472d208a110687",
+        "68cd725611c54a3559192095e4cb5fef159d174b",
+        "2983ac059aaa834c6ab130eaa6bca9466644526c",
+        "a041d68d96c965f8c652ebf07b43fbc66952113c",
+        "6ed235ff6148a318316cf6d4401bce0818cfefe3",
+        "7c34342cf5a1aa3e47a8bb987cd05ecf473ed0e5",
+        "57c90b61b043cc35e2643622c4d96d131507b1cd",
+        "51960138d820eaf194711ed05cd16688fbec350e",
+        "f2f145f22c85591c45d23e0a9569941d7932e4f6",
+        "df22743a9b8941f37258b1eb43912905598f49f6",
+        "8bcb9c1c3bd803226c974bc864c8a4a7cc9efa48",
+        "f658768849d770da7b2b35de462cc2d945e3e3ee",
+        "6a9a7c3648da3151764732f3816b1136b50f6f4e",
+        "8bf49d66f1e2741d1abb9577c0f48013f1f7ceae",
+        "12c962bccefa4e9b485cebdec6b7e8ff10274f9c",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    },
+    {
+      "path": "tests/upstream-import.test.mjs",
+      "kind": "expired_manifest",
+      "manifest_sha256": "492feafe9228bbf1b3aeea3f7227d86da67d6237bd8aeabc00a56048609a3787",
+      "observed_sha256": "bbda6697267ad4cc932ace7744589c359f2d774ecca58b4ba48c4647f3204580",
+      "commits_touching_path": [
+        "ed8dfcfff6e9e24d9f7db5206ca88b441a5d79e2",
+        "29365084b10df00a9ce40422a11469009f4426bd",
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_commits": [
+        "834ef797dc144308f4a0c1a60f9d37f67095dd6a"
+      ],
+      "matched_at_import_commit": true,
+      "variant": null
+    }
+  ]
+}

@@ -53,6 +53,36 @@ jobs:
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
       - name: Install locked npm dependencies
         run: npm ci
+      # T01: the baseline regression no longer runs only on a reviewer's laptop.
+      # The receipt it writes carries the five contract fields
+      # test_receipt(snapshot,toolchain,fixture_hash,real_provider,report_hash),
+      # each observed during this run; the run makes no provider calls at all, so
+      # real_provider.used is false here and a mock/provider run is a separate
+      # receipt. It runs before the long steps so the evidence of this revision
+      # still exists when a later step breaks.
+      - name: Write the baseline receipt for this revision
+        run: node scripts/review-baseline.mjs --out test-output/baseline-receipt
+      - uses: actions/upload-artifact@v7
+        # The receipt is most useful exactly when the run failed, so this upload
+        # is unconditional; "warn" keeps a hard failure in the step above from
+        # being buried under a second failure here.
+        if: always()
+        with:
+          name: open-notebook-rust-baseline-receipt
+          path: |
+            test-output/baseline-receipt/receipt.json
+            test-output/baseline-receipt/core-process.tap
+            test-output/baseline-receipt/network-probe.mjs
+          if-no-files-found: warn
+          retention-days: 14
+      # The claim that the receipt carries those fields is itself checked here,
+      # together with the starting-ZIP manifest: an entry whose digest exists in
+      # no revision fails this step, so a fabricated or rotted manifest cannot
+      # pass silently.
+      - name: Check the baseline receipt contract and the source manifest
+        run: |
+          node tests/baseline-receipt.mjs
+          node --test tests/receipt-contract.test.mjs tests/source-manifest.test.mjs
       # The claim gold set is frozen Chinese data with a hash per source paragraph.
       # The test run is the hard gate (scale, schema, provenance, scorer behaviour);
       # the two scoring runs then really execute the scorer in CI and print the

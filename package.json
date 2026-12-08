@@ -22,6 +22,7 @@
     "test:ui": "node tests/ui-smoke.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs",
     "test:packaged": "node --test tests/packaged-smoke.test.mjs",
     "test:release": "node --test tests/bundle-licenses.test.mjs tests/package-config.test.mjs tests/install-verification.test.mjs",
+    "test:baseline": "node --test tests/receipt-contract.test.mjs tests/source-manifest.test.mjs",
     "import:upstream": "node scripts/import-upstream.mjs",
     "test:migration": "node --test tests/upstream-import.test.mjs"
   },

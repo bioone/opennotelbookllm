@@ -1054,5 +1054,5 @@
       "空选择生成 AND 1=0，不再读任何行；跨本来源校验与拒绝行为不变。"
     ]
   },
-  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。"
+  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。"
 }
