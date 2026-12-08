@@ -121,6 +121,175 @@ pub(crate) fn extract(package: &mut Package<'_>) -> Result<String, Error> {
     }
 }
 
+pub struct SpreadsheetCell {
+    pub sheet: String,
+    pub coordinate: String,
+    pub raw: String,
+    pub unit: Option<String>,
+    pub missing: bool,
+}
+
+pub(crate) fn cells(package: &mut Package<'_>) -> Result<Vec<SpreadsheetCell>, Error> {
+    let path = opc_main_part(package, MAIN_TYPE)?;
+    let book = package.read(&path)?;
+    let book = parse_xml(&book)?;
+    let book = book.root_element();
+    let (ns, office_rels) = match (book.tag_name().namespace(), book.tag_name().name()) {
+        (Some(SHEET_NS), "workbook") => (SHEET_NS, OFFICE_RELS),
+        (Some(STRICT_SHEET_NS), "workbook") => (STRICT_SHEET_NS, STRICT_OFFICE_RELS),
+        _ => return Err(Error::InvalidDocument),
+    };
+    if child(book, ns, "externalReferences").is_some() {
+        return Err(Error::UnsafePath);
+    }
+    let sheets = child(book, ns, "sheets").ok_or(Error::InvalidDocument)?;
+    let rels = package.read(&relationships_path(&path))?;
+    let rels = parse_xml(&rels)?;
+    let rels = rels.root_element();
+    if !rels.has_tag_name((RELS_NS, "Relationships")) {
+        return Err(Error::InvalidDocument);
+    }
+    let mut by_id = HashMap::new();
+    let mut strings_path = None;
+    for link in rels.children().filter(|n| n.has_tag_name((RELS_NS, "Relationship"))) {
+        let id = link.attribute("Id").ok_or(Error::InvalidDocument)?;
+        if by_id.insert(id, link).is_some() {
+            return Err(Error::InvalidDocument);
+        }
+        if is_relationship(link, office_rels, "externalLink") {
+            return Err(Error::UnsafePath);
+        }
+        if is_relationship(link, office_rels, "sharedStrings") {
+            if strings_path.is_some() {
+                return Err(Error::InvalidDocument);
+            }
+            strings_path = Some(target(&path, link)?);
+        }
+    }
+    let strings = if let Some(part) = strings_path {
+        let bytes = package.read(&part)?;
+        let xml = parse_xml(&bytes)?;
+        let root = xml.root_element();
+        if !root.has_tag_name((ns, "sst")) {
+            return Err(Error::InvalidDocument);
+        }
+        Some(root.children().filter(|n| n.has_tag_name((ns, "si"))).map(|n| rich_text(n, ns)).collect::<Vec<_>>())
+    } else {
+        None
+    };
+    let mut cells = Vec::new();
+    for (index, sheet) in sheets.children().filter(|n| n.has_tag_name((ns, "sheet"))).enumerate() {
+        if index == MAX_SHEETS {
+            return Err(Error::LimitExceeded);
+        }
+        let name = sheet.attribute("name").filter(|s| !s.trim().is_empty()).ok_or(Error::InvalidDocument)?;
+        let id = sheet.attribute((office_rels, "id")).ok_or(Error::InvalidDocument)?;
+        let link = *by_id.get(id).ok_or(Error::MissingPart)?;
+        if !is_relationship(link, office_rels, "worksheet") {
+            return Err(Error::UnsupportedPart);
+        }
+        let bytes = package.read(&target(&path, link)?)?;
+        worksheet_cells(&bytes, ns, strings.as_deref(), name, &mut cells)?;
+    }
+    Ok(cells)
+}
+
+fn worksheet_cells(
+    bytes: &[u8],
+    ns: &str,
+    strings: Option<&[String]>,
+    sheet: &str,
+    cells: &mut Vec<SpreadsheetCell>,
+) -> Result<(), Error> {
+    let xml = parse_xml(bytes)?;
+    let root = xml.root_element();
+    if !root.has_tag_name((ns, "worksheet")) {
+        return Err(Error::InvalidDocument);
+    }
+    let data = child(root, ns, "sheetData").ok_or(Error::InvalidDocument)?;
+    let mut last_row = 0;
+    for row in data.children().filter(|n| n.has_tag_name((ns, "row"))) {
+        let row_cells = row.children().filter(|n| n.has_tag_name((ns, "c")));
+        let row_index = if let Some(index) = row.attribute("r") {
+            number(index)?
+        } else if let Some(reference) = row_cells.clone().find_map(|cell| cell.attribute("r")) {
+            coordinates(reference)?.1
+        } else {
+            last_row + 1
+        };
+        if row_index <= last_row || row_index > MAX_ROW {
+            return Err(Error::InvalidDocument);
+        }
+        last_row = row_index;
+        let mut last_column = 0;
+        for cell in row_cells {
+            let (column, reference) = if let Some(reference) = cell.attribute("r") {
+                let (column, cell_row) = coordinates(reference)?;
+                if cell_row != row_index {
+                    return Err(Error::InvalidDocument);
+                }
+                (column, reference.to_owned())
+            } else {
+                let column = last_column + 1;
+                (column, format!("{}{row_index}", column_name(column)))
+            };
+            if column <= last_column || column > MAX_COLUMN {
+                return Err(Error::InvalidDocument);
+            }
+            last_column = column;
+            let raw = cell_value(cell, ns, strings)?.into_owned();
+            let truly_empty = raw.trim().is_empty() && child(cell, ns, "f").is_none() && child(cell, ns, "is").is_none();
+            cells.push(SpreadsheetCell {
+                sheet: sheet.to_owned(),
+                coordinate: reference,
+                unit: if truly_empty { None } else { measurement_unit(raw.trim()) },
+                missing: truly_empty,
+                raw: if truly_empty { String::new() } else { raw },
+            });
+        }
+    }
+    Ok(())
+}
+
+fn column_name(mut column: usize) -> String {
+    let mut letters = Vec::new();
+    while column > 0 {
+        column -= 1;
+        letters.push(b'A' + (column % 26) as u8);
+        column /= 26;
+    }
+    letters.reverse();
+    String::from_utf8(letters).unwrap_or_default()
+}
+
+fn measurement_unit(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut index = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let digits = index;
+    while index < bytes.len() && bytes[index].is_ascii_digit() {
+        index += 1;
+    }
+    if index == digits {
+        return None;
+    }
+    if index < bytes.len() && bytes[index] == b'.' {
+        index += 1;
+        let fraction = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        if index == fraction {
+            return None;
+        }
+    }
+    let unit = raw[index..].trim();
+    if unit.is_empty() || unit.chars().count() > 32 || unit.chars().any(char::is_whitespace) || unit.starts_with(|c: char| c.is_ascii_digit()) {
+        None
+    } else {
+        Some(unit.to_owned())
+    }
+}
+
 fn relationships_path(part: &str) -> String {
     match part.rsplit_once('/') {
         Some((dir, name)) => format!("{dir}/_rels/{name}.rels"),

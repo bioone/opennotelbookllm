@@ -27,7 +27,7 @@ function extractDocument(binary, filename, extension, signal) {
       try {
         const value = JSON.parse(stdout)
         if (typeof value.content === 'string' && value.error === undefined) {
-          resolve({ content: value.content })
+          resolve({ content: value.content, cells: Array.isArray(value.cells) ? value.cells : undefined })
         } else {
           reject(failure(RESULT_ERRORS.has(value.error) ? value.error : 'document'))
         }

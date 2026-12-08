@@ -67,7 +67,26 @@ fn read_document(extension: &str) -> Value {
         return read_subtitle(&bytes);
     }
     match extract(format.expect("checked above"), &bytes) {
-        Ok(content) if !content.contains('\0') => json!({"content":content}),
+        Ok(content) if !content.contains('\0') => {
+            if extension == "xlsx" {
+                match notebook_doc_import::extract_spreadsheet(&bytes) {
+                    Ok(cells) => json!({
+                        "content": content,
+                        "cells": cells.into_iter().map(|cell| json!({
+                            "sheet": cell.sheet,
+                            "coordinate": cell.coordinate,
+                            "raw": cell.raw,
+                            "unit": cell.unit,
+                            "missing": cell.missing,
+                        })).collect::<Vec<_>>()
+                    }),
+                    Err(notebook_doc_import::Error::NoText) => json!({"content": content, "cells": []}),
+                    Err(_) => json!({"error": "document"}),
+                }
+            } else {
+                json!({"content": content})
+            }
+        }
         Err(Error::NoText) => json!({"error":"empty_document"}),
         Err(Error::LimitExceeded) => json!({"error":"too_large"}),
         Err(Error::InvalidEncoding) => json!({"error":"encoding"}),

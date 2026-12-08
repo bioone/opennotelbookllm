@@ -142,6 +142,7 @@ function createFileImports({ dataDir, pick, extract, request }) {
           if (page.geometry && page.page !== null && page.page !== undefined) geometry[String(page.page)] = page.geometry
         }
         payload = { pages: pages.map(page => ({ page: page.page, text: page.text })), geometry }
+        if (Array.isArray(extracted.cells) && extracted.cells.length) payload.cells = extracted.cells
         if (Buffer.byteLength(JSON.stringify(payload)) > 32 * 1024 * 1024) payload = { error: 'too_large' }
       }
     } catch (error) { payload = { error: extractionError(error, filename) } }

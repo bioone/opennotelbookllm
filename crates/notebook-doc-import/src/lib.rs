@@ -73,6 +73,15 @@ pub fn extract(format: Format, bytes: &[u8]) -> Result<String, Error> {
     Ok(text)
 }
 
+pub use xlsx::SpreadsheetCell;
+
+/// Cells from an XLSX package: sheet, coordinate, saved text, trailing unit, and
+/// whether the cell element itself is empty. A formula without a saved value is
+/// not treated as empty.
+pub fn extract_spreadsheet(bytes: &[u8]) -> Result<Vec<xlsx::SpreadsheetCell>, Error> {
+    xlsx::cells(&mut package::Package::open(bytes)?)
+}
+
 /// Stable error categories with messages that do not include document data.
 #[derive(Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]

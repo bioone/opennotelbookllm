@@ -406,7 +406,7 @@ async fn admit(state: &AppState, body: Submission) -> Result<Vec<Value>> {
     }).await?;
     for receipt in &receipts {
         if receipt["status"] == "queued" && receipt["phase"] == "queued" {
-            launch(state, receipt, &notebooks, &models, None, Default::default());
+            launch(state, receipt, &notebooks, &models, None, Default::default(), Vec::new());
         }
     }
     Ok(receipts)
@@ -482,7 +482,7 @@ async fn readmit(state: &AppState, parent: String) -> Result<Value> {
         Ok((receipt, true))
     }).await?;
     if inserted && let Some(models) = models {
-        launch(state, &receipt, &notebooks, &models, None, Default::default());
+        launch(state, &receipt, &notebooks, &models, None, Default::default(), Vec::new());
     }
     Ok(receipt)
 }
@@ -515,6 +515,7 @@ fn launch(
     models: &Arc<Models>,
     extracted: Option<Vec<store::Page>>,
     geometry: std::collections::BTreeMap<i64, Value>,
+    cells: Vec<store::ImportedCell>,
 ) {
     let state = state.clone();
     let job = receipt["id"].as_str().expect("receipt has id").to_owned();
@@ -522,7 +523,7 @@ fn launch(
     let notebooks = notebooks.to_vec();
     let models = Arc::clone(models);
     tokio::spawn(async move {
-        if let Err(error) = run(&state, &ticket, notebooks, models, extracted, geometry).await {
+        if let Err(error) = run(&state, &ticket, notebooks, models, extracted, geometry, cells).await {
             let job = ticket.id;
             if let Err(write_error) = state
                 .db(move |db| store::set_job(db, &job, "failed", Some(&error.message)))
@@ -541,6 +542,7 @@ async fn run(
     models: Arc<Models>,
     extracted: Option<Vec<store::Page>>,
     geometry: std::collections::BTreeMap<i64, Value>,
+    cells: Vec<store::ImportedCell>,
 ) -> Result<()> {
     let _slot = state
         .job_slots
@@ -682,6 +684,9 @@ async fn run(
             if !geometry.is_empty() {
                 let pairs = geometry.iter().map(|(page, value)| (*page, value.clone())).collect::<Vec<_>>();
                 store::replace_page_geometry(db, source_id, &pairs)?;
+            }
+            if !cells.is_empty() {
+                store::replace_source_cells(db, source_id, &cells)?;
             }
             if let Some((fingerprint, staged, vectors)) = embeddings {
                 let published = store::source_chunks(db, source_id)?;

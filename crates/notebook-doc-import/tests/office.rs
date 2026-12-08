@@ -435,3 +435,23 @@ fn office_formats_inherit_the_inflated_part_size_limit() {
         Err(Error::LimitExceeded)
     );
 }
+
+#[test]
+fn xlsx_keeps_a_measurement_unit_and_a_truly_empty_cell() {
+    let book = workbook(r#"<sheets><sheet name="测量" sheetId="1" r:id="s"/></sheets>"#);
+    let rels = format!(r#"<Relationship Id="s" Type="{OFFICE_RELS}/worksheet" Target="../worksheets/a.xml"/>"#);
+    let sheet = worksheet(r#"<row r="1"><c r="A1" t="inlineStr"><is><t>浓度</t></is></c><c r="B1" t="inlineStr"><is><t>42 mM</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>对照</t></is></c><c r="B2"/></row><row r="3"><c r="A3"><f>1+1</f></c></row>"#);
+    let bytes = xlsx(&book, &rels, &[("xl/worksheets/a.xml", sheet.as_str())]);
+    let cells = notebook_doc_import::extract_spreadsheet(&bytes).unwrap();
+    let measurement = cells.iter().find(|cell| cell.coordinate == "B1").unwrap();
+    assert_eq!(measurement.sheet, "测量");
+    assert_eq!(measurement.raw, "42 mM");
+    assert_eq!(measurement.unit.as_deref(), Some("mM"));
+    assert!(!measurement.missing);
+    let empty = cells.iter().find(|cell| cell.coordinate == "B2").unwrap();
+    assert_eq!(empty.raw, "");
+    assert_eq!(empty.unit, None);
+    assert!(empty.missing);
+    let formula = cells.iter().find(|cell| cell.coordinate == "A3").unwrap();
+    assert!(!formula.missing, "a formula without a saved value is not an empty cell");
+}

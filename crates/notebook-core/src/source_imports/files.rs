@@ -73,6 +73,17 @@ pub(super) struct FilePayload {
     /// is untouched, and a scanned page simply sends none.
     #[serde(default)]
     geometry: Option<std::collections::BTreeMap<i64, Value>>,
+    #[serde(default)]
+    cells: Vec<IncomingCell>,
+}
+
+#[derive(Deserialize)]
+struct IncomingCell {
+    sheet: String,
+    coordinate: String,
+    raw: String,
+    unit: Option<String>,
+    missing: bool,
 }
 
 enum HandoffInput {
@@ -86,6 +97,13 @@ pub(super) async fn finish_file(
     Json(input): Json<FilePayload>,
 ) -> Result<Json<Value>> {
     let geometry = input.geometry.clone().unwrap_or_default();
+    let cells = input.cells.iter().map(|cell| store::ImportedCell {
+        sheet: cell.sheet.clone(),
+        coordinate: cell.coordinate.clone(),
+        raw: cell.raw.clone(),
+        unit: cell.unit.clone(),
+        missing: cell.missing,
+    }).collect();
     let payload = match (input.pages, input.error, input.transcribe) {
         (Some(pages), None, false) => HandoffInput::Pages(Ok(pages)),
         (None, Some(error), false) => HandoffInput::Pages(Err(ApiError::validation(error.message()))),
@@ -94,7 +112,7 @@ pub(super) async fn finish_file(
     };
     let (sender, receiver) = oneshot::channel();
     tokio::spawn(async move {
-        let _ = sender.send(handoff(&state, job, payload, geometry).await);
+        let _ = sender.send(handoff(&state, job, payload, geometry, cells).await);
     });
     Ok(Json(
         receiver
@@ -108,6 +126,7 @@ async fn handoff(
     job: String,
     input: HandoffInput,
     geometry: std::collections::BTreeMap<i64, Value>,
+    cells: Vec<store::ImportedCell>,
 ) -> Result<Value> {
     let pending = job.clone();
     let directory = state.assets.clone();
@@ -187,7 +206,7 @@ async fn handoff(
         })
         .await?;
     if accepted && let Ok((models, pages)) = prepared {
-        launch(state, &receipt, &recipe.notebooks, &models, Some(pages), geometry);
+        launch(state, &receipt, &recipe.notebooks, &models, Some(pages), geometry, cells);
     }
     Ok(receipt)
 }
