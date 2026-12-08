@@ -1,0 +1,185 @@
+{
+  "id": "rule-checklist-checklist-v1",
+  "answers": [
+    {
+      "id": "support-dry-80ms",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-wet-uses-80ms",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-voltage",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-wet-120ms",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-zero-degree",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-fatigue-median",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-crack-at-90mpa",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-hardness",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-hr-adjusted",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-subgroup-significant",
+      "label": "contradicted"
+    },
+    {
+      "id": "contradict-cohort-causal",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-air-pollution",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-trial-between-group",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-adverse-direction",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-over-65",
+      "label": "contradicted"
+    },
+    {
+      "id": "contradict-52-week",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-p-value-probability",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-runoff-trend",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-precipitation-trend",
+      "label": "contradicted"
+    },
+    {
+      "id": "contradict-forecast-as-fact",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-groundwater-level",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-vocab-effect",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-all-languages",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-delayed-test",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-bench-percentile",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-memory-peak",
+      "label": "insufficient"
+    },
+    {
+      "id": "insufficient-16-core",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-lod-sample-a",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-uncertainty",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-correlation-value",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-heart-rate",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-ppv-highrisk",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-general-population",
+      "label": "contradicted"
+    },
+    {
+      "id": "contradict-sensitivity-as-accuracy",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-cost-benefit",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-speed-limit-counts",
+      "label": "supported"
+    },
+    {
+      "id": "support-statistics-window",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-window-started-before",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-speed-distribution",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-mouse-tumor",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-human-tumor",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-lethal-dose",
+      "label": "insufficient"
+    },
+    {
+      "id": "support-subject-scores",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-overall-mean",
+      "label": "contradicted"
+    },
+    {
+      "id": "insufficient-pass-rate",
+      "label": "insufficient"
+    }
+  ]
+}

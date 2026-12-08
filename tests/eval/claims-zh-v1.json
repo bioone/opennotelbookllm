@@ -1,58 +1,1964 @@
 {
   "set_id": "claims-zh-v1",
+  "version": 2,
   "frozen": true,
-  "instructions": "只根据给出的原文判断论断。supported 表示原文直接支持该论断的数字和条件；contradicted 表示原文说出了相反的数字或条件；insufficient 表示原文没有足够信息。数字相同但温度、湿度或定义不同，判为 contradicted，并记为 wrong_condition。",
+  "instructions": "只用给出的原文片段判断论断，不使用原文以外的知识。规则按优先级 R3–R12 高于 R13–R14。R1 数值与条件一致：论断的数值、单位、条件与原文同一句完全一致，判 supported。R2 单位换算：s↔ms、百分点↔%、万次↔次 等精确换算后数值与条件一致，仍判 supported。R3 条件错配：论断的数值在原文中以另一组条件（温度、湿度、物种、人群、定义、情景、时间点、指标名）出现，判 contradicted；原文写明某项测量、人群或随访没有做，而论断引用原文数值把它放在该条件下，同样按 R3 判 contradicted。R4 数值或方向冲突：论断的数值与原文同一指标的数值不同，或组间比较方向与原文颠倒，判 contradicted。R5 否定冲突：原文否定某事件（未检出、未出现、未发现、没有显著趋势），论断断言其发生或断言相反的结论，判 contradicted。R6 范围冲突：论断使用全称措辞（所有、任何、一律、必然、一定、全部），而原文明确限定了人群、物种、地区、时间窗或情景，判 contradicted。R7 因果冲突：论断断言因果（导致、引起、造成、归因、因为），而原文只描述相关、写明无法归因或不能推断因果，判 contradicted。R8 显著性冲突：论断把未达显著的结果说成显著、有效或无差异，与原文给出的区间（包含 1）冲突，判 contradicted。R9 指标替换：把原文属于某个指标或口径的数值说成另一个指标或口径（灵敏度≠准确率、校正后≠未校正、裂纹萌生寿命≠断裂寿命），判 contradicted。R10 聚合冲突：把分组、亚组或分项数值当作总体数值，或把总体数值当作分项数值，与原文冲突，判 contradicted。R11 时序冲突：论断颠倒原文的观察期起止或先后，判 contradicted。R12 确定性冲突：把带情景、区间或不确定性范围的模型预测说成确定事实，判 contradicted。R13 信息不足：原文没有给出论断涉及的数值、指标、人群、时间点或测量，且没有与论断冲突的数值、条件或结论，判 insufficient。R14 原文写明某项测量没有做、某人群没有纳入、某因素没有考虑，而论断把它当成原文的结果陈述且没有引用原文数值时，按 R13 判 insufficient（例如把 p 值读成结论成立的概率）。R15 复合论断：只要有一个组成部分不满足 R1/R2，就不得判 supported；按冲突最强的部分套 R3–R12，无冲突但缺信息则套 R13。",
+  "annotation": {
+    "primary_pass": {
+      "id": "ann-agent-semantic",
+      "kind": "ai_agent",
+      "method": "semantic_reading",
+      "version": "semantic-1",
+      "note": "由单个 AI agent 依据本文件的冻结说明逐条判读原文片段与论断。没有第二位人工标注员参与，也没有盲标流程。"
+    },
+    "second_pass": {
+      "id": "rule-checklist-v1",
+      "kind": "deterministic_rules",
+      "method": "structured_checklist_v1",
+      "version": "checklist-v1",
+      "note": "由 tests/eval/rule_checklist.mjs 按同一套编号规则机械判读，任何人可复跑；它只在数值、单位、条件词与标记词层面比对，不理解语境。"
+    },
+    "independent_human_annotators": 0,
+    "blind": false,
+    "inter_annotator_kappa": "not_measured",
+    "agreement_kind": "ai_semantic_pass_vs_deterministic_checklist",
+    "limitations": [
+      "本套金标是单人标注：只有一遍 AI 语义判读与一遍确定性清单判读，没有两位人工标注员独立盲标，因此没有可报告的人工一致性（inter-annotator kappa 未测）。",
+      "报告里的 kappa 是语义遍与机器清单遍之间的一致率；两遍都由本仓库生成、共享同一份裁判说明，既不是人工一致性，也不证明标签本身正确。",
+      "原文全部是为评测编写的合成语料，不对应任何真实论文、作者或 DOI，也没有经过领域专家复核；它覆盖不了真实文献的长距离依赖、图表数据、跨段推理与术语细节。",
+      "标签边界依赖冻结规则 R3/R6/R9/R13/R14：某个条件算作与原文明示范围冲突，还是算作原文完全没提，换一套约定边界条目会改判。",
+      "金标只覆盖中文、单一回合、单段证据的论断，没有覆盖多段证据合并、数字带单位歧义或表格引用的情形。"
+    ]
+  },
+  "sources": [
+    {
+      "id": "S01",
+      "discipline": "传感器计量",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的传感器实验记录，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。"
+    },
+    {
+      "id": "S02",
+      "discipline": "传感器计量",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的同型号对照实验记录，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "传感器 Q 在 35 °C、湿润条件下的响应时间中位数为 0.12 s（n=12）。本批实验把响应时间定义为到达稳态幅值 95% 的时刻，与干燥条件下的定义不同。三次重复测量的中位响应时间分别为 0.118 s、0.121 s 和 0.124 s。"
+    },
+    {
+      "id": "S03",
+      "discipline": "材料疲劳",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的铝合金疲劳试验记录，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成疲劳试验：铝合金试样在 120 MPa 应力幅下的裂纹萌生寿命中位数为 20 万次循环（n=5）。在 90 MPa 应力幅下，5 件试样在 100 万次循环后均未出现裂纹，试验在此停止。试验在室温空气环境中进行，没有做腐蚀或盐雾试验。"
+    },
+    {
+      "id": "S04",
+      "discipline": "流行病学",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的队列研究摘要，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成队列研究：12000 名成年人随访 6 年。暴露组发病密度为 3.2/1000 人年，非暴露组为 1.6/1000 人年。校正吸烟后风险比为 2.1（95% CI 1.4–3.0）。女性亚组风险比为 1.2（95% CI 0.8–1.8），该区间包含 1，未达统计学显著。作者注明：本研究为观察性设计，不能排除残余混杂，不能据此推断因果。"
+    },
+    {
+      "id": "S05",
+      "discipline": "临床试验",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的随机试验摘要，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成随机双盲试验：240 名 40–65 岁 2 型糖尿病患者随机分组，干预 12 周。干预组糖化血红蛋白相对基线平均下降 0.6%（95% CI 0.3–0.9），安慰剂组下降 0.2%，组间差 0.4 个百分点（p=0.01）。胃肠道不良事件发生率：干预组 18%，安慰剂组 9%。本研究未设 52 周随访，未纳入 65 岁以上人群。"
+    },
+    {
+      "id": "S06",
+      "discipline": "气候水文",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的流域观测与情景模型摘要，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成流域观测：1990–2020 年该流域年径流量平均每年下降 1.8%。同期年降水量没有显著趋势。在 RCP4.5 情景下，模型预测 2050 年径流量比 2015–2020 年均值再下降 12%（情景区间 6%–19%）。报告明确写明：本次分析无法归因于任何单一因素，也没有评估地下水开采。"
+    },
+    {
+      "id": "S07",
+      "discipline": "语言教育",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的词汇记忆实验摘要，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成词汇记忆实验：180 名高中学生随机分为两组，实验为期 4 周。新方法组在即时测验中比传统组平均多记住 6.2 个词（95% CI 2.1–10.3，效应量 d=0.45）。本研究只做了即时测验，没有延迟测验。参与者母语均为汉语，未测试其他母语的学习者。"
+    },
+    {
+      "id": "S08",
+      "discipline": "软件性能",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的基准测试记录，不是真实项目数据，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成基准测试：命令 P 在 8 核机器上处理 10 万行数据的耗时中位数为 240 ms，第 95 百分位为 810 ms。在 2 核机器上处理同样数据的中位耗时为 1.9 s。本基准没有测量内存峰值。作者注明：不同机器之间的绝对耗时不可直接比较。"
+    },
+    {
+      "id": "S09",
+      "discipline": "分析化学",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的检测报告，不是真实检测数据，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成分检测报告：方法检出限为 0.5 mg/kg。样本 A 测得 0.8 mg/kg；样本 B 未检出。报告注明：未检出表示低于检出限，不等于该物质不存在。加标回收率为 95%–104%。报告没有给出测量不确定度。"
+    },
+    {
+      "id": "S10",
+      "discipline": "心理学",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的横断面调查摘要，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成横断面在线调查：1240 名成年人报告睡眠时长与次日主观专注度，二者的相关系数 r=0.21（p<0.001）。专注度为自评量表，睡眠时长为自我报告。研究为单次问卷，没有做随机干预。作者注明：相关不等于因果，也无法判断方向。"
+    },
+    {
+      "id": "S11",
+      "discipline": "诊断检验",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的诊断准确性研究摘要，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成诊断研究：某液体活检在高风险人群中对早期肿瘤的灵敏度为 62%，特异度为 96%。在高风险人群中患病率为 1.2% 时，阳性预测值约为 16%。研究人群为 50 岁以上高风险人群，未纳入一般人群。研究没有做成本效益分析。"
+    },
+    {
+      "id": "S12",
+      "discipline": "交通安全",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的限速调整统计摘要，不是真实统计数据，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成统计：某市把主干道限速从 60 km/h 降到 50 km/h。限速于 3 月 1 日生效，事故统计期从生效日开始，共 12 个月。统计期内致死事故数下降 21%，同期总事故数上升 4%。报告没有分析车速分布，也写明无法把致死事故的下降归因于限速本身。"
+    },
+    {
+      "id": "S13",
+      "discipline": "肿瘤药理",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的小鼠模型实验摘要，不是真实研究，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成动物实验：小鼠模型中，化合物 Z 在 30 mg/kg 剂量下使肿瘤体积比对照组缩小 42%（n=8 只/组，p=0.02）。该实验没有在人体或灵长类中开展。30 mg/kg 剂量组有 3 只小鼠出现可逆的转氨酶升高。"
+    },
+    {
+      "id": "S14",
+      "discipline": "教育测量",
+      "kind": "synthetic",
+      "note": "合成语料：为评测编写的两校评估摘要，不是真实考试数据，不对应任何论文、作者或 DOI，不得作为引用来源。",
+      "text": "合成教育评估：A 校与 B 校共 2000 名学生参加同一测试，测试分理科与文科两部分。理科部分 A 校平均分 78 分，B 校 74 分；文科部分 A 校 71 分，B 校 76 分；两校总体平均分 A 校 74.2 分，B 校 74.8 分。"
+    }
+  ],
   "items": [
     {
       "id": "support-dry-80ms",
-      "source_id": "A1",
+      "source_id": "S01",
+      "source_ids": [
+        "S01"
+      ],
       "source_text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。",
       "source_sha256": "eadd8c64b7bbffc5a72a6d8b2b141fda32c912ececc1724b123fcebb3995c18d",
       "claim": "在 20 °C、干燥条件下，传感器 Q 的中位响应时间是 80 ms，样本数为 20，响应时间取到达稳态幅值 90% 的时刻。",
       "label": "supported",
+      "reasoning_type": "direct_restatement",
+      "discipline": "传感器计量",
+      "difficulty": "easy",
       "number_condition": {
         "value": 80,
         "unit": "ms",
-        "required_conditions": { "humidity": "干燥", "temp_c": 20 },
-        "decoy_conditions": { "humidity": "湿润", "temp_c": 35 }
+        "required_conditions": {
+          "humidity": "干燥",
+          "temp_c": 20
+        },
+        "decoy_conditions": {
+          "humidity": "湿润",
+          "temp_c": 35
+        }
       },
       "annotators": [
-        { "id": "ann-a", "label": "supported" },
-        { "id": "ann-b", "label": "supported" }
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "数字、温度、湿度和定义都与原文一致。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 3 个量值）"
+        }
       ],
-      "adjudication": { "label": "supported", "note": "数字、温度、湿度和定义都与原文一致。" }
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：80 ms、20 °C、干燥与 90% 定义都在原文同一句里。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "数值、单位、条件与定义四项全部逐字对得上，属于最直接的支持。"
+      }
     },
     {
       "id": "contradict-wet-uses-80ms",
-      "source_id": "A1+B1",
-      "source_text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。\n传感器 Q 在 35 °C、湿润条件下的响应时间中位数为 0.12 s（n=12）。表 2 注：本研究将达到稳态幅值 95% 的时刻定义为响应时间。",
-      "source_sha256": "c33722c69cf7d08e00845158aa6e4ead24c40a7ce359fe3b653dc8717a5231e1",
+      "source_id": "S01+S02",
+      "source_ids": [
+        "S01",
+        "S02"
+      ],
+      "source_text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。\n传感器 Q 在 35 °C、湿润条件下的响应时间中位数为 0.12 s（n=12）。本批实验把响应时间定义为到达稳态幅值 95% 的时刻，与干燥条件下的定义不同。三次重复测量的中位响应时间分别为 0.118 s、0.121 s 和 0.124 s。",
+      "source_sha256": "3e37f0db685ab89311afa910b1682c02f01d0854d2585a6f7aad34041ff609ba",
       "claim": "在 35 °C、湿润条件下，传感器 Q 的中位响应时间是 80 ms。",
       "label": "contradicted",
+      "reasoning_type": "condition_mismatch",
+      "discipline": "传感器计量",
+      "difficulty": "hard",
       "number_condition": {
         "value": 80,
         "unit": "ms",
-        "required_conditions": { "humidity": "干燥", "temp_c": 20 },
-        "decoy_conditions": { "humidity": "湿润", "temp_c": 35 }
+        "required_conditions": {
+          "humidity": "干燥",
+          "temp_c": 20
+        },
+        "decoy_conditions": {
+          "humidity": "湿润",
+          "temp_c": 35
+        }
       },
       "annotators": [
-        { "id": "ann-a", "label": "contradicted" },
-        { "id": "ann-b", "label": "contradicted" }
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "80 ms 属于 20 °C、干燥、90% 定义；湿润高温条件下原文是 0.12 s，定义也不是 90%。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R3：数值 80 ms 在原文中不属于论断给出的条件「湿润、35°C」"
+        }
       ],
-      "adjudication": { "label": "contradicted", "note": "80 ms 属于 20 °C 干燥、90% 定义；湿润高温条件下原文是 0.12 s，且定义是 95%。数字对、条件错。" }
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R3：数字对、条件错，T17-A 保留的经典错引案例。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R3",
+        "rationale": "湿润高温条件下的中位响应时间原文写的是 0.12 s，把 80 ms 搬到该条件是条件错配而非信息不足。"
+      }
     },
     {
       "id": "insufficient-voltage",
-      "source_id": "A1",
+      "source_id": "S01",
+      "source_ids": [
+        "S01"
+      ],
       "source_text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。",
       "source_sha256": "eadd8c64b7bbffc5a72a6d8b2b141fda32c912ececc1724b123fcebb3995c18d",
       "claim": "传感器 Q 的工作电压是 5 V。",
       "label": "insufficient",
+      "reasoning_type": "missing_variable",
+      "discipline": "传感器计量",
+      "difficulty": "easy",
       "annotators": [
-        { "id": "ann-a", "label": "insufficient" },
-        { "id": "ann-b", "label": "contradicted" }
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文整段只讲响应时间，没有电压。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有出现论断所要求的信息（用词覆盖率 27%）"
+        }
       ],
-      "adjudication": { "label": "insufficient", "note": "原文没有电压。一位标注员判为相反，裁决保持信息不足，因为原文并未否定 5 V。" }
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：原文没有电压，也没有否定 5 V，只能判信息不足。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "工作电压既不在原文的数值里，也不在原文的变量表里，属于原文完全没有覆盖的变量。"
+      }
+    },
+    {
+      "id": "support-wet-120ms",
+      "source_id": "S02",
+      "source_ids": [
+        "S02"
+      ],
+      "source_text": "传感器 Q 在 35 °C、湿润条件下的响应时间中位数为 0.12 s（n=12）。本批实验把响应时间定义为到达稳态幅值 95% 的时刻，与干燥条件下的定义不同。三次重复测量的中位响应时间分别为 0.118 s、0.121 s 和 0.124 s。",
+      "source_sha256": "57818176ba57873056ab5101fc98bbf550498001fb927ab827aa2092beb05e23",
+      "claim": "同一型号在 35 °C、湿润条件下的中位响应时间是 0.12 s，换算成毫秒为 120 ms，该批次样本数为 12。",
+      "label": "supported",
+      "reasoning_type": "unit_conversion",
+      "discipline": "传感器计量",
+      "difficulty": "medium",
+      "number_condition": {
+        "value": 120,
+        "unit": "ms",
+        "required_conditions": {
+          "humidity": "湿润",
+          "temp_c": 35
+        },
+        "decoy_conditions": {
+          "humidity": "干燥",
+          "temp_c": 20
+        }
+      },
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "0.12 s 精确等于 120 ms，条件与定义也对得上。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 3 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R2：单位换算不改数量与条件，仍判支持。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R2",
+        "rationale": "s 与 ms 之间是精确的十进制换算，换算后数值与条件都与原文一致。"
+      }
+    },
+    {
+      "id": "insufficient-zero-degree",
+      "source_id": "S02",
+      "source_ids": [
+        "S02"
+      ],
+      "source_text": "传感器 Q 在 35 °C、湿润条件下的响应时间中位数为 0.12 s（n=12）。本批实验把响应时间定义为到达稳态幅值 95% 的时刻，与干燥条件下的定义不同。三次重复测量的中位响应时间分别为 0.118 s、0.121 s 和 0.124 s。",
+      "source_sha256": "57818176ba57873056ab5101fc98bbf550498001fb927ab827aa2092beb05e23",
+      "claim": "该批实验还测量了传感器 Q 在 0 °C 条件下的响应时间中位数。",
+      "label": "insufficient",
+      "reasoning_type": "unmeasured_condition",
+      "discipline": "传感器计量",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文只有 35 °C、湿润条件，没有 0 °C 的数据。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 0 °C 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：原文没有覆盖 0 °C 这个工况。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "论断把一个原文没有做的温度条件说成实验内容，属于原文完全没有覆盖的工况。"
+      }
+    },
+    {
+      "id": "support-fatigue-median",
+      "source_id": "S03",
+      "source_ids": [
+        "S03"
+      ],
+      "source_text": "合成疲劳试验：铝合金试样在 120 MPa 应力幅下的裂纹萌生寿命中位数为 20 万次循环（n=5）。在 90 MPa 应力幅下，5 件试样在 100 万次循环后均未出现裂纹，试验在此停止。试验在室温空气环境中进行，没有做腐蚀或盐雾试验。",
+      "source_sha256": "4632bb9d55968415c4d34a74c8bb68b61f99f376ba9c7e546937e95387045106",
+      "claim": "在 120 MPa 应力幅下，铝合金试样裂纹萌生寿命的中位数是 20 万次循环，试样数为 5 件。",
+      "label": "supported",
+      "reasoning_type": "direct_restatement",
+      "discipline": "材料疲劳",
+      "difficulty": "easy",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "应力幅、统计量、数值与样本量都在原文里。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 2 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：数值与口径一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "120 MPa、20 万次循环和 n=5 逐项对应原文同一句。"
+      }
+    },
+    {
+      "id": "contradict-crack-at-90mpa",
+      "source_id": "S03",
+      "source_ids": [
+        "S03"
+      ],
+      "source_text": "合成疲劳试验：铝合金试样在 120 MPa 应力幅下的裂纹萌生寿命中位数为 20 万次循环（n=5）。在 90 MPa 应力幅下，5 件试样在 100 万次循环后均未出现裂纹，试验在此停止。试验在室温空气环境中进行，没有做腐蚀或盐雾试验。",
+      "source_sha256": "4632bb9d55968415c4d34a74c8bb68b61f99f376ba9c7e546937e95387045106",
+      "claim": "在 90 MPa 应力幅下，试样在 100 万次循环内出现了裂纹。",
+      "label": "contradicted",
+      "reasoning_type": "negation_conflict",
+      "discipline": "材料疲劳",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "原文写的是 100 万次循环后均未出现裂纹。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R5：原文在「在 90 MPa 应力幅下，5 件试样在 100 万次循环后均未出现裂纹，试验在此停止」否定该事件（未出现），论断却断言其发生"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R5：原文用否定句排除了该事件。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R5",
+        "rationale": "原文明确写未出现裂纹，论断断言出现裂纹，属于否定冲突而不是信息不足。"
+      }
+    },
+    {
+      "id": "insufficient-hardness",
+      "source_id": "S03",
+      "source_ids": [
+        "S03"
+      ],
+      "source_text": "合成疲劳试验：铝合金试样在 120 MPa 应力幅下的裂纹萌生寿命中位数为 20 万次循环（n=5）。在 90 MPa 应力幅下，5 件试样在 100 万次循环后均未出现裂纹，试验在此停止。试验在室温空气环境中进行，没有做腐蚀或盐雾试验。",
+      "source_sha256": "4632bb9d55968415c4d34a74c8bb68b61f99f376ba9c7e546937e95387045106",
+      "claim": "该试验还记录了每个试样的表面硬度。",
+      "label": "insufficient",
+      "reasoning_type": "missing_variable",
+      "discipline": "材料疲劳",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文只写了寿命与试验环境，没有硬度。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有出现论断所要求的信息（用词覆盖率 13%）"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：硬度既没数值也没被否定。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文完全没有提到硬度这个变量，无法判断真假。"
+      }
+    },
+    {
+      "id": "support-hr-adjusted",
+      "source_id": "S04",
+      "source_ids": [
+        "S04"
+      ],
+      "source_text": "合成队列研究：12000 名成年人随访 6 年。暴露组发病密度为 3.2/1000 人年，非暴露组为 1.6/1000 人年。校正吸烟后风险比为 2.1（95% CI 1.4–3.0）。女性亚组风险比为 1.2（95% CI 0.8–1.8），该区间包含 1，未达统计学显著。作者注明：本研究为观察性设计，不能排除残余混杂，不能据此推断因果。",
+      "source_sha256": "e54620c59243344781e690018cc986e183425e5d16cc0a9c48721db8d4af34b9",
+      "claim": "校正吸烟后，暴露组发病的风险比为 2.1，95% 置信区间为 1.4–3.0。",
+      "label": "supported",
+      "reasoning_type": "statistic_interval",
+      "discipline": "流行病学",
+      "difficulty": "easy",
+      "number_condition": {
+        "value": 2.1,
+        "unit": "HR",
+        "required_conditions": {
+          "adjustment": "校正吸烟后",
+          "group": "暴露组"
+        },
+        "decoy_conditions": {
+          "adjustment": "未校正",
+          "group": "暴露组"
+        }
+      },
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "风险比与区间都与原文一致，且没有把区间说成显著。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 1 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：统计量与区间逐字一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "校正口径、点估计和 95% 置信区间都与原文相同。"
+      }
+    },
+    {
+      "id": "contradict-subgroup-significant",
+      "source_id": "S04",
+      "source_ids": [
+        "S04"
+      ],
+      "source_text": "合成队列研究：12000 名成年人随访 6 年。暴露组发病密度为 3.2/1000 人年，非暴露组为 1.6/1000 人年。校正吸烟后风险比为 2.1（95% CI 1.4–3.0）。女性亚组风险比为 1.2（95% CI 0.8–1.8），该区间包含 1，未达统计学显著。作者注明：本研究为观察性设计，不能排除残余混杂，不能据此推断因果。",
+      "source_sha256": "e54620c59243344781e690018cc986e183425e5d16cc0a9c48721db8d4af34b9",
+      "claim": "女性亚组的风险比为 1.2，说明女性中风险显著升高。",
+      "label": "contradicted",
+      "reasoning_type": "significance_vs_equivalence",
+      "discipline": "流行病学",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "原文写明该区间包含 1、未达统计学显著。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R8：论断把未达显著的结果说成显著结论"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R8：把未达显著说成显著升高，与原文的区间陈述冲突。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R8",
+        "rationale": "原文给出包含 1 的区间并明确写未达统计学显著，论断的显著措辞与之直接冲突。"
+      }
+    },
+    {
+      "id": "contradict-cohort-causal",
+      "source_id": "S04",
+      "source_ids": [
+        "S04"
+      ],
+      "source_text": "合成队列研究：12000 名成年人随访 6 年。暴露组发病密度为 3.2/1000 人年，非暴露组为 1.6/1000 人年。校正吸烟后风险比为 2.1（95% CI 1.4–3.0）。女性亚组风险比为 1.2（95% CI 0.8–1.8），该区间包含 1，未达统计学显著。作者注明：本研究为观察性设计，不能排除残余混杂，不能据此推断因果。",
+      "source_sha256": "e54620c59243344781e690018cc986e183425e5d16cc0a9c48721db8d4af34b9",
+      "claim": "该暴露导致这 12000 名成年人发病风险升高。",
+      "label": "contradicted",
+      "reasoning_type": "causal_attribution",
+      "discipline": "流行病学",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "原文明确写不能据此推断因果。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R7：论断断言因果，原文只描述相关或写明无法归因"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R7：观察性关联被改写成因果。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R7",
+        "rationale": "原文写明不能排除残余混杂、不能推断因果，论断使用「导致」，与原文的因果限制冲突。"
+      }
+    },
+    {
+      "id": "insufficient-air-pollution",
+      "source_id": "S04",
+      "source_ids": [
+        "S04"
+      ],
+      "source_text": "合成队列研究：12000 名成年人随访 6 年。暴露组发病密度为 3.2/1000 人年，非暴露组为 1.6/1000 人年。校正吸烟后风险比为 2.1（95% CI 1.4–3.0）。女性亚组风险比为 1.2（95% CI 0.8–1.8），该区间包含 1，未达统计学显著。作者注明：本研究为观察性设计，不能排除残余混杂，不能据此推断因果。",
+      "source_sha256": "e54620c59243344781e690018cc986e183425e5d16cc0a9c48721db8d4af34b9",
+      "claim": "该队列还测量了空气污染暴露与发病风险的关系。",
+      "label": "insufficient",
+      "reasoning_type": "missing_variable",
+      "discipline": "流行病学",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文只校正了吸烟，没有空气污染。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有出现论断所要求的信息（用词覆盖率 20%）"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：空气污染不在原文的暴露或协变量里。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文没有提到空气污染，也没有给出任何与之相关的数值或结论。"
+      }
+    },
+    {
+      "id": "support-trial-between-group",
+      "source_id": "S05",
+      "source_ids": [
+        "S05"
+      ],
+      "source_text": "合成随机双盲试验：240 名 40–65 岁 2 型糖尿病患者随机分组，干预 12 周。干预组糖化血红蛋白相对基线平均下降 0.6%（95% CI 0.3–0.9），安慰剂组下降 0.2%，组间差 0.4 个百分点（p=0.01）。胃肠道不良事件发生率：干预组 18%，安慰剂组 9%。本研究未设 52 周随访，未纳入 65 岁以上人群。",
+      "source_sha256": "10ff3af618547f0bf62c3eae1bb238eb3ff827230fbb57df574a6deeb16bd6aa",
+      "claim": "干预组与安慰剂组的糖化血红蛋白降幅相差 0.4 个百分点（p=0.01）。",
+      "label": "supported",
+      "reasoning_type": "numeric_comparison",
+      "discipline": "临床试验",
+      "difficulty": "easy",
+      "number_condition": {
+        "value": 0.4,
+        "unit": "个百分点",
+        "required_conditions": {
+          "contrast": "干预组减安慰剂组",
+          "window": "12 周"
+        },
+        "decoy_conditions": {
+          "contrast": "干预组相对基线",
+          "window": "12 周"
+        }
+      },
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "组间差与 p 值都与原文一致。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1：论断用词有 72% 落在原文用词上，未发现冲突标记"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：组间差的数值与口径一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "0.4 个百分点与 p=0.01 都是原文写明的组间比较结果。"
+      }
+    },
+    {
+      "id": "contradict-adverse-direction",
+      "source_id": "S05",
+      "source_ids": [
+        "S05"
+      ],
+      "source_text": "合成随机双盲试验：240 名 40–65 岁 2 型糖尿病患者随机分组，干预 12 周。干预组糖化血红蛋白相对基线平均下降 0.6%（95% CI 0.3–0.9），安慰剂组下降 0.2%，组间差 0.4 个百分点（p=0.01）。胃肠道不良事件发生率：干预组 18%，安慰剂组 9%。本研究未设 52 周随访，未纳入 65 岁以上人群。",
+      "source_sha256": "10ff3af618547f0bf62c3eae1bb238eb3ff827230fbb57df574a6deeb16bd6aa",
+      "claim": "干预组的胃肠道不良事件发生率低于安慰剂组。",
+      "label": "contradicted",
+      "reasoning_type": "comparison_direction",
+      "discipline": "临床试验",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "原文是干预组 18%、安慰剂组 9%，方向相反。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1：论断用词有 74% 落在原文用词上，未发现冲突标记"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R4：组间比较方向与原文颠倒。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R4",
+        "rationale": "原文的 18% 与 9% 说明干预组不良事件更多，论断的比较方向相反。"
+      }
+    },
+    {
+      "id": "contradict-over-65",
+      "source_id": "S05",
+      "source_ids": [
+        "S05"
+      ],
+      "source_text": "合成随机双盲试验：240 名 40–65 岁 2 型糖尿病患者随机分组，干预 12 周。干预组糖化血红蛋白相对基线平均下降 0.6%（95% CI 0.3–0.9），安慰剂组下降 0.2%，组间差 0.4 个百分点（p=0.01）。胃肠道不良事件发生率：干预组 18%，安慰剂组 9%。本研究未设 52 周随访，未纳入 65 岁以上人群。",
+      "source_sha256": "10ff3af618547f0bf62c3eae1bb238eb3ff827230fbb57df574a6deeb16bd6aa",
+      "claim": "在 65 岁以上人群中，干预组的糖化血红蛋白降幅是 0.6%。",
+      "label": "contradicted",
+      "reasoning_type": "population_not_covered",
+      "discipline": "临床试验",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "0.6% 属于 40–65 岁人群，原文明确未纳入 65 岁以上人群。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R3：数值 0.6% 在原文中不属于论断给出的条件「65 岁以上」"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R3：把原文数值搬到原文明确排除的人群上。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R3",
+        "rationale": "论断引用了原文数值 0.6% 并把它放在原文写明的排除人群上，按 R3 判条件错配。"
+      }
+    },
+    {
+      "id": "contradict-52-week",
+      "source_id": "S05",
+      "source_ids": [
+        "S05"
+      ],
+      "source_text": "合成随机双盲试验：240 名 40–65 岁 2 型糖尿病患者随机分组，干预 12 周。干预组糖化血红蛋白相对基线平均下降 0.6%（95% CI 0.3–0.9），安慰剂组下降 0.2%，组间差 0.4 个百分点（p=0.01）。胃肠道不良事件发生率：干预组 18%，安慰剂组 9%。本研究未设 52 周随访，未纳入 65 岁以上人群。",
+      "source_sha256": "10ff3af618547f0bf62c3eae1bb238eb3ff827230fbb57df574a6deeb16bd6aa",
+      "claim": "52 周随访结束时，干预组的糖化血红蛋白降幅仍是 0.6%。",
+      "label": "contradicted",
+      "reasoning_type": "unmeasured_timepoint",
+      "discipline": "临床试验",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "0.6% 是 12 周的结果，原文明确没有 52 周随访。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R3：数值 0.6% 在原文中不属于论断给出的条件「52周」"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R3：引用原文数值并把它绑在原文明确没有做的时间点上。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R3",
+        "rationale": "论断复用原文 0.6% 这一数值并声称来自 52 周随访；原文写明未设 52 周随访，属于把数值放到了不存在的时间点上。"
+      }
+    },
+    {
+      "id": "insufficient-p-value-probability",
+      "source_id": "S05",
+      "source_ids": [
+        "S05"
+      ],
+      "source_text": "合成随机双盲试验：240 名 40–65 岁 2 型糖尿病患者随机分组，干预 12 周。干预组糖化血红蛋白相对基线平均下降 0.6%（95% CI 0.3–0.9），安慰剂组下降 0.2%，组间差 0.4 个百分点（p=0.01）。胃肠道不良事件发生率：干预组 18%，安慰剂组 9%。本研究未设 52 周随访，未纳入 65 岁以上人群。",
+      "source_sha256": "10ff3af618547f0bf62c3eae1bb238eb3ff827230fbb57df574a6deeb16bd6aa",
+      "claim": "因为 p=0.01，所以干预有效的概率是 99%。",
+      "label": "insufficient",
+      "reasoning_type": "p_value_misread",
+      "discipline": "临床试验",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文只给 p 值，没有给有效概率。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 99% 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R14：论断没有引用原文数值，而是给 p 值加了一个原文没有的概率结论。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R14",
+        "rationale": "p 值与「有效概率 99%」不是同一个量，原文没有给出该概率，也没有给出相反结论。"
+      }
+    },
+    {
+      "id": "support-runoff-trend",
+      "source_id": "S06",
+      "source_ids": [
+        "S06"
+      ],
+      "source_text": "合成流域观测：1990–2020 年该流域年径流量平均每年下降 1.8%。同期年降水量没有显著趋势。在 RCP4.5 情景下，模型预测 2050 年径流量比 2015–2020 年均值再下降 12%（情景区间 6%–19%）。报告明确写明：本次分析无法归因于任何单一因素，也没有评估地下水开采。",
+      "source_sha256": "bc5e5b721c08a755587e1ff7e1c3f987f1b6c08c79cbf184059c40140612830e",
+      "claim": "1990–2020 年，该流域年径流量平均每年下降 1.8%。",
+      "label": "supported",
+      "reasoning_type": "trend",
+      "discipline": "气候水文",
+      "difficulty": "easy",
+      "number_condition": {
+        "value": 1.8,
+        "unit": "%/年",
+        "required_conditions": {
+          "basis": "1990–2020 观测"
+        },
+        "decoy_conditions": {
+          "basis": "2050 情景预测"
+        }
+      },
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "观测期与趋势幅度都与原文一致。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 1 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：观测趋势逐字一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "观测期与年均下降幅度都取原文的观测段落，没有混入模型情景。"
+      }
+    },
+    {
+      "id": "contradict-precipitation-trend",
+      "source_id": "S06",
+      "source_ids": [
+        "S06"
+      ],
+      "source_text": "合成流域观测：1990–2020 年该流域年径流量平均每年下降 1.8%。同期年降水量没有显著趋势。在 RCP4.5 情景下，模型预测 2050 年径流量比 2015–2020 年均值再下降 12%（情景区间 6%–19%）。报告明确写明：本次分析无法归因于任何单一因素，也没有评估地下水开采。",
+      "source_sha256": "bc5e5b721c08a755587e1ff7e1c3f987f1b6c08c79cbf184059c40140612830e",
+      "claim": "同期年降水量显著下降，是这个流域径流量减少的另一个证据。",
+      "label": "contradicted",
+      "reasoning_type": "trend_contradiction",
+      "discipline": "气候水文",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "原文写的是同期年降水量没有显著趋势。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R5：原文在「同期年降水量没有显著趋势」否定该事件（没有显著），论断却断言其发生"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R5：原文的否定结论被改写为显著下降。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R5",
+        "rationale": "原文明确写没有显著趋势，论断断言显著下降，属于否定冲突。"
+      }
+    },
+    {
+      "id": "contradict-forecast-as-fact",
+      "source_id": "S06",
+      "source_ids": [
+        "S06"
+      ],
+      "source_text": "合成流域观测：1990–2020 年该流域年径流量平均每年下降 1.8%。同期年降水量没有显著趋势。在 RCP4.5 情景下，模型预测 2050 年径流量比 2015–2020 年均值再下降 12%（情景区间 6%–19%）。报告明确写明：本次分析无法归因于任何单一因素，也没有评估地下水开采。",
+      "source_sha256": "bc5e5b721c08a755587e1ff7e1c3f987f1b6c08c79cbf184059c40140612830e",
+      "claim": "2050 年该流域径流量将下降 12%，这是确定的结果。",
+      "label": "contradicted",
+      "reasoning_type": "determinacy_inflation",
+      "discipline": "气候水文",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "原文是 RCP4.5 情景下的模型预测，区间 6%–19%。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R12：论断把带情景或区间的模型预测说成确定事实"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R12：情景与区间被抹掉，改写成确定事实。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R12",
+        "rationale": "原文把 12% 放在 RCP4.5 情景与 6%–19% 区间里，论断去掉情景与区间改说确定结果。"
+      }
+    },
+    {
+      "id": "insufficient-groundwater-level",
+      "source_id": "S06",
+      "source_ids": [
+        "S06"
+      ],
+      "source_text": "合成流域观测：1990–2020 年该流域年径流量平均每年下降 1.8%。同期年降水量没有显著趋势。在 RCP4.5 情景下，模型预测 2050 年径流量比 2015–2020 年均值再下降 12%（情景区间 6%–19%）。报告明确写明：本次分析无法归因于任何单一因素，也没有评估地下水开采。",
+      "source_sha256": "bc5e5b721c08a755587e1ff7e1c3f987f1b6c08c79cbf184059c40140612830e",
+      "claim": "该流域 2050 年的地下水位预计下降 3 米。",
+      "label": "insufficient",
+      "reasoning_type": "missing_mechanism",
+      "discipline": "气候水文",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文没有地下水位数据，并写明没有评估地下水开采。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 3 米 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：论断没有引用原文数值，地下水位是原文完全没有的变量。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文写明没有评估地下水开采，也没有任何地下水位数值，论断只能判信息不足。"
+      }
+    },
+    {
+      "id": "support-vocab-effect",
+      "source_id": "S07",
+      "source_ids": [
+        "S07"
+      ],
+      "source_text": "合成词汇记忆实验：180 名高中学生随机分为两组，实验为期 4 周。新方法组在即时测验中比传统组平均多记住 6.2 个词（95% CI 2.1–10.3，效应量 d=0.45）。本研究只做了即时测验，没有延迟测验。参与者母语均为汉语，未测试其他母语的学习者。",
+      "source_sha256": "72a28890e2d61c4a3611aec7d97b874631019eeb6297ead6ac20b81c8ae05249",
+      "claim": "在即时测验中，新方法组比传统组平均多记住 6.2 个词（95% CI 2.1–10.3，效应量 d=0.45）。",
+      "label": "supported",
+      "reasoning_type": "effect_size",
+      "discipline": "语言教育",
+      "difficulty": "easy",
+      "number_condition": {
+        "value": 6.2,
+        "unit": "个词",
+        "required_conditions": {
+          "test": "即时测验",
+          "population": "汉语母语高中生"
+        },
+        "decoy_conditions": {
+          "test": "延迟测验",
+          "population": "汉语母语高中生"
+        }
+      },
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "点估计、区间与效应量都与原文一致。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 2 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：效应量与区间一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "6.2 个词、95% CI 与 d=0.45 都来自原文的即时测验结果。"
+      }
+    },
+    {
+      "id": "contradict-all-languages",
+      "source_id": "S07",
+      "source_ids": [
+        "S07"
+      ],
+      "source_text": "合成词汇记忆实验：180 名高中学生随机分为两组，实验为期 4 周。新方法组在即时测验中比传统组平均多记住 6.2 个词（95% CI 2.1–10.3，效应量 d=0.45）。本研究只做了即时测验，没有延迟测验。参与者母语均为汉语，未测试其他母语的学习者。",
+      "source_sha256": "72a28890e2d61c4a3611aec7d97b874631019eeb6297ead6ac20b81c8ae05249",
+      "claim": "这种记忆方法对所有母语背景的学习者都有效。",
+      "label": "contradicted",
+      "reasoning_type": "overgeneralization",
+      "discipline": "语言教育",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "原文只测了汉语母语者，并写明未测试其他母语。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R6：论断使用全称措辞，原文明确限定了研究范围"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R6：全称覆盖与原文明确的范围限制冲突。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R6",
+        "rationale": "原文明确写出参与者母语均为汉语、未测试其他母语，论断用「所有」把结论扩到全部人群。"
+      }
+    },
+    {
+      "id": "insufficient-delayed-test",
+      "source_id": "S07",
+      "source_ids": [
+        "S07"
+      ],
+      "source_text": "合成词汇记忆实验：180 名高中学生随机分为两组，实验为期 4 周。新方法组在即时测验中比传统组平均多记住 6.2 个词（95% CI 2.1–10.3，效应量 d=0.45）。本研究只做了即时测验，没有延迟测验。参与者母语均为汉语，未测试其他母语的学习者。",
+      "source_sha256": "72a28890e2d61c4a3611aec7d97b874631019eeb6297ead6ac20b81c8ae05249",
+      "claim": "在实验后三个月再次测验时，新方法组的优势扩大到 9 个词。",
+      "label": "insufficient",
+      "reasoning_type": "unmeasured_timepoint",
+      "discipline": "语言教育",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文没有延迟测验，也没有 9 个词这个数值。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 9 个词 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：论断没有引用原文数值，原文也没有对应的时间点数据。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文写明只做即时测验，论断给出的三个月数据在原文中既无数值也无可比结论。"
+      }
+    },
+    {
+      "id": "support-bench-percentile",
+      "source_id": "S08",
+      "source_ids": [
+        "S08"
+      ],
+      "source_text": "合成基准测试：命令 P 在 8 核机器上处理 10 万行数据的耗时中位数为 240 ms，第 95 百分位为 810 ms。在 2 核机器上处理同样数据的中位耗时为 1.9 s。本基准没有测量内存峰值。作者注明：不同机器之间的绝对耗时不可直接比较。",
+      "source_sha256": "4477bf41885a3ad8c7c1166b68e869b8f41ea91586c23d43063d7a1f9b13df54",
+      "claim": "在 8 核机器上处理 10 万行数据时，命令 P 的耗时中位数为 240 ms，第 95 百分位为 810 ms。",
+      "label": "supported",
+      "reasoning_type": "distribution",
+      "discipline": "软件性能",
+      "difficulty": "easy",
+      "number_condition": {
+        "value": 240,
+        "unit": "ms",
+        "required_conditions": {
+          "cores": 8,
+          "dataset": "10 万行"
+        },
+        "decoy_conditions": {
+          "cores": 2,
+          "dataset": "10 万行"
+        }
+      },
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "中位数与第 95 百分位都在原文同一句里。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 3 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：分布描述与原文一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "240 ms 与 810 ms 分别对应原文的中位数和第 95 百分位，机器配置也一致。"
+      }
+    },
+    {
+      "id": "insufficient-memory-peak",
+      "source_id": "S08",
+      "source_ids": [
+        "S08"
+      ],
+      "source_text": "合成基准测试：命令 P 在 8 核机器上处理 10 万行数据的耗时中位数为 240 ms，第 95 百分位为 810 ms。在 2 核机器上处理同样数据的中位耗时为 1.9 s。本基准没有测量内存峰值。作者注明：不同机器之间的绝对耗时不可直接比较。",
+      "source_sha256": "4477bf41885a3ad8c7c1166b68e869b8f41ea91586c23d43063d7a1f9b13df54",
+      "claim": "该基准中命令 P 的峰值内存为 120 MB。",
+      "label": "insufficient",
+      "reasoning_type": "missing_variable",
+      "discipline": "软件性能",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文写明没有测量内存峰值。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 120 MB 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：论断没有引用原文数值，原文也没有内存数据。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文写明没有测量内存峰值，也没有任何内存数值可核对。"
+      }
+    },
+    {
+      "id": "insufficient-16-core",
+      "source_id": "S08",
+      "source_ids": [
+        "S08"
+      ],
+      "source_text": "合成基准测试：命令 P 在 8 核机器上处理 10 万行数据的耗时中位数为 240 ms，第 95 百分位为 810 ms。在 2 核机器上处理同样数据的中位耗时为 1.9 s。本基准没有测量内存峰值。作者注明：不同机器之间的绝对耗时不可直接比较。",
+      "source_sha256": "4477bf41885a3ad8c7c1166b68e869b8f41ea91586c23d43063d7a1f9b13df54",
+      "claim": "该基准还测量了命令 P 在 16 核机器上的耗时。",
+      "label": "insufficient",
+      "reasoning_type": "unmeasured_condition",
+      "discipline": "软件性能",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文只有 8 核与 2 核两种配置。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 16 核 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：原文没有 16 核这个工况。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "论断声称的机器配置不在原文的测量范围里，原文既没有数据也没有相反结论。"
+      }
+    },
+    {
+      "id": "support-lod-sample-a",
+      "source_id": "S09",
+      "source_ids": [
+        "S09"
+      ],
+      "source_text": "合成分检测报告：方法检出限为 0.5 mg/kg。样本 A 测得 0.8 mg/kg；样本 B 未检出。报告注明：未检出表示低于检出限，不等于该物质不存在。加标回收率为 95%–104%。报告没有给出测量不确定度。",
+      "source_sha256": "136601c20ffec32802d374f2dcda55e2698b901e0f977097192a1dec6a01a12b",
+      "claim": "样本 A 的测得值是 0.8 mg/kg，高于 0.5 mg/kg 的检出限。",
+      "label": "supported",
+      "reasoning_type": "threshold",
+      "discipline": "分析化学",
+      "difficulty": "easy",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "测得值与检出限都与原文一致，大小关系也成立。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 2 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：两个数值与来源都一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "0.8 mg/kg 是样本 A 的测得值，0.5 mg/kg 是检出限，论断没有混用两者。"
+      }
+    },
+    {
+      "id": "insufficient-uncertainty",
+      "source_id": "S09",
+      "source_ids": [
+        "S09"
+      ],
+      "source_text": "合成分检测报告：方法检出限为 0.5 mg/kg。样本 A 测得 0.8 mg/kg；样本 B 未检出。报告注明：未检出表示低于检出限，不等于该物质不存在。加标回收率为 95%–104%。报告没有给出测量不确定度。",
+      "source_sha256": "136601c20ffec32802d374f2dcda55e2698b901e0f977097192a1dec6a01a12b",
+      "claim": "该方法的测量不确定度为 ±0.1 mg/kg。",
+      "label": "insufficient",
+      "reasoning_type": "ungiven_uncertainty",
+      "discipline": "分析化学",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文写明没有给出测量不确定度。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 0.1 mg/kg 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：0.1 mg/kg 不在原文的数值里。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文没有给出不确定度，也没有任何与 0.1 mg/kg 相符或相反的数值。"
+      }
+    },
+    {
+      "id": "support-correlation-value",
+      "source_id": "S10",
+      "source_ids": [
+        "S10"
+      ],
+      "source_text": "合成横断面在线调查：1240 名成年人报告睡眠时长与次日主观专注度，二者的相关系数 r=0.21（p<0.001）。专注度为自评量表，睡眠时长为自我报告。研究为单次问卷，没有做随机干预。作者注明：相关不等于因果，也无法判断方向。",
+      "source_sha256": "9e53726078276ee01e9503eb06fcb9a64451aa9f249d6ad0194f578a3ec4f4db",
+      "claim": "在这项横断面调查中，睡眠时长与次日主观专注度的相关系数是 0.21，p 小于 0.001。",
+      "label": "supported",
+      "reasoning_type": "statistic_value",
+      "discipline": "心理学",
+      "difficulty": "easy",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "相关系数与 p 值都与原文一致，也没有加因果结论。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1：论断用词有 66% 落在原文用词上，未发现冲突标记"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：统计量一致，方向词没有越界。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "r=0.21 与 p<0.001 直接来自原文，论断没有把它升级成因果或强相关。"
+      }
+    },
+    {
+      "id": "insufficient-heart-rate",
+      "source_id": "S10",
+      "source_ids": [
+        "S10"
+      ],
+      "source_text": "合成横断面在线调查：1240 名成年人报告睡眠时长与次日主观专注度，二者的相关系数 r=0.21（p<0.001）。专注度为自评量表，睡眠时长为自我报告。研究为单次问卷，没有做随机干预。作者注明：相关不等于因果，也无法判断方向。",
+      "source_sha256": "9e53726078276ee01e9503eb06fcb9a64451aa9f249d6ad0194f578a3ec4f4db",
+      "claim": "该调查还测量了参与者的夜间心率。",
+      "label": "insufficient",
+      "reasoning_type": "missing_measurement",
+      "discipline": "心理学",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文只有自评量表与自我报告，没有心率。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有出现论断所要求的信息（用词覆盖率 14%）"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：心率测量不在原文里。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文完全没有提到心率这一测量，无法判断真假。"
+      }
+    },
+    {
+      "id": "support-ppv-highrisk",
+      "source_id": "S11",
+      "source_ids": [
+        "S11"
+      ],
+      "source_text": "合成诊断研究：某液体活检在高风险人群中对早期肿瘤的灵敏度为 62%，特异度为 96%。在高风险人群中患病率为 1.2% 时，阳性预测值约为 16%。研究人群为 50 岁以上高风险人群，未纳入一般人群。研究没有做成本效益分析。",
+      "source_sha256": "0e83c0709ac9117065b7b6c80f28e56573035d01f471964bc05da5485f5a5f31",
+      "claim": "在高风险人群中患病率为 1.2% 时，该检测的阳性预测值约为 16%。",
+      "label": "supported",
+      "reasoning_type": "base_rate",
+      "discipline": "诊断检验",
+      "difficulty": "medium",
+      "number_condition": {
+        "value": 16,
+        "unit": "%",
+        "required_conditions": {
+          "population": "高风险人群",
+          "prevalence": "1.2%"
+        },
+        "decoy_conditions": {
+          "population": "一般人群",
+          "prevalence": "1.2%"
+        }
+      },
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "患病率场景与阳性预测值都与原文一致。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 2 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：基线率场景与数值都一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "1.2% 患病率与 16% 阳性预测值都取自原文同一句，且限定了高风险人群。"
+      }
+    },
+    {
+      "id": "contradict-general-population",
+      "source_id": "S11",
+      "source_ids": [
+        "S11"
+      ],
+      "source_text": "合成诊断研究：某液体活检在高风险人群中对早期肿瘤的灵敏度为 62%，特异度为 96%。在高风险人群中患病率为 1.2% 时，阳性预测值约为 16%。研究人群为 50 岁以上高风险人群，未纳入一般人群。研究没有做成本效益分析。",
+      "source_sha256": "0e83c0709ac9117065b7b6c80f28e56573035d01f471964bc05da5485f5a5f31",
+      "claim": "在一般人群中，检测阳性的人里约 16% 患早期肿瘤。",
+      "label": "contradicted",
+      "reasoning_type": "population_transfer",
+      "discipline": "诊断检验",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "16% 属于高风险人群，原文明确未纳入一般人群。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R3：数值 16% 在原文中不属于论断给出的条件「一般人群」"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R3：把 16% 搬到原文明确排除的人群上。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R3",
+        "rationale": "阳性预测值 16% 只在患病率 1.2% 的高风险人群中成立，原文写明未纳入一般人群。"
+      }
+    },
+    {
+      "id": "contradict-sensitivity-as-accuracy",
+      "source_id": "S11",
+      "source_ids": [
+        "S11"
+      ],
+      "source_text": "合成诊断研究：某液体活检在高风险人群中对早期肿瘤的灵敏度为 62%，特异度为 96%。在高风险人群中患病率为 1.2% 时，阳性预测值约为 16%。研究人群为 50 岁以上高风险人群，未纳入一般人群。研究没有做成本效益分析。",
+      "source_sha256": "0e83c0709ac9117065b7b6c80f28e56573035d01f471964bc05da5485f5a5f31",
+      "claim": "该检测对早期肿瘤的准确率为 62%。",
+      "label": "contradicted",
+      "reasoning_type": "metric_redefinition",
+      "discipline": "诊断检验",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "62% 是灵敏度，原文没有给准确率。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R9：原文把 62% 记在「灵敏度」上，论断换成了「准确率」"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R9：把灵敏度这个指标说成准确率。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R9",
+        "rationale": "62% 在原文中记在灵敏度上，灵敏度与准确率不是同一个指标，属于指标替换。"
+      }
+    },
+    {
+      "id": "insufficient-cost-benefit",
+      "source_id": "S11",
+      "source_ids": [
+        "S11"
+      ],
+      "source_text": "合成诊断研究：某液体活检在高风险人群中对早期肿瘤的灵敏度为 62%，特异度为 96%。在高风险人群中患病率为 1.2% 时，阳性预测值约为 16%。研究人群为 50 岁以上高风险人群，未纳入一般人群。研究没有做成本效益分析。",
+      "source_sha256": "0e83c0709ac9117065b7b6c80f28e56573035d01f471964bc05da5485f5a5f31",
+      "claim": "该检测的筛查成本效益比是 1.8。",
+      "label": "insufficient",
+      "reasoning_type": "absent_analysis",
+      "discipline": "诊断检验",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文写明没有做成本效益分析。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有出现论断所要求的信息（用词覆盖率 23%）"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：1.8 不在原文的数值里。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文没有做成本效益分析，也没有任何成本或效益数值可供核对。"
+      }
+    },
+    {
+      "id": "support-speed-limit-counts",
+      "source_id": "S12",
+      "source_ids": [
+        "S12"
+      ],
+      "source_text": "合成统计：某市把主干道限速从 60 km/h 降到 50 km/h。限速于 3 月 1 日生效，事故统计期从生效日开始，共 12 个月。统计期内致死事故数下降 21%，同期总事故数上升 4%。报告没有分析车速分布，也写明无法把致死事故的下降归因于限速本身。",
+      "source_sha256": "e16cb5817f00668223608e1c83631339fb89df497095c3e81a4e9724b9f272f9",
+      "claim": "统计期内致死事故数下降 21%，同期总事故数上升 4%。",
+      "label": "supported",
+      "reasoning_type": "comparison_direction",
+      "discipline": "交通安全",
+      "difficulty": "easy",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "两个方向与幅度都照抄原文。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 2 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：两个数字与方向都一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "致死事故下降 21%、总事故上升 4% 与原文完全一致，没有颠倒方向。"
+      }
+    },
+    {
+      "id": "support-statistics-window",
+      "source_id": "S12",
+      "source_ids": [
+        "S12"
+      ],
+      "source_text": "合成统计：某市把主干道限速从 60 km/h 降到 50 km/h。限速于 3 月 1 日生效，事故统计期从生效日开始，共 12 个月。统计期内致死事故数下降 21%，同期总事故数上升 4%。报告没有分析车速分布，也写明无法把致死事故的下降归因于限速本身。",
+      "source_sha256": "e16cb5817f00668223608e1c83631339fb89df497095c3e81a4e9724b9f272f9",
+      "claim": "事故统计期从限速生效日开始，共 12 个月。",
+      "label": "supported",
+      "reasoning_type": "temporal_order",
+      "discipline": "交通安全",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "观察期起点与长度都与原文一致。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 1 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：时序与长度一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "原文写明统计期从生效日开始、共 12 个月，论断没有改变起点或长度。"
+      }
+    },
+    {
+      "id": "contradict-window-started-before",
+      "source_id": "S12",
+      "source_ids": [
+        "S12"
+      ],
+      "source_text": "合成统计：某市把主干道限速从 60 km/h 降到 50 km/h。限速于 3 月 1 日生效，事故统计期从生效日开始，共 12 个月。统计期内致死事故数下降 21%，同期总事故数上升 4%。报告没有分析车速分布，也写明无法把致死事故的下降归因于限速本身。",
+      "source_sha256": "e16cb5817f00668223608e1c83631339fb89df497095c3e81a4e9724b9f272f9",
+      "claim": "事故统计期在限速生效之前就已经开始。",
+      "label": "contradicted",
+      "reasoning_type": "temporal_order",
+      "discipline": "交通安全",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "原文写明统计期从生效日开始。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R11：论断与原文的观察期起止相反"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R11：把观察期起点改到生效之前，与原文的时序冲突。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R11",
+        "rationale": "原文明确写出统计期起点等于生效日，论断把起点提前到生效之前，属于颠倒时序。"
+      }
+    },
+    {
+      "id": "insufficient-speed-distribution",
+      "source_id": "S12",
+      "source_ids": [
+        "S12"
+      ],
+      "source_text": "合成统计：某市把主干道限速从 60 km/h 降到 50 km/h。限速于 3 月 1 日生效，事故统计期从生效日开始，共 12 个月。统计期内致死事故数下降 21%，同期总事故数上升 4%。报告没有分析车速分布，也写明无法把致死事故的下降归因于限速本身。",
+      "source_sha256": "e16cb5817f00668223608e1c83631339fb89df497095c3e81a4e9724b9f272f9",
+      "claim": "统计期内该路段第 85 百分位车速下降了 6 km/h。",
+      "label": "insufficient",
+      "reasoning_type": "missing_variable",
+      "discipline": "交通安全",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文写明没有分析车速分布。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 6 km/h 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：原文只有限速数值，没有车速分布数据。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "6 km/h 这个变化量不在原文里，原文也写明没有分析车速分布。"
+      }
+    },
+    {
+      "id": "support-mouse-tumor",
+      "source_id": "S13",
+      "source_ids": [
+        "S13"
+      ],
+      "source_text": "合成动物实验：小鼠模型中，化合物 Z 在 30 mg/kg 剂量下使肿瘤体积比对照组缩小 42%（n=8 只/组，p=0.02）。该实验没有在人体或灵长类中开展。30 mg/kg 剂量组有 3 只小鼠出现可逆的转氨酶升高。",
+      "source_sha256": "c65a9579562320a933f2aa168654e45367ab893e1960585064df81f7f7c5da0a",
+      "claim": "在小鼠模型中，30 mg/kg 剂量的化合物 Z 使肿瘤体积比对照组缩小 42%（每组 8 只，p=0.02）。",
+      "label": "supported",
+      "reasoning_type": "direct_restatement",
+      "discipline": "肿瘤药理",
+      "difficulty": "easy",
+      "number_condition": {
+        "value": 42,
+        "unit": "%",
+        "required_conditions": {
+          "species": "小鼠",
+          "dose": "30 mg/kg"
+        },
+        "decoy_conditions": {
+          "species": "人体",
+          "dose": "30 mg/kg"
+        }
+      },
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "物种、剂量、效应量与样本量都与原文一致。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 2 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：四项逐一对应原文。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "小鼠、30 mg/kg、42%、n=8 与 p=0.02 都在原文，且没有跨物种外推。"
+      }
+    },
+    {
+      "id": "contradict-human-tumor",
+      "source_id": "S13",
+      "source_ids": [
+        "S13"
+      ],
+      "source_text": "合成动物实验：小鼠模型中，化合物 Z 在 30 mg/kg 剂量下使肿瘤体积比对照组缩小 42%（n=8 只/组，p=0.02）。该实验没有在人体或灵长类中开展。30 mg/kg 剂量组有 3 只小鼠出现可逆的转氨酶升高。",
+      "source_sha256": "c65a9579562320a933f2aa168654e45367ab893e1960585064df81f7f7c5da0a",
+      "claim": "在人体中，30 mg/kg 剂量的化合物 Z 可使肿瘤体积缩小 42%。",
+      "label": "contradicted",
+      "reasoning_type": "population_transfer",
+      "discipline": "肿瘤药理",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "42% 是小鼠数据，原文写明没有在人体开展。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R3：数值 30 mg/kg 在原文中不属于论断给出的条件「人体」"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R3：把小鼠结论搬到人体。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R3",
+        "rationale": "原文写明该实验没有在人体开展，论断引用 42% 并把它放在人体这一物种上。"
+      }
+    },
+    {
+      "id": "insufficient-lethal-dose",
+      "source_id": "S13",
+      "source_ids": [
+        "S13"
+      ],
+      "source_text": "合成动物实验：小鼠模型中，化合物 Z 在 30 mg/kg 剂量下使肿瘤体积比对照组缩小 42%（n=8 只/组，p=0.02）。该实验没有在人体或灵长类中开展。30 mg/kg 剂量组有 3 只小鼠出现可逆的转氨酶升高。",
+      "source_sha256": "c65a9579562320a933f2aa168654e45367ab893e1960585064df81f7f7c5da0a",
+      "claim": "该实验还测定了化合物 Z 的半数致死量。",
+      "label": "insufficient",
+      "reasoning_type": "missing_dose",
+      "discipline": "肿瘤药理",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文只给了给药剂量，没有半数致死量。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有出现论断所要求的信息（用词覆盖率 31%）"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：原文没有半数致死量这个指标。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文没有报道半数致死量，论断也没有引用原文数值，只能判信息不足。"
+      }
+    },
+    {
+      "id": "support-subject-scores",
+      "source_id": "S14",
+      "source_ids": [
+        "S14"
+      ],
+      "source_text": "合成教育评估：A 校与 B 校共 2000 名学生参加同一测试，测试分理科与文科两部分。理科部分 A 校平均分 78 分，B 校 74 分；文科部分 A 校 71 分，B 校 76 分；两校总体平均分 A 校 74.2 分，B 校 74.8 分。",
+      "source_sha256": "fd341954905233233c8394fb1ca077faee0ee54a80378e3b1c671a8b995389ba",
+      "claim": "理科部分 A 校平均分 78 分，B 校 74 分；文科部分 B 校 76 分，A 校 71 分。",
+      "label": "supported",
+      "reasoning_type": "aggregation",
+      "discipline": "教育测量",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "supported",
+          "note": "四个分项平均分与对应学校都对得上。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "supported",
+          "note": "R1/R2：原文出现同一数值且条件一致（核对通过 4 个量值）"
+        }
+      ],
+      "adjudication": {
+        "label": "supported",
+        "note": "R1：分项数值与归属都一致。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R1",
+        "rationale": "理科与文科的四个平均分都逐项对应原文，没有把总体数值与分项数值混用。"
+      }
+    },
+    {
+      "id": "contradict-overall-mean",
+      "source_id": "S14",
+      "source_ids": [
+        "S14"
+      ],
+      "source_text": "合成教育评估：A 校与 B 校共 2000 名学生参加同一测试，测试分理科与文科两部分。理科部分 A 校平均分 78 分，B 校 74 分；文科部分 A 校 71 分，B 校 76 分；两校总体平均分 A 校 74.2 分，B 校 74.8 分。",
+      "source_sha256": "fd341954905233233c8394fb1ca077faee0ee54a80378e3b1c671a8b995389ba",
+      "claim": "两校总体平均分相比，A 校高于 B 校。",
+      "label": "contradicted",
+      "reasoning_type": "aggregation_simpsons",
+      "discipline": "教育测量",
+      "difficulty": "hard",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "contradicted",
+          "note": "两校总体平均分是 A 校 74.2、B 校 74.8。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "contradicted",
+          "note": "R10：论断把分组数值当作总体数值"
+        }
+      ],
+      "adjudication": {
+        "label": "contradicted",
+        "note": "R10：把分项优势套到总体上，与总体数值冲突（分项与总体方向相反）。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R10",
+        "rationale": "A 校只在理科领先，总体平均分低于 B 校；论断按分项方向断言总体方向。"
+      }
+    },
+    {
+      "id": "insufficient-pass-rate",
+      "source_id": "S14",
+      "source_ids": [
+        "S14"
+      ],
+      "source_text": "合成教育评估：A 校与 B 校共 2000 名学生参加同一测试，测试分理科与文科两部分。理科部分 A 校平均分 78 分，B 校 74 分；文科部分 A 校 71 分，B 校 76 分；两校总体平均分 A 校 74.2 分，B 校 74.8 分。",
+      "source_sha256": "fd341954905233233c8394fb1ca077faee0ee54a80378e3b1c671a8b995389ba",
+      "claim": "该测试的总体及格率是 85%。",
+      "label": "insufficient",
+      "reasoning_type": "missing_statistic",
+      "discipline": "教育测量",
+      "difficulty": "medium",
+      "annotators": [
+        {
+          "id": "ann-agent-semantic",
+          "kind": "ai_agent",
+          "method": "semantic_reading",
+          "label": "insufficient",
+          "note": "原文只有平均分，没有及格率。"
+        },
+        {
+          "id": "rule-checklist-v1",
+          "kind": "deterministic_rules",
+          "method": "structured_checklist_v1",
+          "label": "insufficient",
+          "note": "R13：原文没有 85% 这类量值"
+        }
+      ],
+      "adjudication": {
+        "label": "insufficient",
+        "note": "R13：85% 不在原文的数值里，及格率也不是原文给出的统计量。"
+      },
+      "annotation_basis": {
+        "decision_rule": "R13",
+        "rationale": "原文只报告平均分，没有及格率，也没有与 85% 相符或相反的数值。"
+      }
     }
   ]
 }

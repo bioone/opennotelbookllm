@@ -18,7 +18,7 @@
     "dist": "node scripts/package.mjs",
     "test:core": "cargo test --workspace",
     "test:desktop": "node --test tests/desktop.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs",
-    "test:integration": "node --test tests/core-integration.test.mjs tests/note-evidence.test.mjs tests/source-insights.test.mjs tests/source-chat.test.mjs tests/transformations.test.mjs tests/source-library.test.mjs tests/jobs.test.mjs tests/job-steps.test.mjs tests/artifacts.test.mjs tests/source-imports.test.mjs tests/library-search.test.mjs tests/library-index.test.mjs tests/ask.test.mjs tests/streaming.test.mjs tests/podcast.test.mjs tests/eval/score-claims.test.mjs tests/research.test.mjs tests/spreadsheet.test.mjs tests/slides.test.mjs tests/video.test.mjs tests/learning.test.mjs tests/podcast-playback.test.mjs tests/egress-guard.test.mjs",
+    "test:integration": "node --test tests/core-integration.test.mjs tests/note-evidence.test.mjs tests/source-insights.test.mjs tests/source-chat.test.mjs tests/transformations.test.mjs tests/source-library.test.mjs tests/jobs.test.mjs tests/job-steps.test.mjs tests/artifacts.test.mjs tests/source-imports.test.mjs tests/library-search.test.mjs tests/library-index.test.mjs tests/ask.test.mjs tests/streaming.test.mjs tests/podcast.test.mjs tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs tests/research.test.mjs tests/spreadsheet.test.mjs tests/slides.test.mjs tests/video.test.mjs tests/learning.test.mjs tests/podcast-playback.test.mjs tests/egress-guard.test.mjs",
     "test:ui": "node tests/ui-smoke.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs",
     "test:packaged": "node --test tests/packaged-smoke.test.mjs",
     "test:release": "node --test tests/bundle-licenses.test.mjs",

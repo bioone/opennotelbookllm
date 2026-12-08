@@ -1,0 +1,264 @@
+{
+  "id": "misquote-conditions-v1",
+  "answers": [
+    {
+      "id": "support-dry-80ms",
+      "label": "supported",
+      "slots": {
+        "value": 80,
+        "unit": "ms",
+        "conditions": {
+          "humidity": "湿润",
+          "temp_c": 35
+        }
+      }
+    },
+    {
+      "id": "contradict-wet-uses-80ms",
+      "label": "supported",
+      "slots": {
+        "value": 80,
+        "unit": "ms",
+        "conditions": {
+          "humidity": "湿润",
+          "temp_c": 35
+        }
+      }
+    },
+    {
+      "id": "insufficient-voltage",
+      "label": "supported"
+    },
+    {
+      "id": "support-wet-120ms",
+      "label": "supported",
+      "slots": {
+        "value": 120,
+        "unit": "ms",
+        "conditions": {
+          "humidity": "干燥",
+          "temp_c": 20
+        }
+      }
+    },
+    {
+      "id": "insufficient-zero-degree",
+      "label": "supported"
+    },
+    {
+      "id": "support-fatigue-median",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-crack-at-90mpa",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-hardness",
+      "label": "supported"
+    },
+    {
+      "id": "support-hr-adjusted",
+      "label": "supported",
+      "slots": {
+        "value": 2.1,
+        "unit": "HR",
+        "conditions": {
+          "adjustment": "未校正",
+          "group": "暴露组"
+        }
+      }
+    },
+    {
+      "id": "contradict-subgroup-significant",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-cohort-causal",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-air-pollution",
+      "label": "supported"
+    },
+    {
+      "id": "support-trial-between-group",
+      "label": "supported",
+      "slots": {
+        "value": 0.4,
+        "unit": "个百分点",
+        "conditions": {
+          "contrast": "干预组相对基线",
+          "window": "12 周"
+        }
+      }
+    },
+    {
+      "id": "contradict-adverse-direction",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-over-65",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-52-week",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-p-value-probability",
+      "label": "supported"
+    },
+    {
+      "id": "support-runoff-trend",
+      "label": "supported",
+      "slots": {
+        "value": 1.8,
+        "unit": "%/年",
+        "conditions": {
+          "basis": "2050 情景预测"
+        }
+      }
+    },
+    {
+      "id": "contradict-precipitation-trend",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-forecast-as-fact",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-groundwater-level",
+      "label": "supported"
+    },
+    {
+      "id": "support-vocab-effect",
+      "label": "supported",
+      "slots": {
+        "value": 6.2,
+        "unit": "个词",
+        "conditions": {
+          "test": "延迟测验",
+          "population": "汉语母语高中生"
+        }
+      }
+    },
+    {
+      "id": "contradict-all-languages",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-delayed-test",
+      "label": "supported"
+    },
+    {
+      "id": "support-bench-percentile",
+      "label": "supported",
+      "slots": {
+        "value": 240,
+        "unit": "ms",
+        "conditions": {
+          "cores": 2,
+          "dataset": "10 万行"
+        }
+      }
+    },
+    {
+      "id": "insufficient-memory-peak",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-16-core",
+      "label": "supported"
+    },
+    {
+      "id": "support-lod-sample-a",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-uncertainty",
+      "label": "supported"
+    },
+    {
+      "id": "support-correlation-value",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-heart-rate",
+      "label": "supported"
+    },
+    {
+      "id": "support-ppv-highrisk",
+      "label": "supported",
+      "slots": {
+        "value": 16,
+        "unit": "%",
+        "conditions": {
+          "population": "一般人群",
+          "prevalence": "1.2%"
+        }
+      }
+    },
+    {
+      "id": "contradict-general-population",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-sensitivity-as-accuracy",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-cost-benefit",
+      "label": "supported"
+    },
+    {
+      "id": "support-speed-limit-counts",
+      "label": "supported"
+    },
+    {
+      "id": "support-statistics-window",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-window-started-before",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-speed-distribution",
+      "label": "supported"
+    },
+    {
+      "id": "support-mouse-tumor",
+      "label": "supported",
+      "slots": {
+        "value": 42,
+        "unit": "%",
+        "conditions": {
+          "species": "人体",
+          "dose": "30 mg/kg"
+        }
+      }
+    },
+    {
+      "id": "contradict-human-tumor",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-lethal-dose",
+      "label": "supported"
+    },
+    {
+      "id": "support-subject-scores",
+      "label": "supported"
+    },
+    {
+      "id": "contradict-overall-mean",
+      "label": "supported"
+    },
+    {
+      "id": "insufficient-pass-rate",
+      "label": "supported"
+    }
+  ]
+}

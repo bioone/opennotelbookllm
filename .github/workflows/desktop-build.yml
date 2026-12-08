@@ -53,6 +53,19 @@ jobs:
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
       - name: Install locked npm dependencies
         run: npm ci
+      # The claim gold set is frozen Chinese data with a hash per source paragraph.
+      # The test run is the hard gate (scale, schema, provenance, scorer behaviour);
+      # the two scoring runs then really execute the scorer in CI and print the
+      # baseline and deliberate-misquote results. Their failures are the reported
+      # measurement, not a build break, so they run with --allow-failures until a
+      # real model submission with agreed thresholds replaces them.
+      - name: Run the claim-gold evaluation gate
+        run: |
+          node --test tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs
+          node tests/eval/gold_tools.mjs --gold tests/eval/claims-zh-v1.json --check
+          New-Item -ItemType Directory -Force -Path 'test-output/claims-eval' | Out-Null
+          node tests/eval/score_claims.mjs --gold tests/eval/claims-zh-v1.json --submission tests/eval/submissions/rule-checklist-v1.json --out test-output/claims-eval/baseline-report.json --allow-failures
+          node tests/eval/score_claims.mjs --gold tests/eval/claims-zh-v1.json --submission tests/eval/submissions/misquote-conditions-v1.json --out test-output/claims-eval/misquote-report.json --allow-failures
       - name: Run Rust tests
         run: cargo test --locked --workspace
       - name: Build the Rust core and React renderer
@@ -75,6 +88,8 @@ jobs:
         run: npx --no-install electron-builder --config scripts/builder-config.cjs --win nsis --x64 --publish never
       - name: Launch the packaged app and verify PDF persistence
         run: npm run test:packaged
+      - name: Verify the bundled third-party notices
+        run: node scripts/verify-bundled-licenses.mjs --package-dir release/win-unpacked --out release/license-check
       - name: Verify the distributable and bundled Rust executable
         run: |
           $ErrorActionPreference = 'Stop'
