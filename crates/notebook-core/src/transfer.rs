@@ -112,7 +112,11 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
             version = version.max(8);
         }
     }
-    let result = json!({
+    let artifacts = crate::artifacts::export_for_bundle(db, notebook_id)?;
+    if !artifacts.is_empty() {
+        version = version.max(9);
+    }
+    let mut result = json!({
         "format": "open-notebook-rs",
         "version": version,
         "notebook": notebook,
@@ -120,6 +124,9 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
         "notes": notes,
         "sessions": sessions,
     });
+    if !artifacts.is_empty() {
+        result["artifacts"] = json!(artifacts);
+    }
     if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
         return Err(ApiError::validation(
             "备份超过本版 240 MB 导出上限，请将笔记本资料分组导出",
@@ -142,9 +149,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=8).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=9).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1–v8 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v9 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -483,6 +490,19 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             &rewritten,
             &request_id,
         )?;
+    }
+    if let Some(items) = bundle.get("artifacts") {
+        if version < 9 {
+            return Err(ApiError::validation("结构化作品仅可随 v9 或更新备份导入"));
+        }
+        let rows = items
+            .as_array()
+            .ok_or_else(|| ApiError::validation("导入文件 artifacts 必须是数组"))?;
+        let chunk_id_map: HashMap<String, String> = chunk_map
+            .iter()
+            .map(|(old_id, c)| (old_id.clone(), c.id.clone()))
+            .collect();
+        crate::artifacts::import_from_bundle(&tx, notebook_id, rows, &linked_source_map, &chunk_id_map)?;
     }
     if let Some(rows) = bundle.get("providers").and_then(Value::as_array) {
         restore_providers(&tx, rows)?;
