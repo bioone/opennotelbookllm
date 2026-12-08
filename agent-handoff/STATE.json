@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-07",
-  "current_ticket": "T04-A",
-  "next_action": "T05-A 已验收并推送。下一张按 QUEUE 为 T04-A（文档锚点）：文档段落/页内坐标与引用的精确落点。注意 T08-B 的 resolve 已把 locator 标为 exact=false，页内精确高亮由 T04 提供后再放开；SQLite 版本已到 v15（v11 identity_key、v12 note_origins、v13 final_url、v14 source_versions、v15 media_kind/media_cues）。",
+  "current_ticket": "T07-A",
+  "next_action": "T04-A 已验收并推送。下一张按 QUEUE 为 T07-A（检索范围）。SQLite 版本已到 v16（v11 identity_key、v12 note_origins、v13 final_url、v14 source_versions、v15 media_kind/media_cues、v16 source_page_geometry）。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -113,6 +113,19 @@
     },
     {
       "id": "T04-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": [],
+      "checks": [
+        "crates/notebook-core/src/anchors.rs",
+        "tests/source-imports.test.mjs",
+        "tests/ui-document-import.mjs",
+        "tests/desktop.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T07-A",
       "status": "ready",
       "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": []
@@ -453,6 +466,24 @@
       "status": "passed",
       "assertion": "Rust 0 failed；typecheck 0；integration 140/140；desktop 18/18；UI 40 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T04-A",
+      "command": "cargo test --locked -p open-notebook-core --lib anchors && node --test --test-name-pattern=\"T04-A\" tests/source-imports.test.mjs && env -u ELECTRON_RUN_AS_NODE node tests/ui-document-import.mjs && npm run test:desktop",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "7 个锚点单测 + 1 个端到端集成用例 + 1 个缩放 UI 步骤 + 白名单断言全部通过。旋转 90° 的页面可见尺寸互换；同页两个相同词各自得到不同锚点且方向符合旋转；归一化坐标落在 0..1 内因而与缩放无关；第三次出现与不存在的短语被拒；无几何的页明确报不可定位。真实夹具经完整导入链路后可按 occurrence 取到框；阅读器内定位后页面由 138px 放大到 186px，锚点框相对位置偏差小于 0.02；定位失败时不留框并显示错误。",
+      "evidence": "crates/notebook-core/src/anchors.rs, tests/source-imports.test.mjs, tests/ui-document-import.mjs, tests/desktop.test.mjs"
+    },
+    {
+      "ticket": "T04-A",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 0 failed；typecheck 0；integration 141/141；desktop 18/18；UI 41 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
+      "evidence": "本机运行输出"
     }
   ],
   "checkpoint": {
@@ -480,7 +511,12 @@
       "crates/notebook-core/src/egress.rs",
       "crates/notebook-core/src/providers.rs",
       "apps/desktop/src/App.tsx",
-      "apps/desktop/src/types.ts"
+      "apps/desktop/src/types.ts",
+      "crates/notebook-core/src/anchors.rs",
+      "apps/desktop/src/PdfViewer.tsx",
+      "apps/desktop/src/styles.css",
+      "apps/desktop/electron/file-imports.cjs",
+      "apps/desktop/electron/extract.mjs"
     ],
     "test_files_changed": [
       "crates/notebook-core/tests/source_identity.rs",
@@ -498,7 +534,8 @@
       "tests/source-insights.test.mjs",
       "tests/desktop.test.mjs",
       "tests/ui-document-import.mjs",
-      "crates/notebook-core/src/source_library/tests.rs"
+      "crates/notebook-core/src/source_library/tests.rs",
+      "crates/notebook-core/src/anchors.rs"
     ],
     "last_product_assertion": "FIX: a source edited after the answer is no longer a proven generation",
     "what_changed": [
@@ -571,12 +608,19 @@
       "providers::transcribe_audio 在构造任何请求之前先做检查；local_only 下的远程目的地返回类型化错误且零请求。",
       "新增 GET/PATCH /api/egress-policy 与白名单条目。"
     ],
-    "tooling_lesson": "本次曾因用 Python 文本模式改写 providers.rs 与 tests/source-imports.test.mjs 而把纯 LF 行尾翻转为 CRLF，diff 从 152 行膨胀到 1833 行，并导致后续基于精确文本的补丁失配、误删守卫代码。已恢复并改用 newline=\"\" 读写；提交前应检查 git diff --stat 是否与实际改动量相符。 本次又发现三个文件出现混合行尾（cat >> 追加用了 LF）。已按 HEAD 约定归一化：App.tsx 与 ui-smoke.mjs 在 HEAD 中全为 CRLF，故整体归一；source-library.test.mjs 在 HEAD 中本就混合，只归一我追加的块，不改动未触碰的行以免制造无关 diff。",
+    "tooling_lesson": "本次曾因用 Python 文本模式改写 providers.rs 与 tests/source-imports.test.mjs 而把纯 LF 行尾翻转为 CRLF，diff 从 152 行膨胀到 1833 行，并导致后续基于精确文本的补丁失配、误删守卫代码。已恢复并改用 newline=\"\" 读写；提交前应检查 git diff --stat 是否与实际改动量相符。 本次又发现三个文件出现混合行尾（cat >> 追加用了 LF）。已按 HEAD 约定归一化：App.tsx 与 ui-smoke.mjs 在 HEAD 中全为 CRLF，故整体归一；source-library.test.mjs 在 HEAD 中本就混合，只归一我追加的块，不改动未触碰的行以免制造无关 diff。 本次曾因 open(p,\"wb\") 先于替换计算执行而把 policy.cjs 截断为 0 字节——Python 先求值 open() 清空文件，随后参数里的 .replace 才抛错。已从 git 恢复并重写。规则：必须先完整算出新内容，再打开文件写入。",
     "t05a_what_changed": [
       "YouTube 提取改为纯函数 youtube_content(player, caption_bytes)，产出 MediaKind::{Caption,Description} 与字幕时间点；choose_caption_track 抽出为可单测的选择规则（中文优先，其次英文，再其次第一条）。",
       "SQLite v14→v15 新增 sources.media_kind 与 sources.media_cues，详情一并暴露。",
       "阅读器显示「视频字幕」/「视频简介」；只有存在真实时间点时才渲染逐句跳转，简介明确说明不能跳转。",
       "空字幕轨回退为 description，不谎报有跳转——否则会承诺不存在的时间点。"
+    ],
+    "t04a_what_changed": [
+      "新增 anchors 模块：按 occurrence 在整页文本中定位短语，按页面 /Rotate 把用户空间坐标换算到「可见页面」空间，并归一化为 0..1，因此与缩放和设备像素比无关。",
+      "extract.mjs 从 PDF.js getTextContent 额外输出每页 glyph 框、MediaBox 尺寸与 rotate；交接载荷以页号为键单独携带几何，不改动既有解析文本结构。",
+      "SQLite v15→v16 新增 source_page_geometry，发布时写入。",
+      "新增 GET /api/sources/{id}/anchors?page=&phrase=&occurrence=；桌面策略为该路由加了受限查询白名单（仅 page/phrase/occurrence），其余带查询的请求仍被拒绝。",
+      "阅读器新增「页内定位短语 + 第几次出现」入口，高亮框以百分比定位在页面框内，缩放后仍落在同一相对位置；定位失败时不留框并显示原因。"
     ]
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"

@@ -30,7 +30,14 @@ async function loadPdfJs() {
   return pdfjsPromise
 }
 
-export function PdfViewer({ sourceId, initialPage = 1 }: { sourceId: string; initialPage?: number | null }) {
+// A box in normalized visible-page space: 0..1 from the top-left, y downward.
+// Because it is a fraction of the drawn page, it lands in the same place at any
+// zoom and any device pixel ratio.
+export type PageAnchor = { page: number; x: number; y: number; width: number; height: number }
+
+export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
+  sourceId: string; initialPage?: number | null; anchor?: PageAnchor | null
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const docRef = useRef<PdfDoc | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
@@ -184,7 +191,19 @@ export function PdfViewer({ sourceId, initialPage = 1 }: { sourceId: string; ini
         </div>
       </div>
       <div className="pdf-canvas-stage">
-        <canvas ref={canvasRef} className="pdf-page-canvas" />
+        <div className="pdf-page-frame">
+          <canvas ref={canvasRef} className="pdf-page-canvas" />
+          {anchor && anchor.page === page && !rendering && <div
+            className="pdf-anchor-box"
+            data-testid="pdf-anchor"
+            style={{
+              left: `${anchor.x * 100}%`,
+              top: `${anchor.y * 100}%`,
+              width: `${anchor.width * 100}%`,
+              height: `${anchor.height * 100}%`,
+            }}
+          />}
+        </div>
       </div>
     </div>
   )

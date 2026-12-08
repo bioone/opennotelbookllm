@@ -89,6 +89,18 @@ test('renderer bridge accepts only scoped API methods and rejects arbitrary URLs
   for (const method of ['GET', 'PATCH', 'DELETE']) assert.throws(() => validateRequest(method, saveAnswer))
   assert.throws(() => validateRequest('POST', '/api/notebooks/book-1/messages/message-1/save'))
   assert.throws(() => validateRequest('POST', '/api/messages/message-1/save-as-note'))
+  // T04-A: the anchor lookup is the only other route that may carry a query, and
+  // only these three keys.
+  assert.equal(validateRequest('GET', '/api/sources/source-1/anchors?page=1&phrase=signal&occurrence=1'), undefined)
+  assert.equal(validateRequest('GET', '/api/sources/source-1/anchors?phrase=%E4%B8%AD%E6%96%87'), undefined)
+  for (const bad of [
+    '/api/sources/source-1/anchors?page=1&evil=1',
+    '/api/sources/source-1/anchors?page=1&page=2',
+    '/api/sources/source-1/anchors?phrase=a%zz',
+    '/api/sources/source-1/anchors?page=1&phrase=a b',
+  ]) assert.throws(() => validateRequest('GET', bad), undefined, bad)
+  for (const method of ['POST', 'PATCH', 'DELETE']) assert.throws(() => validateRequest(method, '/api/sources/source-1/anchors?page=1'))
+  assert.throws(() => validateRequest('GET', '/api/sources/source-1/anchors/../x'))
   assert.throws(() => validateRequest('PATCH', `${insights}/insight-1`, {}))
   assert.throws(() => validateRequest('DELETE', `${insights}/../source-1`))
   for (const [method, target] of [['GET','http://localhost:8000/secrets'], ['GET','/api/notebooks/../providers'], ['GET','/api/sources/%2e%2e'], ['GET','/api/providers?token=x'], ['POST','/api/health'], ['DELETE','/api/sources/all']]) assert.throws(() => validateRequest(method, target))

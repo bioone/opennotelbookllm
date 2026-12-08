@@ -5,7 +5,7 @@ import {
   MessageSquare, Monitor, Moon, Notebook as NotebookIcon, Pencil, Plus, Radio, Search, Settings2, Sparkles,
   Sun, Trash2, Upload, X, AlertCircle, RotateCw, KeyRound, Save,
 } from 'lucide-react'
-import { PdfViewer } from './PdfViewer'
+import { PdfViewer, type PageAnchor } from './PdfViewer'
 import { PodcastStudio } from './PodcastStudio'
 import { RichMarkdown } from './RichMarkdown'
 import { errorMessage, nativeBridge, request } from './api'
@@ -875,8 +875,9 @@ function SourceSnapshot({ citation }: { citation: SourceCitation }) {
   return <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong>{citation.page !== null && <span>第 {citation.page} 页</span>}</div><blockquote>{citation.content}</blockquote></div>
 }
 
-function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
-  sourceId: string; citation?: SourceCitation; chunkId?: string; initialInsightId?: string; onClose: () => void; notebookId?: string;
+function SourceDialog({ sourceId, citation, chunkId, initialInsightId, anchorPhrase, anchorOccurrence, onClose, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
+  sourceId: string; citation?: SourceCitation; chunkId?: string; initialInsightId?: string
+  anchorPhrase?: string; anchorOccurrence?: number; onClose: () => void; notebookId?: string;
   providers: Provider[]; templates: Transformation[]; insightJob?: Job; onWorkspaceChange: (notebookId: string) => Promise<void>; onInsightJobChanged: (job: Job) => void; onInsightNoteSaved: (note: Note) => void
 }) {
   const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'insights' | 'chat'>(initialInsightId ? 'insights' : 'chunks')
@@ -902,7 +903,28 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
     }
   }
   const focusId = chunkId || citation?.chunk_id
+
   const initialPdfPage = citation?.page ?? detail?.chunks.find(c => c.id === focusId)?.page ?? 1
+  // The anchor box comes from the server, never from the client's own guess, and
+  // it is normalized so the highlight lands in the same place at any zoom.
+  const [anchor, setAnchor] = useState<PageAnchor | null>(null)
+  const [phrase, setPhrase] = useState(anchorPhrase ?? '')
+  const [phraseInput, setPhraseInput] = useState(anchorPhrase ?? '')
+  const [anchorError, setAnchorError] = useState('')
+  const [occurrence, setOccurrence] = useState(anchorOccurrence ?? 0)
+  useEffect(() => { setPhrase(anchorPhrase ?? ''); setPhraseInput(anchorPhrase ?? ''); setOccurrence(anchorOccurrence ?? 0) }, [anchorPhrase, anchorOccurrence])
+  useEffect(() => {
+    let current = true
+    setAnchor(null)
+    setAnchorError('')
+    if (!phrase.trim() || view !== 'pdf') return
+    const page = initialPdfPage
+    request<PageAnchor>('GET', `/api/sources/${sourceId}/anchors?page=${page}&phrase=${encodeURIComponent(phrase)}&occurrence=${occurrence}`)
+      .then(result => { if (current) setAnchor(result) })
+      .catch(cause => { if (current) setAnchorError(errorMessage(cause)) })
+    // A response that arrives after the reader moved on must not be drawn.
+    return () => { current = false }
+  }, [sourceId, phrase, occurrence, view, initialPdfPage])
   useEffect(() => { let cancel = false; request<SourceDetail>('GET', `/api/sources/${sourceId}`).then(data => { if (!cancel) setDetail(data) }).catch(e => { if (!cancel) setError(errorMessage(e)) }); return () => { cancel = true } }, [sourceId])
   useEffect(() => { if (detail && focusId && view === 'chunks') document.getElementById(`reader-${focusId}`)?.scrollIntoView({ block: 'center' }) }, [detail, focusId, view])
   return <Modal title={detail?.source.title || '查看资料'} subtitle={detail ? `${sourceKind[detail.source.kind]} · ${detail.chunks.length} 个片段 · ${view === 'pdf' ? 'PDF 原版页面' : '提取文本'}` : '正在读取资料…'} onClose={onClose} wide><div className="source-reader">{error && <ErrorBox>{error}</ErrorBox>}{!detail && !error && <div className="reader-loading"><Spinner label="读取原文…" /></div>}{detail && <>
@@ -915,6 +937,14 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
       })}
     </div>}
     {detail.source.media_kind === 'description' && <p className="form-hint" data-testid="media-no-jump">这条视频没有字幕轨，正文来自视频简介，因此不能逐句跳转。</p>}
+    {view === 'pdf' && <form className="anchor-locator" onSubmit={event => { event.preventDefault(); setPhrase(phraseInput) }}>
+      <label className="sr-only" htmlFor="anchor-phrase">页内定位短语</label>
+      <input id="anchor-phrase" aria-label="页内定位短语" placeholder="输入短语以在页内定位" value={phraseInput} onChange={event => setPhraseInput(event.target.value)} />
+      <label className="sr-only" htmlFor="anchor-occurrence">第几次出现</label>
+      <input id="anchor-occurrence" aria-label="第几次出现" type="number" min={0} max={9999} value={occurrence} onChange={event => setOccurrence(Math.max(0, Number(event.target.value) || 0))} />
+      <button className="button secondary" type="submit">定位</button>
+      {anchorError && <span className="form-hint" data-testid="anchor-error">{anchorError}</span>}
+    </form>}
     <div className="reader-toolbar"><span>{view === 'insights' ? '资料洞见' : view === 'chat' ? '单资料对话' : view === 'pdf' ? 'PDF 原版阅读' : '原文内容'}</span><div className="segmented">
       {detail.source.media_kind && <span className={`media-badge ${detail.source.media_kind}`} data-testid="media-kind">{detail.source.media_kind === 'caption' ? '视频字幕' : '视频简介'}</span>}
       {detail.source.kind === 'pdf' && <button aria-pressed={view === 'pdf'} className={view === 'pdf' ? 'active' : ''} onClick={() => setView('pdf')}>PDF 页面</button>}
@@ -927,7 +957,7 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
       renderAnswer={(turn, open) => <Markdown citations={turn.citations} onCitation={open}>{turn.answer}</Markdown>}
       hasLiveExcerpt={text => detail.content.startsWith(text)}
       openOriginal={item => { if (item.kind === 'insight' && item.insight_id) { setFocusedInsight(item.insight_id); setView('insights') } else { setView(detail.source.kind === 'pdf' ? 'pdf' : 'full') } }} /></div>}
-    {view === 'chat' && notebookId ? null : view === 'pdf' && detail.source.kind === 'pdf' ? <div className="reader-content"><PdfViewer sourceId={sourceId} initialPage={initialPdfPage} /></div>
+    {view === 'chat' && notebookId ? null : view === 'pdf' && detail.source.kind === 'pdf' ? <div className="reader-content"><PdfViewer sourceId={sourceId} initialPage={initialPdfPage} anchor={anchor} /></div>
       : view === 'insights' && notebookId ? <SourceInsights key={`${notebookId}:${focusedInsight ?? ''}`} notebookId={notebookId} sourceId={sourceId} initialInsightId={focusedInsight} providers={providers} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'insights' ? <LibraryInsights sourceId={sourceId} insightId={focusedInsight} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : <div className="reader-content">{view === 'full' ? <div className="source-full-text">{detail.content}</div> : detail.chunks.map(chunk => <section className={`reader-chunk ${chunk.id === focusId ? 'highlighted' : ''}`} id={`reader-${chunk.id}`} key={chunk.id}><div className="chunk-label"><span>{chunk.page !== null ? `第 ${chunk.page} 页` : '文本资料'}</span><small>片段 {chunk.ordinal + 1}</small></div><p>{chunk.content}</p></section>)}</div>}

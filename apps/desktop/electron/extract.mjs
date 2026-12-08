@@ -12,6 +12,31 @@ const MIN_SCAN_COVERAGE = 0.5
 
 function areaScale([a, b, c, d]) { return Math.abs(a * d - b * c) }
 
+// PDF.js reports each run in text space; transform [a,b,c,d,e,f] places it in
+// PDF user space, where y grows upward from the bottom-left of the MediaBox.
+function pageGeometry(page, text) {
+  const [left, bottom, right, top] = page.view
+  const width = right - left
+  const height = top - bottom
+  if (!(width > 0) || !(height > 0)) return null
+  const items = []
+  for (const item of text.items) {
+    if (!('str' in item) || !item.str) continue
+    const [a, b, c, d, e, f] = item.transform
+    if (![a, b, c, d, e, f].every(Number.isFinite)) continue
+    // The glyph box, in user space, translated back to the MediaBox origin.
+    items.push({
+      text: item.str,
+      x: e - left,
+      y: f - bottom,
+      width: Math.abs(item.width) || Math.abs(a),
+      height: Math.abs(item.height) || Math.abs(d),
+    })
+  }
+  if (!items.length) return null
+  return { rotate: page.rotate ?? 0, width, height, items }
+}
+
 async function hasPageSizedRaster(page, ops) {
   const [left, bottom, right, top] = page.view
   const minimum = (right - left) * (top - bottom) * MIN_SCAN_COVERAGE
@@ -128,6 +153,9 @@ export async function extractFile(filename) {
       try {
         const text = await page.getTextContent()
         const native = text.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('').trim()
+        // Keep the glyph boxes so a phrase can be anchored inside the page. A
+        // scanned page has no text layer, so it simply carries no geometry.
+        const geometry = pageGeometry(page, text)
         // A short text layer can be just a header or page number over a scan.
         const mixed = native && native.replace(/\s+/gu, '').length <= MAX_MIXED_NATIVE_CHARS
           && await hasPageSizedRaster(page, pdfjs.OPS)
@@ -136,7 +164,7 @@ export async function extractFile(filename) {
           : native
         total += content.length
         if (total > MAX_CHARS) throw new Error('PDF 提取文本超过 500 万字符，请拆分后导入。')
-        pages.push({ page: number, text: content })
+        pages.push(geometry ? { page: number, text: content, geometry } : { page: number, text: content })
       } finally { page.cleanup() }
     }
     if (!pages.some(page => page.text.trim())) throw ocrError('PDF 没有识别到正文。', 'ocr_empty')

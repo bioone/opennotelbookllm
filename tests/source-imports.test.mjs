@@ -637,3 +637,45 @@ test('T02-A: a loopback destination stays usable under the local-only policy', {
   assert.equal(done.status, 'completed', done.error)
   assert.equal(hits, 1, 'a loopback destination is local and needs no explicit allow')
 })
+
+// T04-A. An anchor names where on a rotated page a phrase sits, and survives zoom.
+test('T04-A: a rotated page anchors the right occurrence and the box survives scaling', { timeout: 30000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: '锚点' })
+  const stage = path.join(app.dataDir, 'import-staging')
+  await mkdir(stage, { recursive: true })
+  const asset = `${randomUUID()}.pdf`
+  await writeFile(path.join(stage, asset), await readFile(path.join(root, 'agent-handoff/fixtures/rotated-two-words.pdf')))
+  const [receipt] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'file', name: 'rotated.pdf', asset }], notebook_ids: [book.id], embed: false,
+  })
+  // The real extractor supplies the glyph boxes alongside the page text.
+  const { extractFile } = await import('../apps/desktop/electron/extract.mjs')
+  const extracted = await extractFile(path.join(stage, asset))
+  await request('POST', `/api/source-imports/${receipt.id}/file`, {
+    pages: extracted.pages.map(page => ({ page: page.page, text: page.text })),
+    geometry: Object.fromEntries(extracted.pages.filter(page => page.geometry).map(page => [String(page.page), page.geometry])),
+  })
+  const done = await finished(request, receipt)
+  assert.equal(done.status, 'completed', done.error)
+  const source = (await request('GET', `/api/notebooks/${book.id}/workspace`)).sources[0]
+
+  const first = await request('GET', `/api/sources/${source.id}/anchors?page=1&phrase=signal&occurrence=0`)
+  const second = await request('GET', `/api/sources/${source.id}/anchors?page=1&phrase=signal&occurrence=1`)
+  // The same word twice on one page must produce two different anchors.
+  assert.equal(first.page, 1)
+  assert.equal(first.occurrence, 0)
+  assert.equal(second.occurrence, 1)
+  assert.notDeepEqual([first.x, first.y], [second.x, second.y])
+  // Normalized, so a renderer can multiply by whatever size it drew.
+  for (const value of [first.x, first.y, first.width, first.height]) {
+    assert.ok(value > 0 && value < 1, `out of normalized range: ${value}`)
+  }
+  // A third occurrence and an absent phrase do not exist.
+  await assert.rejects(request('GET', `/api/sources/${source.id}/anchors?page=1&phrase=signal&occurrence=2`), /没有这个短语/)
+  await assert.rejects(request('GET', `/api/sources/${source.id}/anchors?page=1&phrase=absent`), /没有这个短语/)
+  // A page with no stored geometry cannot be anchored, and says so.
+  await assert.rejects(request('GET', `/api/sources/${source.id}/anchors?page=9&phrase=signal`), /页内定位/)
+})

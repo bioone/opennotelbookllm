@@ -543,6 +543,10 @@ label > .optional { position: absolute; right: 0; top: 0; }
 .pdf-page-indicator input { width: 48px; text-align: center; border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; background: var(--paper); color: var(--ink); font-size: 11px; }
 .pdf-canvas-stage { max-height: 520px; overflow: auto; display: flex; justify-content: center; padding: 14px; border-radius: 8px; background: #eef1ea; border: 1px solid var(--border); }
 .pdf-page-canvas { background: #fff; border-radius: 3px; box-shadow: 0 4px 16px rgba(0, 0, 0, .09); }
+/* The frame is the positioning context for the anchor box, so the box is a
+   fraction of the drawn page and stays put through zoom. */
+.pdf-page-frame { position: relative; display: inline-block; }
+.pdf-anchor-box { position: absolute; border: 2px solid var(--accent, #2f6f9f); background: rgba(47, 111, 159, .16); border-radius: 2px; pointer-events: none; }
 .pdf-fallback-notice { padding: 22px 18px; border-radius: 8px; border: 1px dashed var(--border); color: var(--muted); font-size: 12px; line-height: 1.7; text-align: center; }
 .theme-toggle { margin-left: 4px; }
 

@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=15 => {}
+        2..=16 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -93,6 +93,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 15 {
         migrate_media_kind(&tx)?;
+    }
+    if version < 16 {
+        migrate_page_geometry(&tx)?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     crate::podcast::seed(&tx)?;
@@ -220,6 +223,21 @@ impl SourceIdentity {
             Self::WebUrl { digest } => format!("{WEB_URL_PREFIX}{digest}"),
         }
     }
+}
+
+/// v15 → v16. Per-page glyph boxes, kept separately from the parsed text so an
+/// anchor can be computed later without re-reading the original.
+fn migrate_page_geometry(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS source_page_geometry(
+            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            page INTEGER NOT NULL,
+            geometry TEXT NOT NULL,
+            PRIMARY KEY(source_id,page)
+         );
+         UPDATE schema_meta SET version=16;",
+    )?;
+    Ok(())
 }
 
 /// v14 → v15. A public video can yield a timed caption track or only its
@@ -633,6 +651,39 @@ pub(crate) fn attach_source(db: &Connection, notebook_id: &str, source_id: &str)
     }
     Ok(())
 }
+/// Replaces the stored glyph boxes for a source. Each entry is the geometry of
+/// one page, keyed by its page number.
+pub fn replace_page_geometry(
+    db: &Connection,
+    source_id: &str,
+    pages: &[(i64, Value)],
+) -> Result<()> {
+    db.execute("DELETE FROM source_page_geometry WHERE source_id=?1", [source_id])?;
+    let mut statement = db.prepare(
+        "INSERT INTO source_page_geometry(source_id,page,geometry) VALUES(?1,?2,?3)",
+    )?;
+    for (number, geometry) in pages {
+        statement.execute(params![source_id, number, serde_json::to_string(geometry)?])?;
+    }
+    Ok(())
+}
+
+/// The stored glyph boxes of one page.
+pub fn page_geometry(
+    db: &Connection,
+    source_id: &str,
+    page: i64,
+) -> Result<Option<Value>> {
+    let raw: Option<String> = db
+        .query_row(
+            "SELECT geometry FROM source_page_geometry WHERE source_id=?1 AND page=?2",
+            params![source_id, page],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(raw.and_then(|value| serde_json::from_str::<Value>(&value).ok()))
+}
+
 pub(crate) fn insert_chunks(db: &Connection, chunks: Vec<retrieval::Chunk>) -> Result<()> {
     let mut statement = db.prepare("INSERT INTO chunks(id,source_id,content,page,ordinal,start_char,end_char,content_hash) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)")?;
     for c in chunks {

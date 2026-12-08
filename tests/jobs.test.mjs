@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
-import { mockProvider, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, removeV15MediaKind, startCore } from './fixtures.mjs'
+import { mockProvider, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, removeV15MediaKind, removeV16PageGeometry, startCore } from './fixtures.mjs'
 
 async function waitForJob(request, job) {
   for (let attempt = 0; attempt < 150; attempt++) {
@@ -232,7 +232,7 @@ test('v7 jobs reopen with their original IDs and no fabricated retry options', {
   await app.core.stop()
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} ${removeV15MediaKind}
+    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} ${removeV15MediaKind} ${removeV16PageGeometry}
       DROP TABLE source_imports;
       DROP TABLE source_import_settings;
       DROP TABLE jobs;

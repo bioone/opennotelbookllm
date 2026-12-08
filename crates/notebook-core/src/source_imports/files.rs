@@ -69,6 +69,10 @@ pub(super) struct FilePayload {
     error: Option<Failure>,
     #[serde(default)]
     transcribe: bool,
+    /// Glyph boxes per page number. Kept out of `Page` so the parsed-text path
+    /// is untouched, and a scanned page simply sends none.
+    #[serde(default)]
+    geometry: Option<std::collections::BTreeMap<i64, Value>>,
 }
 
 enum HandoffInput {
@@ -81,6 +85,7 @@ pub(super) async fn finish_file(
     Path(job): Path<String>,
     Json(input): Json<FilePayload>,
 ) -> Result<Json<Value>> {
+    let geometry = input.geometry.clone().unwrap_or_default();
     let payload = match (input.pages, input.error, input.transcribe) {
         (Some(pages), None, false) => HandoffInput::Pages(Ok(pages)),
         (None, Some(error), false) => HandoffInput::Pages(Err(ApiError::validation(error.message()))),
@@ -89,7 +94,7 @@ pub(super) async fn finish_file(
     };
     let (sender, receiver) = oneshot::channel();
     tokio::spawn(async move {
-        let _ = sender.send(handoff(&state, job, payload).await);
+        let _ = sender.send(handoff(&state, job, payload, geometry).await);
     });
     Ok(Json(
         receiver
@@ -98,7 +103,12 @@ pub(super) async fn finish_file(
     ))
 }
 
-async fn handoff(state: &AppState, job: String, input: HandoffInput) -> Result<Value> {
+async fn handoff(
+    state: &AppState,
+    job: String,
+    input: HandoffInput,
+    geometry: std::collections::BTreeMap<i64, Value>,
+) -> Result<Value> {
     let pending = job.clone();
     let directory = state.assets.clone();
     let (waiting, original) = state
@@ -177,7 +187,7 @@ async fn handoff(state: &AppState, job: String, input: HandoffInput) -> Result<V
         })
         .await?;
     if accepted && let Ok((models, pages)) = prepared {
-        launch(state, &receipt, &recipe.notebooks, &models, Some(pages));
+        launch(state, &receipt, &recipe.notebooks, &models, Some(pages), geometry);
     }
     Ok(receipt)
 }

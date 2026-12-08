@@ -1,12 +1,12 @@
 use crate::{
-    ApiError, AppState, Result, citation_resolve, egress, evidence, id, insights, note_origins,
+    ApiError, AppState, Result, anchors, citation_resolve, egress, evidence, id, insights, note_origins,
     now,
     optional_text,
     providers, required, retrieval, source_selection, store, transfer, transformations,
 };
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Path, Request, State},
+    extract::{DefaultBodyLimit, Path, Query, Request, State},
     http::StatusCode,
     middleware::{self, Next},
     response::Response,
@@ -75,6 +75,7 @@ pub fn router(state: AppState) -> Router {
             get(resolve_note_citation),
         )
         .route("/api/source-versions/{version_id}", get(source_version_detail))
+        .route("/api/sources/{id}/anchors", get(source_anchor))
         .route(
             "/api/egress-policy",
             get(egress_policy).patch(update_egress_policy),
@@ -708,6 +709,41 @@ async fn note_detail(State(state): State<AppState>, Path(id): Path<String>) -> R
         .db_read(move |db| store::note_detail(db, &id))
         .await
         .map(Json)
+}
+
+/// The in-page box of one occurrence of a phrase. The box is normalized to the
+/// page as shown, so a renderer can hit it at any scale.
+async fn source_anchor(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<Value>> {
+    let page: i64 = query
+        .get("page")
+        .and_then(|value| value.parse().ok())
+        .filter(|value| (1..=100_000).contains(value))
+        .ok_or_else(|| ApiError::validation("页码无效"))?;
+    let occurrence: usize = query
+        .get("occurrence")
+        .and_then(|value| value.parse().ok())
+        .filter(|value| *value < 10_000)
+        .unwrap_or(0);
+    let phrase = query
+        .get("phrase")
+        .cloned()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| ApiError::validation("请提供要定位的短语"))?;
+    Ok(Json(
+        state
+            .db_read(move |db| {
+                store::source(db, &id)?;
+                let geometry = store::page_geometry(db, &id, page)?
+                    .ok_or_else(|| ApiError::missing("该页没有可用的页内定位信息"))?;
+                let page = anchors::PageGeometry::from_json(page, &geometry)?;
+                Ok(serde_json::to_value(page.locate(&phrase, occurrence)?)?)
+            })
+            .await?,
+    ))
 }
 
 /// Where recorded audio may be sent. Readable so the UI can show the current

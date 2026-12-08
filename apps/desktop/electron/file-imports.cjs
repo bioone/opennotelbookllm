@@ -134,7 +134,14 @@ function createFileImports({ dataDir, pick, extract, request }) {
         payload = { transcribe: true }
       } else {
         const extracted = await extract(filename)
-        payload = { pages: extracted.pages ?? [{ page: null, text: extracted.content }] }
+        const pages = extracted.pages ?? [{ page: null, text: extracted.content }]
+        // Glyph boxes travel as their own page-numbered map, so the parsed-text
+        // shape the core already accepts is untouched.
+        const geometry = {}
+        for (const page of pages) {
+          if (page.geometry && page.page !== null && page.page !== undefined) geometry[String(page.page)] = page.geometry
+        }
+        payload = { pages: pages.map(page => ({ page: page.page, text: page.text })), geometry }
         if (Buffer.byteLength(JSON.stringify(payload)) > 32 * 1024 * 1024) payload = { error: 'too_large' }
       }
     } catch (error) { payload = { error: extractionError(error, filename) } }

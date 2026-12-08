@@ -3,6 +3,7 @@
 const ID = '[A-Za-z0-9:_-]{1,160}'
 const SOURCE_ID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
 const SOURCE_FILTERS = new Set(['q', 'kind', 'notebook_id', 'limit', 'offset'])
+const ANCHOR_FILTERS = new Set(['page', 'phrase', 'occurrence'])
 const SOURCE_CHAT = `/api/notebooks/${ID}/sources/${ID}/chat/sessions`
 const rules = [
   ['GET', '^/api/(?:health|notebooks|providers|sources|transformations|source-imports|source-import-settings)$'],
@@ -43,6 +44,15 @@ const rules = [
   ['GET', `^/api/notebooks/${ID}/notes/${ID}/citations/[0-9]{1,6}/resolve$`],
   // Reading one immutable parse of a source.
   ['GET', `^/api/source-versions/${ID}$`],
+  // The in-page box of one occurrence of a phrase.
+  ['GET', `^/api/sources/${ID}/anchors$`],
+  // Where recorded audio may be sent.
+  ['GET', '^/api/egress-policy$'],
+  ['PATCH', '^/api/egress-policy$'],
+  // Exactly the one GET that replays the identity check behind a citation.
+  ['GET', `^/api/notebooks/${ID}/notes/${ID}/citations/[0-9]{1,6}/resolve$`],
+  // Reading one immutable parse of a source.
+  ['GET', `^/api/source-versions/${ID}$`],
   // Where recorded audio may be sent.
   ['GET', '^/api/egress-policy$'],
   ['PATCH', '^/api/egress-policy$'],
@@ -56,17 +66,22 @@ const rules = [
 function validateRequest(method, path, body) {
   if (typeof method !== 'string' || typeof path !== 'string') throw new Error('不允许的应用请求。')
   const listQuery = method === 'GET' && path.startsWith('/api/sources?')
-  const route = listQuery ? '/api/sources' : path
+  // The anchor lookup carries its phrase as a query, so it gets the same bounded
+  // treatment as the source list rather than an open query string.
+  const anchorBase = /^\/api\/sources\/[A-Za-z0-9:_-]{1,160}\/anchors$/
+  const anchorQuery = method === 'GET' && !listQuery && path.includes('?') && anchorBase.test(path.split('?')[0])
+  const route = listQuery ? '/api/sources' : anchorQuery ? path.split('?')[0] : path
   if (!rules.some(([m, r]) => m === method && r.test(route))) {
     throw new Error('不允许的应用请求。')
   }
-  if (/[\x00-\x20%?#]/.test(route) || route.includes('..')) throw new Error('请求路径无效。')
-  if (listQuery) {
+  if (!anchorQuery && (/[\x00-\x20%?#]/.test(route) || route.includes('..'))) throw new Error('请求路径无效。')
+  if (listQuery || anchorQuery) {
     const query = path.slice(route.length + 1)
-    if (query.length > 4096 || /[^A-Za-z0-9%+&=_.~*-]|%(?![a-fA-F0-9]{2})/.test(query)) throw new Error('资料筛选参数无效。')
+    if (query.length > 4096 || /[^A-Za-z0-9%+&=_.~*-]|%(?![a-fA-F0-9]{2})/.test(query)) throw new Error('请求参数无效。')
+    const allowed = listQuery ? SOURCE_FILTERS : ANCHOR_FILTERS
     const seen = new Set()
     for (const [key] of new URLSearchParams(query)) {
-      if (!SOURCE_FILTERS.has(key) || seen.has(key)) throw new Error('资料筛选参数无效。')
+      if (!allowed.has(key) || seen.has(key)) throw new Error('请求参数无效。')
       seen.add(key)
     }
   }

@@ -7,6 +7,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright'
 import { root, binary, startCore } from './fixtures.mjs'
 
@@ -245,6 +246,74 @@ try {
   assert.equal(await page.locator('.app-shell').count(), 1, 'the app shell must survive closing a reader')
   console.log('PASS same-text PDFs open to their own originals; bars are 64 and 224 PDF points wide')
 
+// T04-A. The highlight is a fraction of the drawn page, so it must land in the
+// same relative place before and after zoom.
+await (async () => {
+  const fixture = 'rotated-two-words.pdf'
+  await mkdir(selected, { recursive: true })
+  await writeFile(path.join(selected, fixture), await readFile(path.join(root, 'agent-handoff/fixtures', fixture)))
+  const importDialog = await submit(page, [fixture])
+  // The dialog totals every receipt in the workspace, so wait on this one item.
+  for (let attempts = 0; attempts < 200; attempts++) {
+    const receipts = await request(page, 'GET', '/api/source-imports')
+    const mine = receipts.find(item => item.label === fixture)
+    if (mine && ['completed', 'failed'].includes(mine.status)) {
+      assert.equal(mine.status, 'completed', mine.error)
+      break
+    }
+    await delay(50)
+  }
+  // The dialog may already have closed itself once every item settled.
+  const closeButton = importDialog.getByRole('button', { name: '关闭', exact: true })
+  if (await closeButton.count()) await closeButton.click()
+  await importDialog.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {})
+  const source = (await request(page, 'GET', `/api/notebooks/${notebook.id}/workspace`)).sources
+    .find(item => item.title === fixture)
+  assert.ok(source, 'the rotated fixture was not imported')
+
+  const stale = page.getByRole('button', { name: '关闭窗口' })
+  if (await stale.count()) await stale.first().click()
+  await page.locator('.source-open').filter({ hasText: fixture }).first().click()
+  const reader = page.getByRole('dialog')
+  await reader.getByRole('button', { name: 'PDF 页面' }).click()
+  await reader.locator('.pdf-page-canvas').waitFor({ timeout: 20_000 })
+
+  // Locate the SECOND occurrence through the real reader affordance.
+  await reader.getByLabel('页内定位短语').fill('signal')
+  await reader.getByLabel('第几次出现').fill('1')
+  await reader.getByRole('button', { name: '定位', exact: true }).click()
+  const box = reader.getByTestId('pdf-anchor')
+  await box.waitFor({ timeout: 20_000 })
+
+  const measure = async () => {
+    const pageBox = await reader.locator('.pdf-page-canvas').boundingBox()
+    const anchorBox = await box.boundingBox()
+    return {
+      pageWidth: pageBox.width,
+      ratioX: (anchorBox.x - pageBox.x) / pageBox.width,
+      ratioY: (anchorBox.y - pageBox.y) / pageBox.height,
+      ratioW: anchorBox.width / pageBox.width,
+    }
+  }
+  const before = await measure()
+  // The page must really grow, otherwise the assertion proves nothing.
+  await reader.getByRole('button', { name: '放大页面' }).click()
+  await reader.getByRole('button', { name: '放大页面' }).click()
+  await page.waitForFunction(() => !document.querySelector('.pdf-zoom-group .spin'), undefined, { timeout: 20_000 })
+  const after = await measure()
+  assert.ok(after.pageWidth > before.pageWidth, `zoom did not grow the page: ${before.pageWidth} -> ${after.pageWidth}`)
+  // The box stays on the same spot of the page, not the same pixels.
+  for (const key of ['ratioX', 'ratioY', 'ratioW']) {
+    assert.ok(Math.abs(after[key] - before[key]) < 0.02, `${key} moved: ${before[key]} -> ${after[key]}`)
+  }
+  // A phrase that is not on the page reports an error rather than drawing a box.
+  await reader.getByLabel('页内定位短语').fill('absent')
+  await reader.getByRole('button', { name: '定位', exact: true }).click()
+  await reader.getByTestId('anchor-error').waitFor({ timeout: 20_000 })
+  assert.equal(await box.count(), 0, 'a failed lookup must not leave a box on the page')
+  await reader.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  console.log(`PASS rotated page anchors occurrence 1 and the box stays put through zoom (${before.pageWidth}px -> ${after.pageWidth}px)`)
+})()
   console.log(`PASS ${cases.length} document extensions, ${failures.length} failed items, restart, backup/restore, and original lifecycle`)
 } finally {
   try { if (app) await close() } finally {
