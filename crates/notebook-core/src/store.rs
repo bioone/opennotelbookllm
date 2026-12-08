@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=14 => {}
+        2..=15 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -90,6 +90,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 14 {
         migrate_source_versions(&tx)?;
+    }
+    if version < 15 {
+        migrate_media_kind(&tx)?;
     }
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
     crate::podcast::seed(&tx)?;
@@ -217,6 +220,19 @@ impl SourceIdentity {
             Self::WebUrl { digest } => format!("{WEB_URL_PREFIX}{digest}"),
         }
     }
+}
+
+/// v14 → v15. A public video can yield a timed caption track or only its
+/// description. The reader has to say which, and only a caption track may offer
+/// per-sentence time jumping, so the distinction is stored rather than inferred
+/// from the text.
+fn migrate_media_kind(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "ALTER TABLE sources ADD COLUMN media_kind TEXT;
+         ALTER TABLE sources ADD COLUMN media_cues TEXT;
+         UPDATE schema_meta SET version=15;",
+    )?;
+    Ok(())
 }
 
 /// v13 → v14. Every parse of a source becomes an immutable version, so a
@@ -464,8 +480,15 @@ pub fn touch(db: &Connection, notebook_id: &str) -> Result<()> {
 }
 pub(crate) fn source_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
-        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?,"updated_at":row.get::<_,String>(9)?,"topics":source_json(row,10)?,"notebook_ids":source_json(row,11)?,"final_url":row.get::<_,Option<String>>(12)?}),
+        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?,"updated_at":row.get::<_,String>(9)?,"topics":source_json(row,10)?,"notebook_ids":source_json(row,11)?,"final_url":row.get::<_,Option<String>>(12)?,
+            "media_kind":row.get::<_,Option<String>>(13)?,"media_cues":source_json_or_null(row,14)?}),
     )
+}
+fn source_json_or_null(row: &Row<'_>, column: usize) -> rusqlite::Result<Value> {
+    let raw: Option<String> = row.get(column)?;
+    Ok(raw
+        .and_then(|value| serde_json::from_str::<Value>(&value).ok())
+        .unwrap_or(Value::Null))
 }
 fn source_json(row: &Row<'_>, column: usize) -> rusqlite::Result<Value> {
     serde_json::from_str(&row.get::<_, String>(column)?).map_err(|error| {
@@ -481,7 +504,7 @@ pub(crate) const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.statu
     (SELECT COUNT(*) FROM source_insights WHERE source_id=s.id),
     s.updated_at,s.topics,
     (SELECT json_group_array(notebook_id) FROM (SELECT notebook_id FROM notebook_sources WHERE source_id=s.id ORDER BY notebook_id)),
-    s.final_url
+    s.final_url,s.media_kind,s.media_cues
     FROM sources s";
 pub fn source(db: &Connection, source_id: &str) -> Result<Value> {
     db.query_row(

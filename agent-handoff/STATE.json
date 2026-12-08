@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-07",
-  "current_ticket": "T05-A",
-  "next_action": "T02-A 已验收并推送。下一张按 QUEUE 为 T05-A（媒体来源）：为公开视频导入新增“字幕/简介”来源标记，回放有字幕和只有描述的两个响应，阅读器必须明确显示各自类型；简介结果不能提供逐句时间跳转。注意 notebook-subtitles crate 已存在并支持 vtt/srt，T05-A 需在其上区分字幕与简介两种来源类型。",
+  "current_ticket": "T04-A",
+  "next_action": "T05-A 已验收并推送。下一张按 QUEUE 为 T04-A（文档锚点）：文档段落/页内坐标与引用的精确落点。注意 T08-B 的 resolve 已把 locator 标为 exact=false，页内精确高亮由 T04 提供后再放开；SQLite 版本已到 v15（v11 identity_key、v12 note_origins、v13 final_url、v14 source_versions、v15 media_kind/media_cues）。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -101,6 +101,18 @@
     },
     {
       "id": "T05-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": [],
+      "checks": [
+        "crates/notebook-core/src/providers.rs",
+        "tests/source-library.test.mjs",
+        "tests/ui-smoke.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T04-A",
       "status": "ready",
       "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": []
@@ -423,6 +435,24 @@
       "status": "passed",
       "assertion": "Rust 0 failed；typecheck 0；integration 139/139；desktop 18/18；UI 39 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T05-A",
+      "command": "cargo test --locked -p open-notebook-core --lib media_tests && node --test --test-name-pattern=\"T05-A\" tests/source-library.test.mjs && env -u ELECTRON_RUN_AS_NODE node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5 个回放用例 + 1 个集成用例 + 1 个 UI 步骤全部通过。回放有字幕轨的响应得到 caption 与两条带时间点的字幕；回放只有简介的响应得到 description 且无任何时间点；字幕轨存在但无可用字幕时回退为 description（不谎报有跳转）；既无字幕又无简介时不产出。阅读器分别显示「视频字幕」「视频简介」，caption 提供 2 个逐句跳转按钮，description 跳转按钮数为 0 并明确说明原因。",
+      "evidence": "crates/notebook-core/src/providers.rs, tests/source-library.test.mjs, tests/ui-smoke.mjs"
+    },
+    {
+      "ticket": "T05-A",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 0 failed；typecheck 0；integration 140/140；desktop 18/18；UI 40 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
+      "evidence": "本机运行输出"
     }
   ],
   "checkpoint": {
@@ -448,7 +478,9 @@
       "crates/notebook-core/src/jobs.rs",
       "crates/notebook-core/src/citation_resolve.rs",
       "crates/notebook-core/src/egress.rs",
-      "crates/notebook-core/src/providers.rs"
+      "crates/notebook-core/src/providers.rs",
+      "apps/desktop/src/App.tsx",
+      "apps/desktop/src/types.ts"
     ],
     "test_files_changed": [
       "crates/notebook-core/tests/source_identity.rs",
@@ -539,7 +571,13 @@
       "providers::transcribe_audio 在构造任何请求之前先做检查；local_only 下的远程目的地返回类型化错误且零请求。",
       "新增 GET/PATCH /api/egress-policy 与白名单条目。"
     ],
-    "tooling_lesson": "本次曾因用 Python 文本模式改写 providers.rs 与 tests/source-imports.test.mjs 而把纯 LF 行尾翻转为 CRLF，diff 从 152 行膨胀到 1833 行，并导致后续基于精确文本的补丁失配、误删守卫代码。已恢复并改用 newline=\"\" 读写；提交前应检查 git diff --stat 是否与实际改动量相符。"
+    "tooling_lesson": "本次曾因用 Python 文本模式改写 providers.rs 与 tests/source-imports.test.mjs 而把纯 LF 行尾翻转为 CRLF，diff 从 152 行膨胀到 1833 行，并导致后续基于精确文本的补丁失配、误删守卫代码。已恢复并改用 newline=\"\" 读写；提交前应检查 git diff --stat 是否与实际改动量相符。 本次又发现三个文件出现混合行尾（cat >> 追加用了 LF）。已按 HEAD 约定归一化：App.tsx 与 ui-smoke.mjs 在 HEAD 中全为 CRLF，故整体归一；source-library.test.mjs 在 HEAD 中本就混合，只归一我追加的块，不改动未触碰的行以免制造无关 diff。",
+    "t05a_what_changed": [
+      "YouTube 提取改为纯函数 youtube_content(player, caption_bytes)，产出 MediaKind::{Caption,Description} 与字幕时间点；choose_caption_track 抽出为可单测的选择规则（中文优先，其次英文，再其次第一条）。",
+      "SQLite v14→v15 新增 sources.media_kind 与 sources.media_cues，详情一并暴露。",
+      "阅读器显示「视频字幕」/「视频简介」；只有存在真实时间点时才渲染逐句跳转，简介明确说明不能跳转。",
+      "空字幕轨回退为 description，不谎报有跳转——否则会承诺不存在的时间点。"
+    ]
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"
 }

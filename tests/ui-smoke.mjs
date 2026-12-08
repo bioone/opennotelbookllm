@@ -4,6 +4,7 @@ import { mkdtemp, readFile, writeFile, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
 import { startCore, mockProvider, root, binary } from './fixtures.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
 import { exerciseCancelledNoteRead, exerciseLibrarySearch, exerciseRankingChange } from './ui-library-search.mjs'
@@ -365,6 +366,56 @@ try {
     await noteHit.getByText('笔记', { exact: true }).waitFor()
     await noteHit.click({ timeout: 5_000 })
     await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  })
+  await step('T05-A: the reader names a caption track and a description, and only a caption offers jumps', async () => {
+    // Two media sources prepared through the API, then read through the real reader.
+    const prepared = await page.evaluate(async () => {
+      const books = await window.notebook.request('GET', '/api/notebooks')
+      const book = books[0]
+      const made = []
+      for (const [kind, url] of [['caption', 'https://example.org/with-captions'], ['description', 'https://example.org/only-description']]) {
+        const source = await window.notebook.request('POST', '/api/sources', {
+          notebook_id: book.id, title: `视频 ${kind}`, kind: 'web', url, content: '正文。',
+        })
+        made.push({ id: source.id, kind })
+      }
+      return { book: book.id, made }
+    })
+    // The cues are set through the core's own store so the reader sees real timings.
+    const db = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
+    try {
+      const caption = prepared.made.find(item => item.kind === 'caption')
+      db.prepare('UPDATE sources SET media_kind=?, media_cues=? WHERE id=?').run(
+        'caption',
+        JSON.stringify([{ start_ms: 1000, end_ms: 3000, text: '第一句。' }, { start_ms: 4000, end_ms: 6000, text: '第二句。' }]),
+        caption.id,
+      )
+      const description = prepared.made.find(item => item.kind === 'description')
+      db.prepare('UPDATE sources SET media_kind=?, media_cues=? WHERE id=?').run('description', null, description.id)
+    } finally { db.close() }
+    await page.reload()
+    page = await app.firstWindow()
+    page.setDefaultTimeout(15000)
+    await page.getByRole('heading', { name: /抗体设计/ }).or(page.getByRole('button', { name: '创建第一本笔记本' })).first().waitFor()
+
+    for (const [kind, label] of [['caption', '视频字幕'], ['description', '视频简介']]) {
+      const item = prepared.made.find(entry => entry.kind === kind)
+      await page.locator('.source-open').filter({ hasText: `视频 ${kind}` }).first().click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByTestId('media-kind').waitFor()
+      assert.equal(await dialog.getByTestId('media-kind').innerText(), label)
+      if (kind === 'caption') {
+        // Real timings, so a per-sentence jump is offered.
+        assert.equal(await dialog.getByTestId('media-cue').count(), 2)
+        assert.equal(await dialog.getByTestId('media-no-jump').count(), 0)
+      } else {
+        // No timings, so no jump affordance may exist at all.
+        assert.equal(await dialog.getByTestId('media-cue').count(), 0)
+        await dialog.getByTestId('media-no-jump').waitFor()
+      }
+      await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+      assert.equal(item.kind, kind)
+    }
   })
   await step('Searches actual notebook content and returns a source fragment',async()=>{
     await page.getByRole('button',{name:'搜索资料',exact:true}).last().click()

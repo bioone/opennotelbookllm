@@ -284,6 +284,7 @@ async fn create_source(
     }
     let mut url = optional_text(&body, "url", 8192)?;
     let mut final_url: Option<String> = None;
+    let mut media: Option<(Option<providers::MediaKind>, Vec<notebook_subtitles::Cue>)> = None;
     let pages = if body.get("pages").is_some() {
         let pages: Vec<store::Page> = serde_json::from_value(body["pages"].clone())
             .map_err(|_| ApiError::validation("pages 必须是包含 page 与 text 的列表"))?;
@@ -300,12 +301,16 @@ async fn create_source(
         let url_value = url
             .as_deref()
             .ok_or_else(|| ApiError::validation("请输入网页 URL"))?;
-        let (text, landed) = providers::fetch_web(url_value).await?;
+        let fetched = providers::fetch_web_source(url_value).await?;
         // `url` keeps the address the user asked for, because that is the
         // provenance a refresh replays and the identity a second import matches.
         // Where the fetch actually landed is review information, not identity.
-        final_url = Some(landed);
-        vec![store::Page { page: None, text }]
+        final_url = Some(fetched.url.clone());
+        media = Some((fetched.media_kind, fetched.cues));
+        vec![store::Page {
+            page: None,
+            text: fetched.text,
+        }]
     } else {
         return Err(ApiError::validation("请提供资料正文或 PDF 页面文本"));
     };
@@ -331,11 +336,41 @@ async fn create_source(
                     url.clone(),
                     identity,
                 )?;
+                let source_id = source["id"].as_str().unwrap_or_default();
                 if let Some(address) = final_url.as_deref() {
-                    let source_id = source["id"].as_str().unwrap_or_default();
                     tx.execute(
                         "UPDATE sources SET final_url=?1 WHERE id=?2",
                         rusqlite::params![address, source_id],
+                    )?;
+                }
+                // A video's caption/description distinction must survive so the
+                // reader can say which one it is, and only a caption track may
+                // offer per-sentence time jumping.
+                if let Some((kind, cues)) = media.as_ref() {
+                    tx.execute(
+                        "UPDATE sources SET media_kind=?1,media_cues=?2 WHERE id=?3",
+                        rusqlite::params![
+                            kind.map(|value| value.as_str()),
+                            if cues.is_empty() {
+                                None
+                            } else {
+                                Some(
+                                    serde_json::to_string(
+                                        &cues
+                                            .iter()
+                                            .map(|cue| {
+                                                serde_json::json!({
+                                                    "start_ms": cue.start_ms,
+                                                    "end_ms": cue.end_ms,
+                                                    "text": cue.text,
+                                                })
+                                            })
+                                            .collect::<Vec<_>>(),
+                                    )?,
+                                )
+                            },
+                            source_id
+                        ],
                     )?;
                 }
                 let _ = created;

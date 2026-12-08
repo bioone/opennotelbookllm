@@ -772,6 +772,116 @@ pub(crate) struct WebContent {
     pub text: String,
     pub url: String,
     pub title: Option<String>,
+    /// What this address actually yielded. A page is neither, so it stays `None`.
+    pub media_kind: Option<MediaKind>,
+    /// Per-sentence timings. Only a caption track has them, which is exactly why
+    /// a description must never offer time jumping.
+    pub cues: Vec<notebook_subtitles::Cue>,
+}
+
+/// A public video can yield a timed caption track or only its description. The
+/// two must stay distinguishable all the way to the reader.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MediaKind {
+    Caption,
+    Description,
+}
+
+impl MediaKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Caption => "caption",
+            Self::Description => "description",
+        }
+    }
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "caption" => Some(Self::Caption),
+            "description" => Some(Self::Description),
+            _ => None,
+        }
+    }
+}
+
+/// The caption track this video offers, chosen the same way for every caller.
+pub(crate) fn choose_caption_track(player: &Value) -> Option<String> {
+    let tracks = player["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"].as_array()?;
+    if tracks.is_empty() {
+        return None;
+    }
+    let chosen = tracks
+        .iter()
+        .find(|t| t["languageCode"].as_str().is_some_and(|l| l.starts_with("zh")))
+        .or_else(|| {
+            tracks
+                .iter()
+                .find(|t| t["languageCode"].as_str().is_some_and(|l| l.starts_with("en")))
+        })
+        .or_else(|| tracks.first())?;
+    let base_url = chosen["baseUrl"].as_str()?;
+    Some(if base_url.contains("fmt=") {
+        base_url.to_owned()
+    } else if base_url.contains('?') {
+        format!("{base_url}&fmt=vtt")
+    } else {
+        format!("{base_url}?fmt=vtt")
+    })
+}
+
+/// Pure: decides what a video yields from its player response and, when a track
+/// was found and fetched, the caption bytes. Keeping this free of I/O is what
+/// lets a recorded response be replayed in a test.
+pub(crate) fn youtube_content(
+    player: &Value,
+    caption_bytes: Option<&[u8]>,
+) -> Option<(String, Option<String>, MediaKind, Vec<notebook_subtitles::Cue>)> {
+    let title = player["videoDetails"]["title"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    if let Some(bytes) = caption_bytes {
+        if let Ok(parsed) = notebook_subtitles::parse(bytes) {
+            let text = parsed
+                .cues
+                .iter()
+                .map(|cue| {
+                    let s = cue.start_ms / 1000;
+                    format!("[{:02}:{:02}] {}", s / 60, s % 60, cue.text)
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            if !text.trim().is_empty() {
+                return Some((text, title, MediaKind::Caption, parsed.cues));
+            }
+        }
+        // Some tracks are served as XML rather than WebVTT.
+        let fragment = scraper::Html::parse_fragment(&String::from_utf8_lossy(bytes));
+        let selector = scraper::Selector::parse("text").expect("static");
+        let lines = fragment
+            .select(&selector)
+            .map(|node| node.text().collect::<String>().trim().to_owned())
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        if !lines.trim().is_empty() {
+            // No timings survive this path, so it is a transcript without jumps.
+            return Some((lines, title, MediaKind::Caption, Vec::new()));
+        }
+    }
+    let description = player["videoDetails"]["shortDescription"]
+        .as_str()
+        .unwrap_or_default()
+        .trim();
+    if description.is_empty() {
+        return None;
+    }
+    Some((
+        description.to_owned(),
+        title,
+        MediaKind::Description,
+        Vec::new(),
+    ))
 }
 
 pub(crate) fn validate_web_url(url: &Url) -> Result<()> {
@@ -993,78 +1103,24 @@ pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
     }
     let raw = decode_web_bytes(&bytes, &content_type);
     if is_youtube_url(&url) && let Some(player) = extract_youtube_player_json(&raw) {
-        let video_title = player["videoDetails"]["title"]
-            .as_str()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned);
-        let description = player["videoDetails"]["shortDescription"]
-            .as_str()
-            .unwrap_or_default()
-            .trim();
-        if let Some(tracks) = player["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"].as_array()
-            && !tracks.is_empty()
+        // Fetch the caption track only when the response offers one, then let the
+        // pure extraction decide what this video actually yields.
+        let caption_bytes = match choose_caption_track(&player) {
+            Some(track_url) => fetch_public_bytes(&track_url, 4 * 1024 * 1024)
+                .await
+                .ok()
+                .map(|(bytes, _, _)| bytes),
+            None => None,
+        };
+        if let Some((text, title, kind, cues)) =
+            youtube_content(&player, caption_bytes.as_deref())
         {
-            let chosen = tracks
-                .iter()
-                .find(|t| t["languageCode"].as_str().is_some_and(|l| l.starts_with("zh")))
-                .or_else(|| {
-                    tracks
-                        .iter()
-                        .find(|t| t["languageCode"].as_str().is_some_and(|l| l.starts_with("en")))
-                })
-                .or_else(|| tracks.first());
-            if let Some(base_url) = chosen.and_then(|t| t["baseUrl"].as_str()) {
-                let vtt_url = if base_url.contains("fmt=") {
-                    base_url.to_owned()
-                } else if base_url.contains('?') {
-                    format!("{base_url}&fmt=vtt")
-                } else {
-                    format!("{base_url}?fmt=vtt")
-                };
-                if let Ok((cap_bytes, _, _)) = fetch_public_bytes(&vtt_url, 4 * 1024 * 1024).await {
-                    if let Ok(parsed) = notebook_subtitles::parse(&cap_bytes) {
-                        let transcript = parsed
-                            .cues
-                            .iter()
-                            .map(|cue| {
-                                let s = cue.start_ms / 1000;
-                                format!("[{:02}:{:02}] {}", s / 60, s % 60, cue.text)
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        if !transcript.trim().is_empty() {
-                            return Ok(WebContent {
-                                text: transcript,
-                                url: url.to_string(),
-                                title: video_title,
-                            });
-                        }
-                    } else {
-                        let xml_html = scraper::Html::parse_fragment(&String::from_utf8_lossy(&cap_bytes));
-                        let text_sel = scraper::Selector::parse("text").expect("static");
-                        let lines = xml_html
-                            .select(&text_sel)
-                            .map(|n| n.text().collect::<String>().trim().to_owned())
-                            .filter(|s| !s.is_empty())
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        if !lines.trim().is_empty() {
-                            return Ok(WebContent {
-                                text: lines,
-                                url: url.to_string(),
-                                title: video_title,
-                            });
-                        }
-                    }
-                }
-            }
-        }
-        if !description.is_empty() {
             return Ok(WebContent {
-                text: description.to_owned(),
+                text,
                 url: url.to_string(),
-                title: video_title,
+                title,
+                media_kind: Some(kind),
+                cues,
             });
         }
     }
@@ -1096,6 +1152,8 @@ pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
         text,
         url: url.to_string(),
         title,
+        media_kind: None,
+        cues: Vec::new(),
     })
 }
 
@@ -1165,5 +1223,77 @@ mod snapshot_tests {
         assert_eq!(new["base_url"], "http://127.0.0.1:1/v1");
         assert_eq!(new.secret, "new-key-for-test");
         server.abort();
+    }
+}
+
+#[cfg(test)]
+mod media_tests {
+    use super::*;
+
+    fn player(captions: Option<&str>, description: &str) -> Value {
+        let mut captions_block = json!({"playerCaptionsTracklistRenderer": {"captionTracks": []}});
+        if let Some(track) = captions {
+            captions_block["playerCaptionsTracklistRenderer"]["captionTracks"] =
+                json!([{"languageCode": "zh", "baseUrl": track}]);
+        }
+        json!({
+            "videoDetails": {"title": "公开视频", "shortDescription": description},
+            "captions": captions_block,
+        })
+    }
+
+    const VTT: &[u8] = b"WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nfirst sentence\n\n00:00:04.000 --> 00:00:06.000\nsecond sentence\n";
+
+    #[test]
+    fn a_caption_track_yields_timed_cues() {
+        let (text, title, kind, cues) = youtube_content(&player(Some("https://example.org/c"), "ignored"), Some(VTT)).unwrap();
+        assert_eq!(kind, MediaKind::Caption);
+        assert_eq!(title.as_deref(), Some("公开视频"));
+        assert_eq!(cues.len(), 2);
+        assert_eq!(cues[0].start_ms, 1000);
+        assert_eq!(cues[1].text, "second sentence");
+        // The text keeps the timings so a reader can show them.
+        assert!(text.contains("[00:01] first sentence"));
+        assert!(text.contains("[00:04] second sentence"));
+    }
+
+    #[test]
+    fn a_video_with_only_a_description_yields_no_cues() {
+        let (text, title, kind, cues) = youtube_content(&player(None, "只有简介，没有字幕。"), None).unwrap();
+        assert_eq!(kind, MediaKind::Description);
+        assert_eq!(title.as_deref(), Some("公开视频"));
+        assert_eq!(text, "只有简介，没有字幕。");
+        // No timings, so nothing may offer per-sentence time jumping.
+        assert!(cues.is_empty());
+    }
+
+    #[test]
+    fn an_empty_caption_track_falls_back_to_the_description() {
+        // A track that exists but carries no usable cues must not be reported as
+        // a caption, because that would promise jumps that do not exist.
+        let (_, _, kind, cues) = youtube_content(&player(Some("https://example.org/c"), "简介正文。"), Some(b"WEBVTT\n\n")).unwrap();
+        assert_eq!(kind, MediaKind::Description);
+        assert!(cues.is_empty());
+    }
+
+    #[test]
+    fn a_video_with_neither_yields_nothing() {
+        assert!(youtube_content(&player(None, "   "), None).is_none());
+    }
+
+    #[test]
+    fn the_caption_track_choice_prefers_chinese_then_english() {
+        let mixed = json!({"captions": {"playerCaptionsTracklistRenderer": {"captionTracks": [
+            {"languageCode": "fr", "baseUrl": "https://example.org/fr"},
+            {"languageCode": "en", "baseUrl": "https://example.org/en"},
+            {"languageCode": "zh-Hans", "baseUrl": "https://example.org/zh"},
+        ]}}});
+        assert_eq!(choose_caption_track(&mixed).as_deref(), Some("https://example.org/zh?fmt=vtt"));
+        let no_chinese = json!({"captions": {"playerCaptionsTracklistRenderer": {"captionTracks": [
+            {"languageCode": "fr", "baseUrl": "https://example.org/fr"},
+            {"languageCode": "en", "baseUrl": "https://example.org/en"},
+        ]}}});
+        assert_eq!(choose_caption_track(&no_chinese).as_deref(), Some("https://example.org/en?fmt=vtt"));
+        assert!(choose_caption_track(&player(None, "x")).is_none());
     }
 }

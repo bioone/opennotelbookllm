@@ -882,13 +882,41 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, onClose, 
   const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'insights' | 'chat'>(initialInsightId ? 'insights' : 'chunks')
   const [chatOpened, setChatOpened] = useState(false)
   const [focusedInsight, setFocusedInsight] = useState(initialInsightId)
+  // Per-sentence time jumping exists only for a caption track that really has
+  // timings. A description must never offer it.
+  const [activeCue, setActiveCue] = useState<number | null>(null)
+  const cues = detail?.source.media_cues ?? []
+  const jumpToCue = (index: number) => {
+    setActiveCue(index)
+    const cue = cues[index]
+    if (!cue) return
+    const container = document.querySelector('.source-full-text')
+    if (!container) return
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+    let node: Node | null
+    while ((node = walker.nextNode())) {
+      if (node.textContent?.includes(cue.text)) {
+        ;(node.parentElement ?? container).scrollIntoView({ block: 'center' })
+        return
+      }
+    }
+  }
   const focusId = chunkId || citation?.chunk_id
   const initialPdfPage = citation?.page ?? detail?.chunks.find(c => c.id === focusId)?.page ?? 1
   useEffect(() => { let cancel = false; request<SourceDetail>('GET', `/api/sources/${sourceId}`).then(data => { if (!cancel) setDetail(data) }).catch(e => { if (!cancel) setError(errorMessage(e)) }); return () => { cancel = true } }, [sourceId])
   useEffect(() => { if (detail && focusId && view === 'chunks') document.getElementById(`reader-${focusId}`)?.scrollIntoView({ block: 'center' }) }, [detail, focusId, view])
   return <Modal title={detail?.source.title || '查看资料'} subtitle={detail ? `${sourceKind[detail.source.kind]} · ${detail.chunks.length} 个片段 · ${view === 'pdf' ? 'PDF 原版页面' : '提取文本'}` : '正在读取资料…'} onClose={onClose} wide><div className="source-reader">{error && <ErrorBox>{error}</ErrorBox>}{!detail && !error && <div className="reader-loading"><Spinner label="读取原文…" /></div>}{detail && <>
     {citation && <><SourceSnapshot citation={citation} />{!detail.chunks.some(c => c.id === citation.chunk_id && c.content_hash === citation.content_hash) && <p className="citation-warning">当前资料版本与引用快照不一致。以上保留的是回答生成时的证据。</p>}</>}
+    {cues.length > 0 && <div className="media-cues" data-testid="media-cues">
+      {cues.map((cue, index) => {
+        const total = Math.floor(cue.start_ms / 1000)
+        return <button key={`${cue.start_ms}-${index}`} data-testid="media-cue" className={activeCue === index ? 'active' : ''}
+          onClick={() => jumpToCue(index)}>{`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`}</button>
+      })}
+    </div>}
+    {detail.source.media_kind === 'description' && <p className="form-hint" data-testid="media-no-jump">这条视频没有字幕轨，正文来自视频简介，因此不能逐句跳转。</p>}
     <div className="reader-toolbar"><span>{view === 'insights' ? '资料洞见' : view === 'chat' ? '单资料对话' : view === 'pdf' ? 'PDF 原版阅读' : '原文内容'}</span><div className="segmented">
+      {detail.source.media_kind && <span className={`media-badge ${detail.source.media_kind}`} data-testid="media-kind">{detail.source.media_kind === 'caption' ? '视频字幕' : '视频简介'}</span>}
       {detail.source.kind === 'pdf' && <button aria-pressed={view === 'pdf'} className={view === 'pdf' ? 'active' : ''} onClick={() => setView('pdf')}>PDF 页面</button>}
       <button aria-pressed={view === 'chunks'} className={view === 'chunks' ? 'active' : ''} onClick={() => setView('chunks')}>分段</button>
       <button aria-pressed={view === 'full'} className={view === 'full' ? 'active' : ''} onClick={() => setView('full')}>全文</button>
