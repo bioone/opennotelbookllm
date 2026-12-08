@@ -26,7 +26,7 @@ flowchart TD
 | --- | --- | --- |
 | React | 资料选择、对话、笔记、引用阅读、模型配置表单、任务状态展示 | 直接访问业务数据库、任意 IPC、持久化 API key |
 | Electron 主进程 | 窗口、文件对话框、受限 IPC、Rust 进程生命周期、原件副本、密钥加密 | 检索排序、业务数据库、回答生成编排 |
-| Electron 文档进程 | PDF.js 文本层提取、UTF-8 文本读取、文件边界校验 | OCR、视觉版面模型、聊天 |
+| Electron 文档进程 | PDF.js 文本层提取、扫描页与本机 OCR、UTF-8 文本读取、文件边界校验 | 视觉版面模型、聊天 |
 | Rust | 数据持久化、资料去重与切块、范围校验、检索、上下文、模型调用、引用校验、任务与备份 | 浏览器 UI、原生系统文件选择 |
 | SQLite | 业务记录和向量数据持久化 | 对外独立数据库服务 |
 
@@ -59,12 +59,38 @@ Electron 启动 Rust 二进制，传入数据目录，并为这一运行实例�
 | `embeddings` / `record_embeddings` | 资料片段、笔记与洞见的向量、模型指纹与维度 |
 | `transformations` | 分析模板的名称、显示标题、描述、指令、默认勾选、模型连接 ID（无密钥） |
 | `jobs` / `source_imports` / `index_work` | 初次批量导入、网页刷新、资料洞见、语义索引、全库索引重建与 Ask 的持久化状态、收据与重试参数 |
+| `workflow_steps` / `job_events` / `notebook_digests` | 任务的步骤级回执与输入摘要、事件游标、可恢复标记；笔记本摘要任务的已发布结果 |
+| `source_versions` / `source_page_geometry` | 每次解析的不可变版本（含当时的片段快照）与逐页字形框；供历史引用回看和页内框定位 |
+| `source_cells` | 表格类资料的 sheet、坐标、原值、单位与真正的空单元格标记 |
+| `artifacts` / `artifact_revisions` / `artifact_evidence` | 结构化作品（报告、学习指南、常见问题）的稳定小节 ID、不可变版本链与逐条证据行 |
+| `research_runs` / `research_candidates` | 研究运行、录制的候选地址及其已读、已拒绝、已导入状态 |
+| `podcast_lines` / `podcast_playback` / `podcast_playback_events` | 播客逐句台词及其证据绑定；播放位置、暂停状态与插话事件序列 |
+| `slide_decks` / `slide_pages` / `slide_objects`；`video_renders` / `video_scenes` | 幻灯片逐对象（数值、单位、引文分开保存）与叙述视频的分场记录、片段哈希 |
+| `learning_decks` / `learning_cards` / `learning_card_revisions` / `learner_state` | 学习卡组的当前位置、卡定义版本与熟练度；熟练度与卡定义分开保存 |
+| `source_identity_backfill` 及 `sources.identity_key` | 资料原件身份的内部去重键与旧记录回填状态，与对外的 `content_hash` 分离 |
 
-所有对象使用应用自己的 ID，不继承上游 SurrealDB record ID。相同类型及相同页面内容的资料可以去重，并关联到另一本笔记本。
+所有对象使用应用自己的 ID，不继承上游 SurrealDB record ID。相同类型及相同页面内容的资料可以去重，并关联到另一本笔记本。v11 之后“同一份内容”按内部 `identity_key` 判定：带原件校验的 PDF 按原件字节、网页按规范化地址，纯文本仍按解析后的正文；对外的 `content_hash` 含义不变，仍是“类型 + 解析页面”。
 
 “移出资料”只删除当前笔记本的关联；删除笔记本也不会删除资料实体。在全局资料库中可筛选未关联资料并逐份确认删除。Rust 在同一事务中记录文件回收意图、解除全部关系并删除资料，然后只按该资料 ID 回收 `assets/` 内的应用副本；遇到不可访问的文件时保留待办，启动重试。此流程不清除原始输入路径，也不是安全擦除。
 
-SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 schema 为 v10，v1–v9 工作区启动时事务升级；旧消息、旧任务不会伪造范围记录或重试参数，旧模板、资料、链接和片段保留原有 ID。不兼容的新版本明确拒绝打开。
+SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 schema 为 **v25**，工作区启动时按顺序补跑 `v1–v24` 的迁移（[`store.rs`](../crates/notebook-core/src/store.rs) 的 `initialize` 逐条判断 `if version < N`）；v3 之前的两步写在 `store.rs` 内，v11–v16 是 `store.rs` 的本地函数，v17 起每一步都由所属模块自己的 `migrate()` 提供。旧消息、旧任务不会伪造范围记录或重试参数，旧模板、资料、链接和片段保留原有 ID。不兼容的新版本明确拒绝打开。
+
+| 版本 | 迁移 | 归属 |
+| --- | --- | --- |
+| 3–4 | `store::initialize` 内联步骤 | 资料洞见表、笔记本关联代次 |
+| 5–10 | `source_chat::migrate`、`transformations::migrate`、`source_library::migrate`、`jobs::migrate`、`source_imports::migrate`、`record_index::migrate` | 单资料对话、模板、资料库字段、任务收据、导入收据、记录向量 |
+| 11–16 | `migrate_identity_key`、`migrate_note_origins`、`migrate_web_provenance`、`migrate_source_versions`、`migrate_media_kind`、`migrate_page_geometry` | 原件身份、笔记来源、网页落地地址、资料版本、视频字幕/简介标记、页内字形框 |
+| 17 | `job_steps::migrate` | T10-A 持久任务步骤回执 |
+| 18 | `artifacts::migrate` | T09-A 版本化作品 |
+| 19 | `research_candidates::migrate` | T11-A 研究候选审阅 |
+| 20 | `store::migrate_source_cells` | T12-A 表格单元格 |
+| 21 | `podcast::migrate_lines` | T13-A 播客逐句台词 |
+| 22 | `slides::migrate` | T14-A 幻灯片 |
+| 23 | `video::migrate` | T15-A 分场视频 |
+| 24 | `learning::migrate` | T16-A 闪卡与学习进度 |
+| 25 | `podcast_playback::migrate` | T18-A 播客播放插话恢复 |
+
+`crates/notebook-core/src/` 下由此新增的模块是 `artifacts.rs`、`job_steps.rs`、`learning.rs`、`podcast_playback.rs`、`research_candidates.rs`、`slides.rs`、`video.rs`；每个模块自带 `migrate()` 和 `routes()`，[`api.rs`](../crates/notebook-core/src/api.rs) 只把它们的路由 `.merge()` 进来。上面这张表描述的是**迁移链的归属**，不等于每张票的父任务已完成——见第 10 节。
 
 来源：[`store.rs`](../crates/notebook-core/src/store.rs)、[`lib.rs`](../crates/notebook-core/src/lib.rs)。
 
@@ -74,11 +100,17 @@ SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 sc
 
 桌面文件导入通过原生对话框选择文件。PDF 在独立 Electron utility process 中使用 PDF.js 提取文本；传给 Rust 的结构包含真实 `page` 和该页 `text`。纯文本与网页的页码为空，不生成假的“第一页”。
 
-PDF.js 只读取已有文本层。没有文本层的扫描件、受密码保护而未解密的文件会报错。表格、双栏和公式可能丢失布局语义；当前未加入 OCR、图像理解或文档版面模型。
+PDF.js 只读取已有文本层；没有文本层的扫描页改走另一条本机 OCR 路径：扫描页先在本地渲染成 PNG，再用随包分发的 `eng` / `chi_sim` 语言数据识别，纯 PNG/JPEG 图片走同一条路径，两者都保留真实页号与原件。任务仍在本机完成，不把图像或识别结果发给任何模型；受密码保护而未解密的文件报错。输入限制是 PNG/JPEG、像素数与边长有上限，识别质量取决于扫描清晰度，未做准确率认证。表格、双栏和公式仍可能丢失布局语义，当前没有版面模型或图像理解。
 
 Electron 将选中的文件先复制到工作区 `import-staging/`，提取器只读取该份快照。Rust 在确认处理全部成功后安装新资料的 `assets/` 原件，再提交关联、原文、索引、洞见和成功收据。事务失败回收新装副本，重启核对暂存归属后回收孤立文件。原件无法安装时该份新资料不发布；去重保留已有共享原件。JSON 导出不携带暂存或原件字节。
 
-公开网页由 Rust 抓取和提取 HTML 正文；它不是具备登录态和 JavaScript 渲染的浏览器采集器。需要登录、付费或脚本执行的网页应使用文字导入等已有入口。
+公开网页由 Rust 抓取和提取 HTML 正文；它不是具备登录态和 JavaScript 渲染的浏览器采集器。需要登录、付费或脚本执行的网页应使用文字导入等已有入口。公开视频地址会单独记录它实际得到的东西：有字幕轨时的定时字幕（`media_kind='caption'`，附逐句时间轴），或只有简介时的正文（`media_kind='description'`）。阅读器必须明确显示是哪种，只有字幕轨才提供逐句跳转。
+
+### 音频与转写
+
+桌面文件导入额外接受 **WAV 与 MP3**（暂存副本上限 50 MiB）。音频在 Rust 内先做重采样等本地预处理，再调用默认连接的语音转写接口（OpenAI 兼容的 `/audio/transcriptions`，或 Google Gemini 的音频输入），结果落成一条没有页码的资料正文。**这条路径受外发策略约束**：`/api/egress-policy` 默认为 `local_only`，此时指向非回环地址的转写目标会在发出任何请求之前被拒绝，只有显式改为 `allow_remote` 才会外发。该策略**目前只守住了转写这一处**：对话、向量和语音合成通道不看这个设置，它们按所选连接的地址直接发送。视频文件本身不做转写。
+
+表格类资料（XLSX 等）在导入时另外提取测量单元格，保存 sheet、坐标、原值和单位，并区分“真正的空单元格”与缺失值。当前只用于单张表生成幻灯片和表格视图定位，不是通用电子表格计算引擎。
 
 ### 切块
 
@@ -140,15 +172,16 @@ content / content_hash
 
 ## 7. 模型协议和索引任务
 
-当前三个适配器是：
+当前四个适配器是：
 
-| 协议 | 对话接口 | embedding 接口 |
-| --- | --- | --- |
-| OpenAI 兼容 | `/chat/completions` | `/embeddings` |
-| Anthropic | `/messages` | 当前无 |
-| Ollama | `/api/chat` | `/api/embed` |
+| 协议 | 对话接口 | embedding 接口 | 语音 |
+| --- | --- | --- | --- |
+| OpenAI 兼容 | `/chat/completions` | `/embeddings` | `/audio/transcriptions` 转写；`/audio/speech` 合成 |
+| Anthropic | `/messages` | 当前无 | 无 |
+| Google Gemini | `:generateContent` / `:streamGenerateContent` | `:batchEmbedContents` | 音频输入转写 |
+| Ollama | `/api/chat` | `/api/embed` | 无 |
 
-它们不是对上游 Esperanto 20 多个 provider 的完整替代。当前也没有自动模型发现、按任务分别配置完整默认模型组、TTS / STT 适配或所有供应商专属参数。
+它们不是对上游 Esperanto 20 多个 provider 的完整替代，也不覆盖各供应商的专属参数。模型名称可以由连接自动发现，也仍可手工填写；任务级默认模型组只有一般默认连接、聊天连接选择、单模板与试运行覆盖，以及 Ask 的三阶段独立选择，不是上游 chat / tools / transformation / STT / TTS / large-context 的完整默认组。语音合成目前只走 OpenAI 兼容的 `/audio/speech`，因此只有这一类连接能生成播客音频。转写只在默认连接上执行，并按第 4 节的方式先判外发策略再发请求。
 
 embedding 工作保存 `queued / running / completed / failed / cancelled` 状态。向量批量生成后校验数量、维度和有效数值，成功才事务写入。任务开始时冻结模型配置和密钥快照，避免用户在任务中修改连接导致向量混用。
 
@@ -158,9 +191,9 @@ embedding 工作保存 `queued / running / completed / failed / cancelled` 状�
 
 ## 8. 原生备份与上游迁移
 
-JSON `format: "open-notebook-rs"` 可导入 v1–v6。需要主题、失去实时目标的原文引用或旧版单资料原文摘录时导出 v6；其余按已有功能使用 v2–v5。已移出的资料仅在仍存在的历史原文分块需要它时随包保留，不重新关联或附带洞见与资料会话。已删除或刷新掉的原文、洞见和笔记引用保留快照。没有范围记录的旧回合和导入回合仅展示，不重发给模型。
+JSON `format: "open-notebook-rs"` 可导入 **v1–v9**。需要主题、失去实时目标的原文引用或旧版单资料原文摘录时导出 v6；需要“PDF 原件只有快照”的标记时导出 v7，需要“笔记保存自哪条已提交回答”的来源记录时导出 v8，包含结构化作品时导出 v9。已移出的资料仅在仍存在的历史原文分块需要它时随包保留，不重新关联或附带洞见与资料会话。已删除或刷新掉的原文、洞见和笔记引用保留快照。没有范围记录的旧回合和导入回合仅展示，不重发给模型。
 
-导入在事务中完成，创建新的笔记本、笔记、笔记本会话和消息；资料按内容去重，引用依据原文与哈希映射。资料会话和洞见按稳定 ID 去重，同一 ID 内容冲突回滚而非覆盖共享记录。向量、模型选择、凭据、任务、全局模板和原始 PDF 文件字节不随包导出。
+导入在事务中完成，创建新的笔记本、笔记、笔记本会话和消息；资料按内容去重，引用依据原文与哈希映射。资料会话和洞见按稳定 ID 去重，同一 ID 内容冲突回滚而非覆盖共享记录。v8 的笔记来源、v9 的作品版本与证据行一并按原 ID 映射导入；低版本包携带这两类记录会被明确拒绝（“需要 v8 或更新备份”“仅可随 v9 或更新备份导入”），不会静默丢字段。向量、模型选择、凭据、任务、全局模板和原始 PDF 文件字节不随包导出。
 
 **已有受限的上游 REST 迁移路径，尚无上游数据库导入器。** 独立的 `scripts/import-upstream.mjs` 可以从正在运行的原版服务读取指定 notebook 的资料文本和笔记，详见[上游导入说明](import-from-open-notebook.md)。它不读取上游数据库或聊天 checkpoint，也不从无法获得布局映射的提取文本反推 PDF 页码。
 
@@ -178,19 +211,47 @@ Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分�
 
 上游 FastAPI、数据库和 LangGraph 应用架构需要重建，不能把工具对一个函数模块的 gate 扩大为全应用逐行为兼容。Rust Anything 的基准还包括跨语言转换开销；既不能代表纯 Rust 核心性能，也不能用于承诺整应用提速。
 
+## 10. 首批切片：已落地的产物及其边界
+
+本节覆盖十张已实现的票：v17–v25 的迁移对应其中的九张（T09-A–T16-A、T18-A），T17-A（论断评分器）与 T02-A（音频外发策略）不带迁移。它们都有真实代码和测试，但**每一张都只是对应父任务的第一个可验收切片**。下面只描述代码里已经成立的部分，并把已知边界写在同一个表里。
+
+| 能力 | 入口 | 代码里已经成立的部分 | 不应误解为 |
+| --- | --- | --- | --- |
+| 持久任务步骤回执 | `/api/jobs/center`、`/api/jobs/:id/steps`、`/api/jobs/:id/events`、`/api/jobs/:id/resume`、`/api/notebooks/:id/digest-job` | 确定性步骤的 `completed` 收据可跨重试链路按输入摘要复用；远程状态未知的步骤标为 `unknown_remote`，未经显式确认不会自动重放；`not_before` 的延后任务在进程内调度 | 通用工作流引擎，或对所有任务类型都能断点续跑 |
+| 版本化作品 | `/api/notebooks/:id/artifacts` 及其版本、小节、恢复、Markdown 往返路由 | 小节有稳定 ID，证据行按小节独立保存；改一节不会重写其它节；过期版本用 HTTP 409 拒绝覆盖 | 上游报告的等价实现，或对任意 Markdown 都能无损往返 |
+| 研究候选审阅 | `/api/notebooks/:id/research-runs` 及其候选、决定路由 | 候选来自**请求携带的录制载荷**，只有用户读过并批准的地址才会经现有网页资料身份入库，其余保持未导入 | 真实的联网检索。该模块没有任何出站网络调用 |
+| 表格单元格 | `/api/sources/:id/cells` | 保留 sheet、坐标、原值、单位，并区分空单元格与缺失 | 通用电子表格计算或公式引擎 |
+| 播客逐句台词 | 播客提纲路由下的台词阶段 | 每句台词绑定一条证据摘录；台词不合格时进入需修正状态且 TTS 请求数为 0 | 已完成的播客生产流水线 |
+| 幻灯片 | `/api/notebooks/:id/slides`、`/api/slides/:id`、对象编辑、`/api/slides/:id/pptx` | 数值、单位、引文是分开的对象；改单位不会改数值或另一页；导出 PPTX 的逐对象结构可被重新读回 | 通用演示文稿编辑器 |
+| 分场视频 | `/api/slides/:id/video`、`/api/videos/:id`、`/api/videos/:id/package`、`/api/videos/:id/scenes/:position` | 每场独立保存，替换一场只重建该场与最终封装；已重建/未改动可从片段哈希判断 | 可播放的视频。见下方说明 |
+| 学习卡片 | `/api/notebooks/:id/learning-decks`、`/api/learning-decks/:id`、卡片编辑、`/api/learning-cards/:id/revisions/:revision` | 熟练度与卡定义分开保存，改答案会产生新版本且旧版本仍可查 | 间隔重复算法或学习曲线 |
+| 播客播放插话 | `/api/notebooks/:id/podcasts/:episode_id/playback` 及其 interrupt / resume 路由 | 固定时间点插话后返回一条必须包含当前台词证据摘录的回答，恢复后位置不漂移；事件序列 `interrupt`、`answer`、`resume` 持久保存 | 真实音频播放器的流式打断，或对任意音频的通用实现 |
+
+**T15-A 的“视频”不是真视频。** [`video.rs`](../crates/notebook-core/src/video.rs) 手工拼装了一个具备 `ftyp` / `moov` / `mdat` 外形的容器，`moov` 里只有一个 `mvhd` 时间轴，`mdat` 装的是幻灯片文本与旁白拼成的文本样本，另外附一个自定义 `vttc` 盒装字幕。**没有画面轨，也没有音轨，任何真实播放器都放不了它。** `package` 接口返回的 `decodable: true` 来自该模块自己的 `decode_package`，它检查的是盒子结构、时长与字幕是否对应，不是解码器验证。应用内也只显示片段与成片哈希，不提供播放。片段哈希复用和“替换一场只重建一场”这两件事是真实的。
+
+**T11-A 没有真实搜索。** [`research_candidates.rs`](../crates/notebook-core/src/research_candidates.rs) 不发起任何网络请求：它校验录制编号、查询条数与结果数上限，把录制里的地址规范化、去重、按 `mode` 与 `budget` 截断，然后写候选行。批准并已经读过的候选才用录制到的正文走普通网页资料入库。所以“候选数 3、批准数 1、来源数 1”说明的是审阅流程，不是检索能力。
+
+**T17-A 的盲评门禁很薄。** 金标只有三条（支持、相反、信息不足各一），保留标注分歧后 `kappa` 为 0.5。它能证明评分器可重复、能输出逐条错判与混淆矩阵、并能拒绝改过原文哈希的输入，**不足以**作为发布级的论断支持门禁。
+
+**T02-A 只守住了音频转写一处。** [`egress.rs`](../crates/notebook-core/src/egress.rs) 的策略默认 `local_only`，判定只认回环地址；[`providers.rs`](../crates/notebook-core/src/providers.rs) 在构造转写请求之前先判后发。对话、embedding 与语音合成通道**不读这个设置**，仍按所选连接的地址发送。
+
+这十张票之外，T01–T24 其余父任务的完整 DoD 也都还没有关闭；上面的表只能说明“有一个可验收的切片存在”，不能用来宣称对应领域已经做完。
+
 ## 后续三个阶段
 
 下面是后续实施顺序，不是已经交付的能力，也不附未经估算的完成日期。
 
 ### 第一阶段：研究核心语义与桌面稳定性
 
-主线已完成笔记检索、显式上下文、引用、手动资料洞见、洞见文本检索和笔记本聊天资料上下文分级。后续：洞见向量检索、单资料对话、资料版本、孤立资料清理和任务恢复；各平台的安装、升级、签名仍单独验收。
+主线已完成笔记检索、显式上下文、引用、手动资料洞见、洞见文本检索和笔记本聊天资料上下文分级，并已补上其中几项后续：笔记与洞见的全库向量检索、单资料对话、资料不可变版本、孤立资料启动重试清理。任务恢复目前只有 T10-A 的步骤回执切片。各平台的安装、升级、签名仍单独验收。
 
 验收重点：同一套资料、笔记和会话能持久化、删除、重新关联、备份恢复；切换资料范围不串入旧证据；任务中断后状态可解释且可恢复；安装包真正包含正确平台的 Rust 核心。
 
 ### 第二阶段：文档理解与可评估的研究流程
 
 交付：文档解析适配器，包括 OCR、版面、表格及必要格式；音视频转写；流式回答和可取消生成；上游 Ask 类的查询规划、并行查证与汇总；模型上下文预算及可选 reranker。
+
+其中 OCR、表格单元格、音频转写、流式回答与取消生成、Ask 式的多步查证已经存在第 10 节列出的切片；视频转写、OCR 之外的版面理解、并行查证与 reranker 仍未交付，不能按本节标题视为完成。
 
 验收重点：用固定的中文、英文、多栏、扫描页和表格样本检查提取顺序与定位；用有标准证据的查询集评估检索召回、引用定位和结论支持；使用受控模型回复验证工作流，另行评估真实模型质量。性能结果记录机器、语料、索引大小和测量方法。
 
