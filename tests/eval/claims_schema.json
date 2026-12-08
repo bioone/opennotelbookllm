@@ -1,0 +1,15 @@
+{
+  "set_id": "claims-zh-v1",
+  "labels": ["supported", "contradicted", "insufficient"],
+  "judge_instructions": "只根据给出的原文判断论断。supported 表示原文直接支持该论断的数字和条件；contradicted 表示原文说出了相反的数字或条件；insufficient 表示原文没有足够信息。数字相同但温度、湿度或定义不同，判为 contradicted，并记为 wrong_condition。不要用原文以外的知识补全。",
+  "gold_item": {
+    "required": ["id", "source_id", "source_text", "source_sha256", "claim", "label", "annotators", "adjudication"],
+    "label_from": "adjudication.label",
+    "annotator": { "required": ["id", "label"] }
+  },
+  "submission_item": {
+    "required": ["id", "label"],
+    "optional": ["slots"],
+    "slots": "回答所断言的数值与条件。value 与原文相同、条件却落在 decoy_conditions 上，且标签为 supported 时，记 wrong_condition。"
+  }
+}

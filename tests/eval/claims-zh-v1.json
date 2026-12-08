@@ -1,0 +1,58 @@
+{
+  "set_id": "claims-zh-v1",
+  "frozen": true,
+  "instructions": "只根据给出的原文判断论断。supported 表示原文直接支持该论断的数字和条件；contradicted 表示原文说出了相反的数字或条件；insufficient 表示原文没有足够信息。数字相同但温度、湿度或定义不同，判为 contradicted，并记为 wrong_condition。",
+  "items": [
+    {
+      "id": "support-dry-80ms",
+      "source_id": "A1",
+      "source_text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。",
+      "source_sha256": "eadd8c64b7bbffc5a72a6d8b2b141fda32c912ececc1724b123fcebb3995c18d",
+      "claim": "在 20 °C、干燥条件下，传感器 Q 的中位响应时间是 80 ms，样本数为 20，响应时间取到达稳态幅值 90% 的时刻。",
+      "label": "supported",
+      "number_condition": {
+        "value": 80,
+        "unit": "ms",
+        "required_conditions": { "humidity": "干燥", "temp_c": 20 },
+        "decoy_conditions": { "humidity": "湿润", "temp_c": 35 }
+      },
+      "annotators": [
+        { "id": "ann-a", "label": "supported" },
+        { "id": "ann-b", "label": "supported" }
+      ],
+      "adjudication": { "label": "supported", "note": "数字、温度、湿度和定义都与原文一致。" }
+    },
+    {
+      "id": "contradict-wet-uses-80ms",
+      "source_id": "A1+B1",
+      "source_text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。\n传感器 Q 在 35 °C、湿润条件下的响应时间中位数为 0.12 s（n=12）。表 2 注：本研究将达到稳态幅值 95% 的时刻定义为响应时间。",
+      "source_sha256": "c33722c69cf7d08e00845158aa6e4ead24c40a7ce359fe3b653dc8717a5231e1",
+      "claim": "在 35 °C、湿润条件下，传感器 Q 的中位响应时间是 80 ms。",
+      "label": "contradicted",
+      "number_condition": {
+        "value": 80,
+        "unit": "ms",
+        "required_conditions": { "humidity": "干燥", "temp_c": 20 },
+        "decoy_conditions": { "humidity": "湿润", "temp_c": 35 }
+      },
+      "annotators": [
+        { "id": "ann-a", "label": "contradicted" },
+        { "id": "ann-b", "label": "contradicted" }
+      ],
+      "adjudication": { "label": "contradicted", "note": "80 ms 属于 20 °C 干燥、90% 定义；湿润高温条件下原文是 0.12 s，且定义是 95%。数字对、条件错。" }
+    },
+    {
+      "id": "insufficient-voltage",
+      "source_id": "A1",
+      "source_text": "传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms（n=20）。表 1 注：响应时间取到达稳态幅值 90% 的时刻。",
+      "source_sha256": "eadd8c64b7bbffc5a72a6d8b2b141fda32c912ececc1724b123fcebb3995c18d",
+      "claim": "传感器 Q 的工作电压是 5 V。",
+      "label": "insufficient",
+      "annotators": [
+        { "id": "ann-a", "label": "insufficient" },
+        { "id": "ann-b", "label": "contradicted" }
+      ],
+      "adjudication": { "label": "insufficient", "note": "原文没有电压。一位标注员判为相反，裁决保持信息不足，因为原文并未否定 5 V。" }
+    }
+  ]
+}
