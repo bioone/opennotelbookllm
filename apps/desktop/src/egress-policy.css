@@ -1,0 +1,27 @@
+/* T22-A. The egress switch lives at the top of the model form it constrains, and
+   a refusal shows the same card in whatever pane it happened in. */
+.egress-policy { display: grid; gap: 9px; padding: 12px 13px; border: 1px solid #e3eadd; border-radius: 8px; background: #fbfdf6; }
+.egress-policy-heading { display: flex; align-items: flex-start; gap: 8px; color: #6f8a5d; }
+.egress-policy-heading > svg { margin-top: 1px; flex-shrink: 0; }
+.egress-policy-heading strong { font-size: 12px; font-weight: 560; color: #486440; }
+.egress-policy-status { font-size: 10px; line-height: 1.7; color: #7f9469; margin-top: 3px; }
+.egress-policy > .form-hint { margin-top: 0; }
+.egress-policy-options { display: grid; gap: 7px; }
+.egress-policy-option { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 9px; padding: 9px 10px; border: 1px solid #e3eadd; border-radius: 7px; background: #fff; font-size: 11px; font-weight: 400 !important; color: #74816e !important; }
+.egress-policy-option:hover { border-color: #cbdcb8; }
+/* The provider form styles every non-checkbox input as a full-width field, which
+   a radio button must not inherit. */
+.egress-policy .egress-policy-option input[type="radio"] { width: auto !important; min-width: 0; margin: 2px 0 0; padding: 0; border: none; background: none; flex-shrink: 0; }
+.egress-policy-option > span { display: grid; gap: 3px; min-width: 0; }
+.egress-policy-option strong { font-size: 11px; font-weight: 550; color: #5b7448; }
+.egress-policy-option em { font-style: normal; font-size: 10px; line-height: 1.75; color: #8c9c7c; overflow-wrap: anywhere; }
+.egress-policy-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.egress-policy-actions .success-message { padding: 7px 9px; }
+.egress-policy-error { font-size: 10px; line-height: 1.75; color: #a77658; overflow-wrap: anywhere; }
+
+.egress-blocked { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 10px; padding: 12px 13px; border: 1px solid #e8dcc3; border-radius: 8px; background: #fbf8ef; color: #8b7a53; font-size: 11px; line-height: 1.8; text-align: left; overflow-wrap: anywhere; }
+.egress-blocked > svg { margin-top: 2px; flex-shrink: 0; }
+.egress-blocked strong { display: block; font-weight: 560; color: #7d6a41; }
+.egress-blocked p { margin: 5px 0 0; }
+.egress-blocked-detail { font-size: 10px; color: #a4977a; }
+.egress-blocked .button { margin-top: 9px; }

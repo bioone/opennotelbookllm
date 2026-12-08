@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { FileText, Globe, Upload } from 'lucide-react'
 import { errorMessage, nativeBridge, request } from './api'
+import { EgressBlockedNotice } from './egress-policy'
 import { advanceJob, isPendingJob, jobStatus } from './job-status'
 import { templateProvider } from './TemplateManager'
 import type { EmbeddingMode, FileSelection, ImportJob, ImportOptions, ImportSettings, Notebook, Provider, Transformation } from './types'
@@ -95,7 +96,7 @@ export function ImportReceipts({ activity, batchId, onOpen }: { activity: Activi
     {error && <div className="error-box" role="alert">{error}</div>}
     {!jobs.length && !activity.error && <p>{activity.loaded ? '尚无导入记录。' : '正在读取导入记录…'}</p>}
     <ul>{jobs.map(job => <li key={itemKey(job)} aria-label={job.label}>
-      <div><strong>{job.label}</strong><p>{jobStatus(job)}{job.progress.total > 0 && ` · ${job.progress.done}/${job.progress.total}`}</p>{job.error && job.status === 'failed' && <small>{job.error}</small>}</div>
+      <div><strong>{job.label}</strong><p>{jobStatus(job)}{job.progress.total > 0 && ` · ${job.progress.done}/${job.progress.total}`}</p>{job.error && job.status === 'failed' && <small>{job.error}</small>}<EgressBlockedNotice error={job.status === 'failed' ? job.error : null} /></div>
       <div className="import-receipt-actions">
         {job.status === 'completed' && job.source_id && <button className="text-button" type="button" onClick={() => onOpen(job.source_id!)}>查看资料</button>}
         {job.retryable && <button className="button secondary" type="button" disabled={Boolean(acting)} onClick={() => void act(job, 'retry')}>重试</button>}
@@ -242,6 +243,7 @@ export function ImportWizard({ notebooks, notebookId, templates, providers, mode
     {count > maxItems && <div className="error-box" role="alert">一次最多添加 50 份资料。</div>}
     {mode === 'always' && !canEmbed && <div className="error-box" role="alert">请先配置默认向量模型，或在「模型与设置」更改导入选项。</div>}
     {error && <div className="error-box" role="alert">{error}</div>}
+    <EgressBlockedNotice error={error} />
     <div className="modal-actions"><button className="button secondary" type="button" onClick={onClose}>关闭</button><span className="flex-spacer" />
       {step < 2 && <button className="button secondary" type="button" disabled={Boolean(busy)} onClick={() => setStep(step + 1)}>下一步</button>}
       <button className="button primary" disabled={!ready || Boolean(busy) || overLimit || (mode === 'always' && !canEmbed)}>{busy === 'submit' ? '正在提交…' : '添加资料'}</button>

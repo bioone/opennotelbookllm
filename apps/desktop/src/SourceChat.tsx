@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, request } from './api'
+import { EgressBlockedNotice } from './egress-policy'
 import { LivePreview, canStopTurn, reconcileTurn, useLiveTurn } from './LiveChat'
 import type { Provider, SourceChatCitation, SourceChatSession, SourceChatTurn } from './types'
 
@@ -152,6 +153,7 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
       <button type="button" className="text-button danger" onClick={() => void remove()} disabled={busy}>确认删除资料会话</button>
     </div>}
     {error && <p className="error-box" role="alert">{error} <button type="button" className="text-button" disabled={busy} onClick={() => { setError(''); setLoad(n => n + 1) }}>重新读取会话</button></p>}
+    <EgressBlockedNotice error={error} />
     <div className="source-chat-thread" ref={thread} aria-label="资料问答记录">
       {!sessions || (session && !turns) ? !error && <p className="form-hint" role="status">正在读取资料会话…</p>
         : !turns?.length && !pending && <p className="form-hint">{session ? '这段会话还没有问答。' : '还没有资料会话，发送问题即可开始。'}</p>}

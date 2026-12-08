@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, Clock, Loader2, PauseCircle, RotateCw, X } from 'lucide-react'
 import { request, errorMessage } from './api'
+import { EgressBlockedNotice } from './egress-policy'
 import { isPendingJob, jobName, jobStatus } from './job-status'
 import type { Job, JobEvent, JobStep, TaskCenterResponse } from './types'
 
@@ -74,6 +75,7 @@ export function TaskCenter({ onClose, onChanged }: { onClose: () => void; onChan
       <button className="icon-button mini" aria-label="关闭任务中心" onClick={onClose}><X size={14} /></button>
     </div>
     {error && <p className="task-center-error" role="alert"><AlertCircle size={13} />{error}</p>}
+    <EgressBlockedNotice error={error} />
     <div className="task-center-body">
       <ul className="task-center-list">
         {jobs.length === 0 && <li className="muted small-text">暂无任务记录。</li>}
@@ -88,6 +90,7 @@ export function TaskCenter({ onClose, onChanged }: { onClose: () => void; onChan
         <p><strong>{jobName(current)}</strong> · {jobStatus(current)}{current.progress.total > 0 && ` · ${current.progress.done}/${current.progress.total}`}</p>
         <p className="small-text">{remoteStateLabel[current.remote_state] ?? current.remote_state}{current.not_before && <> · <Clock size={11} /> {new Date(current.not_before).toLocaleString('zh-CN')}</>}</p>
         {current.error && <p className="task-center-error">{current.error}</p>}
+        <EgressBlockedNotice error={current.error} />
         <div className="task-center-actions">
           {current.status === 'failed' && current.resumable && current.remote_state !== 'unknown' &&
             <button className="button secondary" disabled={busy} onClick={() => void resume(false)}><RotateCw size={13} />恢复执行（复用已完成步骤）</button>}

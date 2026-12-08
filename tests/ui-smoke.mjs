@@ -12,6 +12,7 @@ import { exerciseLibraryIndex } from './ui-library-index.mjs'
 import { askEmbedding, askReply, exerciseAsk } from './ui-ask.mjs'
 import { exerciseLiveChat, uiLiveFixture } from './ui-streaming.mjs'
 import { citationReturnRespond, exerciseCitationReturn } from './ui-citation-return.mjs'
+import { egressPolicyFixture, exerciseEgressPolicy } from './ui-egress-policy.mjs'
 
 const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
@@ -967,6 +968,14 @@ try {
     // independent of the notebooks the earlier steps left behind.
     const citationReturnProvider = await mockProvider({ stream: citationReturnRespond })
     try { await exerciseCitationReturn(page, app, citationReturnProvider.base_url) } finally { await citationReturnProvider.close() }
+  })
+
+  await step('T22-A: the egress policy control reads, writes and explains the policy, and a refusal offers the way out', async () => {
+    // Its own counting service, notebook and provider keep this independent of
+    // the models and conversations the earlier steps left behind. A null base
+    // means this host exposed no reachable non-loopback address.
+    const { service, base } = await egressPolicyFixture()
+    try { await exerciseEgressPolicy(page, service, base) } finally { await service.close() }
   })
 
   await step('T09/T10: edits one report section, keeps the other, and shows the job in the task center', async () => {

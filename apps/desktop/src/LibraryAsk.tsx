@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { errorMessage, request } from './api'
+import { EgressBlockedNotice } from './egress-policy'
 import type { Note, Notebook, Provider } from './types'
 import type { SearchNoteTarget, SearchTarget } from './LibrarySearch'
 import { askPending as pending, useAskObservation } from './useAskObservation'
@@ -132,12 +133,14 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
     </form>
     <div className="library-search-results">
       {error && <div className="error-box"><p role="alert">{error}</p><button className="button secondary" disabled={busy} onClick={() => { setLoading(true); setRefresh(value => value + 1) }}>重新读取状态</button></div>}
+      <EgressBlockedNotice error={error} />
       {observationError && <p role="status">{observationError}</p>}
       {receipt && <article className="ask-receipt" aria-label="最近一次研究">
         <h2>{receipt.request.question}</h2>
         {running && <p role="status">{phases[receipt.phase] ?? '正在研究'}{receipt.progress.total > 0 && ` · ${receipt.progress.done}/${receipt.progress.total} 项`}</p>}
         {running && <button type="button" className="button secondary" disabled={stopping} onClick={() => void stop()}>{stopping ? '正在停止研究…' : '停止研究'}</button>}
         {receipt.status === 'failed' && <p className="error-box" role="alert">{receipt.error} 未保存结果；可修改问题或模型后再次开始。</p>}
+        {receipt.status === 'failed' && <EgressBlockedNotice error={receipt.error} />}
         {receipt.status === 'cancelled' && <p role="status">研究已取消，未保存结果。</p>}
         {details && <div className="ask-details">
           <h3>检索计划</h3><p>{details.strategy.reasoning}</p>

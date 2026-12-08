@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, request } from './api'
+import { EgressBlockedNotice } from './egress-policy'
 import type { Job, Provider } from './types'
 
 type Counts = { sources: number; notes: number; insights: number; skipped: number; failed: number }
@@ -68,6 +69,7 @@ export function LibraryIndex({ provider }: { provider?: Provider }) {
       </div>
     </div>}
     {error && <p className="error-box" role="alert">{error}</p>}
+    <EgressBlockedNotice error={error} />
     {job && <div>
       {pendingId && <>
         <p role="status">{job.status === 'queued' ? '索引重建排队中' : '正在重建向量索引'} · 已处理 {job.progress.done} / {job.progress.total}</p>
@@ -76,6 +78,7 @@ export function LibraryIndex({ provider }: { provider?: Provider }) {
       {job.status === 'completed' && <p role="status">向量索引重建完成。</p>}
       {job.status === 'cancelled' && <p role="status">重建已取消；已完成的记录仍可检索。</p>}
       {job.status === 'failed' && <p className="error-box" role="status">重建未完成：{job.error}。重试仅处理未完成项，可能再次调用模型。</p>}
+      {job.status === 'failed' && <EgressBlockedNotice error={job.error} />}
       {job.result && !pendingId && <p className="form-hint">已索引：资料 {job.result.sources} · 洞见 {job.result.insights} · 笔记 {job.result.notes}；跳过 {job.result.skipped} · 失败 {job.result.failed}。</p>}
     </div>}
   </section>

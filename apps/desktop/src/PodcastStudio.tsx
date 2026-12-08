@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { errorMessage, nativeBridge, request } from './api'
+import { EgressBlockedNotice } from './egress-policy'
 import { advanceJob, isPendingJob } from './job-status'
 import type { Job } from './types'
 
@@ -221,6 +222,7 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
       <label>节目标题<input required maxLength={200} value={title} disabled={busy} onChange={event => setTitle(event.target.value)} placeholder="例如：这份资料里真正被验证的结论" /></label>
       <label>节目简报<textarea required rows={6} maxLength={20000} value={briefing} disabled={busy} onChange={event => setBriefing(event.target.value)} placeholder="粘贴希望播客讨论的事实、局限和还没回答的问题。" /></label>
       {error && <div className="error-box" role="alert">{error}</div>}
+      <EgressBlockedNotice error={error} />
       <div className="modal-actions"><span className="flex-spacer" /><button className="button primary" disabled={busy || !title.trim() || !briefing.trim() || selected.size === 0}>{busy ? '正在生成提纲…' : '生成提纲'}</button></div>
     </form>
     {episodes.map(episode => {
@@ -234,6 +236,7 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
       {active && <p role="status">{job.status === 'queued' ? '播客任务排队中' : job.progress.total > 0
         ? `合成进度 ${job.progress.done}/${job.progress.total}` : '正在编写台词…'}</p>}
       {job?.status === 'failed' && <div className="error-box" role="alert">{job.error || '播客合成失败。'}</div>}
+      {job?.status === 'failed' && <EgressBlockedNotice error={job.error} />}
       {job?.status === 'cancelled' && <p role="status">合成已取消。</p>}
       <div className="modal-actions">
         {episode.has_audio && <button type="button" className="button secondary" disabled={Boolean(pendingAudio)} onClick={() => void play(episode.id)}>播放</button>}
