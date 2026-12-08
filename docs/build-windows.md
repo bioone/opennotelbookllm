@@ -39,11 +39,14 @@ npm start
 $env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'
 npx --no-install electron-builder --config scripts/builder-config.cjs --win nsis --x64 --publish never
 npm run test:packaged
+node scripts/verify-bundled-licenses.mjs --package-dir release/win-unpacked --out release/license-check
 Get-ChildItem 'release/*.exe'
 Get-FileHash -Path 'release/*.exe' -Algorithm SHA256
 ```
 
 安装程序位于 `release/` 目录。`npm run test:packaged` 使用临时用户目录启动 `release/win-unpacked/Open Notebook Rust.exe`，核对内置 Rust 核心的哈希，通过 Electron 导入一份有中文文件名和 GBK 字符映射的双页 PDF，检查页码、原件副本和重启后数据。文件选择结果由测试提供。此测试不安装或卸载 NSIS 程序，也不验证代码签名。
+
+`node scripts/verify-bundled-licenses.mjs` 就地检查解包版里 tesseract.js 的版本、许可文件位置与其 SHA-256，缺件或字节不符时以非零退出码失败，无解包目录时以退出码 2 报 not_run 而不是通过。它只覆盖这一个组件，不生成 SBOM，也不校验许可证兼容性；未决缺口记在 `THIRD_PARTY_NOTICES.md` 与 `agent-handoff/review/19_OPEN_SOURCE_LICENSE_REVIEW.md`。
 
 ## GitHub Actions 构建
 
