@@ -392,6 +392,8 @@ pub fn source_version(db: &Connection, version_id: &str) -> Result<Option<Value>
 /// Reclaims versions nobody can still read: not the source's current version, and
 /// not named by any stored citation. A citation that names a missing version
 /// still keeps its own excerpt, so reclaiming can never lose readable evidence.
+/// Artifact evidence counts as a naming: the excerpt it keeps is a snapshot, but
+/// its `source_version_id` is the pointer a reader would follow back to the parse.
 pub fn reclaim_versions(db: &Connection, limit: usize) -> Result<usize> {
     let mut statement = db.prepare(
         "SELECT id FROM source_versions
@@ -409,7 +411,8 @@ pub fn reclaim_versions(db: &Connection, limit: usize) -> Result<usize> {
                  OR EXISTS(SELECT 1 FROM note_origins WHERE snapshots LIKE ?1)
                  OR EXISTS(SELECT 1 FROM source_chat_turns WHERE citations LIKE ?1)
                  OR EXISTS(SELECT 1 FROM learning_cards WHERE source_version_id=?2)
-                 OR EXISTS(SELECT 1 FROM learning_card_revisions WHERE source_version_id=?2)",
+                 OR EXISTS(SELECT 1 FROM learning_card_revisions WHERE source_version_id=?2)
+                 OR EXISTS(SELECT 1 FROM artifact_evidence WHERE source_version_id=?2)",
             [&pattern, &version_id],
             |r| r.get(0),
         )?;
