@@ -21,6 +21,18 @@
 //! Each scene keeps its own segment: changing one narration rewrites that
 //! segment and the final package and leaves the other segment bytes untouched.
 //!
+//! The video keeps the same property, and it takes more than one file to do it.
+//! Every scene is encoded on its own into a self-contained clip whose **name
+//! carries the hash of everything that decides its bytes**, so a scene nobody
+//! touched finds its clip already on disk and is never handed to the encoder
+//! again; `final.mp4` is then only a join of those clips, with the subtitle
+//! track remuxed on. What decides whether that join is trustworthy is not this
+//! module: an independent decoder has to see a picture track and a sound track,
+//! decode them, and measure the length the scenes were built from. A join it
+//! will not confirm is thrown away and the whole film is encoded in one pass
+//! instead, which is reported for what it is — and if there is no decoder on
+//! the machine to ask, the join is not attempted at all.
+//!
 //! # Assumption: self-use only, no distribution
 //!
 //! **This module calls an ffmpeg that is already present on the machine; it
@@ -95,9 +107,26 @@ const CONTAINER_PARSED_BY: &str = "open-notebook-core video::decode_package";
 const ENCODER_ENV: &str = "ON_FFMPEG";
 const PROBE_ENV: &str = "ON_FFPROBE";
 const FONT_ENV: &str = "ON_FONT";
+/// Set to `full_reencode` to skip the per-scene join on a machine whose clips
+/// will not stitch. T15-C names the risk this exists for: a join can be refused
+/// by a codec's own sequence headers, and whoever hits that needs a way out
+/// that is not editing the source. The report says when this was used.
+const STRATEGY_ENV: &str = "ON_VIDEO_STRATEGY";
+/// Where a render keeps its per-scene clips, and the join list handed to the
+/// encoder. A clip's name carries the hash of its inputs.
+const CLIP_DIR: &str = "clips";
+const CLIP_LIST: &str = "concat.txt";
 const FRAME_RATE: u32 = 30;
 const FRAME_WIDTH: u32 = 1280;
 const FRAME_HEIGHT: u32 = 720;
+/// A decoded length has to land within this much of the sum the scenes were
+/// built from, plus half a video frame per scene: every scene's picture is
+/// rounded to a whole number of frames, so one scene can be half a frame off
+/// and a sum of scenes can carry that. Written down on purpose — the gate
+/// either passes this or the file is refused, and no report is allowed to say
+/// "close enough".
+const BASE_DURATION_TOLERANCE_MS: u32 = 100;
+const HALF_FRAME_MS: u32 = 17;
 /// One background per scene, so consecutive scenes are visibly different even
 /// when no font is available to draw the caption with.
 const SCENE_COLORS: [&str; 6] = ["0x1f2a44", "0x2a4431", "0x442a1f", "0x3a1f44", "0x1f4442", "0x443a1f"];
@@ -607,7 +636,95 @@ enum EncoderState {
 struct Encoded {
     picture: &'static str,
     tool: String,
-    probe: Option<Probe>,
+    strategy: Strategy,
+    /// Why the per-scene join was not used, when it was not used. `None` means
+    /// the join is what produced the file.
+    fallback: Option<Fallback>,
+    /// The clips the join was made of. Empty on the whole-film path.
+    clips: Vec<Clip>,
+    /// The decoder's verdict, or `None` when there was no decoder to ask.
+    verification: Option<Verification>,
+}
+
+/// How a render's `final.mp4` was produced. This is reported, never guessed
+/// from the file: the two paths make different promises about what a scene
+/// edit costs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Strategy {
+    /// Each scene encoded on its own, then joined without re-encoding.
+    PerSceneConcat,
+    /// The whole timeline encoded in a single pass.
+    FullReencode,
+}
+
+impl Strategy {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::PerSceneConcat => "per_scene_concat",
+            Self::FullReencode => "full_reencode",
+        }
+    }
+}
+
+/// Why the whole-film path was taken instead of the join.
+struct Fallback {
+    reason: &'static str,
+    detail: Option<String>,
+}
+
+/// One scene's own encoded clip, and how it got here.
+struct Clip {
+    position: i64,
+    /// The file name inside [`CLIP_DIR`], which carries the hash of the inputs.
+    file: String,
+    /// The hash of the bytes that are really in that file.
+    sha256: String,
+    bytes: u64,
+    /// True when this render found the clip already there and did not encode.
+    reused: bool,
+}
+
+/// What an independent decoder said about the file that was just written. A
+/// `Probe` on its own is not this: the picture and the sound are decoded, and
+/// the length is compared with the length the scenes were built from.
+struct Verification {
+    probe: Probe,
+    decoded_frames: u64,
+    expected_ms: u32,
+    tolerance_ms: u32,
+}
+
+/// The answer to "is this file really a video". A tool that cannot be run
+/// leaves the question open rather than answering it.
+enum Verified {
+    Confirmed(Verification),
+    /// No decoder on this machine could be asked.
+    Unavailable,
+    /// A decoder was asked and would not confirm the file.
+    Refused(String),
+}
+
+/// A reason to stop encoding, kept in the shape the report needs.
+enum EncoderFailure {
+    /// The program is not on this machine at all.
+    Missing(String),
+    /// The program exists but could not be started.
+    Unavailable(String),
+    /// The program ran and would not produce the file.
+    Refused(String),
+}
+
+impl EncoderFailure {
+    fn state(self) -> EncoderState {
+        match self {
+            Self::Missing(name) => EncoderState::Degraded {
+                reason: "encoder_missing",
+                detail: Some(format!("{name} 不在 PATH 上；可用 {ENCODER_ENV} 指定它的位置")),
+            },
+            Self::Unavailable(detail) => EncoderState::Degraded { reason: "encoder_unavailable", detail: Some(detail) },
+            Self::Refused(detail) => EncoderState::Degraded { reason: "encoder_failed", detail: Some(detail) },
+        }
+    }
 }
 
 /// What an independent decoder reported about the file that was just written.
@@ -758,15 +875,343 @@ fn probe_video(probe: &std::ffi::OsStr, file: &FsPath) -> Probed {
 /// module. Every failure ends as a reported degradation, never as a silent
 /// success. A file the decoder cannot confirm is deleted, and so is the
 /// previous render's video: it describes a timeline that no longer exists.
-fn encode_video(directory: &FsPath, planned: &[Planned]) -> EncoderState {
-    let state = encode_attempt(directory, planned);
+fn encode_video(directory: &FsPath, planned: &[Planned], recorded: Option<&Value>) -> EncoderState {
+    let state = encode_attempt(directory, planned, recorded);
     if !matches!(state, EncoderState::Produced(_)) {
         let _ = std::fs::remove_file(directory.join("final.mp4"));
     }
     state
 }
 
-fn encode_attempt(directory: &FsPath, planned: &[Planned]) -> EncoderState {
+/// The tolerance a decoded length is held to, named after what it is made of
+/// so a failure can say which numbers disagreed instead of "too short".
+fn duration_tolerance_ms(scenes: usize) -> u32 {
+    BASE_DURATION_TOLERANCE_MS + HALF_FRAME_MS * scenes as u32
+}
+
+/// The person's escape hatch. Only the whole-film path can be asked for; a
+/// value that asks for anything else is ignored rather than guessed at.
+fn strategy_override() -> Option<Strategy> {
+    match std::env::var(STRATEGY_ENV).ok()?.trim().to_ascii_lowercase().as_str() {
+        "full_reencode" => Some(Strategy::FullReencode),
+        _ => None,
+    }
+}
+
+/// Whether a program is on this machine at all. Asking before any work starts
+/// is what lets a render choose the path it can actually verify here.
+fn tool_present(tool: &std::ffi::OsStr) -> bool {
+    std::process::Command::new(tool).arg("-version").output().is_ok_and(|output| output.status.success())
+}
+
+/// Everything that decides a clip's bytes, hashed. The name is the key: a
+/// scene whose key did not change already has its clip on disk and is never
+/// handed to the encoder again. `font` is what the caption is drawn with, or
+/// `"none"` for a plain background, so a machine that gains or loses a font
+/// does not silently keep pictures drawn the other way.
+fn clip_key(scene: &Planned, narration_sha256: &str, font: &str) -> String {
+    let material = format!(
+        "on-scene-clip-v1\nposition={}\nduration_ms={}\nsubtitle={}\nfont={}\nnarration_sha256={}",
+        scene.draft.position,
+        scene.narration.duration_ms(),
+        scene.draft.subtitle,
+        font,
+        narration_sha256,
+    );
+    digest(material.as_bytes())[..16].to_owned()
+}
+
+/// The narration bytes a scene's clip will carry, digested. Read back from the
+/// copy kept beside the segment, so what decides the clip is the audio that
+/// exists rather than a number this module remembers.
+fn narration_digest(directory: &FsPath, position: i64) -> Option<String> {
+    let (_, path) = narration_path(directory, position)?;
+    std::fs::read(path).ok().map(|bytes| digest(&bytes))
+}
+
+fn clip_path(directory: &FsPath, clip: &Clip) -> PathBuf {
+    directory.join(CLIP_DIR).join(&clip.file)
+}
+
+/// The clip this scene already has, or `None` when it has to be encoded again.
+/// The file name is a claim about the inputs and the previous record is a claim
+/// about the bytes; neither is believed until the file has been read and the
+/// two agree, so a half-written or edited clip is rebuilt instead of being
+/// stitched into the final video.
+fn existing_clip(directory: &FsPath, scene: &Planned, file: &str, recorded: Option<&Value>) -> Option<Clip> {
+    let path = directory.join(CLIP_DIR).join(file);
+    let metadata = std::fs::symlink_metadata(&path).ok()?;
+    if !metadata.file_type().is_file() || metadata.len() == 0 {
+        return None;
+    }
+    let sha256 = digest(&std::fs::read(&path).ok()?);
+    let expected = recorded?
+        .get("clips")?.as_array()?
+        .iter().find(|clip| clip["file"] == file)?
+        ["sha256"].as_str()?;
+    if expected != sha256 {
+        return None;
+    }
+    Some(Clip { position: scene.draft.position, file: file.to_owned(), sha256, bytes: metadata.len(), reused: true })
+}
+
+/// Removes the clips for one scene whose name is no longer this scene's. They
+/// describe a timeline this render no longer has, and keeping them would let
+/// the directory grow by one clip per edit, forever.
+fn prune_position_clips(clips: &FsPath, position: i64, keep: &str) {
+    let Ok(entries) = std::fs::read_dir(clips) else { return };
+    let prefix = format!("scene-{position}-");
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name != keep && name.starts_with(&prefix) && name.ends_with(".mp4") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// One attempt at one scene's clip. The picture and that scene's own narration
+/// are the whole input, so the clip is self-contained and can be joined to any
+/// other clip built the same way. Every clip carries the same codec settings
+/// for exactly that reason.
+fn run_clip_encoder(
+    encoder: &std::ffi::OsStr,
+    directory: &FsPath,
+    scene: &Planned,
+    index: usize,
+    caption: Option<(&str, &str)>,
+    target: &FsPath,
+) -> std::io::Result<std::process::Output> {
+    let (_, narration) = narration_path(directory, scene.draft.position).ok_or_else(|| std::io::Error::other("narration audio is missing"))?;
+    let seconds = format!("{:.3}", f64::from(scene.narration.duration_ms()) / 1_000.0);
+    let mut command = std::process::Command::new(encoder);
+    command.arg("-hide_banner").arg("-v").arg("error").arg("-y");
+    command.arg("-f").arg("lavfi").arg("-t").arg(&seconds).arg("-i")
+        .arg(format!("color=c={}:s={FRAME_WIDTH}x{FRAME_HEIGHT}:r={FRAME_RATE}", SCENE_COLORS[index % SCENE_COLORS.len()]));
+    command.arg("-i").arg(&narration);
+    let mut chain = String::from("[0:v]");
+    if let Some((font, value)) = caption {
+        chain.push_str(&format!("drawtext=fontfile={font}:textfile={value}:expansion=none:fontcolor=white:fontsize=44:line_spacing=14:x=(w-text_w)/2:y=(h-text_h)/2,"));
+    }
+    chain.push_str("format=yuv420p[v];[1:a]aresample=48000,aformat=channel_layouts=mono[a]");
+    command.arg("-filter_complex").arg(chain);
+    command.arg("-map").arg("[v]").arg("-map").arg("[a]");
+    // Cut at the scene's measured length: a clip may not be longer than the
+    // narration it was built from, or every later scene would drift.
+    command.arg("-t").arg(&seconds);
+    command.args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]);
+    command.args(["-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "1"]);
+    command.arg("-movflags").arg("+faststart");
+    command.arg(target);
+    command.output()
+}
+
+/// One pass over the scenes with one picture: reuse the clip a scene already
+/// has, encode the clip it does not.
+fn clip_pass(
+    encoder: &std::ffi::OsStr,
+    directory: &FsPath,
+    planned: &[Planned],
+    caption: Option<&(String, Vec<String>)>,
+    recorded: Option<&Value>,
+) -> std::result::Result<Vec<Clip>, EncoderFailure> {
+    let clips = directory.join(CLIP_DIR);
+    std::fs::create_dir_all(&clips).map_err(|error| EncoderFailure::Unavailable(error.to_string()))?;
+    let mut written = Vec::with_capacity(planned.len());
+    for (index, scene) in planned.iter().enumerate() {
+        let narration = narration_digest(directory, scene.draft.position)
+            .ok_or_else(|| EncoderFailure::Refused("旁白音频副本不可用，无法为该场编码".to_owned()))?;
+        let (font, value) = match caption {
+            Some((font, values)) => (font.as_str(), Some(values[index].as_str())),
+            None => ("none", None),
+        };
+        let file = format!("scene-{}-{}.mp4", scene.draft.position, clip_key(scene, &narration, font));
+        if let Some(clip) = existing_clip(directory, scene, &file, recorded) {
+            written.push(clip);
+            continue;
+        }
+        let target = clips.join(&file);
+        let output = match run_clip_encoder(encoder, directory, scene, index, value.map(|value| (font, value)), &target) {
+            Ok(output) => output,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(EncoderFailure::Missing(encoder.to_string_lossy().into_owned())),
+            Err(error) => return Err(EncoderFailure::Unavailable(error.to_string())),
+        };
+        if !output.status.success() {
+            return Err(EncoderFailure::Refused(stderr_tail(&output.stderr)));
+        }
+        let bytes = std::fs::read(&target).map_err(|error| EncoderFailure::Refused(error.to_string()))?;
+        if bytes.is_empty() {
+            return Err(EncoderFailure::Refused("编码器写出的片段没有任何字节".to_owned()));
+        }
+        prune_position_clips(&clips, scene.draft.position, &file);
+        written.push(Clip { position: scene.draft.position, file, sha256: digest(&bytes), bytes: bytes.len() as u64, reused: false });
+    }
+    Ok(written)
+}
+
+/// Writes every clip this render needs, and the picture that was really drawn.
+/// The burned-in caption is cosmetic and the film is not, so a picture the
+/// encoder refuses is retried once without it — and then every clip is drawn
+/// the same way, because a film whose scenes carry different pictures would
+/// have to be reported as something this module has no word for.
+fn encode_clips(
+    encoder: &std::ffi::OsStr,
+    directory: &FsPath,
+    planned: &[Planned],
+    text: Option<&(String, Vec<String>)>,
+    recorded: Option<&Value>,
+) -> std::result::Result<(Vec<Clip>, &'static str), EncoderFailure> {
+    if let Some(text) = text {
+        match clip_pass(encoder, directory, planned, Some(text), recorded) {
+            Ok(clips) => return Ok((clips, "subtitle_on_color")),
+            Err(EncoderFailure::Refused(_)) => remove_captions(directory, planned),
+            Err(failure) => return Err(failure),
+        }
+    }
+    clip_pass(encoder, directory, planned, None, recorded).map(|clips| (clips, "solid_color"))
+}
+
+/// The join list, in the only format the concat demuxer reads. Separators
+/// become forward slashes so the list never has to escape a backslash, and a
+/// quote in the path is escaped the one way that format allows — a render
+/// directory is allowed to be called anything.
+fn concat_list(directory: &FsPath, clips: &[Clip]) -> String {
+    let mut body = String::new();
+    for clip in clips {
+        let path = clip_path(directory, clip).to_string_lossy().replace('\\', "/").replace('\'', r"'\''");
+        body.push_str(&format!("file '{path}'\n"));
+    }
+    body
+}
+
+/// Asks the encoder to join the clips without touching what is inside them, and
+/// to add the caption track while it does. Only the subtitle is written here:
+/// the picture and the sound are copied, which is the whole point of encoding
+/// each scene on its own.
+fn concat_clips(encoder: &std::ffi::OsStr, directory: &FsPath, clips: &[Clip]) -> std::io::Result<std::process::Output> {
+    let list = directory.join(CLIP_DIR).join(CLIP_LIST);
+    std::fs::write(&list, concat_list(directory, clips))?;
+    let mut command = std::process::Command::new(encoder);
+    command.arg("-hide_banner").arg("-v").arg("error").arg("-y");
+    command.arg("-f").arg("concat").arg("-safe").arg("0").arg("-i").arg(&list);
+    command.arg("-i").arg(directory.join("final.srt"));
+    command.arg("-map").arg("0:v:0").arg("-map").arg("0:a:0").arg("-map").arg("1:0");
+    command.args(["-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text"]);
+    command.arg("-movflags").arg("+faststart");
+    command.arg(directory.join("final.mp4"));
+    command.output()
+}
+
+/// `ffprobe -count_frames` decodes the whole picture stream to answer this, so
+/// a non-zero answer is a decode that really happened rather than a header
+/// claim. Anything unreadable counts as zero: the gate refuses rather than
+/// assumes.
+fn count_decoded_frames(probe: &std::ffi::OsStr, file: &FsPath) -> u64 {
+    std::process::Command::new(probe)
+        .args(["-v", "error", "-select_streams", "v:0", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0"])
+        .arg(file)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8_lossy(&output.stdout).trim().parse::<u64>().ok())
+        .unwrap_or(0)
+}
+
+/// The gate every produced file has to pass, whichever path produced it. An
+/// exit code is not evidence — T15-B measured a container that `ffprobe` exits
+/// 0 on and no player can open — so this asks for a picture track, a sound
+/// track, a length that matches what the scenes were built from, and a decode
+/// that really produced frames.
+fn verify_final(probe_tool: &std::ffi::OsStr, encoder: &std::ffi::OsStr, file: &FsPath, expected_ms: u32, tolerance_ms: u32) -> Verified {
+    let probe = match probe_video(probe_tool, file) {
+        Probed::Unavailable => return Verified::Unavailable,
+        Probed::Unreadable => return Verified::Refused("解码器读不出刚写出的文件".to_owned()),
+        Probed::Reported(probe) => probe,
+    };
+    if probe.video_streams == 0 || probe.audio_streams == 0 {
+        return Verified::Refused(format!("解码器只看到 {} 条视频流与 {} 条音频流", probe.video_streams, probe.audio_streams));
+    }
+    if probe.duration_ms.abs_diff(expected_ms) > tolerance_ms {
+        return Verified::Refused(format!(
+            "解码器量出的时长是 {} 毫秒，各场旁白合计 {} 毫秒，允许相差 {} 毫秒",
+            probe.duration_ms, expected_ms, tolerance_ms
+        ));
+    }
+    let decode = std::process::Command::new(encoder)
+        .arg("-hide_banner").arg("-v").arg("error")
+        .arg("-i").arg(file)
+        .arg("-map").arg("0:v:0").arg("-map").arg("0:a:0")
+        .arg("-f").arg("null").arg("-")
+        .output();
+    match decode {
+        Ok(output) if output.status.success() => {}
+        Ok(output) => return Verified::Refused(format!("独立解码失败：{}", stderr_tail(&output.stderr))),
+        Err(error) => return Verified::Refused(format!("独立解码无法运行：{error}")),
+    }
+    let decoded_frames = count_decoded_frames(probe_tool, file);
+    if decoded_frames == 0 {
+        return Verified::Refused("独立解码一帧画面都没有解出来".to_owned());
+    }
+    Verified::Confirmed(Verification { probe, decoded_frames, expected_ms, tolerance_ms })
+}
+
+/// The whole timeline in a single pass, with the caption and then without it.
+/// This path needs no join, so there is no join to verify — but the file it
+/// writes is held to the same gate as any other. A file the gate refuses is
+/// deleted: publishing something that looks like a film and is not one is
+/// worse than publishing no film.
+fn full_encode(
+    encoder: &std::ffi::OsStr,
+    probe_tool: &std::ffi::OsStr,
+    directory: &FsPath,
+    planned: &[Planned],
+    text: Option<&(String, Vec<String>)>,
+    expected_ms: u32,
+    tolerance_ms: u32,
+    fallback: Fallback,
+) -> EncoderState {
+    let final_path = directory.join("final.mp4");
+    let first = match run_encoder(encoder, directory, planned, text) {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return EncoderFailure::Missing(encoder.to_string_lossy().into_owned()).state();
+        }
+        Err(error) => return EncoderFailure::Unavailable(error.to_string()).state(),
+    };
+    let picture = if first.status.success() {
+        if text.is_some() { "subtitle_on_color" } else { "solid_color" }
+    } else if text.is_some() {
+        match run_encoder(encoder, directory, planned, None) {
+            Ok(retry) if retry.status.success() => "solid_color",
+            Ok(retry) => return EncoderFailure::Refused(stderr_tail(&retry.stderr)).state(),
+            Err(error) => return EncoderFailure::Refused(error.to_string()).state(),
+        }
+    } else {
+        return EncoderFailure::Refused(stderr_tail(&first.stderr)).state();
+    };
+    if picture == "solid_color" {
+        remove_captions(directory, planned);
+    }
+    let verification = match verify_final(probe_tool, encoder, &final_path, expected_ms, tolerance_ms) {
+        Verified::Confirmed(verification) => Some(verification),
+        Verified::Refused(detail) => {
+            let _ = std::fs::remove_file(&final_path);
+            return EncoderState::Degraded { reason: "verification_failed", detail: Some(detail) };
+        }
+        // Written, but nobody on this machine could confirm it. Saying so is
+        // the only honest report; the file is not called playable.
+        Verified::Unavailable => None,
+    };
+    EncoderState::Produced(Encoded {
+        picture,
+        tool: encoder.to_string_lossy().into_owned(),
+        strategy: Strategy::FullReencode,
+        fallback: Some(fallback),
+        clips: Vec::new(),
+        verification,
+    })
+}
+
+fn encode_attempt(directory: &FsPath, planned: &[Planned], recorded: Option<&Value>) -> EncoderState {
     if planned.iter().any(|scene| scene.narration.duration_ms.is_none()) {
         return EncoderState::Degraded {
             reason: "missing_narration_audio",
@@ -774,58 +1219,65 @@ fn encode_attempt(directory: &FsPath, planned: &[Planned]) -> EncoderState {
         };
     }
     let encoder = program(ENCODER_ENV, "ffmpeg");
+    let probe_tool = program(PROBE_ENV, "ffprobe");
+    let expected_ms = planned.iter().map(|scene| scene.narration.duration_ms()).sum::<u32>();
+    let tolerance_ms = duration_tolerance_ms(planned.len());
     let text = rendering_font().as_deref().and_then(|font| text_plan(directory, planned, font));
-    let first = match run_encoder(&encoder, directory, planned, text.as_ref()) {
-        Ok(output) => output,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            remove_captions(directory, planned);
-            return EncoderState::Degraded {
-                reason: "encoder_missing",
-                detail: Some(format!("{} 不在 PATH 上；可用 {ENCODER_ENV} 指定它的位置", encoder.to_string_lossy())),
-            };
-        }
-        Err(error) => {
-            return EncoderState::Degraded { reason: "encoder_unavailable", detail: Some(error.to_string()) };
-        }
-    };
-    let picture = if first.status.success() {
-        if text.is_some() { "subtitle_on_color" } else { "solid_color" }
-    } else if text.is_some() {
-        // The burned-in caption is cosmetic. Retry the picture without it
-        // before giving up, and report which picture was really produced.
-        match run_encoder(&encoder, directory, planned, None) {
-            Ok(retry) if retry.status.success() => "solid_color",
-            Ok(retry) => return EncoderState::Degraded { reason: "encoder_failed", detail: Some(stderr_tail(&retry.stderr)) },
-            Err(error) => return EncoderState::Degraded { reason: "encoder_failed", detail: Some(error.to_string()) },
-        }
-    } else {
-        return EncoderState::Degraded { reason: "encoder_failed", detail: Some(stderr_tail(&first.stderr)) };
+    let whole_film = |fallback: Fallback| full_encode(&encoder, &probe_tool, directory, planned, text.as_ref(), expected_ms, tolerance_ms, fallback);
+
+    if strategy_override().is_some() {
+        return whole_film(Fallback {
+            reason: "forced_by_env",
+            detail: Some(format!("{STRATEGY_ENV}=full_reencode：按设置跳过逐场拼接")),
+        });
+    }
+    // A join nobody can check is not a join worth shipping: with no decoder to
+    // ask about it, the path that needs no checking of a join is the honest one.
+    if !tool_present(&probe_tool) {
+        return whole_film(Fallback {
+            reason: "decoder_missing",
+            detail: Some(format!("{} 不在 PATH 上，无法核对拼接结果；可用 {PROBE_ENV} 指定它的位置", probe_tool.to_string_lossy())),
+        });
+    }
+    let (clips, picture) = match encode_clips(&encoder, directory, planned, text.as_ref(), recorded) {
+        Ok(clips) => clips,
+        Err(failure) => return failure.state(),
     };
     if picture == "solid_color" {
         remove_captions(directory, planned);
     }
-    // An independent decoder is the judge, and it has to be a decoder that
-    // really looked at the file. Anything it cannot read is a failure, so the
-    // file goes away instead of being reported as a success.
-    let probe = match probe_video(&program(PROBE_ENV, "ffprobe"), &directory.join("final.mp4")) {
-        Probed::Reported(probe) if probe.video_streams > 0 && probe.audio_streams > 0 => Some(probe),
-        Probed::Reported(probe) => {
-            let _ = std::fs::remove_file(directory.join("final.mp4"));
-            return EncoderState::Degraded {
-                reason: "verification_failed",
-                detail: Some(format!("解码器只看到 {} 条视频流与 {} 条音频流", probe.video_streams, probe.audio_streams)),
-            };
+    let mut refused = match concat_clips(&encoder, directory, &clips) {
+        Ok(output) if output.status.success() => None,
+        Ok(output) => Some(format!("拼接失败：{}", stderr_tail(&output.stderr))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return EncoderFailure::Missing(encoder.to_string_lossy().into_owned()).state();
         }
-        Probed::Unreadable => {
-            let _ = std::fs::remove_file(directory.join("final.mp4"));
-            return EncoderState::Degraded {
-                reason: "verification_failed",
-                detail: Some("解码器读不出刚写出的文件".to_owned()),
-            };
-        }
-        Probed::Unavailable => None,
+        Err(error) => Some(format!("拼接无法运行：{error}")),
     };
-    EncoderState::Produced(Encoded { picture, tool: encoder.to_string_lossy().into_owned(), probe })
+    let mut verification = None;
+    if refused.is_none() {
+        match verify_final(&probe_tool, &encoder, &directory.join("final.mp4"), expected_ms, tolerance_ms) {
+            Verified::Confirmed(confirmed) => verification = Some(confirmed),
+            Verified::Refused(detail) => refused = Some(detail),
+            // The tool answered a moment ago, so this is a race rather than a
+            // missing decoder; either way the joined file is not confirmed.
+            Verified::Unavailable => refused = Some("核对拼接结果时解码器不见了".to_owned()),
+        }
+    }
+    if let Some(detail) = refused {
+        // T15-C: correctness before saving time. The clips stay where they are
+        // — they are still good — but the file they were joined into is
+        // replaced by one encoded in a single pass, and the report says why.
+        return whole_film(Fallback { reason: "concat_refused", detail: Some(detail) });
+    }
+    EncoderState::Produced(Encoded {
+        picture,
+        tool: encoder.to_string_lossy().into_owned(),
+        strategy: Strategy::PerSceneConcat,
+        fallback: None,
+        clips,
+        verification,
+    })
 }
 
 fn probe_json(probe: &Probe) -> Value {
@@ -839,6 +1291,32 @@ fn probe_json(probe: &Probe) -> Value {
     })
 }
 
+fn clip_json(clip: &Clip) -> Value {
+    json!({
+        "position": clip.position,
+        "file": clip.file,
+        "sha256": clip.sha256,
+        "bytes": clip.bytes,
+        "reused": clip.reused,
+    })
+}
+
+fn fallback_json(fallback: &Fallback) -> Value {
+    json!({ "reason": fallback.reason, "detail": fallback.detail })
+}
+
+fn verification_json(verification: &Verification) -> Value {
+    json!({
+        "decoder": "ffprobe",
+        "duration_ms": verification.probe.duration_ms,
+        "expected_duration_ms": verification.expected_ms,
+        "tolerance_ms": verification.tolerance_ms,
+        "delta_ms": verification.probe.duration_ms.abs_diff(verification.expected_ms),
+        "decoded_frames": verification.decoded_frames,
+        "decoded_streams": true,
+    })
+}
+
 fn encoder_record(state: &EncoderState) -> Value {
     match state {
         EncoderState::Produced(encoded) => json!({
@@ -847,58 +1325,109 @@ fn encoder_record(state: &EncoderState) -> Value {
             "detail": Value::Null,
             "tool": encoded.tool,
             "picture": encoded.picture,
-            "probe": encoded.probe.as_ref().map(probe_json),
+            "strategy": encoded.strategy.as_str(),
+            "fallback": encoded.fallback.as_ref().map(fallback_json),
+            "clips": encoded.clips.iter().map(clip_json).collect::<Vec<_>>(),
+            "verification": encoded.verification.as_ref().map(verification_json),
+            "probe": encoded.verification.as_ref().map(|verification| probe_json(&verification.probe)),
             "encoded_at": now(),
         }),
+        // Nothing was produced, so there is no strategy to claim and no clip to
+        // point at: a render that failed must not read as one that chose a
+        // cheaper path.
         EncoderState::Degraded { reason, detail } => json!({
             "produced": false,
             "reason": reason,
             "detail": detail,
             "tool": "ffmpeg",
             "picture": Value::Null,
+            "strategy": Value::Null,
+            "fallback": Value::Null,
+            "clips": Vec::<Value>::new(),
+            "verification": Value::Null,
             "probe": Value::Null,
             "encoded_at": now(),
         }),
     }
 }
 
+/// What the record says each clip is, checked against what is on disk. `bytes`,
+/// `present` and `mtime_ms` come from the file rather than from the record: the
+/// question this has to answer is whether the clip a scene did not change is
+/// still the same file, and a remembered number cannot answer that.
+fn clips_view(directory: &FsPath, recorded: Option<&Value>) -> Value {
+    let entries = recorded.and_then(|record| record["clips"].as_array()).cloned().unwrap_or_default();
+    Value::Array(entries.iter().map(|entry| {
+        let file = entry["file"].as_str().unwrap_or_default();
+        let metadata = std::fs::symlink_metadata(directory.join(CLIP_DIR).join(file)).ok()
+            .filter(|metadata| metadata.file_type().is_file());
+        json!({
+            "position": entry["position"],
+            "file": file,
+            "sha256": entry["sha256"],
+            "bytes": metadata.as_ref().map_or(0, |metadata| metadata.len()),
+            "reused": entry["reused"],
+            "present": metadata.is_some(),
+            "mtime_ms": metadata.as_ref()
+                .and_then(|metadata| metadata.modified().ok())
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|since| since.as_millis() as u64),
+        })
+    }).collect())
+}
+
 /// The encoder part of every response. `playable` is true only when an
-/// independent decoder saw both a picture track and an audio track.
+/// independent decoder both saw a picture track and a sound track and, for
+/// anything recorded since this module started decoding the picture itself,
+/// decoded frames out of it.
 fn encoder_view(directory: &FsPath) -> Value {
     let recorded = std::fs::read_to_string(directory.join("encode.json")).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
     let recorded_str = |key: &str| recorded.as_ref().and_then(|value| value[key].as_str()).map(str::to_owned);
-    let probe = recorded.as_ref().map(|value| value["probe"].clone()).filter(Value::is_object);
-    let Ok(bytes) = std::fs::read(directory.join("final.mp4")) else {
-        let reason = match recorded.as_ref().is_some_and(|value| value["produced"] == true) {
-            true => "artifact_missing".to_owned(),
-            false => recorded_str("reason").unwrap_or_else(|| "not_attempted".to_owned()),
-        };
-        return json!({
-            "state": "degraded",
-            "tool": recorded_str("tool").unwrap_or_else(|| "ffmpeg".to_owned()),
-            "reason": reason,
-            "detail": recorded_str("detail"),
-            "picture": Value::Null,
-            "playable": false,
-            "decoder_verified": false,
-            "video_sha256": Value::Null,
-            "video_bytes": 0,
-            "probe": Value::Null,
-        });
+    let recorded_object = |key: &str| recorded.as_ref().map(|value| value[key].clone()).filter(Value::is_object);
+    let streams_seen = recorded_object("probe").is_some_and(|probe| probe["video_streams"].as_u64().unwrap_or(0) > 0 && probe["audio_streams"].as_u64().unwrap_or(0) > 0);
+    // A record written before this module decoded the picture carries no frame
+    // count, and that run's stream verdict is all it ever had; it is reported
+    // as what it was rather than quietly upgraded to more.
+    let decoded = recorded_object("verification").map_or(true, |verification| verification["decoded_frames"].as_u64().unwrap_or(0) > 0);
+    let verified = streams_seen && decoded;
+    let bytes = std::fs::read(directory.join("final.mp4")).ok();
+    let (state, reason, detail, playable) = match bytes.is_some() {
+        false => (
+            "degraded",
+            json!(match recorded.as_ref().is_some_and(|value| value["produced"] == true) {
+                true => "artifact_missing".to_owned(),
+                false => recorded_str("reason").unwrap_or_else(|| "not_attempted".to_owned()),
+            }),
+            recorded.as_ref().and_then(|value| value["detail"].as_str()).map(str::to_owned),
+            false,
+        ),
+        true if verified => ("ready", Value::Null, None, true),
+        true => (
+            "unverified",
+            json!("decoder_missing"),
+            Some("文件已写出，但没有独立解码器确认过它；因此不声称可播放".to_owned()),
+            false,
+        ),
     };
-    let verified = probe.as_ref().is_some_and(|probe| probe["video_streams"].as_u64().unwrap_or(0) > 0 && probe["audio_streams"].as_u64().unwrap_or(0) > 0);
+    let probe = if bytes.is_some() { recorded_object("probe").unwrap_or(Value::Null) } else { Value::Null };
     json!({
-        "state": if verified { "ready" } else { "unverified" },
+        "state": state,
         "tool": recorded_str("tool").unwrap_or_else(|| "ffmpeg".to_owned()),
-        "reason": if verified { Value::Null } else { json!("decoder_missing") },
-        "detail": if verified { Value::Null } else { json!("文件已写出，但没有独立解码器确认过它；因此不声称可播放") },
-        "picture": recorded_str("picture"),
-        "playable": verified,
-        "decoder_verified": verified,
-        "decoder": probe.is_some().then_some("ffprobe"),
-        "video_sha256": digest(&bytes),
-        "video_bytes": bytes.len(),
+        "reason": reason,
+        "detail": detail,
+        "picture": if bytes.is_some() { recorded.as_ref().map_or(Value::Null, |value| value["picture"].clone()) } else { Value::Null },
+        "playable": playable,
+        "decoder_verified": playable,
+        "decoder": (!probe.is_null()).then_some("ffprobe"),
+        "video_sha256": bytes.as_ref().map(|bytes| digest(bytes)),
+        "video_bytes": bytes.as_ref().map_or(0, Vec::len),
         "probe": probe,
+        // How the file was made, what a scene edit was allowed to cost, and
+        // what the decoder really decoded.
+        "strategy": recorded_str("strategy"),
+        "fallback": recorded_object("fallback"),
+        "verification": if bytes.is_some() { recorded_object("verification").unwrap_or(Value::Null) } else { Value::Null },
+        "clips": clips_view(directory, recorded.as_ref()),
     })
 }
 
@@ -1081,7 +1610,12 @@ fn publish(state: &AppState, db: &rusqlite::Connection, render_id: &str, deck_id
     // The storyboard package is not a video, so it is not named `.mp4`. The
     // only `.mp4` in this directory is what the external encoder wrote.
     write_file(&directory.join("storyboard.pkg"), &packaged)?;
-    let encoded = encode_video(&directory, &planned);
+    // What the last render recorded about its clips, so a scene whose content
+    // did not change can be recognised by the file it already has. Nothing in
+    // here is trusted on its own: a clip is only reused when the bytes under
+    // its name are still the bytes it was recorded with.
+    let recorded = std::fs::read_to_string(directory.join("encode.json")).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    let encoded = encode_video(&directory, &planned, recorded.as_ref());
     write_file(&directory.join("encode.json"), &serde_json::to_vec(&encoder_record(&encoded))?)?;
     db.execute("UPDATE video_renders SET final_sha256=?2, updated_at=?3 WHERE id=?1", params![render_id, final_sha, now()])?;
     load_video(state, db, render_id, &rebuilt)
@@ -1374,5 +1908,120 @@ mod tests {
         assert!(narration_key(&format!("{id}.ogg")).is_err());
         assert!(narration_key("narration.wav").is_err());
         assert!(narration_key(&format!("{}.wav", id.to_uppercase())).is_err());
+    }
+
+    fn clip(position: i64, file: &str) -> Clip {
+        Clip { position, file: file.to_owned(), sha256: String::new(), bytes: 0, reused: false }
+    }
+
+    #[test]
+    fn a_clip_name_follows_everything_that_decides_its_bytes() {
+        let scene = planned(1, "旁白", "字幕", Some(1700));
+        let named = |position: i64, subtitle: &str, duration_ms: u32| {
+            clip_key(&planned(position, "旁白", subtitle, Some(duration_ms)), "aaaa", "C:/Windows/Fonts/msyh.ttc")
+        };
+        let key = clip_key(&scene, "aaaa", "C:/Windows/Fonts/msyh.ttc");
+        assert_eq!(key.len(), 16);
+        assert!(key.chars().all(|character| character.is_ascii_hexdigit()));
+        // The same inputs name the same clip. This is the whole mechanism by
+        // which a scene nobody touched is never encoded again.
+        assert_eq!(key, clip_key(&scene, "aaaa", "C:/Windows/Fonts/msyh.ttc"));
+        // Everything that changes the bytes has to change the name: other
+        // narration bytes, an edited caption, a new measured length, a picture
+        // drawn with a different font (or with none), and a different colour,
+        // which is what the position decides.
+        assert_ne!(key, clip_key(&scene, "bbbb", "C:/Windows/Fonts/msyh.ttc"));
+        assert_ne!(key, named(1, "改过的字幕", 1700));
+        assert_ne!(key, named(1, "字幕", 1701));
+        assert_ne!(key, clip_key(&scene, "aaaa", "none"));
+        assert_ne!(key, named(2, "字幕", 1700));
+    }
+
+    #[test]
+    fn a_clip_is_only_reused_when_it_is_still_the_file_it_was_recorded_as() {
+        let directory = tempfile::tempdir().unwrap();
+        let clips = directory.path().join(CLIP_DIR);
+        std::fs::create_dir_all(&clips).unwrap();
+        let scene = planned(1, "旁白", "字幕", Some(1700));
+        let recorded = |sha: String| json!({ "clips": [{ "file": "scene-1-abc.mp4", "sha256": sha }] });
+
+        std::fs::write(clips.join("scene-1-abc.mp4"), b"clip bytes").unwrap();
+        let reused = existing_clip(directory.path(), &scene, "scene-1-abc.mp4", Some(&recorded(digest(b"clip bytes")))).unwrap();
+        assert!(reused.reused);
+        assert_eq!(reused.sha256, digest(b"clip bytes"));
+        assert_eq!(reused.bytes, 10);
+
+        // The name is a claim and the record is a claim. When the bytes agree
+        // with neither, the clip is encoded again rather than joined in.
+        assert!(existing_clip(directory.path(), &scene, "scene-1-abc.mp4", Some(&recorded(digest(b"other bytes")))).is_none());
+        assert!(existing_clip(directory.path(), &scene, "scene-1-abc.mp4", Some(&json!({ "clips": [] }))).is_none());
+        assert!(existing_clip(directory.path(), &scene, "scene-1-abc.mp4", None).is_none());
+
+        // An empty file is not a clip, and neither is a name that points at a
+        // directory or at nothing at all.
+        std::fs::write(clips.join("scene-1-empty.mp4"), b"").unwrap();
+        assert!(existing_clip(directory.path(), &scene, "scene-1-empty.mp4", Some(&recorded(digest(b"")))).is_none());
+        std::fs::create_dir_all(clips.join("scene-1-dir.mp4")).unwrap();
+        assert!(existing_clip(directory.path(), &scene, "scene-1-dir.mp4", Some(&recorded(String::new()))).is_none());
+        assert!(existing_clip(directory.path(), &scene, "scene-1-gone.mp4", Some(&recorded(String::new()))).is_none());
+    }
+
+    #[test]
+    fn a_clip_for_a_scene_that_moved_on_is_pruned_and_nothing_else_is() {
+        let directory = tempfile::tempdir().unwrap();
+        let clips = directory.path().join(CLIP_DIR);
+        std::fs::create_dir_all(&clips).unwrap();
+        for name in ["scene-1-old.mp4", "scene-1-new.mp4", "scene-2-old.mp4", "scene-11-old.mp4", "notes.txt"] {
+            std::fs::write(clips.join(name), name.as_bytes()).unwrap();
+        }
+        prune_position_clips(&clips, 1, "scene-1-new.mp4");
+        let left = std::fs::read_dir(&clips).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let mut left = left;
+        left.sort();
+        // The clip scene 1 has now stays, scene 2's and scene 11's are not
+        // scene 1's to touch, and the file that is not a clip in the first
+        // place is not a clip either.
+        assert_eq!(left, vec!["notes.txt", "scene-1-new.mp4", "scene-11-old.mp4", "scene-2-old.mp4"]);
+    }
+
+    #[test]
+    fn the_join_list_is_quoted_the_one_way_the_concat_demuxer_reads() {
+        let rendered = vec![clip(1, "scene-1-abc.mp4"), clip(2, "scene-2-def.mp4")];
+        assert_eq!(concat_list(FsPath::new("/assets/videos/r1"), &rendered),
+            "file '/assets/videos/r1/clips/scene-1-abc.mp4'\nfile '/assets/videos/r1/clips/scene-2-def.mp4'\n");
+        // A Windows separator becomes a forward slash, so the list never has
+        // to escape a backslash; a quote is escaped the only way the format
+        // has, because a render directory is allowed to be called anything.
+        assert_eq!(concat_list(FsPath::new(r"C:\assets\it's here"), &rendered[..1]),
+            "file 'C:/assets/it'\\''s here/clips/scene-1-abc.mp4'\n");
+    }
+
+    #[test]
+    fn the_length_tolerance_is_the_number_it_says_it_is() {
+        assert_eq!(duration_tolerance_ms(2), 134);
+        assert_eq!(duration_tolerance_ms(10), 270);
+    }
+
+    /// The view has to answer "is the clip this scene did not change still the
+    /// same file", so the numbers come from disk. A record cannot answer that.
+    #[test]
+    fn the_clip_view_counts_bytes_on_disk_and_not_bytes_it_remembers() {
+        let directory = tempfile::tempdir().unwrap();
+        let clips = directory.path().join(CLIP_DIR);
+        std::fs::create_dir_all(&clips).unwrap();
+        std::fs::write(clips.join("scene-1-abc.mp4"), b"clip bytes").unwrap();
+        let record = json!({ "clips": [
+            { "position": 1, "file": "scene-1-abc.mp4", "sha256": "aa", "bytes": 999, "reused": false },
+            { "position": 2, "file": "scene-2-gone.mp4", "sha256": "bb", "bytes": 999, "reused": true },
+        ]});
+        let view = clips_view(directory.path(), Some(&record));
+        assert_eq!(view[0]["present"], true);
+        assert_eq!(view[0]["bytes"], 10);
+        assert!(view[0]["mtime_ms"].as_u64().unwrap() > 0);
+        assert_eq!(view[0]["reused"], false);
+        assert_eq!(view[1]["present"], false);
+        assert_eq!(view[1]["bytes"], 0);
+        assert_eq!(view[1]["reused"], true, "the record still says what that render did");
+        assert_eq!(view[1]["mtime_ms"], Value::Null);
     }
 }

@@ -138,6 +138,46 @@ function streamSeconds(file, selector = 'v:0') {
   return Number(result.stdout.replace(/\r/g, '').trim())
 }
 
+// The literal the whole T15-C/S2 acceptance is measured against, in
+// milliseconds. 100 ms is room for the container's own frame padding, and 17 ms
+// per scene is half a video frame at 30 fps: every scene's picture is rounded
+// to a whole number of frames, so a scene can be half a frame off on its own
+// and the sum can carry that. Nothing else is allowed.
+const BASE_TOLERANCE_MS = 100
+const HALF_A_FRAME_MS = 17
+const toleranceMs = scenes => BASE_TOLERANCE_MS + HALF_A_FRAME_MS * scenes
+
+/** The number of picture frames a real decode actually produced. */
+function decodedFrames(file) {
+  const result = tool('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', file])
+  assert.ok(result, 'ffprobe is not installed')
+  assert.equal(result.status, 0, `counting decoded frames failed: ${result.stderr}`)
+  return Number(result.stdout.replace(/\r/g, '').trim())
+}
+
+/**
+ * The independent decoder's verdict on a file this process did not write:
+ * a picture track and a sound track are present, every frame and every sample
+ * decodes, and the length is the narration total within the stated tolerance.
+ * Returns what the decoder measured.
+ */
+function assertDecodable(file, expectedMs, tolerance) {
+  const kinds = ffprobe('stream=codec_type', file).replace(/codec_type=/g, '').split('\n').map(line => line.trim()).filter(Boolean)
+  assert.ok(kinds.includes('video'), `no picture track: ${kinds}`)
+  assert.ok(kinds.includes('audio'), `no sound track: ${kinds}`)
+  const decode = tool('ffmpeg', ['-hide_banner', '-v', 'error', '-i', file, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'])
+  assert.ok(decode, 'ffmpeg is not installed')
+  assert.equal(decode.status, 0, `a real decode failed: ${decode.stderr}`)
+  assert.ok(!/does not contain any stream/i.test(`${decode.stdout}${decode.stderr}`), `the decode found nothing to decode: ${decode.stdout}`)
+  assert.ok(decodedFrames(file) > 0, 'not one picture frame decoded')
+  const measured = Math.round(ffprobeSeconds(file) * 1000)
+  assert.ok(
+    Math.abs(measured - expectedMs) <= tolerance,
+    `the decoder measured ${measured} ms, the narrations total ${expectedMs} ms, tolerance ${tolerance} ms`,
+  )
+  return measured
+}
+
 /** Decodes the frame at `seconds` and returns its dominant pixel colour. */
 async function frameBackground(file, seconds) {
   // Written to a file rather than piped: a 1280x720 rgb24 frame is 2.7 MB and
@@ -550,10 +590,17 @@ test('T15-B/S1: without an encoder the render still publishes, and says why it h
     assert.equal(video.encoder.playable, false)
     assert.equal(video.encoder.decoder_verified, false)
     assert.match(video.encoder.detail, /ON_FFMPEG/)
+    // Nothing was encoded, so there is no strategy to report and no scene
+    // clip to point at: the storyboard is the whole artifact.
+    assert.equal(video.encoder.strategy, null)
+    assert.deepEqual(video.encoder.clips, [])
+    assert.equal(video.encoder.fallback, null)
 
     const directory = path.join(app.dataDir, 'assets', 'videos', video.id)
     const files = await readdir(directory)
     assert.ok(!files.includes('final.mp4'), `a video must not exist when the encoder is missing: ${files}`)
+    const clips = await readdir(path.join(directory, 'clips')).catch(() => [])
+    assert.deepEqual(clips, [], `no scene clip may be written when the encoder is missing: ${clips}`)
     assert.ok(files.includes('storyboard.pkg'))
     assert.equal(containerDuration(await readFile(path.join(directory, 'storyboard.pkg'))), 4100)
 
@@ -566,5 +613,211 @@ test('T15-B/S1: without an encoder the render still publishes, and says why it h
     await app.cleanup()
     if (previous === undefined) delete process.env.ON_FFMPEG
     else process.env.ON_FFMPEG = previous
+  }
+})
+
+// T15-C/S2: one clip per scene, stitched at the end. The point of the whole
+// structure is that a scene nobody touched is not encoded again — not "encoded
+// again to the same bytes", but never handed to the encoder at all, which is
+// what an unchanged file on disk proves.
+test('T15-C/S2: editing one scene leaves the other scene clip byte-for-byte and mtime-for-mtime alone', { skip: encoderSkip, timeout: 180_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const deck = await reviewedDeck(request, app.dataDir)
+    const video = await request('POST', `/api/slides/${deck.id}/video`, {
+      scenes: [
+        { narration: '第一场说明浓度是 42。', subtitle: '浓度 42 mM', narration_audio: await stageNarration(app.dataDir, wav(27_200)) },
+        { narration: '第二场只保留备注。', subtitle: '备注页不随单位改变', narration_audio: await stageNarration(app.dataDir, wav(38_400)) },
+      ],
+    })
+    const directory = path.join(app.dataDir, 'assets', 'videos', video.id)
+
+    // 1. The render really is one clip per scene, stitched, not one encode of
+    //    the whole timeline.
+    assert.equal(video.encoder.state, 'ready')
+    assert.equal(video.encoder.strategy, 'per_scene_concat')
+    assert.equal(video.encoder.fallback, null)
+    assert.equal(video.encoder.clips.length, 2)
+    assert.match(video.encoder.clips[0].file, /^scene-1-[0-9a-f]{16}\.mp4$/)
+    assert.match(video.encoder.clips[1].file, /^scene-2-[0-9a-f]{16}\.mp4$/)
+    assert.notEqual(video.encoder.clips[0].file, video.encoder.clips[1].file)
+    for (const clip of video.encoder.clips) {
+      assert.equal(clip.present, true)
+      assert.equal(clip.reused, false)
+      assert.ok(clip.bytes > 0, 'a clip with no bytes is not a clip')
+    }
+
+    // 2. The duration the decoder must reproduce, measured by the decoder from
+    //    the narration bytes the render kept.
+    const narrationMs = Math.round(ffprobeSeconds(path.join(directory, 'narration-1.wav')) * 1000)
+      + Math.round(ffprobeSeconds(path.join(directory, 'narration-2.wav')) * 1000)
+    assert.equal(narrationMs, 4100)
+    assertDecodable(path.join(directory, 'final.mp4'), narrationMs, toleranceMs(2))
+    assert.equal(video.encoder.verification.decoder, 'ffprobe')
+    assert.ok(Math.abs(video.encoder.verification.duration_ms - narrationMs) <= toleranceMs(2))
+
+    // 3. What scene 1 owns on disk right now.
+    const clipPath = path.join(directory, 'clips', video.encoder.clips[0].file)
+    const staleClipPath = path.join(directory, 'clips', video.encoder.clips[1].file)
+    const clipBefore = await readFile(clipPath)
+    const clipMtime = (await stat(clipPath)).mtimeMs
+    const segmentBefore = await readFile(path.join(directory, 'scene-1.pkg'))
+    const segmentMtime = (await stat(path.join(directory, 'scene-1.pkg'))).mtimeMs
+    assert.equal(sha256(clipBefore), video.encoder.clips[0].sha256)
+    assert.notEqual(sha256(clipBefore), video.encoder.clips[1].sha256)
+
+    await delay(60)
+    const replaced = await request('PATCH', `/api/videos/${video.id}/scenes/2`, {
+      narration: '第二场改为强调实验条件。',
+      subtitle: '条件改变后需要重测',
+      narration_audio: await stageNarration(app.dataDir, wav(49_600)),
+    })
+
+    // 4. Scene 2 was re-encoded; scene 1 was reused, not re-encoded.
+    assert.equal(replaced.encoder.state, 'ready')
+    assert.equal(replaced.encoder.strategy, 'per_scene_concat')
+    assert.deepEqual(replaced.encoder.clips.map(clip => [clip.file, clip.reused, clip.present]), [
+      [video.encoder.clips[0].file, true, true],
+      [replaced.encoder.clips[1].file, false, true],
+    ])
+    assert.notEqual(replaced.encoder.clips[1].file, video.encoder.clips[1].file)
+    assert.equal(replaced.encoder.clips[0].sha256, video.encoder.clips[0].sha256)
+    // The clip that no longer describes a scene in this render is gone; a
+    // directory of dead clips would grow without bound.
+    await assert.rejects(stat(staleClipPath))
+
+    // 5. The claim, checked from outside the core: same bytes, same mtime.
+    assert.deepEqual(await readFile(clipPath), clipBefore)
+    assert.equal(sha256(await readFile(clipPath)), video.encoder.clips[0].sha256)
+    assert.equal((await stat(clipPath)).mtimeMs, clipMtime)
+    assert.equal(replaced.encoder.clips[0].mtime_ms, video.encoder.clips[0].mtime_ms)
+    // The storyboard segment keeps the property T15-A gave it.
+    assert.deepEqual(await readFile(path.join(directory, 'scene-1.pkg')), segmentBefore)
+    assert.equal((await stat(path.join(directory, 'scene-1.pkg'))).mtimeMs, segmentMtime)
+
+    // 6. And the stitched file is still a real video, as long as both scenes'
+    //    narration, not just as long as it was before.
+    const replacedMs = Math.round(ffprobeSeconds(path.join(directory, 'narration-1.wav')) * 1000)
+      + Math.round(ffprobeSeconds(path.join(directory, 'narration-2.wav')) * 1000)
+    assert.equal(replacedMs, 4800)
+    assertDecodable(path.join(directory, 'final.mp4'), replacedMs, toleranceMs(2))
+    assert.notEqual(replaced.encoder.video_sha256, video.encoder.video_sha256)
+  } finally { await app.cleanup() }
+})
+
+test('T15-C/S2: a clip that is not the file its own name claims is rebuilt, never stitched in', { skip: encoderSkip, timeout: 180_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const deck = await reviewedDeck(request, app.dataDir)
+    const video = await request('POST', `/api/slides/${deck.id}/video`, {
+      scenes: [
+        { narration: '第一场说明浓度是 42。', subtitle: '浓度 42 mM', narration_audio: await stageNarration(app.dataDir, wav(27_200)) },
+        { narration: '第二场只保留备注。', subtitle: '备注页不随单位改变', narration_audio: await stageNarration(app.dataDir, wav(38_400)) },
+      ],
+    })
+    const directory = path.join(app.dataDir, 'assets', 'videos', video.id)
+    const clipPath = path.join(directory, 'clips', video.encoder.clips[0].file)
+    const good = await readFile(clipPath)
+
+    // Damage scene 1's clip behind the core's back. Its name still claims the
+    // content hash it was written for, so a render that trusted the name would
+    // happily stitch rubbish into the final video.
+    await delay(60)
+    await writeFile(clipPath, Buffer.alloc(64))
+    const rebuilt = await request('PATCH', `/api/videos/${video.id}/scenes/2`, {
+      narration: '第二场改为强调实验条件。',
+      subtitle: '条件改变后需要重测',
+      narration_audio: await stageNarration(app.dataDir, wav(49_600)),
+    })
+
+    assert.equal(rebuilt.encoder.state, 'ready')
+    // If the clip had been trusted on its name, the damaged file would have
+    // been stitched, the decoder would have refused the join, and the render
+    // would have fallen back to encoding the whole film. That is a safe ending
+    // but the wrong one here: nothing about this scene changed.
+    assert.equal(rebuilt.encoder.strategy, 'per_scene_concat', 'a clip that cannot be trusted has to be rebuilt, not replaced by a whole-film encode')
+    assert.equal(rebuilt.encoder.fallback, null)
+    assert.equal(rebuilt.encoder.clips.length, 2)
+    assert.equal(rebuilt.encoder.clips[0].file, video.encoder.clips[0].file, 'the inputs did not change, so the name does not change')
+    assert.equal(rebuilt.encoder.clips[0].reused, false, 'a clip whose bytes do not match its name must not be reused')
+    const repaired = await readFile(clipPath)
+    assert.equal(sha256(repaired), rebuilt.encoder.clips[0].sha256)
+    assert.equal(repaired.length, good.length)
+    assertDecodable(path.join(directory, 'final.mp4'), 1700 + 3100, toleranceMs(2))
+  } finally { await app.cleanup() }
+})
+
+// This one needs a real encoder but no working probe: it points the core at a
+// probe that is not there on purpose, so it can only be skipped for the encoder.
+test('T15-C/S2: with no decoder to check the join, the core re-encodes the whole film instead of shipping an unchecked join', { skip: ffmpegMissing ? 'ffmpeg is not on PATH; nothing could be encoded' : false, timeout: 180_000 }, async () => {
+  const previous = process.env.ON_FFPROBE
+  process.env.ON_FFPROBE = 'definitely-not-a-probe'
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const deck = await reviewedDeck(request, app.dataDir)
+    const video = await request('POST', `/api/slides/${deck.id}/video`, {
+      scenes: [
+        { narration: '第一场说明浓度是 42。', subtitle: '浓度 42 mM', narration_audio: await stageNarration(app.dataDir, wav(27_200)) },
+        { narration: '第二场只保留备注。', subtitle: '备注页不随单位改变', narration_audio: await stageNarration(app.dataDir, wav(38_400)) },
+      ],
+    })
+    const directory = path.join(app.dataDir, 'assets', 'videos', video.id)
+
+    // A join nobody can check is not a join worth shipping, so the core takes
+    // the path that needs no checking of a join. It says so.
+    assert.equal(video.encoder.strategy, 'full_reencode')
+    assert.equal(video.encoder.fallback.reason, 'decoder_missing')
+    assert.match(video.encoder.fallback.detail, /ON_FFPROBE/)
+    assert.deepEqual(video.encoder.clips, [])
+    // And it does not claim the result is playable, because nothing verified it.
+    assert.equal(video.encoder.decoder_verified, false)
+    assert.equal(video.encoder.playable, false)
+    assert.equal(video.encoder.state, 'unverified')
+    assert.equal(video.encoder.probe, null)
+
+    // The file that path produced is a real video all the same: the decoder in
+    // this process is a different one from the one the core could not find.
+    assert.ok(!(await readdir(directory)).includes('clips'), 'no clips are written on the whole-film path')
+    assertDecodable(path.join(directory, 'final.mp4'), 4100, toleranceMs(2))
+  } finally {
+    await app.cleanup()
+    if (previous === undefined) delete process.env.ON_FFPROBE
+    else process.env.ON_FFPROBE = previous
+  }
+})
+
+test('T15-C/S2: the whole-film fallback is a real video, not just a report of one', { skip: encoderSkip, timeout: 180_000 }, async () => {
+  const previous = process.env.ON_VIDEO_STRATEGY
+  process.env.ON_VIDEO_STRATEGY = 'full_reencode'
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const deck = await reviewedDeck(request, app.dataDir)
+    const video = await request('POST', `/api/slides/${deck.id}/video`, {
+      scenes: [
+        { narration: '第一场说明浓度是 42。', subtitle: '浓度 42 mM', narration_audio: await stageNarration(app.dataDir, wav(27_200)) },
+        { narration: '第二场只保留备注。', subtitle: '备注页不随单位改变', narration_audio: await stageNarration(app.dataDir, wav(38_400)) },
+      ],
+    })
+    const directory = path.join(app.dataDir, 'assets', 'videos', video.id)
+
+    // The escape hatch T15-C asks for: a machine whose clips will not stitch
+    // can be told to encode the film in one pass, and the report says that is
+    // what happened rather than pretending the join was used.
+    assert.equal(video.encoder.strategy, 'full_reencode')
+    assert.equal(video.encoder.fallback.reason, 'forced_by_env')
+    assert.deepEqual(video.encoder.clips, [])
+    assert.equal(video.encoder.state, 'ready')
+    assert.equal(video.encoder.decoder_verified, true)
+    const narrationMs = Math.round(ffprobeSeconds(path.join(directory, 'narration-1.wav')) * 1000)
+      + Math.round(ffprobeSeconds(path.join(directory, 'narration-2.wav')) * 1000)
+    assertDecodable(path.join(directory, 'final.mp4'), narrationMs, toleranceMs(2))
+  } finally {
+    await app.cleanup()
+    if (previous === undefined) delete process.env.ON_VIDEO_STRATEGY
+    else process.env.ON_VIDEO_STRATEGY = previous
   }
 })
