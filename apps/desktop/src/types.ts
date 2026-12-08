@@ -29,10 +29,44 @@ export type SourceChatSession = { id: string; source_id: string; title: string; 
 export type SourceChatTurn = { id: string; question: string; answer: string; citations: SourceChatCitation[]; context_truncated: boolean; created_at: string }
 export type Job = {
   id: string; kind: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
-  phase: 'legacy' | 'queued' | 'extract' | 'prepare' | 'fetch' | 'provider' | 'publish' | 'done'
+  phase: 'legacy' | 'queued' | 'extract' | 'prepare' | 'fetch' | 'provider' | 'publish' | 'done' | 'scheduled'
   progress: { done: number; total: number }; error: string | null
   source_id: string | null; notebook_id: string | null; created_at: string; updated_at: string
-  retryable: boolean; retry_of: string | null; result: { changed?: boolean } | null
+  retryable: boolean; retry_of: string | null; result: { changed?: boolean; digest_id?: string; artifact_id?: string; reused_steps?: string[] } | null
+  resumable: boolean; remote_state: 'none' | 'unknown'; not_before: string | null
+  step_summary?: { total: number; completed: number; unknown_remote: number }; last_event_id?: number
+}
+export type JobStep = {
+  id: string; job_id: string; step_key: string; attempt: number
+  kind: 'local_deterministic' | 'remote_idempotent' | 'remote_unknown'
+  state: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown_remote'
+  input_digest: string; output: unknown; external_request_key: string | null
+  error: string | null; started_at: string; updated_at: string
+}
+export type JobEvent = { seq: number; job_id: string; step_key: string | null; kind: string; payload: unknown; created_at: string }
+export type TaskCenterResponse = { jobs: Job[] }
+export type ArtifactKind = 'report' | 'study_guide' | 'faq'
+export type ArtifactSummary = {
+  id: string; notebook_id: string; kind: ArtifactKind; title: string
+  current_revision_id: string | null; created_at: string; updated_at: string
+  revision_number: number; origin: string; section_count: number; evidence_count: number
+}
+export type ArtifactEvidence = {
+  evidence_id: string; section_id: string; label: number; kind: string
+  source_id: string | null; source_version_id: string | null; chunk_id: string | null
+  source_title: string; page: number | null; content: string; content_hash: string
+}
+export type ArtifactSectionView = {
+  id: string; heading: string; body: string; edited_by_user: boolean; status: string
+  evidence_ids: string[]; evidence: ArtifactEvidence[]
+}
+export type ArtifactRevisionSummary = { id: string; revision_number: number; parent_revision_id: string | null; origin: string; title: string; model_name: string | null; created_at: string }
+export type ArtifactDetail = {
+  artifact: { id: string; notebook_id: string; kind: ArtifactKind; title: string; current_revision_id: string | null; created_at: string; updated_at: string }
+  revision: { id: string; revision_number: number; parent_revision_id: string | null; origin: string; template_id: string | null; provider_id: string | null; model_name: string | null; title: string; created_at: string }
+  sections: ArtifactSectionView[]
+  evidence: ArtifactEvidence[]
+  revisions: ArtifactRevisionSummary[]
 }
 export type ImportJob = Omit<Job, 'result'> & {
   batch_id: string; position: number; label: string;
@@ -44,7 +78,8 @@ export type FileSelection = { id: string; names: string[] }
 export type ImportOptions = { notebook_ids: string[]; transformation_ids: string[]; embed: boolean; title?: string }
 export type Transformation = { id: string; name: string; title: string; description: string; prompt: string; apply_default: boolean; provider_id: string | null }
 export type SourceInsight = { id: string; source_id: string; title: string; content: string; created_at: string }
-export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[] }
+export type LearningDeckSummary = { id: string; title: string; position: number; updated_at: string; card_count: number }
+export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[]; artifacts: ArtifactSummary[]; decks: LearningDeckSummary[] }
 export type SourceDetail = { source: Source; content: string; chunks: Chunk[] }
 export type Runtime = { state: 'ready' | 'error' | 'starting'; version: string; error?: string; key_storage: 'encrypted' | 'memory' }
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'

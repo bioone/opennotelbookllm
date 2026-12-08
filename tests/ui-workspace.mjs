@@ -22,7 +22,7 @@ const provider = await mockProvider({
   speechAudio: mp3,
   beforeEmbed: async () => { embeddingStarted.resolve(); await allowEmbedding.promise },
   reply: body => body.messages[0].content.startsWith('你是播客台词编辑')
-    ? JSON.stringify({ lines: [{ speaker_id: 'speaker-host', text: '欢迎核对资料。' }] })
+    ? JSON.stringify({ lines: [{ speaker_id: 'speaker-host', text: '欢迎核对资料。', evidence_excerpt: '播客简报' }] })
     : '## 工作区播客提纲',
 })
 let app
@@ -36,6 +36,8 @@ try {
     podcast = await request('POST', `/api/notebooks/${notebook.id}/podcasts`, { title: '已生成播客', briefing: '播客简报', speaker_ids: ['speaker-host'] })
     const speech = await request('POST', `/api/notebooks/${notebook.id}/podcasts/${podcast.id}/speak`, {})
     assert.equal((await waitForJob(request, speech)).status, 'completed')
+    const voice = await request('POST', `/api/notebooks/${notebook.id}/podcasts/${podcast.id}/voice`, {})
+    assert.equal((await waitForJob(request, voice)).status, 'completed')
   } finally { await seed.cleanup() }
   await writeFile(invalidArchive, 'invalid archive')
   const inputPdf = path.join(area, 'PDF 原件.pdf')

@@ -1,6 +1,7 @@
 //! Native Open Notebook desktop service. No Python or external database runtime.
 pub mod api;
 mod anchors;
+pub mod artifacts;
 mod ask;
 mod citation_resolve;
 mod context_plan;
@@ -8,6 +9,7 @@ pub mod egress;
 mod evidence;
 mod index_rebuild;
 mod insights;
+pub mod job_steps;
 mod jobs;
 mod library_search;
 mod live_chat;
@@ -16,8 +18,13 @@ mod mcp;
 mod notebook_chat;
 pub mod note_origins;
 mod podcast;
+mod podcast_playback;
 pub mod providers;
 mod record_index;
+mod research_candidates;
+mod learning;
+mod slides;
+mod video;
 pub mod retrieval;
 mod source_chat;
 mod source_imports;
@@ -169,6 +176,7 @@ impl AppState {
             session_locks: Arc::new(RwLock::new(HashMap::new())),
         };
         state.spawn_identity_backfill(assets_for_backfill);
+        job_steps::spawn_scheduler(state.clone());
         Ok(state)
     }
 

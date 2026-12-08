@@ -8,6 +8,7 @@ type Episode = {
   id: string; notebook_id: string; title: string; briefing: string; speaker_ids: string[]
   outline: string; status: string; has_audio?: boolean; created_at: string; updated_at: string
   speech_job: Job | null
+  lines?: { speaker_id: string; text: string; evidence: string; evidence_id: string }[]
 }
 
 function mergeEpisodes(current: Episode[], latest: Episode[]) {
@@ -19,8 +20,20 @@ function mergeEpisodes(current: Episode[], latest: Episode[]) {
   })
 }
 
-function PodcastPlayer({ clip }: { clip: Blob }) {
+type InterruptReply = {
+  answer: string
+  evidence_excerpt: string
+  resume_position_ms: number
+}
+
+function PodcastPlayer({ clip, notebookId, episodeId }: { clip: Blob; notebookId: string; episodeId: string }) {
   const player = useRef<HTMLAudioElement>(null)
+  const [question, setQuestion] = useState('')
+  const [interrupt, setInterrupt] = useState<InterruptReply | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const base = `/api/notebooks/${notebookId}/podcasts/${episodeId}/playback`
+
   useEffect(() => {
     const audio = player.current
     if (!audio) return
@@ -32,7 +45,55 @@ function PodcastPlayer({ clip }: { clip: Blob }) {
       URL.revokeObjectURL(url)
     }
   }, [clip])
-  return <audio autoPlay controls ref={player} />
+
+  useEffect(() => {
+    let live = true
+    request<{ position_ms: number; status: string }>('GET', base).then(playback => {
+      const audio = player.current
+      if (!live || !audio || playback.position_ms <= 0) return
+      audio.currentTime = playback.position_ms / 1000
+      if (playback.status === 'paused') audio.pause()
+    }).catch(() => {})
+    return () => { live = false }
+  }, [base])
+
+  async function ask() {
+    const audio = player.current
+    if (!audio || !question.trim()) return
+    setBusy(true); setError('')
+    try {
+      const position_ms = Math.round(audio.currentTime * 1000)
+      audio.pause()
+      const reply = await request<InterruptReply>('POST', `${base}/interrupt`, { position_ms, question: question.trim() })
+      setInterrupt(reply)
+      audio.currentTime = reply.resume_position_ms / 1000
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+
+  async function continuePlay() {
+    const audio = player.current
+    if (!audio || !interrupt) return
+    setBusy(true); setError('')
+    try {
+      const resumed = await request<{ position_ms: number }>('POST', `${base}/resume`, {})
+      audio.currentTime = resumed.position_ms / 1000
+      setInterrupt(null)
+      await audio.play()
+    } catch (cause) { setError(errorMessage(cause)) }
+    finally { setBusy(false) }
+  }
+
+  return <div className="podcast-player">
+    <audio autoPlay controls ref={player} />
+    <label>插话提问<input aria-label="插话提问" value={question} disabled={busy} onChange={event => setQuestion(event.target.value)} placeholder="播放时问一个关于当前台词的问题" /></label>
+    <div className="modal-actions">
+      <button type="button" className="button secondary" disabled={busy || !question.trim()} onClick={() => void ask()}>暂停并提问</button>
+      {interrupt && <button type="button" className="button primary" disabled={busy} onClick={() => void continuePlay()}>从原位置继续</button>}
+    </div>
+    {interrupt && <p role="status"><strong>{interrupt.answer}</strong><small>证据：{interrupt.evidence_excerpt}</small></p>}
+    {error && <p className="task-center-error" role="alert">{error}</p>}
+  </div>
 }
 
 export function PodcastStudio({ notebookId, notebookName }: { notebookId: string; notebookName: string }) {
@@ -102,18 +163,20 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
     if (job.status === 'completed') void play(intent.episode)
   }, [episodes, play])
 
-  async function changeJob(episode: Episode, action: 'start' | 'cancel' | 'retry') {
+  async function changeJob(episode: Episode, action: 'start' | 'voice' | 'cancel' | 'retry') {
     setChangingJob(true); setError('')
     try {
       const url = action === 'start'
         ? `${episodesPath}/${episode.id}/speak`
-        : `/api/jobs/${episode.speech_job?.id}/${action}`
+        : action === 'voice'
+          ? `${episodesPath}/${episode.id}/voice`
+          : `/api/jobs/${episode.speech_job?.id}/${action}`
       const job = await request<Job>('POST', url, {})
       if (action === 'cancel') {
         if (autoplay.current?.episode === episode.id) autoplay.current = null
-      } else autoplay.current = { episode: episode.id, job: job.id }
+      } else if (action === 'voice') autoplay.current = { episode: episode.id, job: job.id }
       setEpisodes(current => current.map(item => item.id === episode.id ? {
-        ...item, speech_job: job, has_audio: item.has_audio || job.status === 'completed',
+        ...item, speech_job: job, has_audio: item.has_audio && action !== 'start',
       } : item))
     } catch (cause) {
       setError(errorMessage(cause))
@@ -166,7 +229,9 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
       return <article key={episode.id} className="template-entry">
       <div><h4>{episode.title}</h4><small>{episode.has_audio ? '音频已合成' : '提纲已生成'}</small></div>
       <pre className="rich-code-pre">{episode.outline}</pre>
-      {active && <p role="status">{job.status === 'queued' ? '播客合成排队中' : job.progress.total > 0
+      {episode.lines?.map(line => <p key={`${line.speaker_id}-${line.evidence}`}><strong>{line.text}</strong><small>证据：{line.evidence}</small></p>)}
+      {episode.status === 'needs_correction' && <p role="status">台词需要修正，尚未合成。</p>}
+      {active && <p role="status">{job.status === 'queued' ? '播客任务排队中' : job.progress.total > 0
         ? `合成进度 ${job.progress.done}/${job.progress.total}` : '正在编写台词…'}</p>}
       {job?.status === 'failed' && <div className="error-box" role="alert">{job.error || '播客合成失败。'}</div>}
       {job?.status === 'cancelled' && <p role="status">合成已取消。</p>}
@@ -174,11 +239,13 @@ export function PodcastStudio({ notebookId, notebookName }: { notebookId: string
         {episode.has_audio && <button type="button" className="button secondary" disabled={Boolean(pendingAudio)} onClick={() => void play(episode.id)}>播放</button>}
         {active
           ? <button type="button" className="button secondary" disabled={changingJob} onClick={() => void changeJob(episode, 'cancel')}>取消合成</button>
-          : <button type="button" className="button secondary" disabled={changingJob} onClick={() => void changeJob(episode, job?.retryable ? 'retry' : 'start')}>
-            {job?.retryable ? '重试合成' : episode.has_audio ? '重新合成' : '合成并播放'}
-          </button>}
+          : episode.status === 'needs_review'
+            ? <button type="button" className="button secondary" disabled={changingJob} onClick={() => void changeJob(episode, 'voice')}>确认台词并合成</button>
+            : <button type="button" className="button secondary" disabled={changingJob} onClick={() => void changeJob(episode, job?.retryable ? 'retry' : 'start')}>
+              {job?.retryable ? '重试台词' : episode.has_audio ? '重新生成台词' : '合成并播放'}
+            </button>}
         {pendingAudio === episode.id && <span role="status">正在读取音频…</span>}
-        {playing?.id === episode.id && <PodcastPlayer clip={playing.clip} />}
+        {playing?.id === episode.id && <PodcastPlayer clip={playing.clip} notebookId={notebookId} episodeId={episode.id} />}
       </div>
     </article>})}
   </div>

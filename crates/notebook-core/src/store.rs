@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=16 => {}
+        2..=25 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -97,7 +97,35 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     if version < 16 {
         migrate_page_geometry(&tx)?;
     }
-    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running')", [now()])?;
+    if version < 17 {
+        crate::job_steps::migrate(&tx)?;
+    }
+    if version < 18 {
+        crate::artifacts::migrate(&tx)?;
+    }
+    if version < 19 {
+        crate::research_candidates::migrate(&tx)?;
+    }
+    if version < 20 {
+        migrate_source_cells(&tx)?;
+    }
+    if version < 21 {
+        crate::podcast::migrate_lines(&tx)?;
+    }
+    if version < 22 {
+        crate::slides::migrate(&tx)?;
+    }
+    if version < 23 {
+        crate::video::migrate(&tx)?;
+    }
+    if version < 24 {
+        crate::learning::migrate(&tx)?;
+    }
+    if version < 25 {
+        crate::podcast_playback::migrate(&tx)?;
+    }
+    crate::job_steps::reconcile_on_startup(&tx)?;
+    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running') AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL)", [now()])?;
     crate::podcast::seed(&tx)?;
     tx.commit()?;
     Ok(())
@@ -379,8 +407,10 @@ pub fn reclaim_versions(db: &Connection, limit: usize) -> Result<usize> {
         let cited: bool = db.query_row(
             "SELECT EXISTS(SELECT 1 FROM messages WHERE citations LIKE ?1)
                  OR EXISTS(SELECT 1 FROM note_origins WHERE snapshots LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM source_chat_turns WHERE citations LIKE ?1)",
-            [&pattern],
+                 OR EXISTS(SELECT 1 FROM source_chat_turns WHERE citations LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM learning_cards WHERE source_version_id=?2)
+                 OR EXISTS(SELECT 1 FROM learning_card_revisions WHERE source_version_id=?2)",
+            [&pattern, &version_id],
             |r| r.get(0),
         )?;
         if cited {
@@ -1049,7 +1079,7 @@ fn job_row(row: &Row<'_>) -> rusqlite::Result<Value> {
         .get::<_, Option<String>>(13)?
         .map(|_| source_json(row, 13))
         .transpose()?;
-    let mut item = json!({"id":row.get::<_,String>(0)?,"kind":row.get::<_,String>(1)?,"status":row.get::<_,String>(2)?,"error":row.get::<_,Option<String>>(3)?,"source_id":row.get::<_,Option<String>>(4)?,"notebook_id":row.get::<_,Option<String>>(5)?,"created_at":row.get::<_,String>(6)?,"updated_at":row.get::<_,String>(7)?,"phase":row.get::<_,String>(8)?,"progress":{"done":row.get::<_,u32>(9)?,"total":row.get::<_,u32>(10)?},"retry_of":row.get::<_,Option<String>>(11)?,"retryable":row.get::<_,bool>(12)?,"result":result});
+    let mut item = json!({"id":row.get::<_,String>(0)?,"kind":row.get::<_,String>(1)?,"status":row.get::<_,String>(2)?,"error":row.get::<_,Option<String>>(3)?,"source_id":row.get::<_,Option<String>>(4)?,"notebook_id":row.get::<_,Option<String>>(5)?,"created_at":row.get::<_,String>(6)?,"updated_at":row.get::<_,String>(7)?,"phase":row.get::<_,String>(8)?,"progress":{"done":row.get::<_,u32>(9)?,"total":row.get::<_,u32>(10)?},"retry_of":row.get::<_,Option<String>>(11)?,"retryable":row.get::<_,bool>(12)?,"result":result,"resumable":row.get::<_,bool>(17)?,"remote_state":row.get::<_,String>(18)?,"not_before":row.get::<_,Option<String>>(19)?});
     if let Some(batch) = row.get::<_, Option<String>>(14)? {
         item["batch_id"] = json!(batch);
         item["position"] = json!(row.get::<_, i64>(15)?);
@@ -1060,10 +1090,11 @@ fn job_row(row: &Row<'_>) -> rusqlite::Result<Value> {
 const JOB_SELECT: &str = "SELECT id,kind,status,error,source_id,notebook_id,created_at,updated_at,phase,progress_done,progress_total,retry_of,
     status='failed' AND CASE WHEN kind='source_import' THEN si.input IS NOT NULL
     WHEN kind='index_rebuild' THEN recipe IS NOT NULL
+    WHEN kind='notebook_digest' THEN recipe IS NOT NULL AND notebook_id IS NOT NULL
     WHEN kind='podcast_speech' THEN recipe IS NOT NULL AND EXISTS (
         SELECT 1 FROM podcast_episodes p WHERE p.id=jobs.scope AND p.notebook_id=jobs.notebook_id)
     ELSE recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind='refresh' OR notebook_id IS NOT NULL) END,result,
-    si.batch_id,si.position,si.label FROM jobs LEFT JOIN source_imports si ON si.job_id=jobs.id";
+    si.batch_id,si.position,si.label,resumable,remote_state,not_before FROM jobs LEFT JOIN source_imports si ON si.job_id=jobs.id";
 pub fn job(db: &Connection, job_id: &str) -> Result<Value> {
     db.query_row(&format!("{JOB_SELECT} WHERE id=?1"), [job_id], job_row)
         .optional()?
@@ -1092,6 +1123,83 @@ pub fn set_job(db: &Connection, job_id: &str, status: &str, error: Option<&str>)
         params![status, error, now(), job_id],
     )?;
     Ok(())
+}
+
+fn valid_coordinate(value: &str) -> bool {
+    let letters = value.bytes().take_while(u8::is_ascii_uppercase).count();
+    (1..=3).contains(&letters)
+        && letters < value.len()
+        && value[letters..].bytes().all(|byte| byte.is_ascii_digit())
+        && !value[letters..].starts_with('0')
+}
+
+fn migrate_source_cells(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS source_cells(
+            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            sheet TEXT NOT NULL,
+            coordinate TEXT NOT NULL,
+            raw_value TEXT NOT NULL,
+            unit TEXT,
+            missing INTEGER NOT NULL,
+            ordinal INTEGER NOT NULL,
+            PRIMARY KEY(source_id, sheet, coordinate)
+         );
+         UPDATE schema_meta SET version=20;",
+    )?;
+    Ok(())
+}
+
+#[derive(Clone, Debug)]
+pub struct ImportedCell {
+    pub sheet: String,
+    pub coordinate: String,
+    pub raw: String,
+    pub unit: Option<String>,
+    pub missing: bool,
+}
+
+pub fn replace_source_cells(db: &Connection, source_id: &str, cells: &[ImportedCell]) -> Result<()> {
+    if cells.len() > 2_000 {
+        return Err(ApiError::validation("表格超过 2000 个单元格，请拆分后导入"));
+    }
+    let mut seen = HashSet::new();
+    for cell in cells {
+        if cell.sheet.trim().is_empty() || cell.sheet.chars().count() > 200 || cell.raw.chars().count() > 4_000 {
+            return Err(ApiError::validation("表格工作表名或单元格内容超出限制"));
+        }
+        if !valid_coordinate(&cell.coordinate) {
+            return Err(ApiError::validation("表格单元格坐标无效"));
+        }
+        if cell.unit.as_ref().is_some_and(|unit| unit.is_empty() || unit.chars().count() > 32) {
+            return Err(ApiError::validation("单元格单位无效"));
+        }
+        if cell.missing && (!cell.raw.is_empty() || cell.unit.is_some()) {
+            return Err(ApiError::validation("空单元格不能带有原值或单位"));
+        }
+        if !seen.insert((cell.sheet.clone(), cell.coordinate.clone())) {
+            return Err(ApiError::validation("表格里有重复的单元格坐标"));
+        }
+    }
+    db.execute("DELETE FROM source_cells WHERE source_id=?1", [source_id])?;
+    let mut insert = db.prepare("INSERT INTO source_cells(source_id, sheet, coordinate, raw_value, unit, missing, ordinal) VALUES(?1,?2,?3,?4,?5,?6,?7)")?;
+    for (ordinal, cell) in cells.iter().enumerate() {
+        insert.execute(params![source_id, cell.sheet, cell.coordinate, cell.raw, cell.unit, cell.missing, ordinal as i64])?;
+    }
+    Ok(())
+}
+
+pub fn list_source_cells(db: &Connection, source_id: &str) -> Result<Vec<Value>> {
+    let mut stmt = db.prepare("SELECT sheet, coordinate, raw_value, unit, missing FROM source_cells WHERE source_id=?1 ORDER BY ordinal")?;
+    Ok(stmt.query_map([source_id], |row| {
+        Ok(json!({
+            "sheet": row.get::<_, String>(0)?,
+            "coordinate": row.get::<_, String>(1)?,
+            "raw": row.get::<_, String>(2)?,
+            "unit": row.get::<_, Option<String>>(3)?,
+            "missing": row.get::<_, bool>(4)?,
+        }))
+    })?.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
 #[cfg(test)]

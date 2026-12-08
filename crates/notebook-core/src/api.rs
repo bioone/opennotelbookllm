@@ -22,6 +22,13 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::source_chat::routes())
         .merge(crate::source_library::routes())
         .merge(crate::jobs::routes())
+        .merge(crate::job_steps::routes())
+        .merge(crate::artifacts::routes())
+        .merge(crate::research_candidates::routes())
+        .merge(crate::slides::routes())
+        .merge(crate::video::routes())
+        .merge(crate::learning::routes())
+        .merge(crate::podcast_playback::routes())
         .merge(crate::index_rebuild::routes())
         .merge(crate::source_imports::routes())
         .route("/api/health", get(health))
@@ -76,6 +83,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/source-versions/{version_id}", get(source_version_detail))
         .route("/api/sources/{id}/anchors", get(source_anchor))
+        .route("/api/sources/{id}/cells", get(source_cells))
         .route(
             "/api/egress-policy",
             get(egress_policy).patch(update_egress_policy),
@@ -230,7 +238,7 @@ async fn notebook_delete_preview(
     ))
 }
 async fn workspace(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    Ok(Json(state.db_read(move|db|Ok(json!({"notebook":store::notebook(db,&id)?,"sources":store::list_sources(db,&id)?,"notes":store::list_notes(db,&id)?,"sessions":store::list_sessions(db,&id)?,"jobs":store::list_jobs(db,&id)?}))).await?))
+    Ok(Json(state.db_read(move|db|Ok(json!({"notebook":store::notebook(db,&id)?,"sources":store::list_sources(db,&id)?,"notes":store::list_notes(db,&id)?,"sessions":store::list_sessions(db,&id)?,"jobs":store::list_jobs(db,&id)?,"artifacts":crate::artifacts::list_for_notebook(db,&id)?,"decks":crate::learning::list_for_notebook(db,&id)?}))).await?))
 }
 
 pub fn validate_pages(pages: &[store::Page]) -> Result<()> {
@@ -744,6 +752,13 @@ async fn source_anchor(
             })
             .await?,
     ))
+}
+
+async fn source_cells(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
+    Ok(Json(state.db_read(move |db| {
+        store::source(db, &id)?;
+        Ok(json!({ "cells": store::list_source_cells(db, &id)? }))
+    }).await?))
 }
 
 /// Where recorded audio may be sent. Readable so the UI can show the current

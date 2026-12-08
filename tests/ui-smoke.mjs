@@ -31,7 +31,7 @@ const provider=await mockProvider({ stream: liveFixture.respond, embedding: askE
   if (system.startsWith('你是播客提纲编辑')) return '## 提纲\n核对实验测定的方法。'
   if (system.startsWith('你是播客台词编辑')) {
     await pausedPodcast
-    return JSON.stringify({lines:[{speaker_id:'speaker-host',text:'先核对实验测定。'}]})
+    return JSON.stringify({lines:[{speaker_id:'speaker-host',text:'先核对实验测定。',evidence_excerpt:'实验测定'}]})
   }
   const research = await askReply(body, pausedAsk)
   if (research !== undefined) return research
@@ -39,6 +39,9 @@ const provider=await mockProvider({ stream: liveFixture.respond, embedding: askE
   if (body.messages[0].content.includes('你是资料分析助手')) {
     await pausedInsight?.promise
     return nextInsightBody ?? '## 观察摘要\n这份资料给出了复核条件。'
+  }
+  if (String(body.messages.at(-1)?.content).includes('请用二级标题')) {
+    return '## 核心结论\n\n结合实验测定。[1]\n\n## 局限\n\n结构预测不能替代实验。[1]'
   }
   return '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
 } })
@@ -146,6 +149,7 @@ try {
       pausedPodcast = null
       gate.resolve()
     }
+    await studio.getByRole('button', {name:'确认台词并合成', exact:true}).click()
     await studio.getByRole('button', {name:'播放', exact:true}).click()
     await waitForAudio(null)
     assert.equal(generationCount(), before + 2)
@@ -158,7 +162,8 @@ try {
     assert.equal(generationCount(), before + 2)
 
     const replayUrl = await player.getAttribute('src')
-    await studio.getByRole('button', {name:'重新合成', exact:true}).click()
+    await studio.getByRole('button', {name:'重新生成台词', exact:true}).click()
+    await studio.getByRole('button', {name:'确认台词并合成', exact:true}).click()
     await waitForAudio(replayUrl)
     assert.equal(generationCount(), before + 4)
     await studio.getByRole('button', {name:'关闭窗口', exact:true}).click()
@@ -956,6 +961,30 @@ try {
     exerciseAsk(page, withCompactSidebar, value => { pausedAsk = value }))
   await step('Streams real model fragments in notebook and source chats, stops, reloads and cancels Ask', () =>
     exerciseLiveChat(page, withCompactSidebar, liveFixture, app, path.join(root, 'apps/desktop/electron/main.cjs')))
+
+  await step('T09/T10: edits one report section, keeps the other, and shows the job in the task center', async () => {
+    await page.getByRole('button', { name: /抗体设计 · 文献研究/ }).click()
+    const bulk = page.getByRole('combobox', { name: '批量设置资料上下文' })
+    await bulk.waitFor()
+    await bulk.selectOption('full')
+    await page.getByRole('button', { name: '生成', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: '生成研究报告', exact: true }).click()
+    await dialog.getByRole('heading', { name: '核心结论', exact: true }).waitFor()
+    await dialog.getByRole('heading', { name: '局限', exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '编辑此节' }).nth(1).click()
+    await dialog.getByRole('textbox', { name: '章节正文' }).fill('这一节改为人工说明，不再引用原文。')
+    await dialog.getByRole('button', { name: '保存此节', exact: true }).click()
+    await dialog.getByRole('button', { name: '第 2 版 人工修订', exact: true }).waitFor()
+    await dialog.getByRole('heading', { name: '核心结论', exact: true }).waitFor()
+    await dialog.getByText('这一节改为人工说明，不再引用原文。', { exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    await page.getByRole('button', { name: '任务中心', exact: true }).first().click()
+    const tasks = page.getByRole('dialog')
+    await tasks.getByRole('button', { name: '作品生成 已完成' }).waitFor()
+    await tasks.getByText('generate_sections', { exact: true }).waitFor()
+    await tasks.getByRole('button', { name: '关闭任务中心', exact: true }).click()
+  })
 
   await step('Renders the workspace without runtime errors or horizontal overflow',async()=>{
     assert.deepEqual(errors,[])

@@ -36,6 +36,61 @@ export const removeV16PageGeometry = `
   DROP TABLE IF EXISTS source_page_geometry;
 `
 
+// v18 added artifacts, artifact_revisions and artifact_evidence.
+export const removeV18Artifacts = `
+  DROP TABLE IF EXISTS artifact_evidence;
+  DROP TABLE IF EXISTS artifact_revisions;
+  DROP TABLE IF EXISTS artifacts;
+`
+
+export const removeV25Playback = `
+  DROP TABLE IF EXISTS podcast_playback_events;
+  DROP TABLE IF EXISTS podcast_playback;
+`
+
+export const removeV24Learning = `
+  DROP TABLE IF EXISTS learner_state;
+  DROP TABLE IF EXISTS learning_card_revisions;
+  DROP TABLE IF EXISTS learning_cards;
+  DROP TABLE IF EXISTS learning_decks;
+`
+
+export const removeV23Videos = `
+  DROP TABLE IF EXISTS video_scenes;
+  DROP TABLE IF EXISTS video_renders;
+`
+
+export const removeV22Slides = `
+  DROP TABLE IF EXISTS slide_objects;
+  DROP TABLE IF EXISTS slide_pages;
+  DROP TABLE IF EXISTS slide_decks;
+`
+
+export const removeV21PodcastLines = `
+  DROP TABLE IF EXISTS podcast_lines;
+`
+
+export const removeV20SourceCells = `
+  DROP TABLE IF EXISTS source_cells;
+`
+
+export const removeV19Research = `
+  DROP TABLE IF EXISTS research_candidates;
+  DROP TABLE IF EXISTS research_runs;
+`
+
+// v17 added workflow_steps, job_events, notebook_digests and four jobs columns.
+export const removeV17JobSteps = `
+  DROP TABLE IF EXISTS notebook_digests;
+  DROP TABLE IF EXISTS job_events;
+  DROP TABLE IF EXISTS workflow_steps;
+  DROP INDEX IF EXISTS idx_jobs_idempotency;
+  ALTER TABLE jobs DROP COLUMN not_before;
+  ALTER TABLE jobs DROP COLUMN idempotency_key;
+  ALTER TABLE jobs DROP COLUMN resumable;
+  ALTER TABLE jobs DROP COLUMN remote_state;
+`
+
 // v15 added sources.media_kind and sources.media_cues.
 export const removeV15MediaKind = `
   ALTER TABLE sources DROP COLUMN media_kind;

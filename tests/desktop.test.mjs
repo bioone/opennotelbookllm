@@ -92,6 +92,7 @@ test('renderer bridge accepts only scoped API methods and rejects arbitrary URLs
   // T04-A: the anchor lookup is the only other route that may carry a query, and
   // only these three keys.
   assert.equal(validateRequest('GET', '/api/sources/source-1/anchors?page=1&phrase=signal&occurrence=1'), undefined)
+  assert.equal(validateRequest('GET', '/api/sources/source-1/cells'), undefined)
   assert.equal(validateRequest('GET', '/api/sources/source-1/anchors?phrase=%E4%B8%AD%E6%96%87'), undefined)
   for (const bad of [
     '/api/sources/source-1/anchors?page=1&evil=1',
@@ -140,6 +141,26 @@ test('template IPC exposes only CRUD and explicit preview/run actions', () => {
   assert.equal(validateRequest('PATCH', item, { description: 'edited' }), '{"description":"edited"}')
   assert.equal(validateRequest('DELETE', item), undefined)
   assert.equal(validateRequest('POST', `${item}/preview`, { input_text: 'example' }), '{"input_text":"example"}')
+  assert.equal(validateRequest('GET', '/api/jobs/center'), undefined)
+  assert.equal(validateRequest('GET', '/api/jobs/job-1/steps'), undefined)
+  assert.equal(validateRequest('GET', '/api/jobs/job-1/events'), undefined)
+  assert.equal(validateRequest('POST', '/api/jobs/job-1/resume', {}), '{}')
+  assert.equal(validateRequest('POST', '/api/notebooks/book-1/digest-job', { idempotency_key: 'once' }), '{"idempotency_key":"once"}')
+  assert.equal(validateRequest('POST', '/api/notebooks/book-1/research-runs', { query: '传感器' }), '{"query":"传感器"}')
+  assert.equal(validateRequest('GET', '/api/research-runs/run-1'), undefined)
+  assert.equal(validateRequest('POST', '/api/research-runs/run-1/candidates/cand-1/read', {}), '{}')
+  assert.equal(validateRequest('POST', '/api/research-runs/run-1/decide', { approved: ['cand-1'], rejected: ['cand-2'] }), '{"approved":["cand-1"],"rejected":["cand-2"]}')
+  assert.equal(validateRequest('POST', '/api/notebooks/book-1/artifacts', { kind: 'report' }), '{"kind":"report"}')
+  assert.equal(validateRequest('POST', '/api/notebooks/book-1/artifacts/import-markdown', { markdown: '# 标题' }), '{"markdown":"# 标题"}')
+  assert.equal(validateRequest('GET', '/api/artifacts/artifact-1'), undefined)
+  assert.equal(validateRequest('GET', '/api/artifacts/artifact-1/export-markdown'), undefined)
+  assert.equal(validateRequest('GET', '/api/artifacts/artifact-1/revisions/revision-1'), undefined)
+  assert.equal(validateRequest('PATCH', '/api/artifacts/artifact-1/sections/section-1', { base_revision_id: 'revision-1', body: '改后的正文' }), '{"base_revision_id":"revision-1","body":"改后的正文"}')
+  assert.equal(validateRequest('POST', '/api/artifacts/artifact-1/restore', { revision_id: 'revision-1' }), '{"revision_id":"revision-1"}')
+  assert.equal(validateRequest('DELETE', '/api/artifacts/artifact-1'), undefined)
+  for (const [method, target] of [['POST', '/api/jobs/center'], ['GET', '/api/artifacts/artifact-1/sections/section-1'], ['PATCH', '/api/artifacts/../sections/section-1', {}]]) {
+    assert.throws(() => validateRequest(method, target))
+  }
   assert.throws(() => validateRequest('GET', `${item}/preview`))
   assert.throws(() => validateRequest('PATCH', `${item}/run`, {}))
   assert.throws(() => validateRequest('POST', '/api/transformations/%2e%2e/preview', {}))
