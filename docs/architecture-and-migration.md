@@ -219,7 +219,7 @@ Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分�
 | --- | --- | --- | --- |
 | 持久任务步骤回执 | `/api/jobs/center`、`/api/jobs/:id/steps`、`/api/jobs/:id/events`、`/api/jobs/:id/resume`、`/api/notebooks/:id/digest-job` | 确定性步骤的 `completed` 收据可跨重试链路按输入摘要复用；远程状态未知的步骤标为 `unknown_remote`，未经显式确认不会自动重放；`not_before` 的延后任务在进程内调度 | 通用工作流引擎，或对所有任务类型都能断点续跑 |
 | 版本化作品 | `/api/notebooks/:id/artifacts` 及其版本、小节、恢复、Markdown 往返路由 | 小节有稳定 ID，证据行按小节独立保存；改一节不会重写其它节；过期版本用 HTTP 409 拒绝覆盖 | 上游报告的等价实现，或对任意 Markdown 都能无损往返 |
-| 研究候选审阅 | `/api/notebooks/:id/research-runs` 及其候选、决定路由 | 候选来自**请求携带的录制载荷**，只有用户读过并批准的地址才会经现有网页资料身份入库，其余保持未导入 | 真实的联网检索。该模块没有任何出站网络调用 |
+| 研究候选审阅 | `/api/notebooks/:id/research-runs` 及其候选、决定路由 | 一次联网运行会真的发起 HTTP 检索（默认 MediaWiki 动作 API `zh.wikipedia.org`，端点可配置并在首次成功后记住），请求在构造之前先过外发策略；只有用户读过并批准的地址才会经现有网页资料身份入库，其余保持未导入。带 `recording` 的回放路径完整保留并标为 `origin=replay`，联网运行标 `origin=live` | 通用网页索引或 Deep Research。端点是百科语料、只取导言正文、每次运行只发一次检索、不记录 CC BY-SA 署名；相关性与排序质量未经评估 |
 | 表格单元格 | `/api/sources/:id/cells` | 保留 sheet、坐标、原值、单位，并区分空单元格与缺失 | 通用电子表格计算或公式引擎 |
 | 播客逐句台词 | 播客提纲路由下的台词阶段 | 每句台词绑定一条证据摘录；台词不合格时进入需修正状态且 TTS 请求数为 0 | 已完成的播客生产流水线 |
 | 幻灯片 | `/api/notebooks/:id/slides`、`/api/slides/:id`、对象编辑、`/api/slides/:id/pptx` | 数值、单位、引文是分开的对象；改单位不会改数值或另一页；导出 PPTX 的逐对象结构可被重新读回 | 通用演示文稿编辑器 |
