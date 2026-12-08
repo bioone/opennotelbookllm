@@ -1,13 +1,24 @@
 const path = require('node:path')
 const root = path.resolve(__dirname, '..')
+const coreFilename = `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`
+// ON_CORE_BIN names the sidecar this config copies into resources/core. It is unset
+// in a plain `npm run dist`, which then packages target/release exactly as before;
+// a build that sets CARGO_TARGET_DIR can point it at the core it just compiled
+// instead of a stale or missing file under the default target directory.
+// ON_ARTIFACT_NAME renames the installer only when asked, so a candidate build can
+// carry its commit in the file name without overwriting an older installer.
+const coreSource = process.env.ON_CORE_BIN
+  ? path.resolve(process.env.ON_CORE_BIN)
+  : path.join(root, 'target/release', coreFilename)
 module.exports = {
   appId: 'org.opennotebook.rust.desktop',
   productName: 'Open Notebook Rust',
+  ...(process.env.ON_ARTIFACT_NAME ? { artifactName: process.env.ON_ARTIFACT_NAME } : {}),
   directories: { app: path.join(root, 'apps/desktop'), output: path.join(root,'release') },
   files: ['dist/**/*', 'electron/**/*', 'package.json'],
   asarUnpack: ['**/*.node', '**/pdfjs-dist/**', '**/tesseract.js/**', '**/tesseract.js-core/**', '**/@tesseract.js-data/**'],
   extraResources: [
-    { from: path.join(root,'target/release',`open-notebook-core${process.platform === 'win32'?'.exe':''}`), to:`core/open-notebook-core${process.platform === 'win32'?'.exe':''}` },
+    { from: coreSource, to:`core/${coreFilename}` },
     { from: path.join(root, 'licenses', 'office_oxide-MIT.txt'), to: 'licenses/office_oxide-MIT.txt' },
     { from: path.join(root, 'node_modules', 'tesseract.js', 'LICENSE.md'), to: 'licenses/tesseract-Apache-2.0.txt' },
   ],
