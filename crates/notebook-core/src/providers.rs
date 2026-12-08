@@ -1,4 +1,4 @@
-use crate::{ApiError, AppState, Result, retrieval};
+use crate::{ApiError, AppState, Result, egress, retrieval};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use futures_util::StreamExt;
 use notebook_gemini_adapter as gemini;
@@ -606,6 +606,16 @@ pub async fn transcribe_audio(
 }
 
 pub async fn discover_models(state: &AppState, provider: &Value, secret: &str) -> Result<Value> {
+    // A probe is a directed departure, not a content one: the only things that
+    // leave are the address the user just typed on the settings screen and the
+    // credential they pasted next to it. The class is declared here so the
+    // exemption is a decision on the record, taken before a request exists.
+    egress::decide_at(
+        state,
+        egress::Egress::Directed(egress::Directed::Probe),
+        provider["base_url"].as_str().unwrap_or_default(),
+    )
+    .await?;
     let kind = provider["kind"].as_str().unwrap_or_default();
     let mut chat_models = Vec::<String>::new();
     let mut embedding_models = Vec::<String>::new();
@@ -718,6 +728,14 @@ pub async fn discover_models(state: &AppState, provider: &Value, secret: &str) -
 }
 
 pub async fn test_connection(state: &AppState, provider: &Value, secret: &str) -> Result<Value> {
+    // Same class as discovery: the settings screen is what asks, and it is
+    // asking about the connection it is being configured with.
+    egress::decide_at(
+        state,
+        egress::Egress::Directed(egress::Directed::Probe),
+        provider["base_url"].as_str().unwrap_or_default(),
+    )
+    .await?;
     let started = std::time::Instant::now();
     let kind = provider["kind"].as_str().unwrap_or_default();
     if kind == "anthropic" {
@@ -784,8 +802,16 @@ fn public_address(ip: IpAddr) -> bool {
 }
 /// Fetch public web sources only; providers separately permit localhost for Ollama.
 /// DNS resolution is pinned for each hop, so redirects and DNS rebinding cannot reach local services.
-pub async fn fetch_web(address: &str) -> Result<(String, String)> {
-    let fetched = fetch_web_source(address).await?;
+///
+/// The class is a required argument so that no caller can start a fetch without
+/// saying what kind of thing it is: a page the user named, or one the
+/// application chose for itself, which is refused.
+pub async fn fetch_web(
+    state: &AppState,
+    cause: egress::Directed,
+    address: &str,
+) -> Result<(String, String)> {
+    let fetched = fetch_web_source(state, cause, address).await?;
     Ok((fetched.text, fetched.url))
 }
 
@@ -1111,7 +1137,14 @@ fn extract_readable_html(html: &scraper::Html) -> String {
     lines.join("\n")
 }
 
-pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
+pub(crate) async fn fetch_web_source(
+    state: &AppState,
+    cause: egress::Directed,
+    address: &str,
+) -> Result<WebContent> {
+    // The class decides whether this departure is allowed at all, before the
+    // address is parsed, resolved or turned into a request.
+    egress::decide_at(state, egress::Egress::Directed(cause), address).await?;
     let (bytes, content_type, url) = fetch_public_bytes(address, 10 * 1024 * 1024).await?;
     if !content_type.starts_with("text/")
         && !content_type.contains("html")

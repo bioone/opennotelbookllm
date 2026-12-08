@@ -4,7 +4,7 @@ mod files;
 pub(crate) use assets::{original_extensions, raw_digest, reconcile, verify_legacy_identities};
 
 use crate::{
-    ApiError, AppState, Result, api, id, insights, jobs, now, providers, retrieval, store,
+    ApiError, AppState, Result, api, egress, id, insights, jobs, now, providers, retrieval, store,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -575,7 +575,9 @@ async fn run(
             }
             let fetched = tokio::time::timeout(
                 std::time::Duration::from_secs(60),
-                providers::fetch_web_source(&url),
+                // The address is the one this import item named, so the fetch
+                // keeps the directed class rather than becoming content.
+                providers::fetch_web_source(state, egress::Directed::UserNamedFetch, &url),
             )
             .await
             .map_err(|_| ApiError::provider("网页导入超时，请检查链接后重试"))??;

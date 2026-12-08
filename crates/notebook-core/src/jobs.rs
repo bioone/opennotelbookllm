@@ -1,6 +1,6 @@
 //! Persistent receipts for source work. Only an explicit submission can start paid work.
 use crate::{
-    ApiError, AppState, Result, id, insights, now, optional_text, providers, required,
+    ApiError, AppState, Result, egress, id, insights, now, optional_text, providers, required,
     source_imports, source_library, store,
 };
 use axum::{
@@ -576,8 +576,11 @@ async fn execute(state: &AppState, ticket: &Ticket, work: Work) -> Result<()> {
             .await
         }
         Work::Refresh(expected) => {
+            // The address is the one stored with the source the user asked to
+            // refresh, which is their own earlier naming act, not the
+            // application's own choice.
             run_refresh(state, ticket, expected, |url| async move {
-                providers::fetch_web(&url).await
+                providers::fetch_web(state, egress::Directed::UserNamedFetch, &url).await
             })
             .await
         }

@@ -310,7 +310,10 @@ async fn create_source(
         let url_value = url
             .as_deref()
             .ok_or_else(|| ApiError::validation("请输入网页 URL"))?;
-        let fetched = providers::fetch_web_source(url_value).await?;
+        // The address is the one the user typed in this request, which is what
+        // makes the fetch a directed departure rather than a content one.
+        let fetched =
+            providers::fetch_web_source(&state, egress::Directed::UserNamedFetch, url_value).await?;
         // `url` keeps the address the user asked for, because that is the
         // provenance a refresh replays and the identity a second import matches.
         // Where the fetch actually landed is review information, not identity.
