@@ -1,5 +1,6 @@
 use crate::{
-    ApiError, AppState, Result, citation_resolve, evidence, id, insights, note_origins, now,
+    ApiError, AppState, Result, citation_resolve, egress, evidence, id, insights, note_origins,
+    now,
     optional_text,
     providers, required, retrieval, source_selection, store, transfer, transformations,
 };
@@ -74,6 +75,10 @@ pub fn router(state: AppState) -> Router {
             get(resolve_note_citation),
         )
         .route("/api/source-versions/{version_id}", get(source_version_detail))
+        .route(
+            "/api/egress-policy",
+            get(egress_policy).patch(update_egress_policy),
+        )
         .route("/api/sessions", post(create_session))
         .route(
             "/api/sessions/{id}",
@@ -668,6 +673,27 @@ async fn note_detail(State(state): State<AppState>, Path(id): Path<String>) -> R
         .db_read(move |db| store::note_detail(db, &id))
         .await
         .map(Json)
+}
+
+/// Where recorded audio may be sent. Readable so the UI can show the current
+/// choice before the user selects an audio file.
+async fn egress_policy(State(state): State<AppState>) -> Result<Json<Value>> {
+    state
+        .db_read(|db| Ok(json!({ "audio_egress_policy": egress::policy(db)? })))
+        .await
+        .map(Json)
+}
+
+async fn update_egress_policy(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let value = required(&body, "audio_egress_policy", 40)?;
+    Ok(Json(
+        state
+            .db(move |db| Ok(json!({ "audio_egress_policy": egress::set_policy(db, &value)? })))
+            .await?,
+    ))
 }
 
 /// One immutable parse of a source, with the chunk set it produced.

@@ -503,6 +503,12 @@ pub async fn transcribe_audio(
     provider: &ProviderSnapshot,
     wav_16k: &[u8],
 ) -> Result<String> {
+    // Decide before any request is built or sent. Under a local-only policy a
+    // remote destination must produce this error and zero requests.
+    let base_url = provider["base_url"].as_str().unwrap_or_default().to_owned();
+    state
+        .db_read(move |db| crate::egress::check_audio_egress(db, &base_url))
+        .await?;
     let kind = provider["kind"].as_str().unwrap_or_default();
     let secret = provider.secret.clone();
     let transcript = match kind {

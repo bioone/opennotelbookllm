@@ -43,6 +43,9 @@ const rules = [
   ['GET', `^/api/notebooks/${ID}/notes/${ID}/citations/[0-9]{1,6}/resolve$`],
   // Reading one immutable parse of a source.
   ['GET', `^/api/source-versions/${ID}$`],
+  // Where recorded audio may be sent.
+  ['GET', '^/api/egress-policy$'],
+  ['PATCH', '^/api/egress-policy$'],
   ['DELETE', `^/api/notebooks/${ID}/sources/${ID}/insights/${ID}$`],
   ['GET', `^${SOURCE_CHAT}(?:/${ID})?$`],
   ['POST', `^${SOURCE_CHAT}(?:/${ID}/messages)?$`],

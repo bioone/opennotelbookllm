@@ -6,7 +6,9 @@ import { once } from 'node:events'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
-import { mockProvider, startCore } from './fixtures.mjs'
+import { createServer } from 'node:http'
+import os from 'node:os'
+import { mockProvider, root, startCore } from './fixtures.mjs'
 
 async function finished(request, receipt) {
   for (let tries = 0; tries < 200; tries++) {
@@ -522,4 +524,116 @@ test('A04: an interruption after commit keeps the original and reclaims leftover
   assert.equal(await readFile(original).then(b => b.equals(bytes)), true)
   assert.deepEqual(await readdir(stage), [])
   assert.deepEqual((await read('GET', '/api/sources')).items.map(item => item.id), [done.source_id])
+})
+
+// T02-A. Sending a recording off the machine is a policy decision. A local
+// counting server stands in for a remote destination, so the policy has to
+// classify it as remote even though it happens to run on this host.
+function nonLoopbackAddress() {
+  const addresses = []
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const item of list ?? []) {
+      if (item.family === 'IPv4' && !item.internal) addresses.push(item.address)
+    }
+  }
+  return addresses[0]
+}
+
+async function countingServer() {
+  let hits = 0
+  const server = createServer((_req, res) => {
+    hits += 1
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ text: '逐字转录的正文。' }))
+  })
+  server.listen(0, '0.0.0.0')
+  await once(server, 'listening')
+  return {
+    get hits() { return hits },
+    port: server.address().port,
+    close: async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) },
+  }
+}
+
+const AUDIO_FIXTURE = 'crates/notebook-audio-preprocess/tests/fixtures/mono-bare.mp3'
+
+test('T02-A: local-only policy sends no audio to a remote destination, and an explicit allow sends exactly one', { timeout: 30000 }, async t => {
+  const address = nonLoopbackAddress()
+  assert.ok(address, 'this machine needs a non-loopback address to simulate a remote destination')
+  const remote = await countingServer()
+  t.after(remote.close)
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const base = `http://${address}:${remote.port}/v1`
+  await request('POST', '/api/providers', {
+    name: 'Remote STT', kind: 'openai', base_url: base, chat_model: 'fixture-chat', is_default: true,
+  })
+  const book = await request('POST', '/api/notebooks', { name: '音频外发' })
+  const stage = path.join(app.dataDir, 'import-staging')
+  await mkdir(stage, { recursive: true })
+  const audio = await readFile(path.join(root, AUDIO_FIXTURE))
+  // A staged copy belongs to one import, so each attempt stages its own.
+  const submit = async () => {
+    const asset = `${randomUUID()}.wav`
+    await writeFile(path.join(stage, asset), audio)
+    const [receipt] = await request('POST', '/api/source-imports', {
+      items: [{ kind: 'file', name: '录音.wav', asset }], notebook_ids: [book.id], embed: false,
+    })
+    await request('POST', `/api/source-imports/${receipt.id}/file`, { transcribe: true })
+    return finished(request, receipt)
+  }
+
+  // Default policy: only destinations on this machine.
+  assert.deepEqual(await request('GET', '/api/egress-policy'), { audio_egress_policy: 'local_only' })
+  const refused = await submit()
+  assert.equal(refused.status, 'failed')
+  assert.match(refused.error, /仅本机/)
+  // The remote endpoint must have seen nothing at all.
+  assert.equal(remote.hits, 0, 'a local-only policy must send no request to a remote destination')
+  assert.deepEqual((await request('GET', '/api/sources')).items, [])
+
+  // Explicitly allowing remote egress lets exactly one request through.
+  assert.deepEqual(await request('PATCH', '/api/egress-policy', { audio_egress_policy: 'allow_remote' }), {
+    audio_egress_policy: 'allow_remote',
+  })
+  const allowed = await submit()
+  assert.equal(allowed.status, 'completed', allowed.error)
+  assert.equal(remote.hits, 1, 'an explicit allow must send exactly one request')
+  const source = (await request('GET', `/api/notebooks/${book.id}/workspace`)).sources[0]
+  assert.equal((await request('GET', `/api/sources/${source.id}`)).content, '逐字转录的正文。')
+
+  // An unknown policy value is refused rather than silently accepted.
+  await assert.rejects(request('PATCH', '/api/egress-policy', { audio_egress_policy: 'anything' }), /local_only 或 allow_remote/)
+})
+
+test('T02-A: a loopback destination stays usable under the local-only policy', { timeout: 30000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  let hits = 0
+  const server = createServer((_req, res) => {
+    hits += 1
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ text: '本机转录。' }))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) })
+  await request('POST', '/api/providers', {
+    name: 'Local STT', kind: 'openai', base_url: `http://127.0.0.1:${server.address().port}/v1`,
+    chat_model: 'fixture-chat', is_default: true,
+  })
+  const book = await request('POST', '/api/notebooks', { name: '本机转写' })
+  const stage = path.join(app.dataDir, 'import-staging')
+  await mkdir(stage, { recursive: true })
+  const asset = `${randomUUID()}.wav`
+  await writeFile(path.join(stage, asset), await readFile(path.join(root, AUDIO_FIXTURE)))
+  const [receipt] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'file', name: '录音.wav', asset }], notebook_ids: [book.id], embed: false,
+  })
+  await request('POST', `/api/source-imports/${receipt.id}/file`, { transcribe: true })
+  const done = await finished(request, receipt)
+  assert.equal(done.status, 'completed', done.error)
+  assert.equal(hits, 1, 'a loopback destination is local and needs no explicit allow')
 })

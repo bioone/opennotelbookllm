@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-07",
-  "current_ticket": "T02-A",
-  "next_action": "T03 三张票（T03-A 原件身份、T03-B 网页出处、T03-C 不可变版本）与 T06-A、T08-A、T08-B 均已验收并推送。T03 父任务本身尚未关闭：T03-C 卡面要求的「源间共享物理 blob 及其回收策略」只做了版本回收，跨来源共享同一份物理原件（content-addressed blob + 引用计数）尚未实现，见 checkpoint.remaining。下一张按 QUEUE 为 T02-A（外发策略）：用本地计数测试服务模拟远程目的地，策略设为只允许本机后，即便选了音频，向被策略标为远程的模拟端点发送的请求数仍为 0；显式允许后为 1。SQLite 版本已到 v14（v11 identity_key、v12 note_origins、v13 final_url、v14 source_versions）。",
+  "current_ticket": "T05-A",
+  "next_action": "T02-A 已验收并推送。下一张按 QUEUE 为 T05-A（媒体来源）：为公开视频导入新增“字幕/简介”来源标记，回放有字幕和只有描述的两个响应，阅读器必须明确显示各自类型；简介结果不能提供逐句时间跳转。注意 notebook-subtitles crate 已存在并支持 vtt/srt，T05-A 需在其上区分字幕与简介两种来源类型。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -91,8 +91,18 @@
     },
     {
       "id": "T02-A",
-      "status": "ready",
+      "status": "verified",
       "card": "agent-handoff/tasks/T02-A.md",
+      "depends_on_slices": [],
+      "checks": [
+        "tests/source-imports.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T05-A",
+      "status": "ready",
+      "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": []
     }
   ],
@@ -395,6 +405,24 @@
       "status": "passed",
       "assertion": "自查发现并修复 6 处真实缺陷，各有回归测试：generation_proven 原先只判断来源是否出现在记录的作用域里，资料改名后版本已移动却仍报「已证明」，现改为比较记录版本与当前版本；resolve 未校验 version_id 归属，被篡改的快照可借用别的来源的解析，现按引用所指来源过滤；原件核验每次请求都整文件哈希，现加 50 MiB 上限（超过即不声明已核验）；reclaim_versions 是死代码、版本历史会无限增长，现接进启动后的有界批次；normalize_web_url 现拒绝带用户名/密码的地址；回填线程原先每次打开工作区都新起一条、会争抢同一连接，现加单实例保护。",
       "evidence": "tests/note-evidence.test.mjs, tests/source-library.test.mjs"
+    },
+    {
+      "ticket": "T02-A",
+      "command": "node --test --test-name-pattern=\"T02-A\" tests/source-imports.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "默认策略 local_only 下，选中音频后导入失败且向被策略标为远程的端点发送的请求数为 0、无来源产生；显式 allow_remote 后成功且请求数恰为 1；未知策略值被拒。回环目的地在 local_only 下无需显式允许即可使用（请求数 1）。已做反向验证：临时移除守卫后该用例变红（导入 completed，音频照发），证明断言确实依赖守卫。",
+      "evidence": "tests/source-imports.test.mjs"
+    },
+    {
+      "ticket": "T02-A",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 0 failed；typecheck 0；integration 139/139；desktop 18/18；UI 39 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
+      "evidence": "本机运行输出"
     }
   ],
   "checkpoint": {
@@ -418,7 +446,9 @@
       "crates/notebook-core/src/evidence.rs",
       "crates/notebook-core/src/source_library.rs",
       "crates/notebook-core/src/jobs.rs",
-      "crates/notebook-core/src/citation_resolve.rs"
+      "crates/notebook-core/src/citation_resolve.rs",
+      "crates/notebook-core/src/egress.rs",
+      "crates/notebook-core/src/providers.rs"
     ],
     "test_files_changed": [
       "crates/notebook-core/tests/source_identity.rs",
@@ -503,7 +533,13 @@
       "reclaim_versions 接入启动后的有界批次，版本历史不再无限增长（此前是死代码）。",
       "normalize_web_url 拒绝带用户名或密码的地址，身份与存储的出处都不会含凭据。",
       "spawn_identity_backfill 加单实例保护，重复打开工作区不再堆积争抢连接的线程。"
-    ]
+    ],
+    "t02a_what_changed": [
+      "新增 egress 模块：audio_egress_policy 设置（local_only 默认 / allow_remote），is_local_destination 只把回环地址与 localhost 视为本机——局域网地址仍会离开设备，因此按远程处理。",
+      "providers::transcribe_audio 在构造任何请求之前先做检查；local_only 下的远程目的地返回类型化错误且零请求。",
+      "新增 GET/PATCH /api/egress-policy 与白名单条目。"
+    ],
+    "tooling_lesson": "本次曾因用 Python 文本模式改写 providers.rs 与 tests/source-imports.test.mjs 而把纯 LF 行尾翻转为 CRLF，diff 从 152 行膨胀到 1833 行，并导致后续基于精确文本的补丁失配、误删守卫代码。已恢复并改用 newline=\"\" 读写；提交前应检查 git diff --stat 是否与实际改动量相符。"
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"
 }

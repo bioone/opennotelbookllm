@@ -3,6 +3,7 @@ pub mod api;
 mod ask;
 mod citation_resolve;
 mod context_plan;
+pub mod egress;
 mod evidence;
 mod index_rebuild;
 mod insights;
