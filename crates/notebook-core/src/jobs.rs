@@ -275,6 +275,11 @@ async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result
                 )?;
                 let asset = if changed != 0 {
                     tx.execute("DELETE FROM index_work WHERE job_id=?1", [&id])?;
+                    tx.execute(
+                        "UPDATE workflow_steps SET state='cancelled', updated_at=?1 WHERE job_id=?2 AND state IN ('pending','running')",
+                        params![now(), id],
+                    )?;
+                    crate::job_steps::emit_event(&tx, &id, None, "job_cancelled", &json!({}))?;
                     source_imports::forget_attempt(&tx, &id)?
                 } else {
                     None
@@ -654,7 +659,57 @@ pub(crate) async fn collect_embeddings(
         {
             return Ok(None);
         }
-        let vectors = providers::embed(state, provider, &texts).await?;
+        let step_key = format!("embed_batch_{}", done + offset);
+        let digest = crate::retrieval::hash(&serde_json::to_string(&texts)?);
+        let step_id = {
+            let jid = ticket.id.clone();
+            let sk = step_key.clone();
+            let dg = digest.clone();
+            state
+                .db(move |db| {
+                    crate::job_steps::begin_step(
+                        db,
+                        &jid,
+                        &sk,
+                        crate::job_steps::StepKind::RemoteUnknown,
+                        &dg,
+                        None,
+                    )
+                })
+                .await?
+        };
+        let vectors = match providers::embed(state, provider, &texts).await {
+            Ok(v) => {
+                if let Some(sid) = step_id {
+                    let jid = ticket.id.clone();
+                    let sk = step_key.clone();
+                    let count = v.len();
+                    let _ = state
+                        .db(move |db| {
+                            crate::job_steps::complete_step(
+                                db,
+                                &sid,
+                                &jid,
+                                &sk,
+                                &json!({ "vectors": count }),
+                            )
+                        })
+                        .await;
+                }
+                v
+            }
+            Err(err) => {
+                if let Some(sid) = step_id {
+                    let jid = ticket.id.clone();
+                    let sk = step_key.clone();
+                    let msg = err.message.clone();
+                    let _ = state
+                        .db(move |db| crate::job_steps::fail_step(db, &sid, &jid, &sk, &msg))
+                        .await;
+                }
+                return Err(err);
+            }
+        };
         for vector in vectors {
             if dimension.is_some_and(|d| d != vector.len()) {
                 return Err(ApiError::provider(
