@@ -385,6 +385,12 @@ label > .optional { position: absolute; right: 0; top: 0; }
 .citation-context > div > span { margin-left: auto; font-size: 9px; color: #a2ba84; }
 .citation-context blockquote { font-size: 11px; color: #7f9865; line-height: 1.9; margin: 11px 0 0; white-space: pre-wrap; }
 .citation-warning { margin-top: 9px; color: #b69257; font-size: 9px; line-height: 1.75; }
+/* T08: an answer with nothing behind it says so instead of looking like any
+   other answer. The two states are drawn differently on purpose. */
+.answer-outcome { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; padding: 7px 10px; border-radius: 6px; font-size: 10px; line-height: 1.7; }
+.answer-outcome svg { flex-shrink: 0; margin-top: 1px; }
+.answer-outcome[data-kind='insufficient_evidence'] { background: #fdf6e7; border: 1px solid #f0e2c4; color: #a98338; }
+.answer-outcome[data-kind='model_omitted_citations'] { background: #f4f6f1; border: 1px solid #e6eadf; color: #85927a; }
 /* T20-A: the way back from evidence that was opened out of a conversation. */
 .evidence-return { display: flex; align-items: center; gap: 11px; margin-top: 10px; flex-wrap: wrap; }
 .evidence-return > button { flex-shrink: 0; }

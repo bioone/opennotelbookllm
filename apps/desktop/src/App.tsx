@@ -28,7 +28,8 @@ import { TableSheet, type SheetCell } from './TableSheet'
 import { SlideEditor } from './SlideEditor'
 import { StudySession } from './StudySession'
 import { ArtifactEditor } from './ArtifactEditor'
-import type { Citation, EmbeddingMode, ImportSettings, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
+import type { Citation, CitationLocator, EmbeddingMode, ImportSettings, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
+import { INSUFFICIENT_MARKER } from './types'
 
 type ModalState =
   | { type: 'notebook'; notebook?: Notebook }
@@ -45,7 +46,7 @@ type ModalState =
   | { type: 'search-note'; target: SearchNoteTarget }
   | { type: 'note-citation'; citation: NoteCitation }
   | { type: 'insight-citation'; citation: InsightCitation; notebookId: string }
-  | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId?: string }; libraryResult?: boolean; returnTo?: EvidenceReturn }
+  | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId?: string }; libraryResult?: boolean; returnTo?: EvidenceReturn; anchorPhrase?: string; anchorOccurrence?: number; anchorPage?: number }
   | { type: 'search' }
   | { type: 'template' }
   | { type: 'session-rename'; session: Session }
@@ -584,6 +585,7 @@ export default function App() {
                           <div className="message-avatar">{message.role === 'assistant' ? <Sparkles size={15} /> : '我'}</div>
                           <div className="message-body"><div className="message-author">{message.role === 'assistant' ? '研究助手' : '你'}</div>
                             <Markdown citations={message.citations} onCitation={citation => onCitation(citation, message)}>{message.content}</Markdown>
+                            <AnswerOutcomeNotice message={message} />
                             {message.citations.length > 0 && <div className="citation-list">{message.citations.map(c => <button key={c.label} className="citation-chip" onClick={() => onCitation(c, message)} title={citationTitle(c)}><span>{c.label}</span>{citationTitle(c)}{citationTag(c) && <small>{citationTag(c)}</small>}</button>)}</div>}
                             {message.role === 'assistant' && <div className="message-actions"><button onClick={() => answerToNote(message)}><BookMarked size={13} />保存为笔记</button><button aria-label="复制回答" onClick={() => void copyMessage(message)}>{copiedId === message.id ? <Check size={13} /> : <Copy size={13} />}{copiedId === message.id ? '已复制' : '复制'}</button></div>}
                           </div></article>)}
@@ -679,20 +681,36 @@ export default function App() {
       onOpenCitation={(label, citation) => setModal({ type: 'saved-citation', noteId: modal.noteId, label, citation })} />}
     {modal?.type === 'saved-citation' && <SavedCitationDialog key={`${modal.noteId}:${modal.label}`} notebookId={activeId || ''} noteId={modal.noteId} label={modal.label} citation={modal.citation} onClose={closeModal}
       onOpenCurrent={resolved => {
-        // Only a server-verified result reaches here, and it names the target.
-        if (resolved.note_id) {
-          const target = workspace?.notes.find(item => item.id === resolved.note_id)
+        // Only a server-verified result reaches here. Its own kind decides where
+        // it opens: the resolve response always names the note the citation was
+        // saved in, so that field alone cannot say what the citation points at.
+        const citation = modal.citation
+        if (citation.kind === 'note') {
+          const target = workspace?.notes.find(item => item.id === citation.note_id)
           if (target) setModal({ type: 'note', note: target })
           return
         }
+        if (citation.kind === 'insight') {
+          if (activeId && citation.source_id && citation.insight_id) {
+            setModal({ type: 'source', sourceId: citation.source_id, insight: { id: citation.insight_id, notebookId: activeId } })
+          }
+          return
+        }
+        // T08-B. When the server proved where the cited words sit on the page,
+        // the reader is handed that phrase and occurrence and asks the anchor
+        // endpoint itself: an in-page box is never taken from the client's guess.
+        const locator: CitationLocator | undefined = resolved.locator
         setModal({
           type: 'source', sourceId: resolved.source_id, chunkId: resolved.chunk_id,
-          citation: modal.citation as SourceCitation,
+          citation: citation as SourceCitation,
+          anchorPhrase: locator?.exact ? locator.phrase ?? undefined : undefined,
+          anchorOccurrence: locator?.exact ? locator.occurrence ?? undefined : undefined,
+          anchorPage: locator?.exact ? locator.page ?? undefined : undefined,
         })
       }} />}
     {modal?.type === 'insight-citation' && activeId === modal.notebookId && <InsightCitationDialog key={`${modal.citation.source_id}:${modal.citation.insight_id}:${modal.citation.content_hash}`} citation={modal.citation} notebookId={modal.notebookId} onClose={closeModal}
       onOpen={(sourceId, id) => setModal({ type: 'source', sourceId, insight: { id, notebookId: modal.notebookId } })} />}
-    {modal?.type === 'source' && (!modal.insight?.notebookId || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} returnTo={modal.returnTo} onClose={() => returnFromEvidence(modal.returnTo)}
+    {modal?.type === 'source' && (!modal.insight?.notebookId || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} anchorPhrase={modal.anchorPhrase} anchorOccurrence={modal.anchorOccurrence} anchorPage={modal.anchorPage} returnTo={modal.returnTo} onClose={() => returnFromEvidence(modal.returnTo)}
       notebookId={modal.libraryResult ? undefined : modal.insight?.notebookId ?? (activeId && workspace?.notebook.id === activeId && sources.some(source => source.id === modal.sourceId) ? activeId : undefined)}
       providers={providers} templates={templates} insightJob={workspace?.jobs.find(job => job.kind === 'insight' && job.source_id === modal.sourceId)}
       onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={addInsightNote} />}
@@ -928,6 +946,21 @@ function SourceSnapshot({ citation }: { citation: SourceCitation }) {
   return <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong>{citation.page !== null && <span>第 {citation.page} 页</span>}</div><blockquote>{citation.content}</blockquote></div>
 }
 
+// T08. An answer with no citation must not read like any other answer. The
+// system's own refusal is marked inside the saved text, so an already saved
+// answer can be classified again after a restart; a reply the model left
+// uncited is reported as the model's omission, never as the system's finding.
+function AnswerOutcomeNotice({ message }: { message: Message }) {
+  if (message.role !== 'assistant' || message.citations.length > 0) return null
+  const insufficient = message.content.includes(INSUFFICIENT_MARKER)
+  return <p className="answer-outcome" role="status" data-testid="answer-outcome"
+    data-kind={insufficient ? 'insufficient_evidence' : 'model_omitted_citations'}>
+    <AlertCircle size={14} />{insufficient
+      ? '系统判定依据不足：本次检索没有找到与问题匹配的证据，这段回答没有可核查的依据。'
+      : '本次回答没有给出引用，无法据此核对原文。'}
+  </p>
+}
+
 // T20-A. Evidence opened from a conversation can be closed back into it.
 function ReturnToMessage({ onReturn }: { onReturn: () => void }) {
   return <div className="evidence-return">
@@ -936,12 +969,12 @@ function ReturnToMessage({ onReturn }: { onReturn: () => void }) {
   </div>
 }
 
-function SourceDialog({ sourceId, citation, chunkId, initialInsightId, anchorPhrase, anchorOccurrence, returnTo, onClose, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
+function SourceDialog({ sourceId, citation, chunkId, initialInsightId, anchorPhrase, anchorOccurrence, anchorPage, returnTo, onClose, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
   sourceId: string; citation?: SourceCitation; chunkId?: string; initialInsightId?: string
-  anchorPhrase?: string; anchorOccurrence?: number; onClose: () => void; notebookId?: string;
+  anchorPhrase?: string; anchorOccurrence?: number; anchorPage?: number; onClose: () => void; notebookId?: string;
   returnTo?: EvidenceReturn; providers: Provider[]; templates: Transformation[]; insightJob?: Job; onWorkspaceChange: (notebookId: string) => Promise<void>; onInsightJobChanged: (job: Job) => void; onInsightNoteSaved: (note: Note) => void
 }) {
-  const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'insights' | 'chat' | 'table'>(initialInsightId ? 'insights' : 'chunks')
+  const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'insights' | 'chat' | 'table'>(initialInsightId ? 'insights' : anchorPhrase ? 'pdf' : 'chunks')
   const [cells, setCells] = useState<SheetCell[]>([])
   const [chatOpened, setChatOpened] = useState(false)
   const [focusedInsight, setFocusedInsight] = useState(initialInsightId)
@@ -966,7 +999,9 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, anchorPhr
   }
   const focusId = chunkId || citation?.chunk_id
 
-  const initialPdfPage = citation?.page ?? detail?.chunks.find(c => c.id === focusId)?.page ?? 1
+  // The page the reader opens is the page the citation was resolved against,
+  // then the citation's own page, then whatever the focused chunk carries.
+  const initialPdfPage = anchorPage ?? citation?.page ?? detail?.chunks.find(c => c.id === focusId)?.page ?? 1
   // The anchor box comes from the server, never from the client's own guess, and
   // it is normalized so the highlight lands in the same place at any zoom.
   const [anchor, setAnchor] = useState<PageAnchor | null>(null)
@@ -1094,6 +1129,11 @@ function SavedCitationDialog({ notebookId, noteId, label, citation, onOpenCurren
           ? '当前原文一致，且原件字节已核对。'
           : '当前原文一致且原件字节已核对，但原会话已删除，无法证明当时的关联版本；这是另开的当前视图。')}
       </p>
+      {/* T08-B: when the server proved where the cited words sit on the page, say
+          so before opening, so "打开" is not a promise of a page number only. */}
+      {canOpen && resolution.locator?.exact === true && <p className="form-hint" data-testid="locator-note">
+        {`打开后会定位到第 ${resolution.locator.page} 页的原句（短语“${resolution.locator.phrase}”，第 ${resolution.locator.occurrence + 1} 处）。`}
+      </p>}
       <div className="modal-actions"><span className="flex-spacer" />
         {canOpen && <button className="button secondary" onClick={() => onOpenCurrent(resolution)}>
           {resolution.status === 'verified_original' ? '打开已核实原件' : '去当前段落'}

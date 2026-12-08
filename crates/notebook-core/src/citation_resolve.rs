@@ -5,8 +5,14 @@
 //! original answer must belong together, and the cited material must still be
 //! visible and byte-for-byte the text the answer cited. Nothing here upgrades a
 //! citation on the strength of a matching ID, title, text prefix or page number.
+//!
+//! The locator is a claim about the current page only. When that page's own glyph
+//! boxes carry the cited words, the answer names the phrase and which occurrence
+//! of it and where that lands (`exact`); otherwise it says it is inexact and why.
+//! An exact box never upgrades the citation itself: whether the original bytes
+//! are the ones the answer was written against stays a separate question.
 use crate::{
-    ApiError, Result, evidence, retrieval, store,
+    ApiError, Result, anchors, evidence, retrieval, store,
     source_imports::raw_digest,
 };
 use rusqlite::{Connection, OptionalExtension};
@@ -15,11 +21,182 @@ use serde_json::{Value, json};
 /// The three honest outcomes, plus "not visible any more".
 /// The largest a managed original can legitimately be, in bytes.
 const ORIGINAL_CEILING: u64 = 50 * 1024 * 1024;
+/// The longest phrase `anchors::PageGeometry::locate` accepts.
+const MAX_PHRASE_CHARS: usize = 200;
+/// Below this a phrase pins too little to be worth calling a location.
+const MIN_PHRASE_CHARS: usize = 4;
+/// A page geometry whose runs cannot carry the cited words is a different answer
+/// from a page that has no geometry at all, so the reasons are distinct.
+const NO_PAGE: &str = "引用没有页码，无法给出页内位置";
+const NO_GEOMETRY: &str = "该页没有可用的页内定位信息";
+const NO_MATCH: &str = "该页的文字与引用片段无法逐字对应，无法给出页内位置";
 
 pub(crate) const SNAPSHOT_ONLY: &str = "snapshot_only";
 pub(crate) const CURRENT_TEXT_MATCH: &str = "current_text_match";
 pub(crate) const VERIFIED_ORIGINAL: &str = "verified_original";
 pub(crate) const UNAVAILABLE: &str = "unavailable";
+
+/// An honest locator that names no position, and says why.
+fn inexact(page: Option<i64>, reason: &str) -> Value {
+    json!({
+        "page": page,
+        "exact": false,
+        "phrase": null,
+        "occurrence": null,
+        "box": null,
+        "reason": reason,
+    })
+}
+
+/// The page's glyph text, joined in the order the extractor stored the runs —
+/// the same text `anchors::PageGeometry` reads, so a phrase found here is a
+/// phrase that geometry can locate. Runs without coordinates are dropped,
+/// because the geometry cannot place them either.
+fn glyph_text(geometry: &Value) -> String {
+    geometry["items"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter(|item| {
+                    item["x"].as_f64().is_some()
+                        && item["y"].as_f64().is_some()
+                        && item["width"].as_f64().is_some()
+                        && item["height"].as_f64().is_some()
+                })
+                .filter_map(|item| item["text"].as_str())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// How many times `phrase` occurs in the glyph text before `before`. Matches are
+/// counted the way `locate` searches them, one character at a time, so the two
+/// agree even when a phrase overlaps itself.
+fn occurrences_before(glyph: &str, phrase: &str, before: usize) -> usize {
+    let step = phrase.chars().next().map_or(1, char::len_utf8);
+    let mut count = 0;
+    let mut from = 0;
+    while from <= glyph.len() {
+        let Some(found) = glyph[from..].find(phrase) else {
+            break;
+        };
+        let at = from + found;
+        if at >= before {
+            break;
+        }
+        count += 1;
+        from = at + step;
+    }
+    count
+}
+
+/// The start of the cited passage inside the page's glyph text, as a phrase and
+/// which occurrence of it that is.
+///
+/// The cited chunk carries the page text, whose separators sit between and inside
+/// the glyph runs, so the two sides are compared on their non-whitespace
+/// characters. What comes back is a phrase the page really writes — the first
+/// line of the citation, whitespace as the glyphs have it — and the occurrence it
+/// was found at, so a page holding the same words twice can still be pinned to
+/// one of them. The first place the cited text occurs on the page is the place
+/// reported: this never guesses between two copies of an identical passage.
+fn pin_citation(geometry: &Value, content: &str) -> Option<(String, usize)> {
+    let glyph = glyph_text(geometry);
+    let content = content.trim();
+    if glyph.is_empty() || content.is_empty() {
+        return None;
+    }
+    // Every glyph character that is not whitespace, with the byte offset it came
+    // from, so a match can be mapped back onto the page's own text.
+    let placed = glyph
+        .char_indices()
+        .filter(|(_, c)| !c.is_whitespace())
+        .collect::<Vec<_>>();
+    if placed.is_empty() {
+        return None;
+    }
+    let squashed = placed.iter().map(|(_, c)| *c).collect::<String>();
+    let cited = content
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<Vec<_>>();
+    let total = cited.len();
+    let floor = total.min(MIN_PHRASE_CHARS);
+    let mut width = total.min(MAX_PHRASE_CHARS);
+    // The whole cited passage first, then progressively less of it: a page whose
+    // text layer carries OCR text the chunk was merged with can still be pinned
+    // by the part of it the glyphs really contain.
+    let start = loop {
+        let needle = cited[..width].iter().collect::<String>();
+        if let Some(at) = squashed.find(&needle) {
+            break placed[squashed[..at].chars().count()].0;
+        }
+        if width <= floor {
+            return None;
+        }
+        width = (width / 2).max(floor);
+    };
+    // Read the phrase off the glyph text from that offset: as many non-whitespace
+    // characters as the citation's first line has, but never more than the anchor
+    // locator accepts.
+    let wanted = content
+        .split('\n')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .count()
+        .clamp(1, MAX_PHRASE_CHARS);
+    let mut non_whitespace = 0usize;
+    let mut end = glyph.len();
+    for (offset, c) in glyph[start..].char_indices() {
+        let consumed = offset + c.len_utf8();
+        if !c.is_whitespace() {
+            non_whitespace += 1;
+        }
+        if non_whitespace == wanted || consumed >= MAX_PHRASE_CHARS {
+            end = start + consumed;
+            break;
+        }
+    }
+    let phrase = glyph[start..end].to_string();
+    let occurrence = occurrences_before(&glyph, &phrase, start);
+    Some((phrase, occurrence))
+}
+
+/// Where the cited text sits on its page, normalized to the page as it is shown.
+///
+/// The page's own glyph boxes are the authority: `anchors` is asked to locate
+/// the phrase, and it does the `/Rotate` normalization and the box arithmetic.
+/// This function only decides which phrase and which occurrence to ask about, so
+/// a page whose boxes cannot carry the cited words stays inexact with a reason
+/// instead of being guessed at from the page number.
+fn page_locator(db: &Connection, source_id: &str, page: Option<i64>, content: &str) -> Value {
+    let Some(page) = page else {
+        return inexact(None, NO_PAGE);
+    };
+    let Some(geometry) = store::page_geometry(db, source_id, page).ok().flatten() else {
+        return inexact(Some(page), NO_GEOMETRY);
+    };
+    let Some((phrase, occurrence)) = pin_citation(&geometry, content) else {
+        return inexact(Some(page), NO_MATCH);
+    };
+    match anchors::PageGeometry::from_json(page, &geometry)
+        .and_then(|geometry| geometry.locate(&phrase, occurrence))
+    {
+        Ok(found) => json!({
+            "page": page,
+            "exact": true,
+            "phrase": phrase,
+            "occurrence": occurrence,
+            "box": {"x": found.x, "y": found.y, "width": found.width, "height": found.height},
+        }),
+        // The geometry refused to place the phrase: report that, do not fall back
+        // to a page-level claim.
+        Err(_) => inexact(Some(page), NO_MATCH),
+    }
+}
 
 fn unavailable(reason: &str, citation: &Value) -> Result<Value> {
     Ok(json!({
@@ -153,6 +330,11 @@ fn resolve_source(
     } else {
         CURRENT_TEXT_MATCH
     };
+    // A page number is a real locator on its own. When the page's glyph boxes
+    // really carry the cited words, the locator names the phrase and which
+    // occurrence of it, and the box says where: normalized to the page as shown,
+    // so a renderer can hit it at any zoom.
+    let locator = page_locator(db, source_id, page, citation["content"].as_str().unwrap_or_default());
     Ok(json!({
         "status": status,
         "open_current": true,
@@ -160,9 +342,7 @@ fn resolve_source(
         "verified_original": original,
         "source_id": source_id,
         "chunk_id": chunk_id,
-        // A page number is a real locator. Exact in-page geometry arrives with
-        // T04, so it is never claimed here.
-        "locator": {"page": page, "exact": false},
+        "locator": locator,
         "citation": citation,
     }))
 }
@@ -196,7 +376,7 @@ fn resolve_note(
         "generation_proven": proven,
         "verified_original": false,
         "note_id": note_id,
-        "locator": {"page": null, "exact": false},
+        "locator": inexact(None, "笔记没有页内位置"),
         "citation": citation,
     }))
 }
@@ -244,7 +424,7 @@ fn resolve_insight(
         "verified_original": false,
         "source_id": source_id,
         "insight_id": insight_id,
-        "locator": {"page": null, "exact": false},
+        "locator": inexact(None, "洞见没有页内位置"),
         "citation": citation,
     }))
 }
@@ -313,4 +493,69 @@ pub(crate) fn resolve(
     result["label"] = json!(label);
     result["note_id"] = json!(note_id);
     Ok(result)
+}
+
+#[cfg(test)]
+mod locator_tests {
+    use super::*;
+
+    fn page(items: &[(&str, f64, f64)]) -> Value {
+        json!({
+            "rotate": 0,
+            "width": 200.0,
+            "height": 200.0,
+            "items": items.iter().map(|(text, x, y)| json!({
+                "text": text, "x": x, "y": y, "width": 60.0, "height": 12.0,
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    #[test]
+    fn a_repeated_leading_phrase_is_counted_to_the_right_occurrence() {
+        // The cited chunk starts at the second run, and the page writes the same
+        // opening word earlier, so naming occurrence 0 would put the box on the
+        // wrong line.
+        let geometry = page(&[("signal one", 10.0, 120.0), ("signal two", 10.0, 60.0)]);
+        let (phrase, occurrence) = pin_citation(&geometry, "signal\ntwo").unwrap();
+        assert_eq!(phrase, "signal");
+        assert_eq!(occurrence, 1);
+        let located = anchors::PageGeometry::from_json(1, &geometry).unwrap();
+        let first = located.locate(&phrase, 0).unwrap();
+        let second = located.locate(&phrase, occurrence).unwrap();
+        assert_ne!(first.y, second.y, "both occurrences share one box");
+        assert!(second.y > first.y, "the second run sits below the first: {} {}", first.y, second.y);
+    }
+
+    #[test]
+    fn whitespace_between_runs_does_not_hide_the_citation() {
+        // The page text separates the two runs; the glyph text has nothing
+        // between them, and the phrase still comes back as the page writes it.
+        let geometry = page(&[("signal", 10.0, 120.0), ("signal", 10.0, 60.0)]);
+        let (phrase, occurrence) = pin_citation(&geometry, "signal\nsignal").unwrap();
+        assert_eq!(phrase, "signal");
+        assert_eq!(occurrence, 0);
+    }
+
+    #[test]
+    fn a_page_that_cannot_carry_the_cited_words_pins_nothing() {
+        let geometry = page(&[("a different caption", 10.0, 20.0)]);
+        assert!(pin_citation(&geometry, "signal signal").is_none());
+        assert!(pin_citation(&geometry, "   ").is_none());
+    }
+
+    #[test]
+    fn a_phrase_longer_than_the_anchor_limit_still_locates() {
+        // 300 characters with no whitespace: the phrase has to be cut to what the
+        // anchor locator accepts, or a pinnable page would be reported as
+        // unpinnable.
+        let long = "あ".repeat(300);
+        let geometry = page(&[(long.as_str(), 10.0, 120.0), ("tail", 10.0, 60.0)]);
+        let (phrase, occurrence) = pin_citation(&geometry, &long).unwrap();
+        assert!(phrase.chars().count() <= MAX_PHRASE_CHARS, "{} chars", phrase.chars().count());
+        assert_eq!(occurrence, 0);
+        assert!(anchors::PageGeometry::from_json(1, &geometry)
+            .unwrap()
+            .locate(&phrase, occurrence)
+            .is_ok());
+    }
 }

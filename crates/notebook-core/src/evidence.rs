@@ -340,6 +340,155 @@ pub(crate) fn search_hit(chunk: &retrieval::Chunk) -> Value {
     }
 }
 
+/// The three states a committed turn can be in. They are deliberately different
+/// claims: a reply the model left uncited is not the same fact as a turn whose
+/// own retrieval matched nothing to cite.
+pub(crate) const CITED: &str = "cited";
+pub(crate) const MODEL_OMITTED_CITATIONS: &str = "model_omitted_citations";
+pub(crate) const INSUFFICIENT_EVIDENCE: &str = "insufficient_evidence";
+
+/// Appended to a reply the system could not ground, so the saved answer says
+/// what is missing instead of standing on nothing. The desktop reader keys on
+/// `INSUFFICIENT_MARKER`, so that line is a contract between the two sides.
+pub(crate) const INSUFFICIENT_MARKER: &str = "> 依据不足：";
+
+pub(crate) fn insufficient_note() -> String {
+    format!(
+        "\n\n{INSUFFICIENT_MARKER}本次检索没有找到与问题匹配的证据（词检索与向量检索都没有命中），以上回答没有可核查的依据。请换一种问法、勾选更相关的资料，或改用全文上下文模式。"
+    )
+}
+
+/// What one turn can say about its own grounding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AnswerOutcome {
+    kind: &'static str,
+    reason: &'static str,
+    citations: usize,
+    evidence_items: usize,
+    matched_items: usize,
+    relevance_measured: bool,
+}
+
+impl AnswerOutcome {
+    /// Whether the system itself found nothing to stand on. Only this state
+    /// changes the saved answer.
+    pub(crate) fn refuses(&self) -> bool {
+        self.kind == INSUFFICIENT_EVIDENCE
+    }
+
+    pub(crate) fn json(&self) -> Value {
+        json!({
+            "kind": self.kind,
+            "reason": self.reason,
+            "citation_count": self.citations,
+            "evidence_items": self.evidence_items,
+            "matched_items": self.matched_items,
+            "relevance_measured": self.relevance_measured,
+        })
+    }
+}
+
+/// The outcome of one turn, from the two things the system measured: the labels
+/// the reply carried, and whether the evidence it actually sent had been matched
+/// to the question.
+///
+/// `relevance_measured` is true only when the turn ranked its evidence, so a
+/// full-text turn never claims the system found no evidence. This is not a
+/// semantic check: an answer may cite a passage the ranking never matched, and
+/// that is reported as cited with `matched_items: 0` rather than as a wrong
+/// answer. A label outside the sent evidence is still an error, not an outcome.
+pub(crate) fn answer_outcome(
+    answer: &str,
+    evidence: &[retrieval::Chunk],
+    relevance_measured: bool,
+) -> Result<AnswerOutcome> {
+    let labels = retrieval::parse_citation_labels(answer, evidence.len())?;
+    let matched = evidence
+        .iter()
+        .filter(|chunk| chunk.score.is_some_and(|score| score > 0.0))
+        .count();
+    let (kind, reason) = if !labels.is_empty() {
+        (CITED, "citations_present")
+    } else if evidence.is_empty() {
+        (INSUFFICIENT_EVIDENCE, "no_evidence_sent")
+    } else if relevance_measured && matched == 0 {
+        (INSUFFICIENT_EVIDENCE, "retrieval_matched_nothing")
+    } else {
+        (MODEL_OMITTED_CITATIONS, "reply_had_no_labels")
+    };
+    Ok(AnswerOutcome {
+        kind,
+        reason,
+        citations: labels.len(),
+        evidence_items: evidence.len(),
+        matched_items: matched,
+        relevance_measured,
+    })
+}
+
+/// What gets saved as the answer: the reply itself, plus the system's own
+/// statement when the turn had no matched evidence to stand on.
+pub(crate) fn saved_answer(answer: &str, outcome: &AnswerOutcome) -> String {
+    if outcome.refuses() {
+        format!("{answer}{}", insufficient_note())
+    } else {
+        answer.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod outcome_tests {
+    use super::*;
+
+    fn evidence(score: Option<f64>) -> retrieval::Chunk {
+        retrieval::Chunk {
+            id: "chunk".into(),
+            source_id: "source".into(),
+            source_title: "潮位计记录".into(),
+            content_hash: retrieval::hash("读数"),
+            start_char: 0,
+            end_char: 2,
+            content: "读数".into(),
+            page: None,
+            ordinal: 0,
+            score,
+        }
+    }
+
+    #[test]
+    fn the_same_reply_is_a_model_omission_or_a_refusal_depending_on_the_evidence() {
+        // What separates the two states is not the wording of the reply but
+        // whether the turn's own ranking matched anything to cite.
+        let matched = answer_outcome("资料没有回答这一点。", &[evidence(Some(1.0))], true).unwrap();
+        assert_eq!(matched.kind, MODEL_OMITTED_CITATIONS);
+        assert!(!matched.refuses());
+        assert_eq!(matched.matched_items, 1);
+        assert!(!saved_answer("资料没有回答这一点。", &matched).contains(INSUFFICIENT_MARKER));
+
+        let unmatched = answer_outcome("资料没有回答这一点。", &[evidence(None)], true).unwrap();
+        assert_eq!(unmatched.kind, INSUFFICIENT_EVIDENCE);
+        assert!(unmatched.refuses());
+        assert_eq!(unmatched.matched_items, 0);
+        assert!(saved_answer("资料没有回答这一点。", &unmatched).contains(INSUFFICIENT_MARKER));
+    }
+
+    #[test]
+    fn a_full_text_turn_never_claims_the_ranking_found_nothing() {
+        let outcome = answer_outcome("资料没有回答这一点。", &[evidence(None)], false).unwrap();
+        assert_eq!(outcome.kind, MODEL_OMITTED_CITATIONS);
+        assert!(!outcome.relevance_measured);
+        assert!(!outcome.refuses());
+    }
+
+    #[test]
+    fn a_cited_answer_is_not_a_refusal_and_a_foreign_label_is_an_error() {
+        let cited = answer_outcome("读数见资料。[1]", &[evidence(Some(2.0))], true).unwrap();
+        assert_eq!(cited.kind, CITED);
+        assert_eq!(cited.citations, 1);
+        assert!(answer_outcome("读数见资料。[2]", &[evidence(Some(2.0))], true).is_err());
+    }
+}
+
 pub(crate) fn citations(
     answer: &str,
     chunks: &[retrieval::Chunk],

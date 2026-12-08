@@ -200,6 +200,11 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
         .db_read(|db| store::current_versions(db))
         .await?;
     let citations = evidence::citations(&answer, &sent, &scope, &insight_origins, &versions)?;
+    // T08. A turn has to say what it stood on. Only a turn whose own ranking
+    // matched nothing gets the system's own statement, and it is the caller that
+    // can tell the three states apart.
+    let outcome = evidence::answer_outcome(&answer, &sent, mode == "retrieval")?;
+    let saved_answer = evidence::saved_answer(&answer, &outcome);
     live_chat::phase(feed.as_ref(), "publish").await?;
     let message = state
         .db(move |db| {
@@ -214,12 +219,12 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
                 db,
                 &session_id,
                 &question,
-                &answer,
+                &saved_answer,
                 &citations,
                 Some(&scope),
                 answer_id,
             )
         })
         .await?;
-    Ok(json!({"message":message,"usage":usage,"retrieval_mode":retrieval_mode,"context_plan":plan_summary}))
+    Ok(json!({"message":message,"usage":usage,"retrieval_mode":retrieval_mode,"context_plan":plan_summary,"outcome":outcome.json()}))
 }

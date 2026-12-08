@@ -21,6 +21,28 @@ export type SourceCitation = CitationSnapshot & { kind?: 'source'; chunk_id: str
 export type NoteCitation = CitationSnapshot & { kind: 'note'; note_id: string | null; note_title: string; note_revision: string; page: null }
 export type InsightCitation = CitationSnapshot & { kind: 'insight'; source_id: string | null; source_title: string; insight_id: string | null; insight_title: string; page: null }
 export type Citation = SourceCitation | NoteCitation | InsightCitation
+// T08. What a turn could say about its own grounding. The core reports one of
+// these per turn; the reader distinguishes them in the message list, so an
+// uncited answer never looks like one that carried evidence.
+export type AnswerOutcomeKind = 'cited' | 'model_omitted_citations' | 'insufficient_evidence'
+export type AnswerOutcome = {
+  kind: AnswerOutcomeKind; reason: string
+  citation_count: number; evidence_items: number; matched_items: number; relevance_measured: boolean
+}
+// The marker the core writes into a saved answer when its own retrieval matched
+// nothing (crates/notebook-core/src/evidence.rs: INSUFFICIENT_MARKER). Keeping it
+// here means the reader can classify an already saved answer again after a
+// restart, without trusting a transient response field.
+export const INSUFFICIENT_MARKER = '> 依据不足：'
+// Where the server proved the cited text sits on the current page. `exact` is a
+// claim about that page's glyph boxes only: the box is normalized to the page as
+// shown, so a renderer can hit it at any zoom.
+export type CitationLocator = {
+  page: number | null; exact: boolean
+  phrase: string | null; occurrence: number | null
+  box: { x: number; y: number; width: number; height: number } | null
+  reason?: string
+}
 export type Message = { id: string; session_id: string; role: 'user' | 'assistant'; content: string; citations: Citation[]; created_at: string }
 export type Provider = { id: string; name: string; kind: 'openai' | 'anthropic' | 'ollama' | 'gemini'; base_url: string; chat_model: string; embedding_model: string; has_key: boolean; is_default: boolean; source_chat_context_tokens: number | null }
 export type SourceExcerptCitation = CitationSnapshot & { kind: 'source_excerpt'; source_id: string; source_title: string; page: null }
