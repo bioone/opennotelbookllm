@@ -26,6 +26,7 @@ mod learning;
 mod slides;
 mod video;
 pub mod retrieval;
+pub mod retrieval_perf;
 mod source_chat;
 mod source_imports;
 pub use source_imports::verify_legacy_pdf_identities;
