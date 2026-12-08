@@ -1178,6 +1178,342 @@ pub(crate) async fn fetch_web_source(address: &str) -> Result<WebContent> {
     })
 }
 
+// ---------------------------------------------------------------------------
+// Real web search
+//
+// T11-B. A research run's candidates have to come from somewhere real. This is
+// the only search adapter the build ships: one HTTP request per query against a
+// public action-API endpoint that needs no key and no account, which is what
+// makes the feature usable out of the box. Nothing is recorded or synthesized
+// here — what the endpoint answers is what the user reviews.
+// ---------------------------------------------------------------------------
+
+/// The endpoint a run searches when the user configured nothing else. It is a
+/// real, public, keyless service whose answers are JSON.
+pub const DEFAULT_SEARCH_ENDPOINT: &str = "https://zh.wikipedia.org";
+
+/// How the run should describe where its candidates came from.
+pub const SEARCH_PROVIDER_KIND: &str = "mediawiki";
+
+/// MediaWiki caps a plain-text extract, and a candidate body is not a document:
+/// the readable text of one hit is a lead section, not a full page.
+const SEARCH_EXCERPT_CHARS: usize = 240;
+const SEARCH_BODY_LIMIT: usize = 4 * 1024 * 1024;
+const SEARCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// One hit of a real search: the address the endpoint reported, its title, a
+/// short excerpt, and the text the endpoint returned for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchHit {
+    pub url: String,
+    pub title: String,
+    pub excerpt: String,
+    /// Empty when the endpoint had no readable text for the page. A candidate
+    /// without text can never be imported, which is what the state says.
+    pub text: String,
+}
+
+/// The action-API address for a configured endpoint. A user may paste the wiki
+/// root, the `/w` path or the API address itself; all three mean one endpoint.
+pub fn search_api_url(endpoint: &str) -> Result<String> {
+    let base = validate_base_url(endpoint)?;
+    if base.ends_with("/api.php") {
+        return Ok(base);
+    }
+    if base.ends_with("/w") {
+        return Ok(format!("{base}/api.php"));
+    }
+    Ok(format!("{base}/w/api.php"))
+}
+
+/// The full request address for one real query, built with the URL library so a
+/// question with spaces, punctuation or non-Latin script is encoded once and
+/// correctly. Pure, so the encoding can be checked without a network.
+pub fn search_request_url(endpoint: &str, query: &str, limit: usize) -> Result<url::Url> {
+    let address = search_api_url(endpoint)?;
+    let mut url = url::Url::parse(&address)
+        .map_err(|_| ApiError::validation("检索源地址必须是不含账户、密码、查询参数或片段的 http(s) 地址"))?;
+    {
+        let mut pairs = url.query_pairs_mut();
+        for (key, value) in [
+            ("action", "query".to_owned()),
+            ("format", "json".to_owned()),
+            ("formatversion", "2".to_owned()),
+            ("generator", "search".to_owned()),
+            ("gsrsearch", query.to_owned()),
+            ("gsrlimit", limit.clamp(1, 500).to_string()),
+            // Lead sections only: a full plain-text extraction is not what an
+            // anonymous caller gets back, and a candidate is a lead anyway.
+            ("prop", "extracts|info".to_owned()),
+            ("exintro", "1".to_owned()),
+            ("explaintext", "1".to_owned()),
+            ("exlimit", "max".to_owned()),
+            ("inprop", "url".to_owned()),
+            ("redirects", "1".to_owned()),
+            ("utf8", "1".to_owned()),
+        ] {
+            pairs.append_pair(key, &value);
+        }
+    }
+    Ok(url)
+}
+
+fn search_excerpt(text: &str) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= SEARCH_EXCERPT_CHARS {
+        return trimmed.to_owned();
+    }
+    let mut excerpt = trimmed.chars().take(SEARCH_EXCERPT_CHARS).collect::<String>();
+    excerpt.push('…');
+    excerpt
+}
+
+/// Pure: turns one action-API response into the hits it describes, in the
+/// endpoint's own relevance order. Free of I/O, so a recorded response can be
+/// replayed in a test, and a response that carried no results (the API answers
+/// `{"batchcomplete":true}` and nothing else) yields no hits rather than an
+/// error: "found nothing" and "broke" must not look alike.
+pub fn parse_mediawiki_search(response: &Value, limit: usize) -> Vec<SearchHit> {
+    let Some(pages) = response["query"]["pages"].as_array() else {
+        return Vec::new();
+    };
+    let mut ranked = pages
+        .iter()
+        .enumerate()
+        .filter_map(|(position, page)| {
+            // A page the endpoint could not give an address for could never
+            // become a source, so it is not offered as a candidate at all.
+            let url = page["fullurl"]
+                .as_str()
+                .or_else(|| page["canonicalurl"].as_str())?
+                .trim();
+            let title = page["title"].as_str().unwrap_or_default().trim();
+            if url.is_empty() || title.is_empty() {
+                return None;
+            }
+            let text = page["extract"].as_str().unwrap_or_default().trim();
+            Some((
+                page["index"].as_u64().unwrap_or(position as u64 + 1) as usize,
+                SearchHit {
+                    url: url.to_owned(),
+                    title: title.to_owned(),
+                    excerpt: search_excerpt(text),
+                    text: text.to_owned(),
+                },
+            ))
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_by_key(|(index, _)| *index);
+    ranked.into_iter().take(limit).map(|(_, hit)| hit).collect()
+}
+
+fn search_transport_error(error: reqwest::Error) -> ApiError {
+    if error.is_timeout() {
+        ApiError {
+            status: axum::http::StatusCode::GATEWAY_TIMEOUT,
+            code: "provider_timeout",
+            message: "检索源响应超时；请检查网络，或换一个检索源后重试".into(),
+        }
+    } else if error.is_connect() {
+        ApiError::provider("无法连接检索源，请检查检索源地址、代理与网络")
+    } else {
+        ApiError::provider("检索请求失败，请检查检索源地址与网络")
+    }
+}
+
+fn search_status_error(status: axum::http::StatusCode) -> ApiError {
+    let explanation = match status.as_u16() {
+        301 | 302 | 307 | 308 => "检索源要求跳转到另一个地址；请直接填写跳转后的地址",
+        401 | 403 => "检索源拒绝了这次查询（可能需要账户或不允许程序访问）",
+        404 => "检索接口不存在；请确认地址指向检索接口（例如 MediaWiki 的 /w/api.php）",
+        429 => "检索源限制了请求频率（HTTP 429），请稍后重试或更换检索源",
+        500..=599 => "检索源暂时不可用，请稍后重试",
+        _ => "检索源没有完成这次查询",
+    };
+    ApiError::provider(format!("检索源 HTTP {}：{explanation}", status.as_u16()))
+}
+
+/// Searches a real endpoint and returns what it answered.
+///
+/// The question itself leaves this machine, so the egress policy decides before
+/// any request is built, exactly as it does for the model channels. The refusal
+/// is the same typed `egress_blocked` error, so a caller and the interface can
+/// treat a blocked search like any other blocked call. It travels on
+/// [`crate::egress::Channel::Chat`] because this build has no search channel and
+/// a question is user-authored text; a channel of its own is the honest fix.
+pub async fn search_web(
+    state: &AppState,
+    endpoint: &str,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<SearchHit>> {
+    let egress_url = endpoint.to_owned();
+    state
+        .db_read(move |db| crate::egress::check_egress(db, crate::egress::Channel::Chat, &egress_url))
+        .await?;
+    let address = search_request_url(endpoint, query, limit)?;
+    let response = state
+        .client
+        .get(address)
+        .header("User-Agent", "OpenNotebookRust/0.1 (research search)")
+        .header("Accept", "application/json")
+        .timeout(SEARCH_TIMEOUT)
+        .send()
+        .await
+        .map_err(search_transport_error)?;
+    if !response.status().is_success() {
+        return Err(search_status_error(response.status()));
+    }
+    let bytes = bounded_bytes(response, SEARCH_BODY_LIMIT).await?;
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| {
+        ApiError::provider("检索源没有返回有效的 JSON，请确认地址指向检索接口而不是网页")
+    })?;
+    // The action API reports some failures inside a 200 response. Reporting those
+    // as "no results" would be a fabricated answer.
+    if let Some(info) = value["error"]["info"].as_str() {
+        return Err(ApiError::provider(format!("检索源拒绝了这次查询：{info}")));
+    }
+    Ok(parse_mediawiki_search(&value, limit))
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    fn response(pages: Value) -> Value {
+        json!({"batchcomplete": true, "query": {"pages": pages}})
+    }
+
+    #[test]
+    fn a_search_response_becomes_hits_in_the_endpoints_own_order() {
+        let value = response(json!([
+            {"pageid": 2, "index": 2, "title": "湿润条件", "fullurl": "https://wiki.test/wet", "extract": "湿润条件下的响应时间更慢。"},
+            {"pageid": 1, "index": 1, "title": "干燥条件", "fullurl": "https://wiki.test/dry", "extract": "干燥条件下的响应时间中位数为 80 ms。"},
+        ]));
+        let hits = parse_mediawiki_search(&value, 10);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].title, "干燥条件");
+        assert_eq!(hits[0].url, "https://wiki.test/dry");
+        assert_eq!(hits[0].text, "干燥条件下的响应时间中位数为 80 ms。");
+        assert_eq!(hits[0].excerpt, "干燥条件下的响应时间中位数为 80 ms。");
+        assert_eq!(hits[1].title, "湿润条件");
+    }
+
+    #[test]
+    fn a_page_without_readable_text_is_still_a_hit_without_text() {
+        let value = response(json!([
+            {"pageid": 1, "index": 1, "title": "工作电压", "fullurl": "https://wiki.test/v", "extract": ""},
+        ]));
+        let hits = parse_mediawiki_search(&value, 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].excerpt, "");
+        assert!(hits[0].text.is_empty());
+    }
+
+    #[test]
+    fn a_long_lead_becomes_a_bounded_excerpt() {
+        let long = "响应".repeat(500);
+        let value = response(json!([
+            {"pageid": 1, "index": 1, "title": "长条目", "fullurl": "https://wiki.test/long", "extract": long},
+        ]));
+        let hits = parse_mediawiki_search(&value, 10);
+        assert_eq!(hits[0].excerpt.chars().count(), SEARCH_EXCERPT_CHARS + 1);
+        assert_eq!(hits[0].text.chars().count(), 1000);
+    }
+
+    #[test]
+    fn pages_the_endpoint_could_not_address_are_not_candidates() {
+        let value = response(json!([
+            {"pageid": 1, "index": 1, "title": "没有地址", "extract": "正文。"},
+            {"pageid": 2, "index": 2, "title": "   ", "fullurl": "https://wiki.test/blank", "extract": "正文。"},
+            {"pageid": 3, "index": 3, "title": "可用", "canonicalurl": "https://wiki.test/ok", "extract": "正文。"},
+        ]));
+        let hits = parse_mediawiki_search(&value, 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].title, "可用");
+        assert_eq!(hits[0].url, "https://wiki.test/ok");
+    }
+
+    #[test]
+    fn an_empty_answer_yields_no_hits_and_so_does_an_unrecognized_one() {
+        // "found nothing" is what the API answers when nothing matched.
+        assert!(parse_mediawiki_search(&json!({"batchcomplete": true}), 10).is_empty());
+        // A page-list that is not a list is not an error either, but it can never
+        // produce a candidate.
+        assert!(parse_mediawiki_search(&json!({"query": {"pages": "nonsense"}}), 10).is_empty());
+        assert!(parse_mediawiki_search(&Value::Null, 10).is_empty());
+    }
+
+    #[test]
+    fn the_limit_is_what_bounds_the_number_of_hits() {
+        let pages = (1..=5)
+            .map(|index| {
+                json!({"pageid": index, "index": index, "title": format!("第 {index} 条"),
+                       "fullurl": format!("https://wiki.test/{index}"), "extract": "正文。"})
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(parse_mediawiki_search(&response(json!(pages)), 3).len(), 3);
+    }
+
+    #[test]
+    fn the_request_address_carries_the_question_and_the_result_limit() {
+        let url = search_request_url("https://zh.wikipedia.org", "传感器 响应时间", 7).unwrap();
+        assert_eq!(url.path(), "/w/api.php");
+        assert_eq!(url.host_str(), Some("zh.wikipedia.org"));
+        let pairs = url.query_pairs().collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(pairs.get("action").map(|value| value.as_ref()), Some("query"));
+        assert_eq!(pairs.get("format").map(|value| value.as_ref()), Some("json"));
+        assert_eq!(pairs.get("generator").map(|value| value.as_ref()), Some("search"));
+        // The question is carried verbatim once decoded, and encoded on the wire.
+        assert_eq!(pairs.get("gsrsearch").map(|value| value.as_ref()), Some("传感器 响应时间"));
+        assert!(url.as_str().contains("gsrsearch=%E4%BC%A0%E6%84%9F%E5%99%A8+%E5%93%8D%E5%BA%94%E6%97%B6%E9%97%B4"));
+        assert_eq!(pairs.get("gsrlimit").map(|value| value.as_ref()), Some("7"));
+        assert_eq!(pairs.get("explaintext").map(|value| value.as_ref()), Some("1"));
+        // The limit is a real bound, not a suggestion to the endpoint.
+        assert_eq!(
+            search_request_url("https://zh.wikipedia.org", "x", 5_000)
+                .unwrap()
+                .query_pairs()
+                .find(|(key, _)| key == "gsrlimit")
+                .map(|(_, value)| value.into_owned()),
+            Some("500".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_api_address_is_derived_from_any_form_of_the_endpoint() {
+        assert_eq!(
+            search_api_url("https://zh.wikipedia.org").unwrap(),
+            "https://zh.wikipedia.org/w/api.php"
+        );
+        assert_eq!(
+            search_api_url("https://zh.wikipedia.org/").unwrap(),
+            "https://zh.wikipedia.org/w/api.php"
+        );
+        assert_eq!(
+            search_api_url("https://zh.wikipedia.org/w").unwrap(),
+            "https://zh.wikipedia.org/w/api.php"
+        );
+        assert_eq!(
+            search_api_url("https://zh.wikipedia.org/w/api.php").unwrap(),
+            "https://zh.wikipedia.org/w/api.php"
+        );
+        // A local endpoint stays local: a self-hosted search service is allowed.
+        assert_eq!(
+            search_api_url("http://127.0.0.1:8080").unwrap(),
+            "http://127.0.0.1:8080/w/api.php"
+        );
+        for rejected in [
+            "https://wiki.test/w/api.php?q=x",
+            "https://user:pass@wiki.test",
+            "ftp://wiki.test",
+            "not a url",
+        ] {
+            assert!(search_api_url(rejected).is_err(), "{rejected} must be refused");
+        }
+    }
+}
+
 #[cfg(test)]
 mod snapshot_tests {
     use super::*;

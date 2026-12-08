@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { errorMessage, request } from './api'
+import { EgressBlockedNotice, isEgressRefusal } from './egress-policy'
 import type { Notebook } from './types'
 
 type Candidate = { id: string; url: string; title: string; excerpt: string; state: string; source_id: string | null }
 type Run = {
-  id: string; status: string; query: string
+  id: string; status: string; query: string; mode: string
+  origin: string; provider: string
+  budget: number; queries_used: number; queries_available: number
   counts: { candidates: number; approved: number; imported: number }
   candidates: Candidate[]
 }
@@ -12,47 +15,51 @@ const stateLabel: Record<string, string> = {
   discovered: '已发现', read: '已读', rejected: '已拒绝', imported: '已导入', unreadable: '无法阅读',
 }
 
-const sample = {
-  id: 'sample-search-v1',
-  queries: [{
-    q: '传感器响应时间',
-    hits: [
-      { url: 'https://example.org/papers/dry', title: '干燥条件下的响应', excerpt: '20 °C、干燥，中位 80 ms。', readable: true, text: '传感器 Q 在 20 °C、干燥条件下的响应时间中位数为 80 ms。' },
-      { url: 'https://example.org/papers/wet', title: '湿润条件下的响应', excerpt: '35 °C、湿润，中位 0.12 s。', readable: true, text: '传感器 Q 在 35 °C、湿润条件下的响应时间中位数为 0.12 s。' },
-      { url: 'https://example.org/papers/missing', title: '未给出电压', excerpt: '页面没有工作电压。', readable: true, text: '这篇记录没有写工作电压。' },
-    ],
-  }],
-}
+// The core's own default, shown instead of hidden behind an empty field: this
+// interface always sends the endpoint it displays, so what it says is what was
+// searched. Editing it points later runs at another endpoint — a self-hosted or
+// another-language MediaWiki answers the same protocol — and the core remembers
+// a choice that worked.
+const DEFAULT_ENDPOINT = 'https://zh.wikipedia.org'
 
 export function ResearchInbox({ notebooks, onImported }: { notebooks: Notebook[]; onImported: () => void }) {
   const [notebookId, setNotebookId] = useState(notebooks.find(item => !item.archived)?.id ?? '')
-  const [query, setQuery] = useState('传感器响应时间')
+  const [query, setQuery] = useState('')
+  const [endpoint, setEndpoint] = useState(DEFAULT_ENDPOINT)
+  const [searched, setSearched] = useState('')
   const [run, setRun] = useState<Run | null>(null)
   const [approved, setApproved] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  // The raw error, not its text: the typed `egress_blocked` code survives the
+  // bridge, and a refusal has to reach the notice that explains it.
+  const [error, setError] = useState<unknown>(null)
+
+  const canSearch = Boolean(notebookId) && query.trim().length > 0 && endpoint.trim().length > 0
 
   async function search() {
-    setBusy(true); setError('')
+    if (!canSearch) return
+    setBusy(true); setError(null)
     try {
+      const target = endpoint.trim()
       const created = await request<Run>('POST', `/api/notebooks/${notebookId}/research-runs`, {
-        query, mode: 'fast', budget: 1, recording: { ...sample, queries: [{ ...sample.queries[0], q: query }] },
+        query: query.trim(), mode: 'fast', budget: 1, search_base_url: target,
       })
       setRun(created)
+      setSearched(target)
       setApproved(created.candidates.find(item => item.state !== 'unreadable')?.id ?? '')
-    } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
+    } catch (cause) { setError(cause) } finally { setBusy(false) }
   }
 
   async function read(candidate: Candidate) {
     if (!run) return
-    setBusy(true); setError('')
+    setBusy(true); setError(null)
     try { setRun(await request<Run>('POST', `/api/research-runs/${run.id}/candidates/${candidate.id}/read`)) }
-    catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
+    catch (cause) { setError(cause) } finally { setBusy(false) }
   }
 
   async function decide() {
     if (!run || !approved) return
-    setBusy(true); setError('')
+    setBusy(true); setError(null)
     try {
       const next = await request<Run>('POST', `/api/research-runs/${run.id}/decide`, {
         approved: [approved],
@@ -60,24 +67,33 @@ export function ResearchInbox({ notebooks, onImported }: { notebooks: Notebook[]
       })
       setRun(next)
       onImported()
-    } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
+    } catch (cause) { setError(cause) } finally { setBusy(false) }
   }
 
   return <section className="source-library research-inbox">
-    <header className="library-heading"><div><h2>外部检索</h2><p>先看录制到的候选。只有读过并勾选的一条会导入，其余保持在库外。</p></div></header>
+    <header className="library-heading"><div><h2>外部检索</h2><p>检索问题就是发送给检索源的查询词，候选来自检索源真实返回的结果。只有读过并勾选的一条会导入，其余保持在库外。</p></div></header>
     <form className="library-search-form" onSubmit={event => { event.preventDefault(); void search() }}>
       <label>放入笔记本<select aria-label="放入笔记本" value={notebookId} onChange={event => setNotebookId(event.target.value)}>{notebooks.filter(item => !item.archived).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <input aria-label="研究问题" value={query} onChange={event => setQuery(event.target.value)} />
-      <button className="button primary" type="submit" disabled={busy || !notebookId}>检索录制结果</button>
+      <input aria-label="研究问题" value={query} placeholder="要检索什么？" onChange={event => setQuery(event.target.value)} />
+      <label>检索源（MediaWiki 接口）<input aria-label="检索源" value={endpoint} onChange={event => setEndpoint(event.target.value)} /></label>
+      <button className="button primary" type="submit" disabled={busy || !canSearch}>联网检索</button>
     </form>
-    {error && <p className="task-center-error" role="alert">{error}</p>}
+    <p className="form-hint">检索问题会作为查询词发送到上面的检索源，因此受「数据外发策略」约束：默认的「仅本机」策略会在发出任何请求之前拒绝远程检索；指向本机检索服务的地址始终允许。</p>
+    {error !== null && (isEgressRefusal(error)
+      ? <EgressBlockedNotice error={error} />
+      : <p className="task-center-error" role="alert">{errorMessage(error)}</p>)}
     {run && <>
-      <p>{run.counts.candidates} 条候选 · 已导入 {run.counts.imported} 条 · {run.status === 'decided' ? '已审阅' : '待审阅'}</p>
+      <p>
+        {run.counts.candidates} 条候选 · 已导入 {run.counts.imported} 条 · {run.status === 'decided' ? '已审阅' : '待审阅'}
+        {' · '}{run.origin === 'live' ? `来源：联网检索（${run.provider}｜${searched}）` : `来源：录制回放（${run.provider}）`}
+        {run.origin === 'live' && <>{' '}<small>本次发出 {run.queries_used} 次检索（预算 {run.budget} 次）：多轮检索规划尚未实现。</small></>}
+      </p>
       <ul className="task-step-list">
         {run.candidates.map(candidate => <li key={candidate.id} className="task-step">
           <label><input type="radio" name="approved-candidate" checked={approved === candidate.id} disabled={candidate.state === 'unreadable' || run.status === 'decided'} onChange={() => setApproved(candidate.id)} /> <strong>{candidate.title}</strong></label>
           <small>{stateLabel[candidate.state] ?? candidate.state} · {candidate.url}</small>
-          <p>{candidate.excerpt}</p>
+          {candidate.excerpt && <p>{candidate.excerpt}</p>}
+          {candidate.state === 'unreadable' && <small>检索源没有为这条结果返回可读正文，因此不能导入。</small>}
           {candidate.state === 'discovered' && <button className="button secondary" type="button" disabled={busy} onClick={() => void read(candidate)}>标为已读</button>}
         </li>)}
       </ul>

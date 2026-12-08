@@ -1,6 +1,19 @@
-//! Recorded web discovery. Search results come from a saved recording, and only a
-//! candidate the user has read and approved is published through the existing
-//! web-source identity. Rejected and unread addresses never become sources.
+//! Web discovery.
+//!
+//! A run's candidates come from a real search over the network: the configured
+//! search endpoint is queried over HTTP, and what it answers becomes the list a
+//! user reviews. That request carries the research question off this machine, so
+//! it passes the egress policy first, and under the shipped local-only policy it
+//! is refused with the same typed `egress_blocked` error every other channel
+//! produces — before any request is built.
+//!
+//! The same entry point can also play back a recorded search, which is how the
+//! automated tests stay deterministic and offline. A run stores which of the two
+//! it was, so a searched run can never be reported as a replayed one.
+//!
+//! Only a candidate the user has read and approved is published through the
+//! existing web-source identity. Rejected and unread addresses never become
+//! sources.
 use crate::{ApiError, AppState, Result, egress, id, jobs, now, providers, store};
 use axum::{
     Json, Router,
@@ -14,6 +27,16 @@ use std::collections::HashSet;
 
 const MAX_QUERIES: usize = 3;
 const MAX_HITS: usize = 20;
+/// Where a live run's endpoint is remembered between runs.
+const SEARCH_ENDPOINT_SETTING: &str = "research_search_endpoint";
+/// A run's stored digest begins with how its candidates were obtained, so which
+/// of the two it was survives a restart. Rows written before this existed carry
+/// the recording hash alone, and those runs really were replays, so a digest
+/// without the live prefix is read as `replay`.
+const LIVE_ORIGIN: &str = "live";
+const REPLAY_ORIGIN: &str = "replay";
+/// How a recorded run names the thing its candidates came from.
+const REPLAY_PROVIDER: &str = "recording";
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -24,6 +47,9 @@ pub(crate) fn routes() -> Router<AppState> {
 }
 
 pub(crate) fn migrate(tx: &Connection) -> Result<()> {
+    // The digest column holds `<origin>:<provider>:<hash>`, or the bare hash for
+    // rows written before a run could search. It is the run's provenance as much
+    // as its de-duplication key.
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS research_runs(
             id TEXT PRIMARY KEY,
@@ -89,7 +115,14 @@ struct StartBody {
     mode: String,
     #[serde(default = "one")]
     budget: u32,
-    recording: Recording,
+    /// A recorded search to play back instead of searching. Absent, which is how
+    /// the application asks, means this run really goes to the network.
+    #[serde(default)]
+    recording: Option<Recording>,
+    /// Search here instead of the remembered endpoint. A caller that supplies it
+    /// is choosing the endpoint deliberately, so a successful run remembers it.
+    #[serde(default)]
+    search_base_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -110,8 +143,27 @@ struct SelectedHit {
     text: String,
 }
 
+/// Everything a run needs before it is written, whichever way its candidates
+/// were obtained.
+struct PreparedRun {
+    digest: String,
+    hits: Vec<SelectedHit>,
+    queries_used: i64,
+    queries_available: i64,
+    status: &'static str,
+}
+
 fn recording_digest(recording: &Value) -> String {
     crate::retrieval::hash(&recording.to_string())
+}
+
+/// Which of the two sources a stored run used, read back from its digest.
+fn provenance(digest: &str) -> (&'static str, &'static str) {
+    if digest.starts_with(LIVE_ORIGIN) {
+        (LIVE_ORIGIN, providers::SEARCH_PROVIDER_KIND)
+    } else {
+        (REPLAY_ORIGIN, REPLAY_PROVIDER)
+    }
 }
 
 fn take_queries<'a>(recording: &'a Recording, mode: &str, budget: usize) -> Result<(Vec<&'a RecordingQuery>, bool)> {
@@ -145,14 +197,139 @@ fn normalize_hit(hit: &RecordingHit) -> Result<SelectedHit> {
     })
 }
 
+/// A hit that came back from a real search. Whether it can be read is decided by
+/// what the endpoint actually returned, never assumed: a page without text is a
+/// candidate that cannot be imported.
+fn normalize_search_hit(hit: &providers::SearchHit) -> Result<SelectedHit> {
+    let url = store::normalize_web_url(&hit.url)?;
+    providers::validate_web_url(&url::Url::parse(&url).map_err(|_| ApiError::validation("网页地址无效"))?)?;
+    if hit.title.trim().is_empty() || hit.title.chars().count() > 500 || hit.excerpt.chars().count() > 2_000 || hit.text.chars().count() > 100_000 {
+        return Err(ApiError::validation("检索源返回的候选标题、摘要或正文超出限制"));
+    }
+    Ok(SelectedHit {
+        url,
+        title: hit.title.trim().to_owned(),
+        excerpt: hit.excerpt.trim().to_owned(),
+        readable: !hit.text.trim().is_empty(),
+        text: hit.text.clone(),
+    })
+}
+
+/// The endpoint this run will search, in the order a user expects: what the
+/// request asked for, else what a previous run remembered, else the built-in
+/// public endpoint. A stored value that is not a usable address is an error
+/// rather than a silent fallback: quietly searching somewhere else would be a
+/// different destination than the one that was saved.
+async fn search_endpoint(state: &AppState, requested: Option<String>) -> Result<String> {
+    let configured = match requested {
+        Some(value) => Some(value),
+        None => state.db_read(|db| store::get_setting(db, SEARCH_ENDPOINT_SETTING)).await?,
+    };
+    match configured.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty()) {
+        Some(value) => providers::validate_base_url(&value).map_err(|_| {
+            ApiError::validation("检索源地址必须是不含账户、密码、查询参数或片段的 http(s) 地址")
+        }),
+        None => Ok(providers::DEFAULT_SEARCH_ENDPOINT.to_owned()),
+    }
+}
+
+async fn remember_search_endpoint(state: &AppState, endpoint: &str) -> Result<()> {
+    let value = endpoint.to_owned();
+    state
+        .db(move |db| store::set_setting(db, SEARCH_ENDPOINT_SETTING, &value))
+        .await
+}
+
+/// A played-back recording. Unchanged from the deterministic path this module
+/// started with, so every existing fixture keeps its meaning.
+fn prepare_replay(recording: &Recording, mode: &str, budget: u32) -> Result<PreparedRun> {
+    if recording.id.trim().is_empty() || recording.id.len() > 120 {
+        return Err(ApiError::validation("录制编号无效"));
+    }
+    for item in &recording.queries {
+        if item.q.trim().is_empty() || item.hits.len() > MAX_HITS {
+            return Err(ApiError::validation("每次录制查询需要问题，且不超过 20 条结果"));
+        }
+    }
+    let (selected, stopped) = take_queries(recording, mode, budget as usize)?;
+    let mut hits = Vec::new();
+    let mut seen = HashSet::new();
+    for query_item in selected {
+        for hit in &query_item.hits {
+            let normalized = normalize_hit(hit)?;
+            if seen.insert(normalized.url.clone()) {
+                hits.push(normalized);
+            }
+        }
+    }
+    let digest = format!("{REPLAY_ORIGIN}:{}", recording_digest(&json!({ "id": recording.id, "queries": recording.queries.iter().map(|item| json!({ "q": item.q, "hits": item.hits.iter().map(|hit| json!({ "url": hit.url, "title": hit.title, "excerpt": hit.excerpt, "readable": hit.readable, "text": hit.text })).collect::<Vec<_>>() })).collect::<Vec<_>>() })));
+    let available = recording.queries.len() as i64;
+    let used = if mode == "fast" { 1 } else { (budget as usize).min(recording.queries.len()) as i64 };
+    let status = if hits.is_empty() { "partial" } else if stopped { "stopped_budget" } else { "review" };
+    Ok(PreparedRun {
+        digest,
+        hits,
+        queries_used: used,
+        queries_available: available,
+        status,
+    })
+}
+
+/// A real search. One query is issued — the research question itself. Planning
+/// several queries for a `deep` run needs a planner this build does not have, so
+/// the budget is reported as the allowance it was, not as work that happened.
+async fn prepare_live(
+    state: &AppState,
+    query: &str,
+    budget: u32,
+    requested: Option<String>,
+) -> Result<PreparedRun> {
+    let remember = requested
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|value| !value.is_empty());
+    let endpoint = search_endpoint(state, requested).await?;
+    // The policy is asked inside `search_web`, before a request is built: under a
+    // local-only policy a remote endpoint yields a typed refusal and no request.
+    let found = providers::search_web(state, &endpoint, query, MAX_HITS).await?;
+    let mut hits = Vec::new();
+    let mut seen = HashSet::new();
+    for hit in &found {
+        let normalized = normalize_search_hit(hit)?;
+        if seen.insert(normalized.url.clone()) {
+            hits.push(normalized);
+        }
+    }
+    if remember {
+        // Only a search that actually ran may change where the next one goes.
+        remember_search_endpoint(state, &endpoint).await?;
+    }
+    let urls = hits.iter().map(|hit| hit.url.clone()).collect::<Vec<_>>();
+    let digest = format!(
+        "{LIVE_ORIGIN}:{}:{}",
+        providers::SEARCH_PROVIDER_KIND,
+        crate::retrieval::hash(
+            &json!({ "provider": endpoint, "query": query, "urls": urls }).to_string()
+        )
+    );
+    Ok(PreparedRun {
+        digest,
+        status: if hits.is_empty() { "partial" } else { "review" },
+        hits,
+        queries_used: 1,
+        queries_available: budget as i64,
+    })
+}
+
 fn load_run(db: &Connection, run_id: &str) -> Result<Value> {
-    let (notebook_id, query, mode, budget, queries_used, queries_available, status): (
-        String, String, String, i64, i64, i64, String,
+    let (notebook_id, query, mode, budget, queries_used, queries_available, status, digest): (
+        String, String, String, i64, i64, i64, String, String,
     ) = db.query_row(
-        "SELECT notebook_id, query, mode, budget, queries_used, queries_available, status FROM research_runs WHERE id=?1",
+        "SELECT notebook_id, query, mode, budget, queries_used, queries_available, status, recording_digest FROM research_runs WHERE id=?1",
         [run_id],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?)),
     ).optional()?.ok_or_else(|| ApiError::missing("研究"))?;
+    let (origin, provider) = provenance(&digest);
     let mut stmt = db.prepare(
         "SELECT id, canonical_url, title, excerpt, state, source_id FROM research_candidates WHERE run_id=?1 ORDER BY position",
     )?;
@@ -176,6 +353,8 @@ fn load_run(db: &Connection, run_id: &str) -> Result<Value> {
         "queries_used": queries_used,
         "queries_available": queries_available,
         "status": status,
+        "origin": origin,
+        "provider": provider,
         "counts": { "candidates": candidates.len(), "approved": imported, "imported": imported },
         "candidates": candidates,
     }))
@@ -196,35 +375,18 @@ async fn start_run(
     if !(1..=MAX_QUERIES as u32).contains(&body.budget) {
         return Err(ApiError::validation("查询预算必须是 1 到 3"));
     }
-    if body.recording.id.trim().is_empty() || body.recording.id.len() > 120 {
-        return Err(ApiError::validation("录制编号无效"));
-    }
-    for item in &body.recording.queries {
-        if item.q.trim().is_empty() || item.hits.len() > MAX_HITS {
-            return Err(ApiError::validation("每次录制查询需要问题，且不超过 20 条结果"));
-        }
-    }
-    let (selected, stopped) = take_queries(&body.recording, &body.mode, body.budget as usize)?;
-    let mut hits = Vec::new();
-    let mut seen = HashSet::new();
-    for query_item in selected {
-        for hit in &query_item.hits {
-            let normalized = normalize_hit(hit)?;
-            if seen.insert(normalized.url.clone()) {
-                hits.push(normalized);
-            }
-        }
-    }
-    let digest = recording_digest(&json!({ "id": body.recording.id, "queries": body.recording.queries.iter().map(|item| json!({ "q": item.q, "hits": item.hits.iter().map(|hit| json!({ "url": hit.url, "title": hit.title, "excerpt": hit.excerpt, "readable": hit.readable, "text": hit.text })).collect::<Vec<_>>() })).collect::<Vec<_>>() }));
-    let available = body.recording.queries.len() as i64;
-    let used = if body.mode == "fast" { 1 } else { (body.budget as usize).min(body.recording.queries.len()) as i64 };
-    let status = if hits.is_empty() { "partial" } else if stopped { "stopped_budget" } else { "review" };
+    let PreparedRun { digest, hits, queries_used, queries_available, status } = match &body.recording {
+        Some(recording) => prepare_replay(recording, &body.mode, body.budget)?,
+        None => prepare_live(&state, &query, body.budget, body.search_base_url.clone()).await?,
+    };
+    let mode = body.mode.clone();
+    let budget = body.budget;
     let detail = state.db(move |db| {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         store::notebook(&tx, &notebook_id)?;
         let existing: Option<String> = tx.query_row(
             "SELECT id FROM research_runs WHERE notebook_id=?1 AND query=?2 AND mode=?3 AND budget=?4 AND recording_digest=?5 ORDER BY created_at LIMIT 1",
-            params![notebook_id, query, body.mode, body.budget, digest],
+            params![notebook_id, query, mode, budget, digest],
             |row| row.get(0),
         ).optional()?;
         if let Some(existing) = existing {
@@ -237,7 +399,7 @@ async fn start_run(
         tx.execute(
             "INSERT INTO research_runs(id, notebook_id, query, mode, budget, queries_used, queries_available, status, recording_digest, created_at, updated_at)
              VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?10)",
-            params![run_id, notebook_id, query, body.mode, body.budget, used, available, status, digest, ts],
+            params![run_id, notebook_id, query, mode, budget, queries_used, queries_available, status, digest, ts],
         )?;
         for (position, hit) in hits.iter().enumerate() {
             let state_name = if hit.readable { "discovered" } else { "unreadable" };
