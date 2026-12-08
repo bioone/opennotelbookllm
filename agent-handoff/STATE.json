@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-08",
-  "current_ticket": "T23-A",
-  "next_action": "T19-A、T20-A、T24-A，以及随后补上的 T02-B/T02-C（外发守卫与桌面开关）、T17-B（金标扩容）均已验收。全量门禁在 460f7bf 上八步全绿（cargo 28 个测试二进制共 163 项、integration 177 项、desktop 18 项、release 3 项、UI 44 步）。首切片队列只剩 T23-A（干净环境安装/重启/卸载）；T21-A 与 T22-A 经决定暂缓，方案文档在 agent-handoff/design/。SQLite 版本为 v25。",
+  "current_ticket": "T04-B",
+  "next_action": "首切片队列已清空：T23-A（干净用户环境安装/重启/卸载，47/47 通过、机器零残留）已验收，T21-A 与 T22-A 经决定暂缓、只交方案文档。三份只读审计（test-output/gap/T01-T08.md、T09-T16.md、T17-T24.md）的结论：evaluation_plan 里 E01–E24 全部为 not_run_as_release_gate，按 DoD 口径 24 个父任务达成 0 个，剩余约 126–247 人日。当前并行推进四条父任务尾巴：T01-B（收据契约字段并进 CI）、T11-B（真实检索适配器 + 外发策略）、T04-B（块级结构与阅读顺序）、T15-B（真实编码可行性定界，只出文档）。SQLite 版本为 v25。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -275,6 +275,14 @@
       "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": [],
       "checks": ["scripts/verify-bundled-licenses.mjs", "tests/bundle-licenses.test.mjs", ".github/workflows/desktop-build.yml"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T23-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T01-A", "T03-A"],
+      "checks": ["scripts/verify-windows-install.mjs", "tests/install-verification.test.mjs", "tests/package-config.test.mjs", "release/t23a-acceptance/receipt.json"],
       "evidence": "agent-handoff/STATE.json#runs"
     }
   ],
@@ -883,6 +891,24 @@
       "status": "passed",
       "assertion": "八步全部退出码 0。cargo 28 个测试二进制共 163 项通过、0 失败；integration 177/177；desktop 18/18；release 3 项（含「删掉许可文件必须失败」）；UI 44 步全部 PASS、0 FAIL；typecheck 无输出；build:web 成功。此前七步版门禁在 T09-A 到 T18-A 期间漏跑 desktop，拓出一处桌面白名单缺失（提交 24230e5）；这一次八步是自 T07-A 以来最完整的一次记录。",
       "evidence": "E:/electron/notebook/test-output/gate-20261208-145703/"
+    },
+    {
+      "ticket": "T23-A",
+      "command": "node scripts/verify-windows-install.mjs --installer <candidate> --core <release core> --commit 4f8778a --expect-installer-sha256 53260d69… --work-dir <temp> --out release/t23a-acceptance",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, electron-builder 26.18.0; 树 4f8778a",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "六个相位共 47 项检查全部 PASS。候选安装器 Open Notebook Rust Setup 0.1.0-4f8778a.exe（sha256 53260d69bc2c462f43024c9207d538f37881bd24adbca5c442853307fbbcc2e7，198,588,462 字节）按当前用户安装且全程无 UAC：安装记录只在 HKCU，HKLM 无记录；从安装版 payload 里读回的 sidecar 与本次工作树构建的 core 逐字节相同（4eb5e1b5…8553）；在安装版上导入双页 PDF 后来源 ready、2 个片段、原件字节可回读、两条本地文本检索面都能命中；关闭重启后来源、原件与索引全部不变；空数据目录对照组什么都看不到（这是 restart 观察成立的前提）；卸载后安装目录、HKCU 记录与 2 个快捷方式全部消失。收据含 7 条 not_covered（代码签名、升级回滚、破损包、磁盘不足、中断安装、多用户、向量索引）。",
+      "evidence": "release/t23a-acceptance/receipt.json"
+    },
+    {
+      "ticket": "T23-A",
+      "command": "npm run test:release",
+      "platform": "win32-x64 node v26.13.1; commit c33d4c1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "17 项通过、2 项跳过（需要真实安装器）。T24-A 的许可校验 3 项、T23-A 的打包配置 3 项与验收脚本 8 项现在跑在同一条 npm 脚本里；跳过的两项需要 ON_INSTALLER 指向真实候选包。",
+      "evidence": "tests/package-config.test.mjs, tests/install-verification.test.mjs"
     }
   ],
   "checkpoint": {
