@@ -233,7 +233,7 @@ Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分�
 
 **T17-A/T17-B 的门禁已扩容，但仍不是人工盲评。** 金标现为 45 条（三类各 15 条、34 类推理、13 个学科，全部是合成语料，逐条带出处哈希与标注依据），schema 上有数据驱动的下限，评分器输出每类指标、Wilson 区间与按推理类型/学科汇总，并能拒绝改过原文哈希的输入。但标注只有一位 AI agent 的语义遍加一遍确定性机器清单遍：人工盲评一致性**没有测**，报告里的 `kappa` 0.967 是机器遍间一致率且含规则调参成分，不证明标签正确，**不足以**作为发布级的论断支持门禁。
 
-**T02-A 当时只守住了音频转写一处，后续切片已补齐四条通道。** [`egress.rs`](../crates/notebook-core/src/egress.rs) 的策略默认 `local_only`，判定只认回环地址；[`providers.rs`](../crates/notebook-core/src/providers.rs) 现在在对话、embedding、语音合成与转写四条通道构造请求之前先判后发，拒绝返回类型化 `egress_blocked`。仍未覆盖：模型发现（`GET {base}/models`、ollama `/api/tags`）、连接测试，以及抓取任意公网网页；桌面端也还没有这个设置项的开关。
+**T02-A 当时只守住了音频转写一处，后续切片已补齐四条通道。** [`egress.rs`](../crates/notebook-core/src/egress.rs) 的策略默认 `local_only`，判定只认回环地址；[`providers.rs`](../crates/notebook-core/src/providers.rs) 现在在对话、embedding、语音合成与转写四条通道构造请求之前先判后发，拒绝返回类型化 `egress_blocked`。仍未覆盖：模型发现（`GET {base}/models`、ollama `/api/tags`）、连接测试，以及抓取任意公网网页；桌面端已有这个设置项的开关（T02-C，`apps/desktop/src/egress-policy.tsx`），被拒时提示可直达该设置。
 
 这十张票之外，T01–T24 其余父任务的完整 DoD 也都还没有关闭；上面的表只能说明“有一个可验收的切片存在”，不能用来宣称对应领域已经做完。
 
