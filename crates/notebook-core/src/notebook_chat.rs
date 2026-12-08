@@ -81,7 +81,11 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
     let provider_kind = provider["kind"].as_str().unwrap_or_default().to_owned();
     context_plan::precheck(configured_window, &provider_kind, &question)?;
 
-    let (chunks, retrieval_mode) = if mode == "context" {
+    // The document outline is taken from every eligible candidate, before
+    // ranking, so a source longer than the window can still be routed by section
+    // instead of being sent head-first.
+    let mut document = context_plan::outline(&candidates);
+    let (mut chunks, retrieval_mode) = if mode == "context" {
         (candidates, "context".into())
     } else {
         rank_chunks(
@@ -94,6 +98,10 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
         )
         .await?
     };
+    document.set_ranked_prefix(chunks.len());
+    // The end of a document the ranking never reached is still offered to the
+    // planner as a coverage candidate.
+    context_plan::append_coverage_tail(&mut chunks, &document);
 
     // Scope-compatible history pairs, oldest first. Old citation labels referred
     // to an earlier turn's evidence, so they are stripped before sending.
@@ -113,14 +121,17 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
         })
         .map(|pair| (pair[0].clone(), pair[1].clone()))
         .collect::<Vec<_>>();
-    let plan = context_plan::plan(&context_plan::PlanRequest {
-        configured_window,
-        provider_kind: &provider_kind,
-        full_text: mode == "context",
-        question: &question,
-        chunks: &chunks,
-        history: &pairs,
-    })?;
+    let plan = context_plan::plan_with_outline(
+        &context_plan::PlanRequest {
+            configured_window,
+            provider_kind: &provider_kind,
+            full_text: mode == "context",
+            question: &question,
+            chunks: &chunks,
+            history: &pairs,
+        },
+        &document,
+    )?;
     let sent = plan
         .selected
         .iter()
