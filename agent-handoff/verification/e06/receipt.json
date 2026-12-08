@@ -1,0 +1,1081 @@
+{
+  "schema": 2,
+  "task": "T06",
+  "evaluation": "E06",
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v26.13.1",
+  "recorded_at": "2026-12-08T09:37:22.632Z",
+  "protocol": "4K/8K/长窗下中英+长历史，答案置首页/末页，mock 端拒绝超预算体；对比现版。",
+  "commands": [
+    {
+      "what": "protocol matrix, endpoint-enforced budget, measured",
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "tests/context-acceptance.test.mjs"
+      ],
+      "exit_code": 0,
+      "log": "acceptance.tap",
+      "log_sha256": "e252361714650d302370c433686a9d40a8e5619bd4fbd396ebbd298bae50930c"
+    },
+    {
+      "what": "desktop reader assertion (real Electron app)",
+      "command": [
+        "node",
+        "tests/ui-context-coverage.mjs"
+      ],
+      "exit_code": 0,
+      "log": "reader.log",
+      "log_sha256": "1191afd5af49c462e9db94f9ebedecc693c55e33b58cd295a04afde24e7bfa48"
+    },
+    {
+      "what": "same fixture against the core from before the routing change",
+      "command": [
+        "node",
+        "scripts/e06-compare-last-page.mjs",
+        "--label",
+        "before",
+        "--out",
+        "E:\\electron\\notebook\\open-notebook-rust\\agent-handoff\\verification\\e06\\comparison\\before.json",
+        "--source-revision",
+        "dd3312a52c571ceee4a8fe6bf424db9b3e4cf29b"
+      ],
+      "exit_code": 3,
+      "log": "comparison/before.log"
+    },
+    {
+      "what": "same fixture against the current core",
+      "command": [
+        "node",
+        "scripts/e06-compare-last-page.mjs",
+        "--label",
+        "after",
+        "--out",
+        "E:\\electron\\notebook\\open-notebook-rust\\agent-handoff\\verification\\e06\\comparison\\after.json"
+      ],
+      "exit_code": 0,
+      "log": "comparison/after.log"
+    }
+  ],
+  "inputs": [
+    {
+      "path": "Cargo.lock",
+      "sha256": "b3aee3b0a129742a08ea350f415a3384eaa06ae778c52b19eb76609f90f5b9e5"
+    },
+    {
+      "path": "apps/desktop/src/App.tsx",
+      "sha256": "735e04ace45dae5ac2047a3b9a89ba09d10911220251e990363d9ea3c460482c"
+    },
+    {
+      "path": "apps/desktop/src/types.ts",
+      "sha256": "fdf82679618b88d97294b597fc3ce4034976e53f5858dfdc76557abefcac773f"
+    },
+    {
+      "path": "apps/desktop/src/useNotebookTurn.ts",
+      "sha256": "314d418027f137897cb41d3d43cdfeeddc50c0503d4e3c51a799a7d0ca5e2a6e"
+    },
+    {
+      "path": "crates/notebook-core/src/context_plan.rs",
+      "sha256": "0f7fef818fe2372245ff3814a6e51d0574e466610f53697e6b629d94559b12b4"
+    },
+    {
+      "path": "crates/notebook-core/src/notebook_chat.rs",
+      "sha256": "91536f7ca4b4b359ad2a1ac6c92846565d580074327a46e229aefd4655774098"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "27af31be9080a72337503fce98bbaacb710a7e3afba436989ad5d751add6bb13"
+    },
+    {
+      "path": "scripts/e06-acceptance.mjs",
+      "sha256": "194fbc76060cf70099fd556f7441e8a2b1f3d037eb72753e9a23bb5fe1434bdb"
+    },
+    {
+      "path": "tests/budget-fixture.mjs",
+      "sha256": "a37322eb83a5e57952f747bf096512fe5eac1becc19f84a85dd86ca70644a9df"
+    },
+    {
+      "path": "tests/context-acceptance.test.mjs",
+      "sha256": "866cb12181557268b01daca9376c7452bff5d523f4a5ad52cadf2858ea64e658"
+    },
+    {
+      "path": "tests/context-fixture.mjs",
+      "sha256": "66a7780be6998e56c5cc22187bfb8c57ef8958ee46d3a36ba06401222f18c630"
+    },
+    {
+      "path": "tests/ui-context-coverage.mjs",
+      "sha256": "34faf0281eca7573e1e4d0a2e22ae4859404721772d8330b53cfcb3e4de29f6a"
+    }
+  ],
+  "input_fingerprint": "e6c21e36c0cade9c9a7315c60d5e89d558edc7e0a4e60a206f1ee1802c46e186",
+  "blocked": [],
+  "core_binary": {
+    "status": "observed",
+    "label": "current",
+    "path": "..\\..\\cargo-target-close-t06\\debug\\open-notebook-core.exe",
+    "sha256": "fdb4fc7190e3108f742e1eb344b94fc3ea718388839f9aefc8ec97e52f5185e8",
+    "bytes": 42632192
+  },
+  "before_binary": {
+    "status": "observed",
+    "label": "before",
+    "path": "..\\..\\cargo-target-t06-before\\debug\\open-notebook-core.exe",
+    "sha256": "5134c7c86c930980d1c8e57dce98c9e03db6139dbab82121ca8fa282c6299a3f",
+    "bytes": 42268672
+  },
+  "criteria": [
+    {
+      "id": "E06.window_matrix_ran",
+      "requirement": "4K / 8K / 16K, Chinese and English, answer on the last page: six cases measured",
+      "status": "PASS",
+      "observed": [
+        "e06_4k_zh_answer_on_last_page",
+        "e06_4k_en_answer_on_last_page",
+        "e06_8k_zh_answer_on_last_page",
+        "e06_8k_en_answer_on_last_page",
+        "e06_16k_zh_answer_on_last_page",
+        "e06_16k_en_answer_on_last_page"
+      ]
+    },
+    {
+      "id": "E06.no_over_budget_request",
+      "requirement": "No request the endpoint received was over its input budget, and the endpoint refused none",
+      "status": "PASS",
+      "observed": [
+        {
+          "id": "e06_4k_zh_answer_on_last_page",
+          "window": 4096,
+          "outbound_bytes": 2227,
+          "input_budget_bytes": 3072,
+          "rejected": 0
+        },
+        {
+          "id": "e06_4k_en_answer_on_last_page",
+          "window": 4096,
+          "outbound_bytes": 2442,
+          "input_budget_bytes": 3072,
+          "rejected": 0
+        },
+        {
+          "id": "e06_8k_zh_answer_on_last_page",
+          "window": 8192,
+          "outbound_bytes": 5986,
+          "input_budget_bytes": 6144,
+          "rejected": 0
+        },
+        {
+          "id": "e06_8k_en_answer_on_last_page",
+          "window": 8192,
+          "outbound_bytes": 5333,
+          "input_budget_bytes": 6144,
+          "rejected": 0
+        },
+        {
+          "id": "e06_16k_zh_answer_on_last_page",
+          "window": 16384,
+          "outbound_bytes": 12270,
+          "input_budget_bytes": 12288,
+          "rejected": 0
+        },
+        {
+          "id": "e06_16k_en_answer_on_last_page",
+          "window": 16384,
+          "outbound_bytes": 11102,
+          "input_budget_bytes": 12288,
+          "rejected": 0
+        }
+      ]
+    },
+    {
+      "id": "E06.answer_on_last_page_reachable",
+      "requirement": "The value that exists only on the last page reached the model in every window",
+      "status": "PASS",
+      "observed": [
+        {
+          "id": "e06_4k_zh_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "tail_covered": true,
+          "sent_pages": [
+            9,
+            14
+          ]
+        },
+        {
+          "id": "e06_4k_en_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "tail_covered": true,
+          "sent_pages": [
+            9,
+            14
+          ]
+        },
+        {
+          "id": "e06_8k_zh_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "tail_covered": true,
+          "sent_pages": [
+            2,
+            13,
+            1,
+            9,
+            14
+          ]
+        },
+        {
+          "id": "e06_8k_en_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "tail_covered": true,
+          "sent_pages": [
+            7,
+            4,
+            10,
+            14
+          ]
+        },
+        {
+          "id": "e06_16k_zh_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "tail_covered": true,
+          "sent_pages": [
+            12,
+            13,
+            11,
+            10,
+            9,
+            6,
+            5,
+            4,
+            7,
+            14
+          ]
+        },
+        {
+          "id": "e06_16k_en_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "tail_covered": true,
+          "sent_pages": [
+            3,
+            9,
+            4,
+            7,
+            8,
+            1,
+            5,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E06.answer_on_first_page_reachable",
+      "requirement": "An answer placed on the first page of a document that does not fit still reaches the model",
+      "status": "PASS",
+      "observed": {
+        "sent_pages": [
+          1,
+          14
+        ],
+        "evidence_count": 2,
+        "chunks": 14
+      }
+    },
+    {
+      "id": "E06.long_history_yields_to_the_evidence",
+      "requirement": "With six committed turns, history is dropped and the evidence is not",
+      "status": "PASS",
+      "observed": {
+        "included": 0,
+        "omitted": 6,
+        "tail_covered": true
+      }
+    },
+    {
+      "id": "E06.whole_document_still_complete",
+      "requirement": "A document that fits is sent whole and reported as complete",
+      "status": "PASS",
+      "observed": {
+        "mode": "complete",
+        "covered": 2,
+        "total": 2
+      }
+    },
+    {
+      "id": "E06.over_budget_question_refused_before_any_call",
+      "requirement": "An over-long question fails before any embedding or model call",
+      "status": "PASS",
+      "observed": {
+        "id": "e06_over_budget_question",
+        "window": 2048,
+        "lang": "zh",
+        "chat_calls": 0,
+        "rejected_by_endpoint": 0,
+        "refused_before_provider": true
+      }
+    },
+    {
+      "id": "E06.endpoint_refuses_over_budget_bodies",
+      "requirement": "Reverse check: the same endpoint refuses an over-budget body (so the zero above means something)",
+      "status": "PASS",
+      "observed": {
+        "id": "e06_endpoint_guard_rejects_when_the_budget_shrinks",
+        "window": 8192,
+        "lang": "zh",
+        "guard_budget_bytes": 64,
+        "rejected_by_endpoint": 1,
+        "refused_turn": true,
+        "chat_calls_measured": 1,
+        "refusal_sample": {
+          "path": "/v1/chat/completions",
+          "bytes": 6091,
+          "budget": 64,
+          "window": 8192
+        }
+      }
+    },
+    {
+      "id": "E06.coverage_reported_per_case",
+      "requirement": "Every case reports which sections were sent, and the byte estimate that decided it",
+      "status": "PASS",
+      "observed": [
+        {
+          "id": "e06_4k_zh_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "covered": 2,
+          "total": 14,
+          "encoding": "utf8-bytes-estimate"
+        },
+        {
+          "id": "e06_4k_en_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "covered": 2,
+          "total": 14,
+          "encoding": "utf8-bytes-estimate"
+        },
+        {
+          "id": "e06_8k_zh_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "covered": 5,
+          "total": 14,
+          "encoding": "utf8-bytes-estimate"
+        },
+        {
+          "id": "e06_8k_en_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "covered": 4,
+          "total": 14,
+          "encoding": "utf8-bytes-estimate"
+        },
+        {
+          "id": "e06_16k_zh_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "covered": 10,
+          "total": 14,
+          "encoding": "utf8-bytes-estimate"
+        },
+        {
+          "id": "e06_16k_en_answer_on_last_page",
+          "mode": "ranked_with_tail",
+          "covered": 8,
+          "total": 14,
+          "encoding": "utf8-bytes-estimate"
+        }
+      ]
+    },
+    {
+      "id": "E06.reader_shows_what_was_read",
+      "requirement": "The desktop shows the sections of the turn that just ran, and shows none for an answer read back after a restart",
+      "status": "PASS",
+      "observed": {
+        "exit_code": 0,
+        "evidence": "PASS context coverage: long document shows mode=ranked_with_tail 5/16 tail=true with page 14 named; short document shows mode=complete 2/2; after a restart the same answer shows none; endpoint rejections=0, provider failures=0"
+      }
+    },
+    {
+      "id": "E06.compared_with_the_previous_build",
+      "requirement": "The same fixture was run against the core from before the routing change and the two records differ",
+      "status": "PASS",
+      "observed": {
+        "before": {
+          "marker_reached_model": false,
+          "sent_pages": [
+            2,
+            5,
+            7,
+            12
+          ],
+          "sent_pages_are_a_prefix": false,
+          "coverage_mode": null
+        },
+        "after": {
+          "marker_reached_model": true,
+          "sent_pages": [
+            2,
+            6,
+            10,
+            12,
+            14
+          ],
+          "sent_pages_are_a_prefix": false,
+          "coverage_mode": "ranked_with_tail"
+        }
+      }
+    }
+  ],
+  "measured_cases": [
+    {
+      "id": "e06_4k_zh_answer_on_last_page",
+      "window": 4096,
+      "lang": "zh",
+      "pages": 14,
+      "chunks": 14,
+      "characters": 6019,
+      "marker": "ZR-77",
+      "chat_calls": 1,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 2227,
+      "input_budget_bytes": 3072,
+      "mode": "ranked_with_tail",
+      "sections_total": 14,
+      "sections_covered": 2,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 1,
+      "coverage_swaps": 0,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 0,
+      "evidence_count": 2,
+      "request_estimate_tokens": 2235,
+      "margin_estimate_tokens": 837,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        9,
+        14
+      ]
+    },
+    {
+      "id": "e06_4k_en_answer_on_last_page",
+      "window": 4096,
+      "lang": "en",
+      "pages": 14,
+      "chunks": 14,
+      "characters": 17055,
+      "marker": "ZR-88",
+      "chat_calls": 1,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 2442,
+      "input_budget_bytes": 3072,
+      "mode": "ranked_with_tail",
+      "sections_total": 14,
+      "sections_covered": 2,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 1,
+      "coverage_swaps": 0,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 0,
+      "evidence_count": 2,
+      "request_estimate_tokens": 2450,
+      "margin_estimate_tokens": 622,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        9,
+        14
+      ]
+    },
+    {
+      "id": "e06_8k_zh_answer_on_last_page",
+      "window": 8192,
+      "lang": "zh",
+      "pages": 14,
+      "chunks": 14,
+      "characters": 6019,
+      "marker": "ZR-77",
+      "chat_calls": 1,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 5986,
+      "input_budget_bytes": 6144,
+      "mode": "ranked_with_tail",
+      "sections_total": 14,
+      "sections_covered": 5,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 1,
+      "coverage_swaps": 0,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 0,
+      "evidence_count": 5,
+      "request_estimate_tokens": 5994,
+      "margin_estimate_tokens": 150,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        2,
+        13,
+        1,
+        9,
+        14
+      ]
+    },
+    {
+      "id": "e06_8k_en_answer_on_last_page",
+      "window": 8192,
+      "lang": "en",
+      "pages": 14,
+      "chunks": 14,
+      "characters": 17055,
+      "marker": "ZR-88",
+      "chat_calls": 1,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 5333,
+      "input_budget_bytes": 6144,
+      "mode": "ranked_with_tail",
+      "sections_total": 14,
+      "sections_covered": 4,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 1,
+      "coverage_swaps": 0,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 0,
+      "evidence_count": 4,
+      "request_estimate_tokens": 5341,
+      "margin_estimate_tokens": 803,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        7,
+        4,
+        10,
+        14
+      ]
+    },
+    {
+      "id": "e06_16k_zh_answer_on_last_page",
+      "window": 16384,
+      "lang": "zh",
+      "pages": 14,
+      "chunks": 14,
+      "characters": 6019,
+      "marker": "ZR-77",
+      "chat_calls": 1,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 12270,
+      "input_budget_bytes": 12288,
+      "mode": "ranked_with_tail",
+      "sections_total": 14,
+      "sections_covered": 10,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 1,
+      "coverage_swaps": 0,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 0,
+      "evidence_count": 10,
+      "request_estimate_tokens": 12278,
+      "margin_estimate_tokens": 10,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        12,
+        13,
+        11,
+        10,
+        9,
+        6,
+        5,
+        4,
+        7,
+        14
+      ]
+    },
+    {
+      "id": "e06_16k_en_answer_on_last_page",
+      "window": 16384,
+      "lang": "en",
+      "pages": 14,
+      "chunks": 14,
+      "characters": 17055,
+      "marker": "ZR-88",
+      "chat_calls": 1,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 11102,
+      "input_budget_bytes": 12288,
+      "mode": "ranked_with_tail",
+      "sections_total": 14,
+      "sections_covered": 8,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 1,
+      "coverage_swaps": 1,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 0,
+      "evidence_count": 8,
+      "request_estimate_tokens": 11110,
+      "margin_estimate_tokens": 1178,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        3,
+        9,
+        4,
+        7,
+        8,
+        1,
+        5,
+        14
+      ]
+    },
+    {
+      "id": "e06_8k_zh_answer_on_first_page",
+      "window": 8192,
+      "lang": "zh",
+      "pages": 14,
+      "chunks": 14,
+      "characters": 3455,
+      "marker": "ZR-77",
+      "chat_calls": 1,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 2865,
+      "input_budget_bytes": 6144,
+      "mode": "ranked",
+      "sections_total": 14,
+      "sections_covered": 2,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 0,
+      "coverage_swaps": 0,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 0,
+      "evidence_count": 2,
+      "request_estimate_tokens": 2873,
+      "margin_estimate_tokens": 3271,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        1,
+        14
+      ]
+    },
+    {
+      "id": "e06_8k_zh_long_history",
+      "window": 8192,
+      "lang": "zh",
+      "pages": 14,
+      "chunks": 14,
+      "characters": 6019,
+      "marker": "ZR-77",
+      "chat_calls": 7,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 5957,
+      "input_budget_bytes": 6144,
+      "mode": "ranked_with_tail",
+      "sections_total": 14,
+      "sections_covered": 5,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 1,
+      "coverage_swaps": 0,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 6,
+      "evidence_count": 5,
+      "request_estimate_tokens": 5965,
+      "margin_estimate_tokens": 179,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        12,
+        10,
+        2,
+        5,
+        14
+      ]
+    },
+    {
+      "id": "e06_8k_zh_whole_document_fits",
+      "window": 8192,
+      "lang": "zh",
+      "pages": 2,
+      "chunks": 2,
+      "characters": 515,
+      "marker": "ZR-77",
+      "chat_calls": 1,
+      "rejected_by_endpoint": 0,
+      "outbound_bytes": 2226,
+      "input_budget_bytes": 6144,
+      "mode": "complete",
+      "sections_total": 2,
+      "sections_covered": 2,
+      "tails_total": 1,
+      "tails_covered": 1,
+      "tail_covered": true,
+      "coverage_items": 0,
+      "coverage_swaps": 0,
+      "history_pairs_included": 0,
+      "history_pairs_omitted": 0,
+      "evidence_count": 2,
+      "request_estimate_tokens": 2234,
+      "margin_estimate_tokens": 3910,
+      "encoding": "utf8-bytes-estimate",
+      "sent_pages": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "e06_over_budget_question",
+      "window": 2048,
+      "lang": "zh",
+      "chat_calls": 0,
+      "rejected_by_endpoint": 0,
+      "refused_before_provider": true
+    },
+    {
+      "id": "e06_endpoint_guard_rejects_when_the_budget_shrinks",
+      "window": 8192,
+      "lang": "zh",
+      "guard_budget_bytes": 64,
+      "rejected_by_endpoint": 1,
+      "refused_turn": true,
+      "chat_calls_measured": 1,
+      "refusal_sample": {
+        "path": "/v1/chat/completions",
+        "bytes": 6091,
+        "budget": 64,
+        "window": 8192
+      }
+    }
+  ],
+  "comparison": {
+    "before": {
+      "status": "observed",
+      "label": "before",
+      "command": [
+        "node",
+        "scripts/e06-compare-last-page.mjs",
+        "--label",
+        "before",
+        "--out",
+        "E:\\electron\\notebook\\open-notebook-rust\\agent-handoff\\verification\\e06\\comparison\\before.json",
+        "--source-revision",
+        "dd3312a52c571ceee4a8fe6bf424db9b3e4cf29b"
+      ],
+      "exit_code": 3,
+      "binary": "E:\\electron\\cargo-target-t06-before\\debug\\open-notebook-core.exe",
+      "record": {
+        "label": "before",
+        "window": 8192,
+        "binary": "E:\\electron\\cargo-target-t06-before\\debug\\open-notebook-core.exe",
+        "source_revision": "dd3312a52c571ceee4a8fe6bf424db9b3e4cf29b",
+        "platform": "win32",
+        "arch": "x64",
+        "pages": 14,
+        "chunks": 14,
+        "input_budget_bytes": 6144,
+        "model_calls": 1,
+        "outbound_bytes": 5631,
+        "outbound_over_input_budget": false,
+        "rejected_by_endpoint": 0,
+        "marker": "ZR-77",
+        "marker_reached_model": false,
+        "sent_pages": [
+          2,
+          5,
+          7,
+          12
+        ],
+        "sent_pages_are_a_prefix": false,
+        "sent_evidence_count": 4,
+        "answer_cited_page": null,
+        "coverage_mode": null,
+        "sections_covered": null,
+        "sections_total": null,
+        "tail_covered": null,
+        "context_plan_present": true,
+        "coverage_block_present": false,
+        "request_estimate_tokens": null,
+        "margin_estimate_tokens": null,
+        "error": null,
+        "answer": "本次证据中没有停机校验码的记录。"
+      },
+      "reason": null
+    },
+    "after": {
+      "status": "observed",
+      "label": "after",
+      "command": [
+        "node",
+        "scripts/e06-compare-last-page.mjs",
+        "--label",
+        "after",
+        "--out",
+        "E:\\electron\\notebook\\open-notebook-rust\\agent-handoff\\verification\\e06\\comparison\\after.json"
+      ],
+      "exit_code": 0,
+      "binary": "E:\\electron\\cargo-target-close-t06\\debug\\open-notebook-core.exe",
+      "record": {
+        "label": "after",
+        "window": 8192,
+        "binary": "E:\\electron\\cargo-target-close-t06\\debug\\open-notebook-core.exe",
+        "source_revision": "2e30dc92f7edc53a00f9d99e317137ed859a6adc",
+        "platform": "win32",
+        "arch": "x64",
+        "pages": 14,
+        "chunks": 14,
+        "input_budget_bytes": 6144,
+        "model_calls": 1,
+        "outbound_bytes": 5907,
+        "outbound_over_input_budget": false,
+        "rejected_by_endpoint": 0,
+        "marker": "ZR-77",
+        "marker_reached_model": true,
+        "sent_pages": [
+          2,
+          6,
+          10,
+          12,
+          14
+        ],
+        "sent_pages_are_a_prefix": false,
+        "sent_evidence_count": 5,
+        "answer_cited_page": 14,
+        "coverage_mode": "ranked_with_tail",
+        "sections_covered": 5,
+        "sections_total": 14,
+        "tail_covered": true,
+        "context_plan_present": true,
+        "coverage_block_present": true,
+        "request_estimate_tokens": 5915,
+        "margin_estimate_tokens": 229,
+        "error": null,
+        "answer": "附录给出的校验码是 ZR-77。[5]"
+      },
+      "reason": null
+    }
+  },
+  "snapshot": {
+    "status": "observed",
+    "method": "git-worktree-v1",
+    "vcs": "git",
+    "commit": "2e30dc92f7edc53a00f9d99e317137ed859a6adc",
+    "worktree_clean": false,
+    "dirty_entries": [
+      " M agent-handoff/QUEUE.md",
+      " M agent-handoff/STATE.json",
+      " M agent-handoff/review/evaluation_plan.json",
+      " M apps/desktop/src/App.tsx",
+      " M apps/desktop/src/styles.css",
+      " M apps/desktop/src/types.ts",
+      " M apps/desktop/src/useNotebookTurn.ts",
+      " M crates/notebook-core/src/api.rs",
+      " M crates/notebook-core/src/library_search.rs",
+      " M crates/notebook-core/src/retrieval.rs",
+      " M crates/notebook-core/src/store.rs",
+      " M crates/notebook-core/src/workspace_backup.rs",
+      " M docs/feature-parity.md",
+      " M docs/validation.md",
+      " M package.json",
+      "?? agent-handoff/verification/e06/",
+      "?? crates/notebook-core/tests/search_hybrid_contract.rs",
+      "?? crates/notebook-core/tests/search_scale_10k.rs",
+      "?? crates/notebook-core/tests/support/",
+      "?? crates/notebook-core/tests/workspace_backup_import_staging.rs",
+      "?? scripts/e06-acceptance.mjs",
+      "?? scripts/e06-compare-last-page.mjs",
+      "?? tests/budget-fixture.mjs",
+      "?? tests/context-acceptance.test.mjs",
+      "?? tests/context-fixture.mjs",
+      "?? tests/ui-context-coverage.mjs"
+    ],
+    "dirty_digest": "54802034cd012a116340bd528f68fbde2ce61fbb813b97b825c21a909226fa67",
+    "inputs_fingerprint": "e6c21e36c0cade9c9a7315c60d5e89d558edc7e0a4e60a206f1ee1802c46e186",
+    "id": "2cb0a36af9917b054176fb007659ef86f1576be02e68efda6e5335c2a9a25f73",
+    "observed_by": [
+      "git -C <root> rev-parse HEAD",
+      "git -C <root> status --porcelain=v1 -z",
+      "sha256 of every file in inputs[]"
+    ],
+    "reproduce": [
+      "git -C <root> rev-parse HEAD",
+      "git -C <root> status --porcelain=v1 -z   # split on NUL, drop empty tokens, sort",
+      "dirty_digest = sha256(JSON.stringify(dirty_entries sorted the same way))",
+      "id = sha256(JSON.stringify(['git-worktree-v1', commit, worktree_clean, dirty_digest, inputs_fingerprint]))"
+    ],
+    "reason": null
+  },
+  "toolchain": {
+    "status": "observed",
+    "components": {
+      "node": {
+        "status": "observed",
+        "version": "v26.13.1",
+        "observed_by": "\"C:\\Program Files\\nodejs\\node.exe\" --version",
+        "exit_code": 0
+      },
+      "npm": {
+        "status": "observed",
+        "version": "11.20.0",
+        "observed_by": "npm --version",
+        "exit_code": 0
+      },
+      "cargo": {
+        "status": "observed",
+        "version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+        "observed_by": "cargo --version",
+        "exit_code": 0
+      },
+      "rustc": {
+        "status": "observed",
+        "version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "observed_by": "rustc --version",
+        "exit_code": 0
+      }
+    },
+    "observed_by": [
+      "\"C:\\Program Files\\nodejs\\node.exe\" --version",
+      "npm --version",
+      "cargo --version",
+      "rustc --version"
+    ],
+    "reason": null
+  },
+  "fixture_hash": {
+    "status": "observed",
+    "files": [
+      {
+        "path": "crates/notebook-core/src/context_plan.rs",
+        "sha256": "0f7fef818fe2372245ff3814a6e51d0574e466610f53697e6b629d94559b12b4"
+      },
+      {
+        "path": "tests/budget-fixture.mjs",
+        "sha256": "a37322eb83a5e57952f747bf096512fe5eac1becc19f84a85dd86ca70644a9df"
+      },
+      {
+        "path": "tests/context-acceptance.test.mjs",
+        "sha256": "866cb12181557268b01daca9376c7452bff5d523f4a5ad52cadf2858ea64e658"
+      },
+      {
+        "path": "tests/context-fixture.mjs",
+        "sha256": "66a7780be6998e56c5cc22187bfb8c57ef8958ee46d3a36ba06401222f18c630"
+      },
+      {
+        "path": "tests/ui-context-coverage.mjs",
+        "sha256": "34faf0281eca7573e1e4d0a2e22ae4859404721772d8330b53cfcb3e4de29f6a"
+      }
+    ],
+    "id": "2f64d93fa3fc64f1b7502c8bb9fc116d5042bfa1015f7fe64856a9374ac0e63c",
+    "observed_by": "sha256 of each fixture file read from <root>: crates/notebook-core/src/context_plan.rs, tests/budget-fixture.mjs, tests/context-acceptance.test.mjs, tests/context-fixture.mjs, tests/ui-context-coverage.mjs",
+    "reproduce": [
+      "sha256 of each file in files[]",
+      "id = sha256(JSON.stringify(files))"
+    ],
+    "reason": null
+  },
+  "real_provider": {
+    "status": "observed",
+    "used": false,
+    "calls": 0,
+    "destinations": [],
+    "definition": "a TCP connect attempt to a destination that is neither a loopback address nor a local unix socket. A real model provider is one instance of that class",
+    "measured_by": "NODE_OPTIONS=--import \"network-probe.mjs\" patches net.Socket.prototype.connect, net.connect, net.createConnection and tls.connect in every Node process of this run; each process appends its attempts to $ON_NET_PROBE_DIR/<pid>.json, and 4 process dump(s) were collected here",
+    "reason": null
+  },
+  "mock_provider": {
+    "status": "observed",
+    "used": true,
+    "calls": 32,
+    "destinations": [
+      "127.0.0.1:50640",
+      "127.0.0.1:50645",
+      "127.0.0.1:51284",
+      "127.0.0.1:51286",
+      "127.0.0.1:60001",
+      "127.0.0.1:60006",
+      "127.0.0.1:60011",
+      "127.0.0.1:60016",
+      "127.0.0.1:60021",
+      "127.0.0.1:60026",
+      "127.0.0.1:60031",
+      "127.0.0.1:60038",
+      "127.0.0.1:60045",
+      "127.0.0.1:60050",
+      "127.0.0.1:60054",
+      "127.0.0.1:60060",
+      "127.0.0.1:60063",
+      "127.0.0.1:60065"
+    ],
+    "definition": "a TCP connect attempt to a loopback address or a local unix socket. This ticket's model fixtures are this class",
+    "measured_by": "NODE_OPTIONS=--import \"network-probe.mjs\" patches net.Socket.prototype.connect, net.connect, net.createConnection and tls.connect in every Node process of this run; each process appends its attempts to $ON_NET_PROBE_DIR/<pid>.json, and 4 process dump(s) were collected here",
+    "reason": null
+  },
+  "report_hash": {
+    "status": "observed",
+    "files": [
+      {
+        "path": "acceptance.tap",
+        "sha256": "e252361714650d302370c433686a9d40a8e5619bd4fbd396ebbd298bae50930c"
+      },
+      {
+        "path": "reader.log",
+        "sha256": "1191afd5af49c462e9db94f9ebedecc693c55e33b58cd295a04afde24e7bfa48"
+      },
+      {
+        "path": "network-probe.mjs",
+        "sha256": "6ac4fe3e182fcf828d79d4b131b5c7b2ae96d55de99eebe297184674822f1374"
+      },
+      {
+        "path": "comparison/before.json",
+        "sha256": "c1f1025b70884ef5052d3938abbad3bb88d23d41103dafac54833a0ebb0cf4ba"
+      },
+      {
+        "path": "comparison/after.json",
+        "sha256": "7fb68cd42dd6a44c9c91dff08ee06070c9eb8c088883eeeca458dd908053d027"
+      },
+      {
+        "path": "matrix.json",
+        "sha256": "25932f87a8d5de019773014ef9fff26d3d478765ac64cfa1a9a6a90d671d79c4"
+      }
+    ],
+    "id": "aa36a63f2ab4b00467883cea1f54cc0854cd28ad5d2720edcf8cca004a894136",
+    "observed_by": "sha256 of each artifact written to <out>: acceptance.tap, reader.log, network-probe.mjs, comparison/before.json, comparison/after.json, matrix.json",
+    "reproduce": [
+      "sha256 of each file in files[]",
+      "id = sha256(JSON.stringify(files))"
+    ],
+    "reason": null
+  },
+  "contract": {
+    "signature": "test_receipt(snapshot,toolchain,fixture_hash,real_provider,report_hash)",
+    "required": [
+      "snapshot",
+      "toolchain",
+      "fixture_hash",
+      "real_provider",
+      "report_hash"
+    ],
+    "observed": [
+      "snapshot",
+      "toolchain",
+      "fixture_hash",
+      "real_provider",
+      "report_hash"
+    ],
+    "not_run": [],
+    "complete": true
+  },
+  "not_covered": [
+    "The budget is a UTF-8 byte estimate with one byte counted as one token (crates/notebook-core/src/context_plan.rs). No provider tokenizer ran, so nothing here says how many tokens a real endpoint would count.",
+    "No real model answered: the measured provider class is the loopback fixture. This receipt says nothing about answer quality, and \"the request fitted\" is a statement about this estimate, verified by the endpoint that received it.",
+    "The desktop shows the coverage of the turn that has just run. The plan is not stored with the answer (that needs a column on messages, which is not part of this ticket), so reopening a session shows the answer without it. tests/ui-context-coverage.mjs asserts that boundary instead of hiding it.",
+    "The comparison against the previous build uses a core compiled from the revision before 6be06bc in a separate target directory. Both binaries are recorded by digest, but they were built at different times.",
+    "The injected probe observes Node sockets. The Rust core opens its own connections, which this instrument cannot see, so real_provider.used=false is a statement about the Node side of this run.",
+    "T06 depends_on T01, and T01 is not closed. This receipt records that T01-B landed the five-field receipt contract and its CI step; it does not claim that T01 is done.",
+    "Every command here ran on Windows x64. No other platform was exercised.",
+    "The tightest case that still fitted was e06_16k_zh_answer_on_last_page with an estimated margin of 10 bytes (window 16384). \"Fitted\" means the endpoint accepted the body, not that a differently-tokenizing endpoint would."
+  ],
+  "verdict": "passed",
+  "scope": "T06 / E06: notebook chat context budget, long-document routing, endpoint-enforced budget, desktop coverage reader"
+}

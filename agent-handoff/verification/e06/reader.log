@@ -1,0 +1,1 @@
+PASS context coverage: long document shows mode=ranked_with_tail 5/16 tail=true with page 14 named; short document shows mode=complete 2/2; after a restart the same answer shows none; endpoint rejections=0, provider failures=0

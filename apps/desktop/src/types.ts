@@ -44,6 +44,42 @@ export type CitationLocator = {
   reason?: string
 }
 export type Message = { id: string; session_id: string; role: 'user' | 'assistant'; content: string; citations: Citation[]; created_at: string }
+// T06. What the core says it actually sent on one turn: the window it used, the
+// unit it measured in (UTF-8 bytes, one byte counted as one token — never a
+// tokenizer count) and which parts of each document reached the model. Counts
+// and positions only, never body text. A plan describes one run of the local
+// core and is not stored with the answer, so it is only shown for the turn that
+// has just happened.
+export type ContextCoverageSection = {
+  source_id: string; source_title: string
+  kind: 'page' | 'heading' | 'segment' | 'document' | 'note' | 'insight'
+  page: number | null; first_ordinal: number; last_ordinal: number
+  chunks_total: number; chunks_selected: number; tail: boolean
+}
+export type ContextPlanCoverage = {
+  mode: 'complete' | 'full_text' | 'ranked' | 'ranked_with_tail' | 'unmapped'
+  sections_total: number; sections_covered: number; sections_truncated: boolean
+  tails_total: number; tails_covered: number; tail_covered: boolean
+  coverage_items: number; coverage_swaps: number
+  trades: { dropped_chunk_id: string; added_chunk_id: string }[]
+  sections: ContextCoverageSection[]
+}
+export type ContextPlan = {
+  encoding: string; estimated: boolean
+  window_tokens: number; output_reserve_tokens: number
+  evidence_count: number; evidence_chunk_ids: string[]
+  history_pairs_included: number; history_pairs_omitted: number; omitted_reason: string | null
+  estimate: {
+    unit: string; tokens_assumed_per_byte: number; exact: boolean
+    input_budget_tokens: number; request_estimate_tokens: number
+    evidence_estimate_tokens: number; history_estimate_tokens: number
+    fixed_estimate_tokens: number; margin_estimate_tokens: number; note: string
+  }
+  coverage: ContextPlanCoverage
+}
+// The terminal event of one streamed turn. `context_plan` is missing only when
+// an older core answered.
+export type ChatTurnResult = { message: Message; context_plan?: ContextPlan }
 export type Provider = { id: string; name: string; kind: 'openai' | 'anthropic' | 'ollama' | 'gemini'; base_url: string; chat_model: string; embedding_model: string; has_key: boolean; is_default: boolean; source_chat_context_tokens: number | null }
 export type SourceExcerptCitation = CitationSnapshot & { kind: 'source_excerpt'; source_id: string; source_title: string; page: null }
 export type SourceChatCitation = SourceExcerptCitation | InsightCitation

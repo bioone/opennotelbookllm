@@ -1,12 +1,16 @@
 import { request } from './api'
 import { reconcileTurn, useLiveTurn } from './LiveChat'
-import type { Message, Session } from './types'
+import type { ChatTurnResult, ContextPlan, Message, Session } from './types'
 
 type Hooks = {
   onSession: (id: string) => void
   onMessages: (messages: Message[]) => void
   onDraft: (draft: string) => void
   onError: (error: string) => void
+  // T06. The terminal event of a streamed turn already carries the context plan
+  // (what this turn actually sent, measured in UTF-8 bytes). Hand it up so the
+  // reader can say which sections were read; the core does not store it.
+  onPlan: (messageId: string, plan: ContextPlan | undefined) => void
   refresh: (notebookId: string) => Promise<void>
 }
 
@@ -26,8 +30,9 @@ export function useNotebookTurn(notebookId: string | null, ui: Hooks) {
           if (!turn.current()) return
           ui.onSession(target)
         }
-        await turn.send('/api/chat/stream', { ...context, session_id: target, message: question })
+        const receipt = await turn.send<ChatTurnResult>('/api/chat/stream', { ...context, session_id: target, message: question })
         confirmed = true
+        if (turn.current()) ui.onPlan(receipt.message.id, receipt.context_plan)
         const messages = await history()
         if (turn.current()) ui.onMessages(messages)
       } catch (error) {

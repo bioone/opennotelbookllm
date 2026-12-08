@@ -28,7 +28,7 @@ import { TableSheet, type SheetCell } from './TableSheet'
 import { SlideEditor } from './SlideEditor'
 import { StudySession } from './StudySession'
 import { ArtifactEditor } from './ArtifactEditor'
-import type { Citation, CitationLocator, EmbeddingMode, ImportSettings, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
+import type { Citation, CitationLocator, ContextPlan, EmbeddingMode, ImportSettings, InsightCitation, Job, Message, Note, NoteCitation, Notebook, Provider, Runtime, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
 import { INSUFFICIENT_MARKER } from './types'
 
 type ModalState =
@@ -180,6 +180,10 @@ export default function App() {
   const [showArchived, setShowArchived] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
+  // T06. Context plans of the turns this window actually watched, keyed by the
+  // saved answer id. The core computes the plan per turn and does not store it,
+  // so this is deliberately not rebuilt when a session is reopened.
+  const [turnPlans, setTurnPlans] = useState<Record<string, ContextPlan>>({})
   const [chatLoading, setChatLoading] = useState(false)
   const [draft, setDraft] = useState('')
   const [chatMode, setChatMode] = useState<'retrieval' | 'context'>('context')
@@ -223,7 +227,7 @@ export default function App() {
 
   const loadSession = useCallback(async (id: string | null) => {
     const ticket = ++sessionRequest.current
-    setSessionId(id); setMessages([]); setChatError('')
+    setSessionId(id); setMessages([]); setTurnPlans({}); setChatError('')
     if (!id) { setChatLoading(false); return }
     setChatLoading(true)
     try {
@@ -252,6 +256,7 @@ export default function App() {
 
   const { turn: localPending, stop: stopChat, send: sendChat } = useNotebookTurn(library ? null : activeId, {
     onSession: setSessionId, onMessages: setMessages, onDraft: setDraft, onError: setChatError, refresh: refreshWorkspace,
+    onPlan: (messageId, plan) => { if (plan) setTurnPlans(current => ({ ...current, [messageId]: plan })) },
   })
 
   const addInsightNote = useCallback((note: Note) => {
@@ -586,6 +591,7 @@ export default function App() {
                           <div className="message-body"><div className="message-author">{message.role === 'assistant' ? '研究助手' : '你'}</div>
                             <Markdown citations={message.citations} onCitation={citation => onCitation(citation, message)}>{message.content}</Markdown>
                             <AnswerOutcomeNotice message={message} />
+                            <ContextCoverageNotice plan={turnPlans[message.id]} />
                             {message.citations.length > 0 && <div className="citation-list">{message.citations.map(c => <button key={c.label} className="citation-chip" onClick={() => onCitation(c, message)} title={citationTitle(c)}><span>{c.label}</span>{citationTitle(c)}{citationTag(c) && <small>{citationTag(c)}</small>}</button>)}</div>}
                             {message.role === 'assistant' && <div className="message-actions"><button onClick={() => answerToNote(message)}><BookMarked size={13} />保存为笔记</button><button aria-label="复制回答" onClick={() => void copyMessage(message)}>{copiedId === message.id ? <Check size={13} /> : <Copy size={13} />}{copiedId === message.id ? '已复制' : '复制'}</button></div>}
                           </div></article>)}
@@ -959,6 +965,41 @@ function AnswerOutcomeNotice({ message }: { message: Message }) {
       ? '系统判定依据不足：本次检索没有找到与问题匹配的证据，这段回答没有可核查的依据。'
       : '本次回答没有给出引用，无法据此核对原文。'}
   </p>
+}
+
+// T06. What the turn actually read. The core measures the request in UTF-8 bytes
+// with one byte counted as one token, so every number here is an estimate and
+// says so; the section list is what makes a whole-document answer auditable. The
+// plan is computed per turn and is not stored with the answer, so reopening a
+// session shows nothing here — see docs/validation.md.
+const COVERAGE_MODE: Record<ContextPlan['coverage']['mode'], string> = {
+  complete: '整篇已送出',
+  full_text: '全文上下文模式',
+  ranked_with_tail: '按相关度选取，另补了来源结尾',
+  ranked: '仅按相关度选取，未覆盖全部章节',
+  unmapped: '没有可报告的章节结构',
+}
+
+function ContextCoverageNotice({ plan }: { plan?: ContextPlan }) {
+  if (!plan) return null
+  const { coverage, estimate } = plan
+  const named = (row: ContextPlan['coverage']['sections'][number]) => row.page !== null
+    ? `第 ${row.page} 页`
+    : row.kind === 'note' || row.kind === 'insight' ? row.source_title : `第 ${row.first_ordinal + 1}–${row.last_ordinal + 1} 段`
+  return <div className="context-coverage" role="status" data-testid="context-coverage"
+    data-mode={coverage.mode} data-sections-covered={coverage.sections_covered}
+    data-sections-total={coverage.sections_total} data-tail-covered={String(coverage.tail_covered)}
+    data-swaps={coverage.coverage_swaps}>
+    <BookOpen size={13} />
+    <div>
+      <p className="context-coverage-head">{COVERAGE_MODE[coverage.mode] ?? coverage.mode}<span>{coverage.sections_covered}/{coverage.sections_total} 节</span>{coverage.tails_total > 0 && coverage.tail_covered && <span>含来源结尾</span>}</p>
+      <p className="context-coverage-sections">{coverage.sections.length
+        ? `这次读过：${coverage.sections.map(named).join('、')}${coverage.sections_truncated ? '（列表已截断，上面的计数仍然完整）' : ''}`
+        : '这次没有送出可报告的章节。'}</p>
+      {coverage.coverage_swaps > 0 && <p className="form-hint">为读到来源结尾，换出了 {coverage.coverage_swaps} 条靠前的证据。</p>}
+      <p className="form-hint">按字节估算：输入预算 {estimate.input_budget_tokens}，本轮约 {estimate.request_estimate_tokens}，余量约 {estimate.margin_estimate_tokens}。1 字节按 1 token 计，不是供应商 tokenizer 的精确 token 数。</p>
+    </div>
+  </div>
 }
 
 // T20-A. Evidence opened from a conversation can be closed back into it.

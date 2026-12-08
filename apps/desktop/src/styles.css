@@ -391,6 +391,16 @@ label > .optional { position: absolute; right: 0; top: 0; }
 .answer-outcome svg { flex-shrink: 0; margin-top: 1px; }
 .answer-outcome[data-kind='insufficient_evidence'] { background: #fdf6e7; border: 1px solid #f0e2c4; color: #a98338; }
 .answer-outcome[data-kind='model_omitted_citations'] { background: #f4f6f1; border: 1px solid #e6eadf; color: #85927a; }
+/* T06: which sections this turn really sent. The numbers come from the core's
+   UTF-8 byte estimate, so the strip says "estimate" rather than promising a
+   token count. */
+.context-coverage { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; padding: 7px 10px; border-radius: 6px; background: #f4f6f1; border: 1px solid #e6eadf; color: #85927a; font-size: 10px; line-height: 1.7; }
+.context-coverage svg { flex-shrink: 0; margin-top: 1px; }
+.context-coverage p { margin: 0; }
+.context-coverage-head { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #57734a; }
+.context-coverage-head span { font-weight: 400; color: #85927a; }
+.context-coverage-sections { margin-top: 3px !important; color: #6f7d66; }
+.context-coverage[data-tail-covered='false'] { background: #fdf6e7; border-color: #f0e2c4; color: #a98338; }
 /* T20-A: the way back from evidence that was opened out of a conversation. */
 .evidence-return { display: flex; align-items: center; gap: 11px; margin-top: 10px; flex-wrap: wrap; }
 .evidence-return > button { flex-shrink: 0; }

@@ -189,8 +189,8 @@
       ],
       "protocol": "4K/8K/长窗下中英+长历史，答案置首页/末页，mock 端拒绝超预算体；对比现版。",
       "suggested_acceptance": "约定模型无超预算请求；末页唯一答案可检索；整篇总结显示已读章节。",
-      "result": "not_run_as_release_gate",
-      "layer": "详见第18章已有独立组件结果；此项为未来整体验收"
+      "result": "passed_mock_only_not_a_release_gate",
+      "layer": "2026-12-08 在本机 Windows x64 上按整条协议跑完并留下回执 agent-handoff/verification/e06/receipt.json（schema 2，五个契约字段齐备，11/11 项 PASS），驱动脚本 scripts/e06-acceptance.mjs：4K/8K/16K × 中英 × 答案置末页、答案置首页、六轮长历史、整篇装得下、超长提问在任何外发前被拒；模型端是假端点，它在收到请求时按同一口径复算并拒收超预算体（tests/budget-fixture.mjs，另有反向验证证明它会拒收），因此「没有超预算请求」由收到请求的一端证明；同夹具在 6be06bc 之前（dd3312a，另建二进制）与之后各跑一次，前：末页从未进请求、模型如实回答无此记录，后：末页送达并被引用（comparison/before.json、after.json，两二进制 sha256 在回执里）；桌面端显示当轮已读章节，断言在真实 Electron 的 tests/ui-context-coverage.mjs。未覆盖（回执 NOT_COVERED 逐条列出）：预算是 UTF-8 字节估算而不是任何 tokenizer，最紧的通过用例只有约 16 字节估算余量；全部走假端点，real_provider.used 实测 false，无真实模型与回答质量结论；探针只看 Node 侧套接字；覆盖章节未持久化，重开会话或重启后不显示（需要给 messages 加列，属未做）；比较用旧二进制是另建的；T06 的 depends_on T01 尚未关闭，只记录 T01-B 收据契约已落地；只在 Windows x64 上跑过。"
     },
     {
       "evaluation_id": "E07",

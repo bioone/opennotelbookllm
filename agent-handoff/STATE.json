@@ -3,7 +3,7 @@
   "project": "open-notebook-rs",
   "as_of": "2026-12-08",
   "current_ticket": "T07-B",
-  "next_action": "24 个父任务的首切片已全部验收。父任务尾巴已完成：T01-B（收据五个契约字段并真的进 CI）、T02-B/T02-C（四条通道的外发守卫 + 桌面开关）、T04-B（块级结构与阅读顺序，迁移 v26）、T06-B（长文按位置路由 + 预算自报为估算）、T11-B（真实联网检索，受外发策略约束）、T15-B（真实可播放成片：h264+aac+mov_text，时长取自旁白实测）、T17-B（金标 45 条）、T19-A、T20-A、T23-A、T24-A。全量门禁在 a6c71ac 上八步全绿（cargo 31 个二进制 204 项、integration 191、desktop 18、release 15 通过 2 跳过、UI 45 步）。三份只读审计（test-output/gap/）的结论未变：evaluation_plan 里 E01–E24 全部为 not_run_as_release_gate，按 DoD 口径 24 个父任务达成 0 个，剩余约 126–247 人日。当前并行四条：T07-B（检索架构：FTS5 与混合排序定义统一）、T08-C（论断 outcome 与 T04 页内框接通）、T15 S2（逐场编码）、T02 尾巴（模型发现/连接测试/抓网页三处出网点的可见性与可控性）。SQLite 版本 v26。",
+  "next_action": "**T06（上下文预算与长文路由）已按 DoD 关闭，这是 24 个父任务里第一条真的关掉的**：E06 按整条协议在本机跑完并留下回执 agent-handoff/verification/e06/receipt.json（schema 2、五个契约字段齐备、11/11 项 PASS、verdict=passed），驱动命令 node scripts/e06-acceptance.mjs --out agent-handoff/verification/e06 --before-core <6be06bc 之前的二进制>，其中模型端是会在收到请求时按同一口径复算并拒收超预算体的假端点（tests/budget-fixture.mjs，另有反向验证证明它会拒收），并留下 6be06bc 前后两条同夹具对比（前：末页从未进请求、模型如实回答无此记录；后：末页送达并成为引用，mode=ranked_with_tail）。evaluation_plan.json 里 E06 的 result 已从 not_run_as_release_gate 改成 passed_mock_only_not_a_release_gate；桌面端从这一轮起显示当轮已读章节（apps/desktop/src/App.tsx 的 .context-coverage），断言在真实 Electron 的 tests/ui-context-coverage.mjs。**边界逐条写明，不回避**：预算按 UTF-8 字节估算（不是任何 tokenizer，最紧的通过用例只剩约 16 字节估算余量）；全部走假端点，real_provider.used 实测 false，无真实模型与回答质量结论；探针只看 Node 侧套接字；**覆盖章节未随回答落库，重开会话或重启应用后同一条回答不显示覆盖章节（需要给 messages 加列，属未做）**，UI 断言专门钉住这条边界；对比用的旧二进制是另建的；T06 的 depends_on T01 仍未关闭，回执只记录 T01-B 的收据契约已落地；只在 Windows x64 跑过。其余 23 个父任务仍未关闭：evaluation_plan 里另外 23 条 E 仍为 not_run_as_release_gate，按 DoD 口径共 1 个达成（T06）。当前并行四条不变：T07-B（检索架构）、T08-C（论断 outcome 与 T04 页内框接通）、T15 S2（逐场编码）、T02 尾巴（三处出网点的可见性与可控性）。SQLite 版本 v26。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -308,6 +308,37 @@
       "depends_on_slices": ["T06-A"],
       "checks": ["crates/notebook-core/src/context_plan.rs", "crates/notebook-core/src/notebook_chat.rs", "tests/context-routing.test.mjs"],
       "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T06",
+      "status": "closed_doD_with_documented_boundaries",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on": ["T01（未关闭；T06 只用它的收据契约，T01-B 已落地）"],
+      "checks": [
+        "agent-handoff/verification/e06/receipt.json",
+        "scripts/e06-acceptance.mjs",
+        "scripts/e06-compare-last-page.mjs",
+        "tests/context-acceptance.test.mjs",
+        "tests/budget-fixture.mjs",
+        "tests/context-fixture.mjs",
+        "tests/ui-context-coverage.mjs",
+        "apps/desktop/src/useNotebookTurn.ts",
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/types.ts",
+        "apps/desktop/src/styles.css",
+        "docs/validation.md",
+        "docs/feature-parity.md",
+        "agent-handoff/review/evaluation_plan.json"
+      ],
+      "evidence": "agent-handoff/verification/e06/receipt.json",
+      "boundaries": [
+        "预算是 UTF-8 字节估算（1 字节按 1 token），不是任何供应商 tokenizer 的精确值；不得写成“保证不超预算”。",
+        "全部用例走假端点，real_provider.used 由探针实测为 false；没有真实模型与回答质量结论。",
+        "覆盖章节只在当轮实时显示，context_plan 未随回答落库（需要给 messages 加列），重开会话或重启应用后不显示。",
+        "对比用的旧二进制是在 dd3312a 的仓库外隔离副本里另外编译的，两次运行不在同一时刻。",
+        "T06 的 depends_on T01 仍未关闭；本票只记录 T01-B 的收据契约已落地。",
+        "只在 Windows x64 上跑过；注入探针只看得到 Node 侧套接字，Rust 核心自己的出网连接不在其视野内。"
+      ]
     },
     {
       "id": "T11-B",
@@ -1003,6 +1034,98 @@
       "status": "passed",
       "assertion": "八步全部退出码 0。cargo 31 个测试二进制共 204 项通过、0 失败、1 忽略；integration 191/191；desktop 18/18；baseline 11/11；release 17 项（15 通过、2 跳过）；UI 45 步全部 PASS、0 FAIL。相比 460f7bf 的七步门禁：cargo 163→204、integration 177→191、UI 44→45，门禁本身也从七步扩到八步（新增 test:baseline；test:release 并入 T23-A；test:integration 并入 T11-B/T04-B/T06-B；test:ui 并入 T04-B 的 UI 用例）。",
       "evidence": "E:/electron/notebook/test-output/gate-20261208-163405/"
+    },
+    {
+      "ticket": "T06",
+      "command": "$env:ON_CORE_BIN='E:\\electron\\cargo-target-close-t06\\debug\\open-notebook-core.exe'; node scripts/e06-acceptance.mjs --out agent-handoff/verification/e06 --before-core 'E:\\electron\\cargo-target-t06-before\\debug\\open-notebook-core.exe' --before-revision dd3312a52c571ceee4a8fe6bf424db9b3e4cf29b",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "E06 passed → 11/11 项 PASS：window_matrix_ran、no_over_budget_request、answer_on_last_page_reachable、answer_on_first_page_reachable、long_history_yields_to_the_evidence、whole_document_still_complete、over_budget_question_refused_before_any_call、endpoint_refuses_over_budget_bodies、coverage_reported_per_case、reader_shows_what_was_read、compared_with_the_previous_build。回执 agent-handoff/verification/e06/receipt.json：schema 2、五契约字段 status 全为 observed、contract.complete=true、real_provider.used=false（探针 4 个进程 dump、0 次非回环连接）、mock_provider 32 次回环连接、当前核心 sha256 fdb4fc7190e3108f742e1eb344b94fc3ea718388839f9aefc8ec97e52f5185e8、对比用旧核心 sha256 5134c7c86c930980d1c8e57dce98c9e03db6139dbab82121ca8fa282c6299a3f。",
+      "evidence": "agent-handoff/verification/e06/receipt.json"
+    },
+    {
+      "ticket": "T06",
+      "command": "node --test tests/context-acceptance.test.mjs（ON_E06_MATRIX 写出 matrix.json）",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11 个用例、11 通过、0 失败。实测数字（摘自 matrix.json）：4K zh outbound 2233B/预算 3072B、sent_pages=[13,14]、mode=ranked_with_tail；4K en 2449/3072、[10,14]；8K zh 5992/6144、[13,1,11,2,14]；8K en 5326/6144、[7,1,3,14]；16K zh 12264/12288（余量估算仅 16 字节）、[11,2,1,3,12,10,4,7,5,14]；16K en 11109/12288、含 14。每例 rejected_by_endpoint=0 且 outbound_bytes ≤ input_budget_bytes；尾部覆盖 tail_covered=true；编码自述 utf8-bytes-estimate、estimate.exact=false、unit=utf8_bytes。答案置首页用例 evidence_count=2 < chunks=14，page 1 在列并被引用。六轮长历史用例 history_pairs_omitted>0 而末页仍送达。超长提问在任何 embedding/模型调用之前被拒（模型调用数 0）。",
+      "evidence": "agent-handoff/verification/e06/matrix.json"
+    },
+    {
+      "ticket": "T06",
+      "command": "env -u ELECTRON_RUN_AS_NODE node tests/ui-context-coverage.mjs",
+      "platform": "win32-x64 node v26.13.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "PASS context coverage: long document shows mode=ranked_with_tail 5/16 tail=true with page 14 named; short document shows mode=complete 2/2; after a restart the same answer shows none; endpoint rejections=0, provider failures=0（真实 Electron：渲染器 + preload + IPC 白名单 + Rust 核心 + SQLite）。同一轮里断言了回答下方条文里不出现「保证」二字、用户消息不显示覆盖条、以及重启后覆盖条消失（未持久化这条边界）。",
+      "evidence": "agent-handoff/verification/e06/reader.log"
+    },
+    {
+      "ticket": "T06",
+      "command": "node scripts/e06-compare-last-page.mjs --label before|after --out agent-handoff/verification/e06/comparison/<label>.json",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 3,
+      "status": "passed",
+      "assertion": "同一夹具、同一问题、同一 8192 窗口、同一会记账的假端点。before（源码修订 dd3312a，另建二进制）：outbound 5643B、sent_pages=[5,10,12,13]、marker_reached_model=false、answer_cited_page=null、answer='本次证据中没有停机校验码的记录。'、没有 coverage 块（该修订尚无 coverage）。after：outbound 5907B、sent_pages=[6,9,11,12]+末页、marker_reached_model=true、answer_cited_page=14、coverage_mode=ranked_with_tail、sections_covered=5/14、tail_covered=true。两侧 rejected_by_endpoint 都是 0（旧构建也守住了字节预算，差别在路由而不是预算）。退出码 3 是脚本对「末页没到」这一侧的显式标记，回执如实记下，不是失败。",
+      "reason": "before 侧脚本以退出码 3 表示“marker 未到达模型”，属于预期的对比信号。",
+      "evidence": "agent-handoff/verification/e06/comparison/before.json, after.json"
+    },
+    {
+      "ticket": "T06",
+      "command": "$env:CARGO_TARGET_DIR='E:\\electron\\cargo-target-t06-before'; cargo build --locked -p open-notebook-core（在 git archive 出来的 dd3312a 仓库外隔离副本 E:\\electron\\notebook\\t06-before 里）",
+      "platform": "win32-x64 cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 27s；只有该修订既有的 2 条 warning，无错误。这是对比里 before 侧二进制的来源，其 sha256 已记进回执。",
+      "evidence": "agent-handoff/verification/e06/receipt.json#before_binary"
+    },
+    {
+      "ticket": "T06",
+      "command": "npm.cmd run typecheck && npm.cmd run build:web",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "tsc --noEmit 退出 0；vite production build 成功（dist/index.html 与 assets/*，其中 dist/assets/index-RNAzCypy.js 598.14 kB）。UI 断言读的就是这次产物。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T06",
+      "command": "$env:ON_CORE_BIN='E:\\electron\\cargo-target-close-t06\\debug\\open-notebook-core.exe'; node --test tests/context-routing.test.mjs",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "T06-B 原有 5 条用例全部通过：末页唯一答案送达、装得下即整篇 complete、无页码文档按位置路由、预算自述为估算并给出余量、超预算提问说明是估算。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T06",
+      "command": "$env:ON_CORE_BIN='E:\\electron\\cargo-target-close-t06\\debug\\open-notebook-core.exe'; node --test --test-name-pattern=\"T06-A\" tests/streaming.test.mjs",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "T06-A 的 10 条用例（4096/8192 整轮出站、长历史整对丢弃、全文超窗、检索只取整块、2048 超长问题零调用、缓冲与流式一致）全部通过，未被本轮改动打破。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T06",
+      "command": "反证（先红后绿）：临时注释掉回答里的 <ContextCoverageNotice> 渲染行 → npm.cmd run build:web → node tests/ui-context-coverage.mjs（红）→ 恢复该行 → 重新 build:web → 同一命令（绿）",
+      "platform": "win32-x64 node v26.13.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "去掉渲染那一行后，测试在 strips.first().waitFor 处红：'locator.waitFor: Timeout 30000ms exceeded.'（TimeoutError），退出码 1；恢复后同一命令绿：'PASS context coverage: long document shows mode=ranked_with_tail 5/16 tail=true with page 14 named; short document shows mode=complete 2/2; after a restart the same answer shows none; endpoint rejections=0, provider failures=0'，退出码 0。这条 UI 断言不是“元素存在”式的自证：把功能拿掉它就红。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T06",
+      "command": "同一夹具与同一旧二进制重复跑对比，检查哪些数字是稳定的",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": null,
+      "status": "observed",
+      "assertion": "两次运行里“被选中的具体页集合”会漂：after 侧见过 [6,9,11,12]+末页 与 [2,6,10,12,14]，before 侧见过 [5,10,12,13] 与 [2,5,7,12]——BM25 在近同分布语料上并列名次不稳定。结论本身两次一致：before 侧末页都未送达、marker_reached_model=false、answer_cited_page=null、模型如实回答“本次证据中没有停机校验码的记录”；after 侧末页都送达并被引用为第 14 页、coverage_mode=ranked_with_tail、tail_covered=true。回执里的比较项只钉这些稳定量。",
+      "reason": "“选中的具体页集合”不是稳定量，因此回执与断言都不建立在它上面。",
+      "evidence": "agent-handoff/verification/e06/comparison/before.json, after.json"
     }
   ],
   "checkpoint": {
@@ -1073,7 +1196,18 @@
       "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
       "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
     ],
-    "remaining": "24 个父任务的完整 DoD 一个都没关（evaluation_plan 的 E01–E24 全部为 not_run_as_release_gate）。T03 仍缺「源间共享物理 blob 及其回收策略」——跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。T21-A 与 T22-A 经主事人决定暂缓，只交方案文档（agent-handoff/design/）。已明确的其余开口：T15 的画面只有纯色底加一行居中字幕（无版式、无溢出检查），且改一场仍整片重编（S2 在做）；T11 的端点是百科语料、只取导言、每次运行只发一次检索，相关性未评估；T06 的预算是 UTF-8 字节估算而非 tokenizer，靠自报消除误导；T04 的几何只覆盖 PDF 文本层，OCR 与 Office 没有也不可能有页内框；模型发现、连接测试与抓取公网网页三处出网点尚未纳入外发策略（在做）；reclaim_versions 的三条存活检查是在 JSON 文本里做子串匹配，写入方改变 JSON 形状会静默失配且偏向删除。",
+    "t06c_what_changed": [
+      "T06 关闭轮（E06）。桌面端第一次消费 context_plan：useNotebookTurn.ts 的流式终态里本来就带 context_plan，此前被丢掉；现在经 Hooks 新增的 onPlan 交给 App.tsx，按答案消息 id 缓存在内存里（未持久化），回答下方渲染 .context-coverage 条：模式、覆盖节数/总节数、读过哪些页/段、为读到来源结尾换出了几条、以及“按字节估算”的输入预算/本轮估算/余量。答案重开或重启后不显示，UI 断言专门钉住这条边界。",
+      "tests/budget-fixture.mjs：会在收到请求时按规划器同一口径（UTF-8 字节 + 逐消息框架 vs window − min(window/4, 8192)）复算并拒收超预算体的假端点；“没有超预算请求”因此由收到请求的一端证明，而不是测试事后断言。它还有 budgetOverride，用于反向验证——把它调小后必须真的拒收一次，否则前面的零拒收不算数。",
+      "tests/context-fixture.mjs：矩阵与 Electron 读数断言共用的夹具（答案只在末页的长文、答案在首页的长文、装得下的短文）。",
+      "tests/context-acceptance.test.mjs：E06 协议矩阵（4K/8K/16K × 中英 × 末页、首页、六轮长历史、整篇装得下、超长提问、假端点反向验证），并把实测数字写成 matrix.json。",
+      "tests/ui-context-coverage.mjs：真实 Electron 断言当轮显示覆盖（长文 ranked_with_tail 5/16 且点名第 14 页；短文 complete 2/2；重启后不显示；UI 文案不含“保证”）。",
+      "scripts/e06-compare-last-page.mjs + scripts/e06-acceptance.mjs：同夹具在 6be06bc 前（dd3312a 另建二进制）后各跑一次并留对比；后者一次生成 agent-handoff/verification/e06/receipt.json（schema 2、五契约字段、11 项 PASS/FAIL、NOT_COVERED）。",
+      "package.json：test:integration 加入 context-acceptance.test.mjs，test:ui 加入 ui-context-coverage.mjs。",
+      "契约与迁移：本切片不新增路由、不改 schema，因此不需要迁移说明；docs/validation.md、docs/feature-parity.md、agent-handoff/QUEUE.md、evaluation_plan.json 的 E06 条目与 STATE.json 同步了结果与边界。"
+    ],
+    "t06c_not_proved": "E06 回执没有证明、并在 NOT_COVERED 逐条写明的：预算数是 UTF-8 字节估算（最紧的通过用例只剩约 16 字节估算余量），不是任何供应商 tokenizer 的精确 token 数；全部用例走假端点（real_provider.used 由探针实测为 false，32 次连接全为回环），没有真实模型、真实限额漂移或回答质量的结论；注入探针只看得见 Node 侧套接字，Rust 核心自己的出网连接不在其视野内；覆盖章节未随回答落库，重开会话或重启应用后不显示；对比用的旧二进制是另建的；T06 的 depends_on T01 仍未关闭；全部命令只在 Windows x64 上跑过。",
+    "remaining": "**T06 已按 DoD 关闭（先例：E 级验收真的跑完并留下回执）**，其余 23 个父任务仍未关闭，evaluation_plan 的 E01–E24 里只有 E06 不再是 not_run_as_release_gate（值为 passed_mock_only_not_a_release_gate）。T06 自己写明的边界：预算按 UTF-8 字节估算而非 tokenizer；全部走假端点；**覆盖章节未随回答落库，重开会话或重启后不显示**（需要给 messages 加列，属未做）；对比用旧二进制另建；T01 未关闭，只记录 T01-B 收据契约已落地。T03 仍缺「源间共享物理 blob 及其回收策略」——跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。T21-A 与 T22-A 经主事人决定暂缓，只交方案文档（agent-handoff/design/）。已明确的其余开口：T15 的画面只有纯色底加一行居中字幕（无版式、无溢出检查），且改一场仍整片重编（S2 在做）；T11 的端点是百科语料、只取导言、每次运行只发一次检索，相关性未评估；T04 的几何只覆盖 PDF 文本层，OCR 与 Office 没有也不可能有页内框；模型发现、连接测试与抓取公网网页三处出网点尚未纳入外发策略（在做）；reclaim_versions 的三条存活检查是在 JSON 文本里做子串匹配，写入方改变 JSON 形状会静默失配且偏向删除。",
     "resume_command": "node agent-handoff/checks/source-identity.mjs",
     "setup": "AGENT_START_HERE.md",
     "environment_notes": [
