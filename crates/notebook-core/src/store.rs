@@ -744,14 +744,42 @@ pub fn scoped_chunks(
             return Ok(vec![]);
         }
     }
-    let mut stmt=db.prepare(&format!("{CHUNK_SELECT} JOIN notebook_sources ns ON ns.source_id=s.id WHERE ns.notebook_id=?1 ORDER BY s.created_at,c.ordinal"))?;
-    let rows = stmt
-        .query_map([notebook_id], chunk_row)?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(rows
-        .into_iter()
-        .filter(|c| selection.is_none_or(|ids| ids.contains(&c.source_id)))
-        .collect())
+    // The source filter is applied inside SQL, so selecting one source reads only
+    // that source's chunks instead of the whole notebook and discarding them
+    // afterwards. Ordering is unchanged, so results stay identical.
+    let sql = scoped_chunks_sql(selection.map(<[String]>::len));
+    let mut stmt = db.prepare(&sql)?;
+    let rows = match selection {
+        Some(ids) if !ids.is_empty() => {
+            let params = std::iter::once(notebook_id.to_owned())
+                .chain(ids.iter().cloned())
+                .collect::<Vec<_>>();
+            stmt.query_map(rusqlite::params_from_iter(params.iter()), chunk_row)?
+                .collect::<std::result::Result<Vec<_>, _>>()?
+        }
+        _ => stmt
+            .query_map([notebook_id], chunk_row)?
+            .collect::<std::result::Result<Vec<_>, _>>()?,
+    };
+    Ok(rows)
+}
+
+/// The statement `scoped_chunks` runs. Exposed so the filter can be checked to
+/// really be in the query rather than applied afterwards.
+pub fn scoped_chunks_sql(selected: Option<usize>) -> String {
+    let base = format!(
+        "{CHUNK_SELECT} JOIN notebook_sources ns ON ns.source_id=s.id WHERE ns.notebook_id=?1"
+    );
+    match selected {
+        Some(0) => format!("{base} AND 1=0 ORDER BY s.created_at,c.ordinal"),
+        Some(count) => {
+            let placeholders = std::iter::repeat_n("?", count)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("{base} AND s.id IN ({placeholders}) ORDER BY s.created_at,c.ordinal")
+        }
+        None => format!("{base} ORDER BY s.created_at,c.ordinal"),
+    }
 }
 pub(crate) struct NoteDocument {
     pub id: String,
@@ -1064,4 +1092,129 @@ pub fn set_job(db: &Connection, job_id: &str, status: &str, error: Option<&str>)
         params![status, error, now(), job_id],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod scoped_tests {
+    use super::*;
+
+    /// Two sources in one notebook, so selecting one must read fewer chunks.
+    fn fixture() -> (Connection, String, String, String) {
+        let db = Connection::open_in_memory().unwrap();
+        initialize(&db).unwrap();
+        let book = create_notebook(&db, "Book", "").unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let make = |title: &str, text: &str| {
+            insert_library_source_with_identity(
+                &db,
+                Some(&book),
+                title,
+                "text",
+                vec![Page {
+                    page: None,
+                    text: text.into(),
+                }],
+                None,
+                SourceIdentity::LegacyContent,
+            )
+            .unwrap()
+            .0["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let a = make("A", "潮位计在正午报告读数。");
+        let b = make("B", "潮位计在午夜报告读数。");
+        (db, book, a, b)
+    }
+
+    #[test]
+    fn selecting_one_source_reads_only_that_source() {
+        let (db, book, a, _b) = fixture();
+        let all = scoped_chunks(&db, &book, None).unwrap();
+        let only_a = scoped_chunks(&db, &book, Some(&[a.clone()])).unwrap();
+        assert!(only_a.len() < all.len(), "the filter must reduce what is read");
+        assert!(only_a.iter().all(|chunk| chunk.source_id == a));
+    }
+
+    #[test]
+    fn the_filtered_result_matches_the_old_filter_after_read() {
+        let (db, book, a, _b) = fixture();
+        // The previous implementation read the whole notebook, then filtered.
+        let baseline = scoped_chunks(&db, &book, None)
+            .unwrap()
+            .into_iter()
+            .filter(|chunk| chunk.source_id == a)
+            .collect::<Vec<_>>();
+        let pushed_down = scoped_chunks(&db, &book, Some(&[a.clone()])).unwrap();
+        // Identical IDs in identical order, not merely the same set.
+        assert_eq!(
+            baseline.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
+            pushed_down.iter().map(|c| c.id.clone()).collect::<Vec<_>>()
+        );
+        for (want, got) in baseline.iter().zip(&pushed_down) {
+            assert_eq!(want.content, got.content);
+            assert_eq!(want.ordinal, got.ordinal);
+        }
+    }
+
+    #[test]
+    fn the_source_filter_really_is_in_the_statement() {
+        let with = scoped_chunks_sql(Some(1));
+        assert!(with.contains("AND s.id IN (?)"), "{with}");
+        let with_two = scoped_chunks_sql(Some(2));
+        assert!(with_two.contains("AND s.id IN (?,?)"), "{with_two}");
+        let without = scoped_chunks_sql(None);
+        assert!(!without.contains("s.id IN"), "{without}");
+        // Every variant keeps the same ordering.
+        for sql in [&with, &with_two, &without] {
+            assert!(sql.ends_with("ORDER BY s.created_at,c.ordinal"), "{sql}");
+        }
+    }
+
+    #[test]
+    fn an_empty_selection_reads_nothing() {
+        let (db, book, _a, _b) = fixture();
+        assert!(scoped_chunks(&db, &book, Some(&[])).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_source_from_another_notebook_is_still_refused() {
+        let (db, book, _a, _b) = fixture();
+        let other = create_notebook(&db, "Other", "").unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let foreign = insert_library_source_with_identity(
+            &db,
+            Some(&other),
+            "Foreign",
+            "text",
+            vec![Page {
+                page: None,
+                text: "别的笔记本。".into(),
+            }],
+            None,
+            SourceIdentity::LegacyContent,
+        )
+        .unwrap()
+        .0["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(scoped_chunks(&db, &book, Some(&[foreign])).is_err());
+    }
+
+    #[test]
+    fn selecting_both_sources_matches_reading_everything() {
+        let (db, book, a, b) = fixture();
+        let all = scoped_chunks(&db, &book, None).unwrap();
+        let both = scoped_chunks(&db, &book, Some(&[a, b])).unwrap();
+        assert_eq!(
+            all.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
+            both.iter().map(|c| c.id.clone()).collect::<Vec<_>>()
+        );
+    }
 }

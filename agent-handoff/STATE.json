@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-07",
-  "current_ticket": "T07-A",
-  "next_action": "T04-A 已验收并推送。下一张按 QUEUE 为 T07-A（检索范围）。SQLite 版本已到 v16（v11 identity_key、v12 note_origins、v13 final_url、v14 source_versions、v15 media_kind/media_cues、v16 source_page_geometry）。",
+  "current_ticket": "T09-A",
+  "next_action": "T07-A 已验收并推送。下一张按 QUEUE 为 T09-A（作品和报告）。SQLite 版本仍为 v16（T07-A 只改查询，未加迁移）。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -126,6 +126,17 @@
     },
     {
       "id": "T07-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": [],
+      "checks": [
+        "crates/notebook-core/src/store.rs",
+        "tests/core-integration.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T09-A",
       "status": "ready",
       "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": []
@@ -484,6 +495,24 @@
       "status": "passed",
       "assertion": "Rust 0 failed；typecheck 0；integration 141/141；desktop 18/18；UI 41 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T07-A",
+      "command": "cargo test --locked -p open-notebook-core --lib scoped_tests && node --test --test-name-pattern=\"T07-A\" tests/core-integration.test.mjs",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "6 个单测 + 1 个端到端用例全部通过。仅选 A 时读出的 chunks 严格少于整本；过滤后的 ID 与顺序与「先读全本再在 Rust 过滤」的基线逐项相同（含 content 与 ordinal）；语句中确实含 AND s.id IN (?…)，且所有变体保持同一 ORDER BY；空选择读不到任何内容；跨本来源仍被拒；两个都选与不选结果一致。已做反向验证：临时关闭下推后 3 个用例变红。",
+      "evidence": "crates/notebook-core/src/store.rs, tests/core-integration.test.mjs"
+    },
+    {
+      "ticket": "T07-A",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 0 failed；typecheck 0；integration 142/142；desktop 18/18；UI 41 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
+      "evidence": "本机运行输出"
     }
   ],
   "checkpoint": {
@@ -537,7 +566,7 @@
       "crates/notebook-core/src/source_library/tests.rs",
       "crates/notebook-core/src/anchors.rs"
     ],
-    "last_product_assertion": "FIX: a source edited after the answer is no longer a proven generation",
+    "last_product_assertion": "T07-A: a source selection returns the same hits in the same order, from fewer chunks",
     "what_changed": [
       "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
       "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
@@ -621,6 +650,12 @@
       "SQLite v15→v16 新增 source_page_geometry，发布时写入。",
       "新增 GET /api/sources/{id}/anchors?page=&phrase=&occurrence=；桌面策略为该路由加了受限查询白名单（仅 page/phrase/occurrence），其余带查询的请求仍被拒绝。",
       "阅读器新增「页内定位短语 + 第几次出现」入口，高亮框以百分比定位在页面框内，缩放后仍落在同一相对位置；定位失败时不留框并显示原因。"
+    ],
+    "t07a_what_changed": [
+      "store::scoped_chunks 把选源过滤下推到 SQL：原先读出整本笔记本的全部 chunks 再在 Rust 里丢弃，现在按选源数量生成 AND s.id IN (?…) 并绑定参数。",
+      "新增 pub scoped_chunks_sql(selected) 以便断言过滤确实在语句里，而不是事后过滤。",
+      "ORDER BY s.created_at,c.ordinal 在所有分支保持一致，因此结果 ID 与顺序不变。",
+      "空选择生成 AND 1=0，不再读任何行；跨本来源校验与拒绝行为不变。"
     ]
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。"

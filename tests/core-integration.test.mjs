@@ -153,3 +153,36 @@ test('native research workflow, persistence and scope isolation', {timeout:12000
     })
   } finally {await core.stop();await provider.close();await app.cleanup()}
 })
+
+// T07-A. Selecting one source must read fewer chunks while producing exactly the
+// same IDs in the same order the previous read-then-filter path produced.
+test('T07-A: a source selection returns the same hits in the same order, from fewer chunks', { timeout: 20000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: '检索范围' })
+  const a = await request('POST', '/api/sources', { notebook_id: book.id, title: 'A', content: '潮位计在正午报告读数。' })
+  const b = await request('POST', '/api/sources', { notebook_id: book.id, title: 'B', content: '潮位计在午夜报告读数。' })
+  const query = { notebook_id: book.id, query: '潮位计', mode: 'text', limit: 50 }
+
+  const everything = await request('POST', '/api/search', query)
+  const onlyA = await request('POST', '/api/search', { ...query, source_ids: [a.id] })
+
+  const ids = result => result.results.map(item => item.id)
+  // The baseline is what reading the whole notebook and then filtering produced.
+  const baseline = everything.results.filter(item => item.source_id === a.id).map(item => item.id)
+  assert.deepEqual(ids(onlyA), baseline, 'the selection must not change IDs or their order')
+  // The selection really is narrower than the whole notebook.
+  assert.ok(onlyA.results.length < everything.results.length)
+  assert.ok(onlyA.results.every(item => item.source_id === a.id))
+  // B is still reachable when nothing is selected.
+  assert.ok(everything.results.some(item => item.source_id === b.id))
+
+  // An empty selection reads nothing rather than everything.
+  const none = await request('POST', '/api/search', { ...query, source_ids: [] })
+  assert.deepEqual(ids(none), [])
+  // A source from another notebook is still refused.
+  const other = await request('POST', '/api/notebooks', { name: '别的本' })
+  const foreign = await request('POST', '/api/sources', { notebook_id: other.id, title: 'C', content: '别的正文。' })
+  await assert.rejects(request('POST', '/api/search', { ...query, source_ids: [foreign.id] }), /不属于当前笔记本/)
+})
