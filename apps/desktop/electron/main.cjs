@@ -43,7 +43,7 @@ function register(channel, callback, workspace = false) {
           || (channel === 'notebook:request' && args[0] !== 'GET')) activeWrites.add(task)
     }
     try { return { ok: true, data: await task } }
-    catch (error) { return { ok: false, error: error.message || '操作失败，请重试。' } }
+    catch (error) { return { ok: false, error: error.message || '操作失败，请重试。', code: error.code } }
     finally {
       if (workspace) workspaceTask = undefined
       else {

@@ -3,7 +3,13 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 async function invoke(channel, ...args) {
   const result = await ipcRenderer.invoke(channel, ...args)
-  if (!result || !result.ok) throw new Error(result?.error || '应用请求失败。')
+  if (!result || !result.ok) {
+    const error = new Error(result?.error || '应用请求失败。')
+    // Carry the core's typed code through, so the renderer branches on it
+    // instead of matching the wording of a message.
+    if (result?.code) error.code = result.code
+    throw error
+  }
   return result.data
 }
 contextBridge.exposeInMainWorld('notebook', Object.freeze({

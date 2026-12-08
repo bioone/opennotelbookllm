@@ -92,6 +92,9 @@ class CoreProcess {
     if (!response.ok) {
       const error = new Error(payload.error || `请求失败（${response.status}）。`)
       error.status = response.status
+      // The core's typed code decides behaviour downstream, so it travels with
+      // the message rather than being flattened into text the caller must parse.
+      if (payload.code) error.code = payload.code
       throw error
     }
     return payload

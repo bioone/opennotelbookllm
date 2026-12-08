@@ -30,13 +30,15 @@ const storedPolicy = (value: string): EgressPolicy => value === 'allow_remote' ?
 /**
  * Whether an error is the core refusing to send something.
  *
- * The typed `code` does not reach the renderer — the desktop bridge copies only
- * `payload.error` into the Error it throws — so the refusal is recognized by
- * the two facts it always states: the policy, and the value that refused. Both
- * have to match, because the policy's own validation error ("外发策略只接受…")
- * mentions much less and must not be dressed up as a refusal.
+ * The typed `code` is preferred: it is the core's own statement of why it
+ * refused, and it now survives the round trip because the bridge carries it.
+ * The wording check stays as a fallback for a bridge that predates that, and
+ * matches the two facts a refusal always states. Both must be present there,
+ * because the policy's own validation error ("外发策略只接受…") mentions much
+ * less and must not be dressed up as a refusal.
  */
 export function isEgressRefusal(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'egress_blocked') return true
   const message = typeof error === 'string' ? error : errorMessage(error)
   return message.includes('egress_blocked') || (message.includes('外发策略') && message.includes('仅本机'))
 }
