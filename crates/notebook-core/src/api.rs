@@ -390,12 +390,25 @@ async fn create_source(
             .await?,
     ))
 }
+/// The source with its text, chunks and block structure.
+///
+/// Blocks ride on this route instead of one of their own because the desktop
+/// request policy (`apps/desktop/electron/policy.cjs`) only knows the routes it
+/// lists, and this is the one source-level read a reader already reaches. The
+/// list is derived from the PDF text layer, so it only exists for pages that
+/// have one and is empty for every other kind of source.
 async fn source_detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>> {
     Ok(Json(
-        state.db_read(move |db| store::source_detail(db, &id)).await?,
+        state
+            .db_read(move |db| {
+                let mut detail = store::source_detail(db, &id)?;
+                detail["blocks"] = json!(store::doc_blocks(db, &id)?);
+                Ok(detail)
+            })
+            .await?,
     ))
 }
 async fn link_source(

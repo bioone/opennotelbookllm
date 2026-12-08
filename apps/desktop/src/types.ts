@@ -78,6 +78,17 @@ export type FileSelection = { id: string; names: string[] }
 export type ImportOptions = { notebook_ids: string[]; transformation_ids: string[]; embed: boolean; title?: string }
 export type Transformation = { id: string; name: string; title: string; description: string; prompt: string; apply_default: boolean; provider_id: string | null }
 export type SourceInsight = { id: string; source_id: string; title: string; content: string; created_at: string }
+// One block of a PDF page, in normalized visible-page space (0..1 from the
+// top-left, y downward) so a highlight lands in the same place at any zoom.
+// `ordinal` is the reading order inside the page; `column` counts the column
+// cuts above the block and `column_index` says which side it came from.
+export type DocBlock = {
+  id: string; page: number; ordinal: number
+  kind: 'title' | 'paragraph' | 'list_item'
+  text: string; quality: string; line_count: number
+  column: number; column_index: number
+  x: number; y: number; width: number; height: number
+}
 export type LearningDeckSummary = { id: string; title: string; position: number; updated_at: string; card_count: number }
 export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[]; artifacts: ArtifactSummary[]; decks: LearningDeckSummary[] }
 export type SourceDetail = { source: Source; content: string; chunks: Chunk[] }

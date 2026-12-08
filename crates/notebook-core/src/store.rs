@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=25 => {}
+        2..=26 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -123,6 +123,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 25 {
         crate::podcast_playback::migrate(&tx)?;
+    }
+    if version < 26 {
+        migrate_doc_blocks(&tx)?;
     }
     crate::job_steps::reconcile_on_startup(&tx)?;
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running') AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL)", [now()])?;
@@ -265,6 +268,47 @@ fn migrate_page_geometry(tx: &Connection) -> Result<()> {
          );
          UPDATE schema_meta SET version=16;",
     )?;
+    Ok(())
+}
+
+/// v25 → v26. Block level structure: one row per block a PDF's text layer
+/// supports, with a normalized in-page locator and its reading order. The
+/// derivation is heuristic and is kept as derived data, so it can be recomputed
+/// from the glyph boxes (`source_page_geometry`) at any time.
+///
+/// A workspace that already stored glyph boxes gets its blocks here instead of
+/// waiting for a re-import; a page whose boxes cannot be read is skipped rather
+/// than failing the upgrade.
+fn migrate_doc_blocks(tx: &Connection) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS doc_blocks(
+            id TEXT PRIMARY KEY,
+            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            version_id TEXT,
+            page INTEGER NOT NULL,
+            ordinal INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            text TEXT NOT NULL,
+            locator TEXT NOT NULL,
+            quality TEXT NOT NULL,
+            line_count INTEGER NOT NULL,
+            column_depth INTEGER NOT NULL,
+            column_index INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_doc_blocks_source_page ON doc_blocks(source_id,page,ordinal);
+         UPDATE schema_meta SET version=26;",
+    )?;
+    let sources = {
+        let mut statement =
+            tx.prepare("SELECT DISTINCT source_id FROM source_page_geometry")?;
+        statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    for source_id in sources {
+        rebuild_doc_blocks(tx, &source_id)?;
+    }
     Ok(())
 }
 
@@ -686,6 +730,10 @@ pub(crate) fn attach_source(db: &Connection, notebook_id: &str, source_id: &str)
 }
 /// Replaces the stored glyph boxes for a source. Each entry is the geometry of
 /// one page, keyed by its page number.
+///
+/// Block structure is derived from the same boxes, so it is rebuilt here: an
+/// import lands text, glyph boxes and blocks in one transaction, and a source
+/// can never hold blocks that disagree with the geometry they came from.
 pub fn replace_page_geometry(
     db: &Connection,
     source_id: &str,
@@ -698,7 +746,143 @@ pub fn replace_page_geometry(
     for (number, geometry) in pages {
         statement.execute(params![source_id, number, serde_json::to_string(geometry)?])?;
     }
+    rebuild_doc_blocks(db, source_id)?;
     Ok(())
+}
+
+/// What a block locator is worth. Only the text layer can place a box today;
+/// this is stored so a reader can tell an absent box from an approximate one.
+pub const BLOCK_QUALITY_TEXT_LAYER: &str = "text_layer";
+
+/// Replaces the stored blocks of a source with the ones its current glyph boxes
+/// imply, and reports how many blocks were written. Deterministic: the same
+/// geometry always produces the same rows, so a no-op re-import is a no-op here
+/// too. A source without geometry ends with no blocks, which is the honest
+/// answer for a scanned page.
+pub fn rebuild_doc_blocks(db: &Connection, source_id: &str) -> Result<usize> {
+    let version: Option<String> = db
+        .query_row(
+            "SELECT version_id FROM sources WHERE id=?1",
+            [source_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    let pages = {
+        let mut statement = db.prepare(
+            "SELECT page,geometry FROM source_page_geometry WHERE source_id=?1 ORDER BY page",
+        )?;
+        statement
+            .query_map([source_id], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    let mut derived = Vec::new();
+    for (page, raw) in pages {
+        // Blocks are derived data. A page whose boxes cannot be parsed is
+        // reported as having none instead of blocking the whole source.
+        let Ok(geometry) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        if let Ok(blocks) = crate::anchors::page_blocks(page, &geometry) {
+            derived.push(blocks);
+        }
+    }
+    replace_doc_blocks(db, source_id, version.as_deref(), &derived)
+}
+
+/// Replaces every block row of one source. `blocks` are in reading order per
+/// page; their `page` and `ordinal` are already final.
+pub(crate) fn replace_doc_blocks(
+    db: &Connection,
+    source_id: &str,
+    version_id: Option<&str>,
+    blocks: &[Vec<crate::anchors::Block>],
+) -> Result<usize> {
+    db.execute("DELETE FROM doc_blocks WHERE source_id=?1", [source_id])?;
+    let timestamp = now();
+    let mut written = 0usize;
+    let mut statement = db.prepare(
+        "INSERT INTO doc_blocks(id,source_id,version_id,page,ordinal,kind,text,locator,quality,
+            line_count,column_depth,column_index,created_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+    )?;
+    for page in blocks {
+        for block in page {
+            let locator = serde_json::to_string(&json!({
+                "x": block.x, "y": block.y, "width": block.width, "height": block.height,
+            }))?;
+            statement.execute(params![
+                id(),
+                source_id,
+                version_id,
+                block.page,
+                block.ordinal as i64,
+                block.kind.as_str(),
+                block.text,
+                locator,
+                BLOCK_QUALITY_TEXT_LAYER,
+                block.line_count as i64,
+                block.column as i64,
+                block.column_index,
+                timestamp,
+            ])?;
+            written += 1;
+        }
+    }
+    Ok(written)
+}
+
+/// The blocks of a source in reading order, page by page. An empty list means
+/// the source has no text layer to derive blocks from, not that it has none.
+pub fn doc_blocks(db: &Connection, source_id: &str) -> Result<Vec<Value>> {
+    let mut statement = db.prepare(
+        "SELECT id,page,ordinal,kind,text,locator,quality,line_count,column_depth,column_index,version_id
+         FROM doc_blocks WHERE source_id=?1 ORDER BY page,ordinal",
+    )?;
+    let rows = statement
+        .query_map([source_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, i64>(7)?,
+                row.get::<_, i64>(8)?,
+                row.get::<_, i64>(9)?,
+                row.get::<_, Option<String>>(10)?,
+            ))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, page, ordinal, kind, text, locator, quality, line_count, column, column_index, version_id)| {
+            // The locator is stored as one JSON object so its coordinate space
+            // can be documented next to the numbers.
+            let locator: Value =
+                serde_json::from_str(&locator).unwrap_or_else(|_| json!({}));
+            json!({
+                "id": id,
+                "version_id": version_id,
+                "page": page,
+                "ordinal": ordinal,
+                "kind": kind,
+                "text": text,
+                "quality": quality,
+                "line_count": line_count,
+                "column": column,
+                "column_index": column_index,
+                "x": locator["x"],
+                "y": locator["y"],
+                "width": locator["width"],
+                "height": locator["height"],
+            })
+        })
+        .collect())
 }
 
 /// The stored glyph boxes of one page.

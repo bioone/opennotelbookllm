@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from 'lucide-react'
-import { errorMessage, nativeBridge } from './api'
+import { errorMessage, nativeBridge, request } from './api'
+import type { DocBlock } from './types'
 
 // pdf.js 6 puts destroy() on the loading task, not on the document proxy. The
 // proxy only has cleanup(). Calling destroy() on the proxy throws and, because
@@ -35,23 +36,69 @@ async function loadPdfJs() {
 // zoom and any device pixel ratio.
 export type PageAnchor = { page: number; x: number; y: number; width: number; height: number }
 
+const BLOCK_KIND_LABELS: Record<DocBlock['kind'], string> = {
+  title: '标题', paragraph: '段落', list_item: '列表项',
+}
+
 export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
   sourceId: string; initialPage?: number | null; anchor?: PageAnchor | null
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const docRef = useRef<PdfDoc | null>(null)
+  const selectedRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
   const [error, setError] = useState('')
   const [numPages, setNumPages] = useState(0)
   const [page, setPage] = useState(Math.max(1, initialPage || 1))
   const [zoom, setZoom] = useState(1.15)
   const [rendering, setRendering] = useState(false)
+  // The drawn size of the current page in CSS pixels. The frame gets it too:
+  // it is a flex item of the scrolling stage, so without an explicit size the
+  // stage stretches it and a percentage box would be a fraction of the stretch,
+  // not of the page. That only shows up on pages taller than the stage.
+  const [pageSize, setPageSize] = useState<{ width: number; height: number } | null>(null)
+  // The block structure of the text layer, fetched the first time it is asked
+  // for. `null` means "not asked yet", which is not the same as "none": a source
+  // without a text layer really has no blocks, and that has to be said plainly.
+  const [blocks, setBlocks] = useState<DocBlock[] | null>(null)
+  const [blocksError, setBlocksError] = useState('')
+  const [blocksLoading, setBlocksLoading] = useState(false)
+  const [selected, setSelected] = useState<DocBlock | null>(null)
 
   useEffect(() => {
     if (initialPage && initialPage >= 1) {
       setPage(prev => (numPages ? Math.min(numPages, initialPage) : initialPage || prev))
     }
   }, [initialPage, numPages])
+
+  useEffect(() => {
+    // A new source is a new page grid: nothing about the old blocks can carry.
+    setBlocks(null)
+    setBlocksError('')
+    setSelected(null)
+  }, [sourceId])
+
+  useEffect(() => {
+    selectedRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [selected])
+
+  async function toggleBlocks() {
+    if (blocks) {
+      setBlocks(null)
+      setSelected(null)
+      return
+    }
+    setBlocksLoading(true)
+    setBlocksError('')
+    try {
+      const detail = await request<{ blocks?: DocBlock[] }>('GET', `/api/sources/${sourceId}`)
+      setBlocks(detail.blocks ?? [])
+    } catch (cause) {
+      setBlocksError(errorMessage(cause))
+    } finally {
+      setBlocksLoading(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -120,10 +167,12 @@ export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
         const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
         const cssViewport = pdfPage.getViewport({ scale: zoom })
         const hiViewport = pdfPage.getViewport({ scale: zoom * dpr })
+        const drawn = { width: Math.floor(cssViewport.width), height: Math.floor(cssViewport.height) }
         canvas.width = Math.floor(hiViewport.width)
         canvas.height = Math.floor(hiViewport.height)
-        canvas.style.width = `${Math.floor(cssViewport.width)}px`
-        canvas.style.height = `${Math.floor(cssViewport.height)}px`
+        canvas.style.width = `${drawn.width}px`
+        canvas.style.height = `${drawn.height}px`
+        setPageSize(drawn)
         const ctx = canvas.getContext('2d')
         if (!ctx) return
         renderTask = pdfPage.render({ canvasContext: ctx, viewport: hiViewport })
@@ -151,6 +200,9 @@ export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
     return <div className="error-box" role="alert">无法渲染 PDF 页面：{error}</div>
   }
 
+  const pageBlocks = (blocks ?? []).filter(block => block.page === page)
+  const blockPanelOpen = blocks !== null || blocksLoading || Boolean(blocksError)
+
   return (
     <div className="pdf-viewer" aria-label="PDF 页面阅读器">
       <div className="pdf-toolbar">
@@ -177,6 +229,17 @@ export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
             <ChevronRight size={16} />
           </button>
         </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            className="text-button"
+            aria-label="块结构"
+            aria-pressed={blocks !== null}
+            onClick={() => void toggleBlocks()}
+          >
+            {blocksLoading ? <Loader2 size={13} className="spin" /> : null}块结构
+          </button>
+        </div>
         <div className="pdf-zoom-group">
           {rendering && <Loader2 size={13} className="spin" />}
           <button type="button" className="icon-button small" aria-label="缩小页面" disabled={zoom <= 0.75} onClick={() => setZoom(z => Math.max(0.75, Math.round((z - 0.2) * 100) / 100))}>
@@ -190,20 +253,95 @@ export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
           </button>
         </div>
       </div>
-      <div className="pdf-canvas-stage">
-        <div className="pdf-page-frame">
-          <canvas ref={canvasRef} className="pdf-page-canvas" />
-          {anchor && anchor.page === page && !rendering && <div
-            className="pdf-anchor-box"
-            data-testid="pdf-anchor"
-            style={{
-              left: `${anchor.x * 100}%`,
-              top: `${anchor.y * 100}%`,
-              width: `${anchor.width * 100}%`,
-              height: `${anchor.height * 100}%`,
-            }}
-          />}
+      <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+        <div className="pdf-canvas-stage" style={{ flex: '1 1 auto', minWidth: 0 }}>
+          <div
+            className="pdf-page-frame"
+            style={pageSize ? { width: `${pageSize.width}px`, height: `${pageSize.height}px` } : undefined}
+          >
+            <canvas ref={canvasRef} className="pdf-page-canvas" />
+            {anchor && anchor.page === page && !rendering && <div
+              className="pdf-anchor-box"
+              data-testid="pdf-anchor"
+              style={{
+                left: `${anchor.x * 100}%`,
+                top: `${anchor.y * 100}%`,
+                width: `${anchor.width * 100}%`,
+                height: `${anchor.height * 100}%`,
+              }}
+            />}
+            {blocks && pageBlocks.map(block => {
+              const active = selected?.id === block.id
+              return (
+                <div
+                  key={block.id}
+                  // The same normalized box the phrase anchor uses, so a block
+                  // keeps its place on the page through zoom.
+                  className="pdf-anchor-box"
+                  data-testid="pdf-block"
+                  data-block-id={block.id}
+                  data-block-kind={block.kind}
+                  data-block-ordinal={block.ordinal}
+                  data-selected={active ? 'true' : 'false'}
+                  ref={active ? selectedRef : undefined}
+                  style={{
+                    left: `${block.x * 100}%`,
+                    top: `${block.y * 100}%`,
+                    width: `${block.width * 100}%`,
+                    height: `${block.height * 100}%`,
+                    borderColor: active ? '#b4541f' : 'rgba(47, 111, 159, .55)',
+                    background: active ? 'rgba(180, 84, 31, .22)' : 'rgba(47, 111, 159, .10)',
+                  }}
+                />
+              )
+            })}
+          </div>
         </div>
+        {blockPanelOpen && <aside
+          aria-label="块结构列表"
+          data-testid="pdf-blocks-panel"
+          style={{
+            flex: '0 0 190px', maxHeight: 548, overflow: 'auto', padding: '8px 10px',
+            border: '1px solid var(--border)', borderRadius: 7, background: '#f7f9f3', fontSize: 11,
+          }}
+        >
+          {blocksError && <div className="error-box" role="alert" data-testid="pdf-blocks-error">{blocksError}</div>}
+          {blocksLoading && <div><Loader2 size={13} className="spin" /> 正在读取块结构…</div>}
+          {blocks && (pageBlocks.length === 0
+            ? <div data-testid="pdf-blocks-empty">
+              本页没有可用的块结构。块来自 PDF 文本层，扫描页与没有文本层的页面无法给出页内框。
+            </div>
+            : <>
+              <div style={{ marginBottom: 6, color: 'var(--muted)' }}>第 {page} 页 · {pageBlocks.length} 块 · 阅读顺序</div>
+              <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {pageBlocks.map(block => {
+                  const active = selected?.id === block.id
+                  return (
+                    <li key={block.id}>
+                      <button
+                        type="button"
+                        data-testid="pdf-block-item"
+                        data-block-id={block.id}
+                        aria-pressed={active}
+                        onClick={() => setSelected(block)}
+                        style={{
+                          display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer',
+                          border: `1px solid ${active ? '#b4541f' : 'var(--border)'}`,
+                          borderRadius: 6, padding: '4px 6px', fontSize: 11,
+                          background: active ? '#f4e6dc' : 'var(--paper)', color: 'inherit',
+                        }}
+                      >
+                        <span style={{ color: 'var(--muted)', marginRight: 4 }}>
+                          {block.ordinal + 1}. {BLOCK_KIND_LABELS[block.kind]}{block.line_count > 1 ? ` · ${block.line_count} 行` : ''}
+                        </span>
+                        {block.text.length > 70 ? `${block.text.slice(0, 70)}…` : block.text}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+            </>)}
+        </aside>}
       </div>
     </div>
   )
