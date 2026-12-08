@@ -9,6 +9,7 @@ import { PdfViewer, type PageAnchor } from './PdfViewer'
 import { PodcastStudio } from './PodcastStudio'
 import { RichMarkdown } from './RichMarkdown'
 import { errorMessage, nativeBridge, request } from './api'
+import { captureEvidenceReturn, restoreEvidenceReturn, type EvidenceReturn } from './evidence-return'
 import { advanceJob, isPendingJob, jobName, jobStatus } from './job-status'
 import { SourceChat } from './SourceChat'
 import { LivePreview, canStopTurn } from './LiveChat'
@@ -35,7 +36,7 @@ type ModalState =
   | { type: 'workspace-backup' }
   | { type: 'library-form'; action: 'edit' | 'link'; source: Source }
   | { type: 'web-refresh'; source: Source }
-  | { type: 'source-snapshot'; citation: SourceCitation }
+  | { type: 'source-snapshot'; citation: SourceCitation; returnTo?: EvidenceReturn }
   | { type: 'provider' }
   | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind']; originMessageId?: string }
   | { type: 'note-origin'; noteId: string }
@@ -43,7 +44,7 @@ type ModalState =
   | { type: 'search-note'; target: SearchNoteTarget }
   | { type: 'note-citation'; citation: NoteCitation }
   | { type: 'insight-citation'; citation: InsightCitation; notebookId: string }
-  | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId?: string }; libraryResult?: boolean }
+  | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId?: string }; libraryResult?: boolean; returnTo?: EvidenceReturn }
   | { type: 'search' }
   | { type: 'template' }
   | { type: 'session-rename'; session: Session }
@@ -89,7 +90,7 @@ function ErrorBox({ children }: { children: ReactNode }) {
 function SourceGlyph({ kind, size = 17 }: { kind: Source['kind']; size?: number }) {
   return kind === 'web' ? <Globe size={size} /> : <FileText size={size} />
 }
-function Modal({ title, subtitle, children, onClose, wide = false, locked = false }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; locked?: boolean }) {
+function Modal({ title, subtitle, children, onClose, wide = false, locked = false, restoreFocus = true }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; locked?: boolean; restoreFocus?: boolean }) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -106,8 +107,10 @@ function Modal({ title, subtitle, children, onClose, wide = false, locked = fals
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
     }
     document.addEventListener('keydown', keydown)
-    return () => { clearTimeout(focusTimer); document.removeEventListener('keydown', keydown); previous?.focus() }
-  }, [onClose, locked])
+    // An evidence view that returns to a conversation places the caret itself, so
+    // its own focus restore must not scroll the recorded answer away again.
+    return () => { clearTimeout(focusTimer); document.removeEventListener('keydown', keydown); if (restoreFocus) previous?.focus() }
+  }, [onClose, locked, restoreFocus])
   return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !locked) onClose() }}>
     <div ref={panel} className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <header className="modal-heading"><div><h2 id={titleId}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" aria-label="关闭窗口" disabled={locked} onClick={onClose}><X size={19} /></button></header>
@@ -178,7 +181,11 @@ export default function App() {
   const [transforming, setTransforming] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const threadEnd = useRef<HTMLDivElement>(null)
+  const threadRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
   const sessionRequest = useRef(0)
+  const sessionRef = useRef<string | null>(null)
+  sessionRef.current = sessionId
   const notify = useCallback((message: string, error = false) => setToast({ message, error }), [])
 
   const refreshProviders = useCallback(async () => {
@@ -350,13 +357,26 @@ export default function App() {
   const hasSelection = selected.length > 0 || selectedNotes.size > 0
   const hasEvidence = sources.length > 0 || Boolean(workspace?.notes.length)
   const isSending = Boolean(localPending)
-  const onCitation = (citation: Citation) => {
+  const onCitation = (citation: Citation, message: Message) => {
+    // T20-A: opening evidence from a conversation records the answer it came from,
+    // so returning restores the reading position and the unsent question.
+    const returnTo = captureEvidenceReturn(threadRef.current, message.id, sessionRef.current, draft) ?? undefined
     if (citation.kind === 'note') setModal({ type: 'note-citation', citation })
     else if (citation.kind === 'insight') {
       if (activeId) setModal({ type: 'insight-citation', citation, notebookId: activeId })
     } else if (citation.source_id && sources.some(source => source.id === citation.source_id)) {
-      setModal({ type: 'source', sourceId: citation.source_id, citation })
-    } else setModal({ type: 'source-snapshot', citation })
+      setModal({ type: 'source', sourceId: citation.source_id, citation, returnTo })
+    } else setModal({ type: 'source-snapshot', citation, returnTo })
+  }
+
+  function returnFromEvidence(target?: EvidenceReturn) {
+    // Restore before the inspector unmounts: the conversation keeps its layout
+    // under an overlay, and a deferred restore would race the next frame.
+    if (target) {
+      const { draft: unsent } = restoreEvidenceReturn(target, threadRef.current, sessionRef.current)
+      if (unsent !== null) { setDraft(unsent); composerRef.current?.focus() }
+    }
+    setModal(null)
   }
 
   function setAllSourceContext(level: SourceContextLevel) {
@@ -550,16 +570,16 @@ export default function App() {
                           <button className="icon-button small" aria-label="删除当前对话" title="删除当前对话" disabled={isSending} onClick={() => setModal({ type: 'confirm', title: '删除这段对话？', description: `“${activeSession.title}”中的消息记录将删除，已保存为笔记的摘录保留。`, action: async () => { await request('DELETE', `/api/sessions/${activeSession.id}`); await loadSession(null); await refreshWorkspace(); notify('对话已删除。') } })}><Trash2 size={14} /></button>
                         </> : null
                       })()}<button className="icon-button small" aria-label="新建对话" title="新建对话" disabled={isSending} onClick={() => void loadSession(null)}><Plus size={17} /></button></div></div>
-                      <div className="chat-thread" aria-live="polite">
+                      <div className="chat-thread" aria-live="polite" ref={threadRef}>
                         {chatLoading ? <div className="chat-loading"><Spinner label="载入对话…" /></div> : !messages.length && !localPending ? <div className="chat-welcome">
                           <div className="research-symbol"><Sparkles size={28} strokeWidth={1.4} /></div><p className="eyebrow">与资料一起思考</p><h2>{hasEvidence ? '从一个问题开始探索' : '让研究更进一步'}</h2>
                           <p>{hasEvidence ? `已选 ${selected.length} 份资料和 ${selectedNotes.size} 条笔记。提出问题，追溯证据。` : '先添加资料或新建笔记，\n再设置希望模型参考的上下文。'}</p>
                           {sources.length > 0 && <div className="question-suggestions"><button onClick={() => setDraft('请根据所选资料，总结主要观点，并为每个观点标明引用。')}><BookOpen size={15} /><span>这些资料的主要观点是什么？</span><ChevronRight size={14} /></button><button onClick={() => setDraft('请比较所选资料的共同点、分歧和证据，标明引用。')}><Layers size={15} /><span>它们有哪些共识与分歧？</span><ChevronRight size={14} /></button><button onClick={() => setDraft('请从所选资料中列出值得继续研究的问题，并区分资料支持的事实与推测。')}><ListChecks size={15} /><span>还有哪些问题值得继续研究？</span><ChevronRight size={14} /></button></div>}
-                        </div> : <div className="messages">{messages.map(message => <article key={message.id} className={`message ${message.role}`}>
+                        </div> : <div className="messages">{messages.map(message => <article key={message.id} data-message-id={message.id} className={`message ${message.role}`}>
                           <div className="message-avatar">{message.role === 'assistant' ? <Sparkles size={15} /> : '我'}</div>
                           <div className="message-body"><div className="message-author">{message.role === 'assistant' ? '研究助手' : '你'}</div>
-                            <Markdown citations={message.citations} onCitation={onCitation}>{message.content}</Markdown>
-                            {message.citations.length > 0 && <div className="citation-list">{message.citations.map(c => <button key={c.label} className="citation-chip" onClick={() => onCitation(c)} title={citationTitle(c)}><span>{c.label}</span>{citationTitle(c)}{citationTag(c) && <small>{citationTag(c)}</small>}</button>)}</div>}
+                            <Markdown citations={message.citations} onCitation={citation => onCitation(citation, message)}>{message.content}</Markdown>
+                            {message.citations.length > 0 && <div className="citation-list">{message.citations.map(c => <button key={c.label} className="citation-chip" onClick={() => onCitation(c, message)} title={citationTitle(c)}><span>{c.label}</span>{citationTitle(c)}{citationTag(c) && <small>{citationTag(c)}</small>}</button>)}</div>}
                             {message.role === 'assistant' && <div className="message-actions"><button onClick={() => answerToNote(message)}><BookMarked size={13} />保存为笔记</button><button aria-label="复制回答" onClick={() => void copyMessage(message)}>{copiedId === message.id ? <Check size={13} /> : <Copy size={13} />}{copiedId === message.id ? '已复制' : '复制'}</button></div>}
                           </div></article>)}
                           {localPending && <><article className="message user"><div className="message-avatar">我</div><div className="message-body"><div className="message-author">你</div><p className="pending-question">{localPending.question}</p></div></article><article className="message assistant pending"><div className="message-avatar"><Sparkles size={15} /></div><div className="message-body"><div className="message-author">研究助手 · 未保存</div><LivePreview turn={localPending} /></div></article></>}
@@ -567,7 +587,7 @@ export default function App() {
                         <div ref={threadEnd} />
                       </div>
                       <div className="composer-area">{chatError && <ErrorBox>{chatError}</ErrorBox>}
-                        <form className="composer" onSubmit={sendMessage}><textarea aria-label="向资料提问" placeholder={!hasEvidence ? '添加资料或笔记后，开始你的第一问…' : !hasSelection ? '先设置需要参考的资料或笔记…' : '向选定的资料或笔记提问…'} value={draft} onChange={e => setDraft(e.target.value)} rows={3} disabled={isSending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void sendMessage() } }} />
+                        <form className="composer" onSubmit={sendMessage}><textarea ref={composerRef} aria-label="向资料提问" placeholder={!hasEvidence ? '添加资料或笔记后，开始你的第一问…' : !hasSelection ? '先设置需要参考的资料或笔记…' : '向选定的资料或笔记提问…'} value={draft} onChange={e => setDraft(e.target.value)} rows={3} disabled={isSending} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void sendMessage() } }} />
                           <div className="composer-toolbar"><span className="context-count"><span className="status-dot" />{selected.length} 份资料 · {selectedNotes.size} 条笔记</span>
                             <label className="mode-select"><span className="sr-only">回答方式</span><select value={chatMode} onChange={e => setChatMode(e.target.value as 'retrieval' | 'context')} disabled={isSending}><option value="context">直接使用上下文</option><option value="retrieval">检索所选范围</option></select><ChevronDown size={11} /></label>
                             {localPending && <button className="button secondary chat-stop" type="button" disabled={!canStopTurn(localPending)} onClick={stopChat}>停止回答</button>}
@@ -643,8 +663,8 @@ export default function App() {
     {modal?.type === 'workspace-backup' && <WorkspaceBackupDialog canBackup={!fatal} onClose={closeModal} />}
     {modal?.type === 'library-form' && <LibraryDialog key={`${modal.action}:${modal.source.id}`} action={modal.action} source={modal.source}
       notebooks={notebooks} target={libraryTarget} onClose={closeModal} onSaved={() => libraryChanged(modal.action === 'link' ? '已添加到所选笔记本。' : '资料元数据已保存。')} />}
-    {modal?.type === 'source-snapshot' && <Modal title={modal.citation.source_title} subtitle="资料引用快照" onClose={closeModal} wide>
-      <div className="modal-body"><SourceSnapshot citation={modal.citation} /><p className="form-hint">当前笔记本中没有这份原文；这里显示回答生成时的证据。</p></div>
+    {modal?.type === 'source-snapshot' && <Modal title={modal.citation.source_title} subtitle="资料引用快照" onClose={() => returnFromEvidence(modal.returnTo)} wide restoreFocus={!modal.returnTo}>
+      <div className="modal-body"><SourceSnapshot citation={modal.citation} /><p className="form-hint">当前笔记本中没有这份原文；这里显示回答生成时的证据。</p>{modal.returnTo && <ReturnToMessage onReturn={() => returnFromEvidence(modal.returnTo)} />}</div>
     </Modal>}
     {modal?.type === 'provider' && <ProviderDialog providers={providers} runtime={runtime} onClose={closeModal} onSaved={refreshProviders}
       importSettings={<ImportSettingsForm mode={embeddingMode} onSaved={setEmbeddingMode} />} />}
@@ -666,7 +686,7 @@ export default function App() {
       }} />}
     {modal?.type === 'insight-citation' && activeId === modal.notebookId && <InsightCitationDialog key={`${modal.citation.source_id}:${modal.citation.insight_id}:${modal.citation.content_hash}`} citation={modal.citation} notebookId={modal.notebookId} onClose={closeModal}
       onOpen={(sourceId, id) => setModal({ type: 'source', sourceId, insight: { id, notebookId: modal.notebookId } })} />}
-    {modal?.type === 'source' && (!modal.insight?.notebookId || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} onClose={closeModal}
+    {modal?.type === 'source' && (!modal.insight?.notebookId || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} returnTo={modal.returnTo} onClose={() => returnFromEvidence(modal.returnTo)}
       notebookId={modal.libraryResult ? undefined : modal.insight?.notebookId ?? (activeId && workspace?.notebook.id === activeId && sources.some(source => source.id === modal.sourceId) ? activeId : undefined)}
       providers={providers} templates={templates} insightJob={workspace?.jobs.find(job => job.kind === 'insight' && job.source_id === modal.sourceId)}
       onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={addInsightNote} />}
@@ -902,10 +922,18 @@ function SourceSnapshot({ citation }: { citation: SourceCitation }) {
   return <div className="citation-context"><div><Link2 size={15} /><strong>回答中的引用 [{citation.label}]</strong>{citation.page !== null && <span>第 {citation.page} 页</span>}</div><blockquote>{citation.content}</blockquote></div>
 }
 
-function SourceDialog({ sourceId, citation, chunkId, initialInsightId, anchorPhrase, anchorOccurrence, onClose, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
+// T20-A. Evidence opened from a conversation can be closed back into it.
+function ReturnToMessage({ onReturn }: { onReturn: () => void }) {
+  return <div className="evidence-return">
+    <button type="button" className="button secondary" onClick={onReturn}>返回原消息</button>
+    <span className="form-hint">回到这条回答原来的阅读位置，未发送的草稿也会保留。</span>
+  </div>
+}
+
+function SourceDialog({ sourceId, citation, chunkId, initialInsightId, anchorPhrase, anchorOccurrence, returnTo, onClose, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved }: {
   sourceId: string; citation?: SourceCitation; chunkId?: string; initialInsightId?: string
   anchorPhrase?: string; anchorOccurrence?: number; onClose: () => void; notebookId?: string;
-  providers: Provider[]; templates: Transformation[]; insightJob?: Job; onWorkspaceChange: (notebookId: string) => Promise<void>; onInsightJobChanged: (job: Job) => void; onInsightNoteSaved: (note: Note) => void
+  returnTo?: EvidenceReturn; providers: Provider[]; templates: Transformation[]; insightJob?: Job; onWorkspaceChange: (notebookId: string) => Promise<void>; onInsightJobChanged: (job: Job) => void; onInsightNoteSaved: (note: Note) => void
 }) {
   const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'insights' | 'chat' | 'table'>(initialInsightId ? 'insights' : 'chunks')
   const [cells, setCells] = useState<SheetCell[]>([])
@@ -955,8 +983,8 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, anchorPhr
   }, [sourceId, phrase, occurrence, view, initialPdfPage])
   useEffect(() => { let cancel = false; request<SourceDetail>('GET', `/api/sources/${sourceId}`).then(data => { if (!cancel) setDetail(data) }).catch(e => { if (!cancel) setError(errorMessage(e)) }); request<{ cells: SheetCell[] }>('GET', `/api/sources/${sourceId}/cells`).then(data => { if (!cancel) setCells(data.cells) }).catch(() => { if (!cancel) setCells([]) }); return () => { cancel = true } }, [sourceId])
   useEffect(() => { if (detail && focusId && view === 'chunks') document.getElementById(`reader-${focusId}`)?.scrollIntoView({ block: 'center' }) }, [detail, focusId, view])
-  return <Modal title={detail?.source.title || '查看资料'} subtitle={detail ? `${sourceKind[detail.source.kind]} · ${detail.chunks.length} 个片段 · ${view === 'pdf' ? 'PDF 原版页面' : '提取文本'}` : '正在读取资料…'} onClose={onClose} wide><div className="source-reader">{error && <ErrorBox>{error}</ErrorBox>}{!detail && !error && <div className="reader-loading"><Spinner label="读取原文…" /></div>}{detail && <>
-    {citation && <><SourceSnapshot citation={citation} />{!detail.chunks.some(c => c.id === citation.chunk_id && c.content_hash === citation.content_hash) && <p className="citation-warning">当前资料版本与引用快照不一致。以上保留的是回答生成时的证据。</p>}</>}
+  return <Modal title={detail?.source.title || '查看资料'} subtitle={detail ? `${sourceKind[detail.source.kind]} · ${detail.chunks.length} 个片段 · ${view === 'pdf' ? 'PDF 原版页面' : '提取文本'}` : '正在读取资料…'} onClose={onClose} wide restoreFocus={!returnTo}><div className="source-reader">{error && <ErrorBox>{error}</ErrorBox>}{!detail && !error && <div className="reader-loading"><Spinner label="读取原文…" /></div>}{detail && <>
+    {citation && <><SourceSnapshot citation={citation} />{returnTo && <ReturnToMessage onReturn={onClose} />}{!detail.chunks.some(c => c.id === citation.chunk_id && c.content_hash === citation.content_hash) && <p className="citation-warning">当前资料版本与引用快照不一致。以上保留的是回答生成时的证据。</p>}</>}
     {cues.length > 0 && <div className="media-cues" data-testid="media-cues">
       {cues.map((cue, index) => {
         const total = Math.floor(cue.start_ms / 1000)
@@ -991,7 +1019,7 @@ function SourceDialog({ sourceId, citation, chunkId, initialInsightId, anchorPhr
       : view === 'insights' ? <LibraryInsights sourceId={sourceId} insightId={focusedInsight} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'table' ? <div className="reader-content"><TableSheet cells={cells} /></div>
       : <div className="reader-content">{view === 'full' ? <div className="source-full-text">{detail.content}</div> : detail.chunks.map(chunk => <section className={`reader-chunk ${chunk.id === focusId ? 'highlighted' : ''}`} id={`reader-${chunk.id}`} key={chunk.id}><div className="chunk-label"><span>{chunk.page !== null ? `第 ${chunk.page} 页` : '文本资料'}</span><small>片段 {chunk.ordinal + 1}</small></div><p>{chunk.content}</p></section>)}</div>}
-  </>}{!detail && citation && <SourceSnapshot citation={citation} />}</div></Modal>
+  </>}{!detail && citation && <SourceSnapshot citation={citation} />}{!detail && returnTo && <ReturnToMessage onReturn={onClose} />}</div></Modal>
 }
 
 function NoteDialog({ notebookId, note, initial, initialTitle, kind, originMessageId, onClose, onSaved, onDelete }: { notebookId: string; note?: Note; initial?: string; initialTitle?: string; kind?: Note['kind']; originMessageId?: string; onClose: () => void; onSaved: () => Promise<void>; onDelete: (n: Note) => void }) {

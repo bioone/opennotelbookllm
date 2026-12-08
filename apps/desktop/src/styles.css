@@ -385,6 +385,10 @@ label > .optional { position: absolute; right: 0; top: 0; }
 .citation-context > div > span { margin-left: auto; font-size: 9px; color: #a2ba84; }
 .citation-context blockquote { font-size: 11px; color: #7f9865; line-height: 1.9; margin: 11px 0 0; white-space: pre-wrap; }
 .citation-warning { margin-top: 9px; color: #b69257; font-size: 9px; line-height: 1.75; }
+/* T20-A: the way back from evidence that was opened out of a conversation. */
+.evidence-return { display: flex; align-items: center; gap: 11px; margin-top: 10px; flex-wrap: wrap; }
+.evidence-return > button { flex-shrink: 0; }
+.evidence-return .form-hint { margin: 0; }
 .reader-toolbar, .note-editor-toolbar { display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #9aae82; padding: 16px 0 12px; flex-shrink: 0; }
 .segmented { display: inline-flex; background: #f0f5e8; padding: 3px; border: 1px solid #e6eedb; border-radius: 6px; gap: 2px; }
 .segmented > button { border-radius: 4px; padding: 4px 11px; color: #a2b889; font-size: 9px; }

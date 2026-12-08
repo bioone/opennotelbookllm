@@ -11,6 +11,7 @@ import { exerciseCancelledNoteRead, exerciseLibrarySearch, exerciseRankingChange
 import { exerciseLibraryIndex } from './ui-library-index.mjs'
 import { askEmbedding, askReply, exerciseAsk } from './ui-ask.mjs'
 import { exerciseLiveChat, uiLiveFixture } from './ui-streaming.mjs'
+import { citationReturnRespond, exerciseCitationReturn } from './ui-citation-return.mjs'
 
 const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
@@ -961,6 +962,12 @@ try {
     exerciseAsk(page, withCompactSidebar, value => { pausedAsk = value }))
   await step('Streams real model fragments in notebook and source chats, stops, reloads and cancels Ask', () =>
     exerciseLiveChat(page, withCompactSidebar, liveFixture, app, path.join(root, 'apps/desktop/electron/main.cjs')))
+  await step('T20-A: a citation opened from a long conversation returns to the same answer and keeps the unsent draft', async () => {
+    // A conversation, a model and two sources of its own keep this scenario
+    // independent of the notebooks the earlier steps left behind.
+    const citationReturnProvider = await mockProvider({ stream: citationReturnRespond })
+    try { await exerciseCitationReturn(page, app, citationReturnProvider.base_url) } finally { await citationReturnProvider.close() }
+  })
 
   await step('T09/T10: edits one report section, keeps the other, and shows the job in the task center', async () => {
     await page.getByRole('button', { name: /抗体设计 · 文献研究/ }).click()
