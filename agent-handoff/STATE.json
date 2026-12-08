@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-08",
-  "current_ticket": "T04-B",
-  "next_action": "首切片队列已清空：T23-A（干净用户环境安装/重启/卸载，47/47 通过、机器零残留）已验收，T21-A 与 T22-A 经决定暂缓、只交方案文档。三份只读审计（test-output/gap/T01-T08.md、T09-T16.md、T17-T24.md）的结论：evaluation_plan 里 E01–E24 全部为 not_run_as_release_gate，按 DoD 口径 24 个父任务达成 0 个，剩余约 126–247 人日。当前并行推进四条父任务尾巴：T01-B（收据契约字段并进 CI）、T11-B（真实检索适配器 + 外发策略）、T04-B（块级结构与阅读顺序）、T15-B（真实编码可行性定界，只出文档）。SQLite 版本为 v25。",
+  "current_ticket": "T07-B",
+  "next_action": "24 个父任务的首切片已全部验收。父任务尾巴已完成：T01-B（收据五个契约字段并真的进 CI）、T02-B/T02-C（四条通道的外发守卫 + 桌面开关）、T04-B（块级结构与阅读顺序，迁移 v26）、T06-B（长文按位置路由 + 预算自报为估算）、T11-B（真实联网检索，受外发策略约束）、T15-B（真实可播放成片：h264+aac+mov_text，时长取自旁白实测）、T17-B（金标 45 条）、T19-A、T20-A、T23-A、T24-A。全量门禁在 a6c71ac 上八步全绿（cargo 31 个二进制 204 项、integration 191、desktop 18、release 15 通过 2 跳过、UI 45 步）。三份只读审计（test-output/gap/）的结论未变：evaluation_plan 里 E01–E24 全部为 not_run_as_release_gate，按 DoD 口径 24 个父任务达成 0 个，剩余约 126–247 人日。当前并行四条：T07-B（检索架构：FTS5 与混合排序定义统一）、T08-C（论断 outcome 与 T04 页内框接通）、T15 S2（逐场编码）、T02 尾巴（模型发现/连接测试/抓网页三处出网点的可见性与可控性）。SQLite 版本 v26。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -283,6 +283,46 @@
       "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": ["T01-A", "T03-A"],
       "checks": ["scripts/verify-windows-install.mjs", "tests/install-verification.test.mjs", "tests/package-config.test.mjs", "release/t23a-acceptance/receipt.json"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T01-B",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T01-A"],
+      "checks": ["scripts/review-baseline.mjs", "tests/receipt-contract.test.mjs", "tests/source-manifest.test.mjs", ".github/workflows/desktop-build.yml"],
+      "evidence": "agent-handoff/verification/t01-baseline/receipt/receipt.json"
+    },
+    {
+      "id": "T04-B",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T04-A"],
+      "checks": ["crates/notebook-core/src/anchors.rs", "crates/notebook-core/src/store.rs", "crates/notebook-core/tests/doc_blocks.rs", "tests/doc-blocks.test.mjs", "tests/ui-doc-blocks.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T06-B",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T06-A"],
+      "checks": ["crates/notebook-core/src/context_plan.rs", "crates/notebook-core/src/notebook_chat.rs", "tests/context-routing.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T11-B",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T11-A"],
+      "checks": ["crates/notebook-core/src/providers.rs", "crates/notebook-core/src/research_candidates.rs", "crates/notebook-core/tests/research_live_search.rs", "crates/notebook-core/tests/real_search_contract.rs", "tests/research.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T15-B",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T15-A"],
+      "checks": ["crates/notebook-core/src/video.rs", "tests/video.test.mjs"],
       "evidence": "agent-handoff/STATE.json#runs"
     }
   ],
@@ -909,6 +949,60 @@
       "status": "passed",
       "assertion": "17 项通过、2 项跳过（需要真实安装器）。T24-A 的许可校验 3 项、T23-A 的打包配置 3 项与验收脚本 8 项现在跑在同一条 npm 脚本里；跳过的两项需要 ON_INSTALLER 指向真实候选包。",
       "evidence": "tests/package-config.test.mjs, tests/install-verification.test.mjs"
+    },
+    {
+      "ticket": "T01-B",
+      "command": "node --test tests/receipt-contract.test.mjs tests/source-manifest.test.mjs",
+      "platform": "win32-x64 node v26.13.1; commit 3f35d1c",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11 项通过。收据真的带上五个契约字段且每个值可独立复观测：snapshot 是 git-worktree-v1 摘要（commit + 工作树是否干净 + 脏项摘要 + 五份关键输入指纹），toolchain 版本被重读比对，real_provider 由注入子进程树的网络探针实测连接尝试并与 mock 分列；拿不到的一律 not_run 并带原因，不填看起来像真的值。CI 新增一步执行它并上传收据与原始 TAP。SOURCE-MANIFEST.sha256 的 42 项不匹配全部等于导入提交 834ef79 下的真实 blob（unexplained = 0），结论是清单过期而非文件被改动。",
+      "evidence": "agent-handoff/verification/t01-baseline/receipt/receipt.json"
+    },
+    {
+      "ticket": "T04-B",
+      "command": "cargo test --locked -p open-notebook-core --test doc_blocks；node --test tests/doc-blocks.test.mjs；node tests/ui-doc-blocks.mjs",
+      "platform": "win32-x64 cargo 1.100.1, node v26.13.1, Electron 45.6.1; commit f828cdd",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 集成 4 项、anchor 单测 14 项、node 1 项与 UI 1 项全部通过。双栏页按带切分而非半页切分，横跨栏沟的标题与摘要保持读序；块带页码、页内读序序号、kind、归一化坐标与所属栏。迁移 v26 并回填已有几何的来源，新导入与几何同事务重建，因此两者不会脱节。UI 真实断言：左右高亮位于 0.118 / 0.654，页面从 703px 缩放到 948px 后仍落在同一相对位置。四组反向验证各只打红对应用例；作者指出第三组 UI 端未红——渲染与 locator 同错时彼此自洽，所以坐标语义由 Rust 单测负责，这份分工已写进提交信息。",
+      "evidence": "tests/ui-doc-blocks.mjs"
+    },
+    {
+      "ticket": "T06-B",
+      "command": "cargo test --locked -p open-notebook-core --lib context_plan::；node --test tests/context-routing.test.mjs",
+      "platform": "win32-x64 cargo 1.100.1, node v26.13.1; commit 6be06bc",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "单测 11 项与 node 5 项全部通过。装不下的文档按位置路由而非截头：末页夹具（唯一答案在第 12 页）真的到达模型并拿到该页引用，coverage.mode = ranked_with_tail、tail_covered = true，trades 逐条列出被换出的 chunk 与换入的 chunk；装得下的文档 coverage.mode = complete。预算是字节估算这件事被显式暴露：encoding = utf8-bytes-estimate、estimated = true、estimate.exact = false、unit = utf8_bytes、tokens_assumed_per_byte = 1，request = evidence + history + fixed 可复算，margin 可复算，note 含「估算」；超预算的提问按同一口径拒绝。",
+      "evidence": "tests/context-routing.test.mjs"
+    },
+    {
+      "ticket": "T11-B",
+      "command": "cargo test --locked -p open-notebook-core --test research_live_search --test real_search_contract；node --test tests/research.test.mjs",
+      "platform": "win32-x64 cargo 1.100.1, node v26.13.1; commit 3d7201c",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 集成 3 项、离线单测 8 项、node 4 项、egress 回归 4 项全部通过。联网运行真的发起 HTTP 检索（MediaWiki 动作 API，默认 zh.wikipedia.org），请求在构造之前先过 egress：local_only 下返回类型化 egress_blocked、夹具收到 0 次请求且查询词未外发；显式 allow_remote 后恰好 1 次。带 recording 的回放路径行为不变并标 origin = replay。手工运行的真实契约测试返回 20 条候选且导言正文非空。作者两轮反向验证各只打红对应用例，第二轮的响应体里是夹具自己的正文，证明请求确实已经发出。",
+      "evidence": "crates/notebook-core/tests/real_search_contract.rs"
+    },
+    {
+      "ticket": "T15-B",
+      "command": "cargo test --locked -p open-notebook-core --lib video::；node --test tests/video.test.mjs",
+      "platform": "win32-x64 cargo 1.100.1, node v26.13.1, ffmpeg 9.1（PATH 上的 GPL 构建）; commit 005a777",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "单测 9 项与 node 7 项全部通过（node 侧必须先重建默认 target/debug 的核心，否则测到旧二进制——本轮实际发生过一次）。成片为 h264 1280x720 + aac + mov_text，整片解码 exit 0；容器、画面轨与字幕轨三种时长都等于两段旁白的实测之和（1.7 + 2.4 = 4.1 秒），字幕时间码由 ffmpeg 自己的 demuxer 读回后逐段一致。旧的 decodable 字段已删除，playable / decoder_verified 只在外部解码器真的报出两条轨时为真，另有 unverified 中间态不给字节也不声称可播。改一句台词会丢弃上一版 final.mp4，旧成片不会被当成新的。ffmpeg 不在 PATH 时 2 条用例打印原因后 skip 而不是通过。作者跑了三轮变异，第一轮暴露了它自己测试里的假绿：±100ms 容差正好卡在 4000/4100 边界，且混流时长由真音轨主导，画面轨写错也看不出来；已改成 ±50ms、单独断言画面轨时长、并加一条切点断言。",
+      "evidence": "tests/video.test.mjs"
+    },
+    {
+      "ticket": "T01-B..T15-B",
+      "command": "全量门禁（八步）：cargo build --locked -p open-notebook-core && cargo test --locked --workspace && npm run build:web && npm run typecheck && npm run test:integration && npm run test:desktop && npm run test:baseline && npm run test:release && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, npm 11.20.0, cargo 1.100.1, rustc 1.100.1, ffmpeg 9.1; commit a6c71ac（工作树干净）",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "八步全部退出码 0。cargo 31 个测试二进制共 204 项通过、0 失败、1 忽略；integration 191/191；desktop 18/18；baseline 11/11；release 17 项（15 通过、2 跳过）；UI 45 步全部 PASS、0 FAIL。相比 460f7bf 的七步门禁：cargo 163→204、integration 177→191、UI 44→45，门禁本身也从七步扩到八步（新增 test:baseline；test:release 并入 T23-A；test:integration 并入 T11-B/T04-B/T06-B；test:ui 并入 T04-B 的 UI 用例）。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-163405/"
     }
   ],
   "checkpoint": {
@@ -979,7 +1073,7 @@
       "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
       "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
     ],
-    "remaining": "T03 父任务尚未关闭：T03-C 卡面还要求「源间共享物理 blob 及其回收策略」，本次只实现了版本回收，跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。其余 QUEUE 父任务按票另做。首切片队列只剩 T23-A（干净 Windows 环境安装/重启/卸载）；T21-A 与 T22-A 经主事人决定暂缓，只交付方案文档（agent-handoff/design/）。24 个父任务的完整 DoD 均未关闭。另外两条已知开口：模型发现（GET {base}/models、ollama /api/tags）、连接测试与抓取公网网页仍不受外发策略约束；reclaim_versions 的三条存活检查是在 JSON 文本里做子串匹配，写入方改变 JSON 形状会静默失配且偏向删除。",
+    "remaining": "24 个父任务的完整 DoD 一个都没关（evaluation_plan 的 E01–E24 全部为 not_run_as_release_gate）。T03 仍缺「源间共享物理 blob 及其回收策略」——跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。T21-A 与 T22-A 经主事人决定暂缓，只交方案文档（agent-handoff/design/）。已明确的其余开口：T15 的画面只有纯色底加一行居中字幕（无版式、无溢出检查），且改一场仍整片重编（S2 在做）；T11 的端点是百科语料、只取导言、每次运行只发一次检索，相关性未评估；T06 的预算是 UTF-8 字节估算而非 tokenizer，靠自报消除误导；T04 的几何只覆盖 PDF 文本层，OCR 与 Office 没有也不可能有页内框；模型发现、连接测试与抓取公网网页三处出网点尚未纳入外发策略（在做）；reclaim_versions 的三条存活检查是在 JSON 文本里做子串匹配，写入方改变 JSON 形状会静默失配且偏向删除。",
     "resume_command": "node agent-handoff/checks/source-identity.mjs",
     "setup": "AGENT_START_HERE.md",
     "environment_notes": [
