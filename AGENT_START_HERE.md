@@ -80,4 +80,6 @@ npm run test:ui
 
 **改了 `crates/**` 之后，必须先 `cargo build --locked -p open-notebook-core` 再跑 node 测试。** 集成、桌面与 UI 测试默认加载 `target/debug/open-notebook-core.exe`（或用 `ON_CORE_BIN` 指定），它们**不会自己重建**。如果你像并行开发时那样把构建放进 `CARGO_TARGET_DIR`，那么 `target/debug` 里留的是旧二进制，node 测试会拿旧核心去跑并给出假绿或假红——本轮已经实际发生过一次。
 
+**新增迁移版本时，这 5 处硬写的 schema 版本断言必须同步更新**：`crates/notebook-core/tests/core.rs`、`insight_lifecycle.rs`、`source_identity.rs`，以及 `tests/library-index.test.mjs`、`tests/source-library.test.mjs`。它们断言的是「升级后库版本等于当前版本」，改迁移不改它们就会红（v16→v25 与 v25→v26 各撞过一次）。
+
 需要某项设计背景时，从 [24 项详细 backlog](agent-handoff/review/development_backlog.json)、[依赖图](agent-handoff/review/task_dependency_graph.json)、[验收指标](agent-handoff/review/evaluation_plan.json) 定位到对应任务。产品原意保存在 [原始委托](agent-handoff/review/original-brief.txt)，全量评审从 [执行摘要](agent-handoff/review/00_EXECUTIVE_SUMMARY.md) 进入。

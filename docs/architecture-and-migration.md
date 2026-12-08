@@ -227,7 +227,7 @@ Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分�
 | 学习卡片 | `/api/notebooks/:id/learning-decks`、`/api/learning-decks/:id`、卡片编辑、`/api/learning-cards/:id/revisions/:revision` | 熟练度与卡定义分开保存，改答案会产生新版本且旧版本仍可查 | 间隔重复算法或学习曲线 |
 | 播客播放插话 | `/api/notebooks/:id/podcasts/:episode_id/playback` 及其 interrupt / resume 路由 | 固定时间点插话后返回一条必须包含当前台词证据摘录的回答，恢复后位置不漂移；事件序列 `interrupt`、`answer`、`resume` 持久保存 | 真实音频播放器的流式打断，或对任意音频的通用实现 |
 
-**T15-A 的“视频”不是真视频。** [`video.rs`](../crates/notebook-core/src/video.rs) 手工拼装了一个具备 `ftyp` / `moov` / `mdat` 外形的容器，`moov` 里只有一个 `mvhd` 时间轴，`mdat` 装的是幻灯片文本与旁白拼成的文本样本，另外附一个自定义 `vttc` 盒装字幕。**没有画面轨，也没有音轨，任何真实播放器都放不了它。** `package` 接口返回的 `decodable: true` 来自该模块自己的 `decode_package`，它检查的是盒子结构、时长与字幕是否对应，不是解码器验证。应用内也只显示片段与成片哈希，不提供播放。片段哈希复用和“替换一场只重建一场”这两件事是真实的。
+**T15-A 的“视频”曾经不是真视频，T15-B 之后是了。** T15-A 手工拼装了一个具备 `ftyp` / `moov` / `mdat` 外形的容器，`moov` 里只有一个 `mvhd` 时间轴，`mdat` 装的是幻灯片文本与旁白拼成的文本样本，另外附一个自定义 `vttc` 盒装字幕——实测交给真解码器是**零视频流、零音频流、`duration=N/A`**，而它当时的 `package` 接口靠自家 `decode_package` 返回 `decodable: true`，属于自证。T15-B 把它换成真编码：[`video.rs`](../crates/notebook-core/src/video.rs) 现在产出 h264 画面轨 + aac 音轨 + `mov_text` 字幕轨，时长取自旁白的**真实音频**（1.7 s + 2.4 s → 4.1 s，容器、画面轨与字幕轨三种时长一致），并且只有在**外部解码器**真的报出这两条轨时 `playable` / `decoder_verified` 才为真；旧的 `decodable` 字段已删除。编码器不随包分发——调用配置路径或 PATH 上的 ffmpeg，缺失时请求仍然成功、分镜完整、并给出 `encoder_missing`，不发布半成品。仍薄的部分：画面只有纯色底加一行居中字幕（无版式、无溢出检查），改一场仍整片重编。
 
 **T11-A 没有真实搜索。** [`research_candidates.rs`](../crates/notebook-core/src/research_candidates.rs) 不发起任何网络请求：它校验录制编号、查询条数与结果数上限，把录制里的地址规范化、去重、按 `mode` 与 `budget` 截断，然后写候选行。批准并已经读过的候选才用录制到的正文走普通网页资料入库。所以“候选数 3、批准数 1、来源数 1”说明的是审阅流程，不是检索能力。
 
