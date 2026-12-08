@@ -970,7 +970,7 @@ try {
     try { await exerciseCitationReturn(page, app, citationReturnProvider.base_url) } finally { await citationReturnProvider.close() }
   })
 
-  await step('T22-A: the egress policy control reads, writes and explains the policy, and a refusal offers the way out', async () => {
+  await step('T02-C: the egress policy control reads, writes and explains the policy, and a refusal offers the way out', async () => {
     // Its own counting service, notebook and provider keep this independent of
     // the models and conversations the earlier steps left behind. A null base
     // means this host exposed no reachable non-loopback address.

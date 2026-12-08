@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-08",
-  "current_ticket": "T19-A",
-  "next_action": "T18-A 已验收，全量门禁在 24230e5 上七步全绿（cargo 152 项、integration 160 项、desktop 18 项、UI 42 步）。下一张按队列为 T19-A（检索性能基线）。SQLite 版本为 v25。",
+  "current_ticket": "T23-A",
+  "next_action": "T19-A、T20-A、T24-A，以及随后补上的 T02-B/T02-C（外发守卫与桌面开关）、T17-B（金标扩容）均已验收。全量门禁在 460f7bf 上八步全绿（cargo 28 个测试二进制共 163 项、integration 177 项、desktop 18 项、release 3 项、UI 44 步）。首切片队列只剩 T23-A（干净环境安装/重启/卸载）；T21-A 与 T22-A 经决定暂缓，方案文档在 agent-handoff/design/。SQLite 版本为 v25。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -227,6 +227,54 @@
       "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": ["T13-A", "T15-A"],
       "checks": ["crates/notebook-core/src/podcast_playback.rs", "tests/podcast-playback.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T02-B",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T02-A"],
+      "checks": ["crates/notebook-core/src/egress.rs", "crates/notebook-core/src/providers.rs", "crates/notebook-core/tests/egress_policy.rs", "tests/egress-guard.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T02-C",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T02-B"],
+      "checks": ["apps/desktop/src/egress-policy.tsx", "tests/ui-egress-policy.mjs", "tests/ui-smoke.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T17-B",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T17-A"],
+      "checks": ["tests/eval/claims-zh-v1.json", "tests/eval/gold-scale.test.mjs", "tests/eval/rule_checklist.mjs", ".github/workflows/desktop-build.yml"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T19-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": [],
+      "checks": ["crates/notebook-core/src/retrieval_perf.rs", "crates/notebook-core/tests/retrieval_perf.rs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T20-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T08-B"],
+      "checks": ["apps/desktop/src/evidence-return.ts", "tests/ui-citation-return.mjs", "tests/ui-smoke.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T24-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": [],
+      "checks": ["scripts/verify-bundled-licenses.mjs", "tests/bundle-licenses.test.mjs", ".github/workflows/desktop-build.yml"],
       "evidence": "agent-handoff/STATE.json#runs"
     }
   ],
@@ -763,6 +811,78 @@
       "status": "passed",
       "assertion": "42 个 UI 步骤全部 PASS、0 FAIL（T07-A 时为 41 步）。",
       "evidence": "E:/electron/notebook/test-output/gate-20261208-140534/test-ui.log"
+    },
+    {
+      "ticket": "T24-A",
+      "command": "node --test tests/bundle-licenses.test.mjs",
+      "platform": "win32-x64 node v26.13.1; commit 2dc1e3d",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5 项通过、1 项跳过（本机没有 release/win-unpacked）。校验器对 tesseract.js 检查版本（对 package-lock.json）、许可文件位置（对 scripts/builder-config.cjs 的 extraResources）与 SHA-256（对仓库内同源文件）；删掉许可文件、篡改字节、包内版本与锁文件不符分别以退出码 1 失败，无解包目录时以退出码 2 报 not_run 而不是通过。收据里每条期望值都带 source/source_kind，从打包配置推断而非从产物观测的值标 verified_against_artifact=false。",
+      "evidence": "test-output/gate-20261208-145703/test-release.log"
+    },
+    {
+      "ticket": "T19-A",
+      "command": "cargo test --locked -p open-notebook-core --test retrieval_perf",
+      "platform": "win32-x64 cargo 1.100.1, node v26.13.1; commit 55a896e",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "4 项通过。1000 chunks 夹具（digest eb414561…d486）下记录候选数 1000、读取行数 1000，以及 connect/read/rank/plan/render 分段；冷暖各 5 个原始样本，min/p50/p90/p95/max/mean 由测试独立重算后比对。日志不含查询与原文这一点用 1002 个 needle 扫描为 0 来断言，另有字符串路径白名单与长度上限两道防线。读连接只读且 query_only，主库、WAL 与行数在测量前后不变。单机空载 debug 下整次检索 p50≈274 ms，其中 BM25 排序约 97%。",
+      "evidence": "crates/notebook-core/tests/retrieval_perf.rs"
+    },
+    {
+      "ticket": "T20-A",
+      "command": "node tests/ui-citation-return.mjs 与 npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, Electron 45.6.1; commit 6e38c73",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "44 个 UI 步骤全部 PASS、0 FAIL。长会话里把第二条回答摆到可视区 24px、写下未发送草稿、点它的第二项引文、弹出期间把窗口压到 1000px，点「返回原消息」后回答回到 24±1px、第二项引文仍在视野、光标回到提问框；普通关闭同样恢复；从资料栏（非会话）打开同一份资料没有该入口，关闭后位置与草稿一字不动。作者的反向验证只让光标断言变红——提问框在该流程中从未卸载，所以被证明的是位置重锚加光标归位，不是「草稿被找回」。",
+      "evidence": "tests/ui-citation-return.mjs"
+    },
+    {
+      "ticket": "T02-B",
+      "command": "node --test tests/egress-guard.test.mjs 与 cargo test --locked -p open-notebook-core --test egress_policy",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1; commit cf99bc4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Node 4 项与 Rust 4 项全部通过。local_only 下对话、向量与语音合成向远程目的地发出的请求数为 0，返回类型化拒绝（HTTP 400、code=egress_blocked、消息点名通道），且不落消息、不发布来源、不产生 mp3；显式 allow_remote 后恰好 1 次；回环地址在 local_only 下免允许；未知策略值 fail-closed。作者两轮反向验证（删掉三个调用点、关掉判定）各只打红对应用例。回归：T02-A 的转写守卫 2/2 仍绿。",
+      "evidence": "tests/egress-guard.test.mjs, crates/notebook-core/tests/egress_policy.rs"
+    },
+    {
+      "ticket": "T02-C",
+      "command": "node tests/ui-egress-policy.mjs 与 npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, Electron 45.6.1; commit 5a94e88",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "端到端而非只测面板：local_only 下向远程 base 提问被拒、计数服务命中 0 次、出现可操作提示；在界面上切到 allow_remote 后同一问题真的发出并返回、计数服务恰好命中 1 次（endToEnd=true）；切回后恢复拒绝。五轮变异各只打红预期断言，其中只删掉 App.tsx 的接线也会变红，证明被断言的是接线而不是组件存在。此前这个设置没有任何渲染层读写路径，默认 local_only 会让远程连接的对话、向量与 TTS 一律被拒且应用内无处可改。",
+      "evidence": "tests/ui-egress-policy.mjs"
+    },
+    {
+      "ticket": "T17-B",
+      "command": "node --test tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs",
+      "platform": "win32-x64 node v26.13.1 与 v24.21.0; commit ecab939",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "17 项通过。金标 45 条（支持、相反、信息不足各 15）、34 类推理、13 个学科，最大 3-gram 相似度 0.388；schema 带数据驱动下限（至少 30 条、每类至少 10、推理类型至少 20、单类型至多 6）；确定性基线提交 44/45（accuracy 0.978），故意错引提交 6/45 且 10 条数值陷阱全部记 wrong_condition；全量标签轮换 45 条全错、对角线为 0。人工盲评 0 人：报告里的 kappa 0.967 是机器遍间一致率且含规则调参，不等于标注正确。",
+      "evidence": "tests/eval/gold-scale.test.mjs"
+    },
+    {
+      "ticket": "review",
+      "command": "cargo test --locked -p open-notebook-core --test artifact_evidence_reclaim 与 cargo test --locked -p open-notebook-core --test source_identity",
+      "platform": "win32-x64 cargo 1.100.1; commit 7cc7b04",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "3 项新用例与 6 项 T03-C 回归全部通过。reclaim_versions 的存活检查漏了 artifact_evidence.source_version_id，只被作品证据点名的非当前版本会被回收；修复前该用例红（removed=2 而非 1），加一子句后绿，撤掉再红。今天没有任何代码解析作品的该字段，所以这是尚未触发的潜在缺陷，不是用户可见的数据丢失。另记录一处结构性问题：其余三条检查是在 JSON 文本里做子串匹配，写入方改变 JSON 形状会静默失配，且失效方向偏向删除。",
+      "evidence": "crates/notebook-core/tests/artifact_evidence_reclaim.rs"
+    },
+    {
+      "ticket": "T19-A..T24-A",
+      "command": "全量门禁（八步）：cargo build --locked -p open-notebook-core && cargo test --locked --workspace && npm run build:web && npm run typecheck && npm run test:integration && npm run test:desktop && npm run test:release && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, npm 11.20.0, cargo 1.100.1, rustc 1.100.1; commit 460f7bf（工作树干净）",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "八步全部退出码 0。cargo 28 个测试二进制共 163 项通过、0 失败；integration 177/177；desktop 18/18；release 3 项（含「删掉许可文件必须失败」）；UI 44 步全部 PASS、0 FAIL；typecheck 无输出；build:web 成功。此前七步版门禁在 T09-A 到 T18-A 期间漏跑 desktop，拓出一处桌面白名单缺失（提交 24230e5）；这一次八步是自 T07-A 以来最完整的一次记录。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-145703/"
     }
   ],
   "checkpoint": {
@@ -833,7 +953,7 @@
       "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
       "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
     ],
-    "remaining": "T03 父任务尚未关闭：T03-C 卡面还要求「源间共享物理 blob 及其回收策略」，本次只实现了版本回收，跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。其余 QUEUE 父任务按票另做。首切片队列已推进到 T19-A（检索性能基线），其后剩 T20-A、T21-A、T22-A、T23-A、T24-A；24 个父任务的完整 DoD 均未关闭。",
+    "remaining": "T03 父任务尚未关闭：T03-C 卡面还要求「源间共享物理 blob 及其回收策略」，本次只实现了版本回收，跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。其余 QUEUE 父任务按票另做。首切片队列只剩 T23-A（干净 Windows 环境安装/重启/卸载）；T21-A 与 T22-A 经主事人决定暂缓，只交付方案文档（agent-handoff/design/）。24 个父任务的完整 DoD 均未关闭。另外两条已知开口：模型发现（GET {base}/models、ollama /api/tags）、连接测试与抓取公网网页仍不受外发策略约束；reclaim_versions 的三条存活检查是在 JSON 文本里做子串匹配，写入方改变 JSON 形状会静默失配且偏向删除。",
     "resume_command": "node agent-handoff/checks/source-identity.mjs",
     "setup": "AGENT_START_HERE.md",
     "environment_notes": [
@@ -871,7 +991,7 @@
       "插入与网页刷新都会 record_version；同一来源同一内容重复记录复用同一行，不会让历史无限增长。",
       "引用新增 version_id，指向本次回答所依据的解析；resolve 在当前原文不再匹配时仍可按 version_id 精确读回旧版本（open_version / version_chunk，含原页码与原片段）。",
       "新增 GET /api/source-versions/{id} 与对应白名单。",
-      "reclaim_versions 只删除既非当前、也未被 messages/note_origins/source_chat_turns 任一引用点名的版本；引用即使指向已回收版本也仍保留自己的摘录，因此回收不会丢失可读证据。",
+      "reclaim_versions 只删除既非当前、也未被任何引用点名的版本（当时检查 messages/note_origins/source_chat_turns；其后 T16-A 加入 learning_cards 与 learning_card_revisions，提交 7cc7b04 再补上 artifact_evidence）；引用即使指向已回收版本也仍保留自己的摘录，因此回收不会丢失可读证据。",
       "单本 JSON 导出时剥离 version_id：版本 ID 属于本工作区，bundle 在别处读取无意义，引用保留摘录。"
     ],
     "review_fixes": [

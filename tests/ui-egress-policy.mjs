@@ -1,4 +1,4 @@
-// T22-A (UI). The egress policy was enforced on four channels from cf99bc4 on,
+// T02-C (UI). The egress policy was enforced on four channels from cf99bc4 on,
 // but the renderer never read or wrote it: policy.cjs had allowed GET/PATCH
 // /api/egress-policy since T02-A and no screen exposed it, so a remote provider
 // was refused with no way out. This scenario covers the way out: the panel
@@ -17,9 +17,9 @@ import { createRequire } from 'node:module'
 import { binary, root } from './fixtures.mjs'
 
 const require = createRequire(import.meta.url)
-export const egressPolicyBook = 'T22-A 外发策略'
-export const egressPolicySource = 'T22-A 资料'
-export const egressPolicyProvider = { name: 'T22-A 远程连接', model: 'fixture-t22a-chat' }
+export const egressPolicyBook = 'T02-C 外发策略'
+export const egressPolicySource = 'T02-C 资料'
+export const egressPolicyProvider = { name: 'T02-C 远程连接', model: 'fixture-t02c-chat' }
 export const egressPolicyQuestion = 'T22A-QUESTION 亲和力怎么核对？'
 export const egressPolicyAnswer = 'T22A-ANSWER 资料记录亲和力需要 BLI 或 SPR 实验测定，结构预测不能替代结合实验。[1]'
 // TEST-NET-1 is never routed. A request that reaches it therefore cannot come
@@ -216,7 +216,7 @@ async function main() {
     await page.getByRole('button', { name: '创建第一本笔记本' }).waitFor({ timeout: 20_000 })
     const result = await exerciseEgressPolicy(page, service, remoteBase ?? unreachableRemote)
     assert.deepEqual(errors, [], 'the application must render without runtime errors')
-    console.log('PASS T22-A egress policy control reads, writes and explains the policy, and a refusal offers the way out', JSON.stringify(result))
+    console.log('PASS T02-C egress policy control reads, writes and explains the policy, and a refusal offers the way out', JSON.stringify(result))
   } finally {
     await app?.close().catch(() => {})
     await service.close()
