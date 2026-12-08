@@ -1,22 +1,95 @@
 //! Record-level library search. Independent of the notebook chat selection and its chunk limits.
+//!
+//! # Three paths, one hybrid definition
+//!
+//! * `text` ranks with BM25 over the scoped candidates.
+//! * `vector` ranks with exact cosine over the scoped indexed rows, keeping its
+//!   documented 0.2 similarity floor.
+//! * `hybrid` is the *notebook chat's* fusion, not a second algorithm:
+//!   `retrieval::bm25` over the same candidates the text path reads,
+//!   `retrieval::cosine` over the scoped indexed rows, and `retrieval::fuse`
+//!   (reciprocal rank fusion, one shared constant, the top
+//!   [`retrieval::RRF_DEPTH`] of each list) over the two. The chat reaches the
+//!   same three functions in `api::rank_chunks`, and
+//!   `tests/search_hybrid_contract.rs` recomputes the fused order from those
+//!   public pieces and compares it with this endpoint's response hit by hit.
+//!
+//! Deliberate differences, all of them visible in the receipt:
+//!
+//! * The chat truncates the fused list to the requested limit; here the fused
+//!   list is kept whole and the *records* are paged, so `total_count` and
+//!   `offset` stay meaningful for a grouped result. The fused order is the same.
+//! * A text fallback ranks the whole sparse list, exactly like `text` mode, so a
+//!   missing index can never silently shorten a page.
+//! * `mode` alone cannot say which request asked for the ranking and whether a
+//!   fallback happened, which is what `explain: true` adds: the receipt names
+//!   the requested path, the ranking that ran, the fallback reason, the rows
+//!   read and where the time went.
+//!
+//! # What is read
+//!
+//! Both the candidate text and the vectors are read *in scope*: the notebook
+//! (and, where given, the source or record) filter is part of the statement, so
+//! an out-of-scope row is never read back and then discarded.
+//! `store::scoped_vectors` is the vector-path counterpart of
+//! `store::scoped_chunks_sql`, and the receipt reports the engine's own
+//! `vm_steps` next to our row counts, so the row counts are checkable rather
+//! than merely asserted.
 use crate::{ApiError, AppState, Result, providers, record_index, required, retrieval, store};
 use record_index::{Kind, SOURCE_SCOPE};
 use retrieval::Chunk;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, StatementStatus, params};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::time::Instant;
 
 const MAX_NOTEBOOKS: usize = 50;
 const NO_INDEX: &str = "text_fallback_no_index";
 const DIMENSION_MISMATCH: &str = "text_fallback_index_dimension_mismatch";
+const NO_EMBEDDING_MODEL: &str = "text_fallback_no_embedding_model";
+const EMBEDDING_ERROR: &str = "text_fallback_embedding_error";
+/// The short name of the same four reasons, for the receipt. `mode` says what
+/// ranked; `fallback` says why the dense half was not used.
+fn fallback_reason(mode: &'static str) -> Option<&'static str> {
+    match mode {
+        NO_EMBEDDING_MODEL => Some("no_embedding_model"),
+        NO_INDEX => Some("no_index"),
+        EMBEDDING_ERROR => Some("embedding_error"),
+        DIMENSION_MISMATCH => Some("index_dimension_mismatch"),
+        _ => None,
+    }
+}
+/// The mode names a request may report. `hybrid` is the chat-defined fusion.
+const TEXT: &str = "text";
+const VECTOR: &str = "vector";
+const HYBRID: &str = "hybrid";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Requested {
+    Text,
+    Vector,
+    Hybrid,
+}
+
+impl Requested {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Text => TEXT,
+            Self::Vector => VECTOR,
+            Self::Hybrid => HYBRID,
+        }
+    }
+}
 
 struct Options {
     notebooks: BTreeSet<String>,
     kinds: HashSet<Kind>,
-    vector: bool,
+    requested: Requested,
+    explain: bool,
     offset: usize,
     limit: usize,
 }
+
 impl Options {
     fn parse(body: &Value) -> Result<Self> {
         let fields = body
@@ -25,11 +98,18 @@ impl Options {
         if fields.keys().any(|key| {
             !matches!(
                 key.as_str(),
-                "query" | "notebook_id" | "notebook_ids" | "mode" | "kinds" | "limit" | "offset"
+                "query"
+                    | "notebook_id"
+                    | "notebook_ids"
+                    | "mode"
+                    | "kinds"
+                    | "limit"
+                    | "offset"
+                    | "explain"
             )
         }) {
             return Err(ApiError::validation(
-                "全库搜索仅接受 query、notebook_id、notebook_ids、mode、kinds、limit 和 offset",
+                "全库搜索仅接受 query、notebook_id、notebook_ids、mode、kinds、limit、offset 和 explain",
             ));
         }
         let mut notebooks = BTreeSet::new();
@@ -40,14 +120,28 @@ impl Options {
         if notebooks.len() > MAX_NOTEBOOKS {
             return Err(ApiError::validation("最多可搜索 50 本选定的笔记本"));
         }
-        let vector = match body.get("mode") {
-            None => false,
+        let requested = match body.get("mode") {
+            None => Requested::Text,
             Some(value) => match value.as_str() {
-                Some("text") => false,
-                Some("vector") => true,
-                _ => return Err(ApiError::validation("全库检索模式必须是 text 或 vector")),
+                Some(TEXT) => Requested::Text,
+                Some(VECTOR) => Requested::Vector,
+                Some(HYBRID) => Requested::Hybrid,
+                _ => {
+                    return Err(ApiError::validation(
+                        "全库检索模式必须是 text、vector 或 hybrid",
+                    ));
+                }
             },
         };
+        let explain = body
+            .get("explain")
+            .map(|value| {
+                value
+                    .as_bool()
+                    .ok_or_else(|| ApiError::validation("explain 必须是布尔值"))
+            })
+            .transpose()?
+            .unwrap_or(false);
         let kinds = if let Some(value) = body.get("kinds") {
             value
                 .as_array()
@@ -67,7 +161,8 @@ impl Options {
         Ok(Self {
             notebooks,
             kinds,
-            vector,
+            requested,
+            explain,
             limit: number(body, "limit", 20, 1..=50)?,
             offset: number(body, "offset", 0, 0..=u32::MAX)?,
         })
@@ -136,14 +231,64 @@ fn notebook_id(value: &Value) -> Result<String> {
         .ok_or_else(|| ApiError::validation("笔记本 ID 格式无效"))
 }
 
+/// What one search read, in the terms the receipt reports.
+#[derive(Clone, Copy, Default)]
+struct Counts {
+    /// Candidate chunk rows materialized from `chunks`.
+    chunks: usize,
+    /// Candidate rows materialized from `notes`.
+    notes: usize,
+    /// Candidate rows materialized from `source_insights`.
+    insights: usize,
+    /// Embedding rows read from `embeddings` / `record_embeddings`.
+    vectors: usize,
+    sql_vm_steps: i64,
+    sql_statement_runs: i64,
+}
+
+impl Counts {
+    fn read_total(&self) -> usize {
+        self.chunks + self.notes + self.insights + self.vectors
+    }
+}
+
+/// SQLite's own counters for one prepared statement, read before and after a
+/// statement runs. The receipt reports them next to our row counts, so the
+/// counts can be checked against the engine instead of only against our loops.
+#[derive(Clone, Copy, Default)]
+struct SqlCounters {
+    vm_steps: i64,
+    statement_runs: i64,
+}
+
+impl SqlCounters {
+    fn before(statement: &rusqlite::Statement<'_>) -> Self {
+        Self {
+            vm_steps: i64::from(statement.get_status(StatementStatus::VmStep)),
+            statement_runs: i64::from(statement.get_status(StatementStatus::Run)),
+        }
+    }
+
+    fn add_to(self, statement: &rusqlite::Statement<'_>, counts: &mut Counts) {
+        counts.sql_vm_steps +=
+            i64::from(statement.get_status(StatementStatus::VmStep)) - self.vm_steps;
+        counts.sql_statement_runs +=
+            i64::from(statement.get_status(StatementStatus::Run)) - self.statement_runs;
+    }
+}
+
 #[derive(Default)]
 struct Candidates {
     chunks: Vec<Chunk>,
     notebook_by_note: HashMap<String, String>,
     source_by_insight: HashMap<String, (String, String)>,
+    counts: Counts,
 }
 
 impl Candidates {
+    /// The scoped text candidates: exactly what `text` mode ranks, and the sparse
+    /// half of the fusion. The source filter is in the statement, so selecting one
+    /// source reads only that source's chunks.
     fn load(db: &Connection, options: &Options, selection: Option<&str>) -> Result<Self> {
         let mut candidates = Self::default();
         if options.kinds.contains(&Kind::Source) {
@@ -151,21 +296,32 @@ impl Candidates {
                 "{} WHERE s.status='ready' AND {SOURCE_SCOPE}",
                 store::CHUNK_SELECT
             ))?;
-            candidates.chunks = stmt
-                .query_map([&selection], store::chunk_row)?
-                .collect::<rusqlite::Result<_>>()?;
+            let before = SqlCounters::before(&stmt);
+            {
+                let mut rows = stmt.query([&selection])?;
+                while let Some(row) = rows.next()? {
+                    candidates.chunks.push(store::chunk_row(row)?);
+                }
+            }
+            candidates.counts.chunks = candidates.chunks.len();
+            before.add_to(&stmt, &mut candidates.counts);
         }
         if options.kinds.contains(&Kind::Note) {
             let mut stmt = db.prepare(
                 "SELECT id,notebook_id,title,content FROM notes
                 WHERE ?1 IS NULL OR notebook_id IN (SELECT value FROM json_each(?1))",
             )?;
-            let mut rows = stmt.query([&selection])?;
-            while let Some(row) = rows.next()? {
-                let id: String = row.get(0)?;
-                candidates.append(Kind::Note, &id, row.get(2)?, row.get(3)?);
-                candidates.notebook_by_note.insert(id, row.get(1)?);
+            let before = SqlCounters::before(&stmt);
+            {
+                let mut rows = stmt.query([&selection])?;
+                while let Some(row) = rows.next()? {
+                    let id: String = row.get(0)?;
+                    candidates.append(Kind::Note, &id, row.get(2)?, row.get(3)?);
+                    candidates.notebook_by_note.insert(id, row.get(1)?);
+                    candidates.counts.notes += 1;
+                }
             }
+            before.add_to(&stmt, &mut candidates.counts);
         }
         if options.kinds.contains(&Kind::Insight) {
             let mut stmt = db.prepare(&format!(
@@ -173,14 +329,19 @@ impl Candidates {
                 FROM source_insights i JOIN sources s ON s.id=i.source_id
                 WHERE s.status='ready' AND {SOURCE_SCOPE}"
             ))?;
-            let mut rows = stmt.query([&selection])?;
-            while let Some(row) = rows.next()? {
-                let id: String = row.get(0)?;
-                candidates.append(Kind::Insight, &id, row.get(1)?, row.get(2)?);
-                candidates
-                    .source_by_insight
-                    .insert(id, (row.get(3)?, row.get(4)?));
+            let before = SqlCounters::before(&stmt);
+            {
+                let mut rows = stmt.query([&selection])?;
+                while let Some(row) = rows.next()? {
+                    let id: String = row.get(0)?;
+                    candidates.append(Kind::Insight, &id, row.get(1)?, row.get(2)?);
+                    candidates
+                        .source_by_insight
+                        .insert(id, (row.get(3)?, row.get(4)?));
+                    candidates.counts.insights += 1;
+                }
             }
+            before.add_to(&stmt, &mut candidates.counts);
         }
         Ok(candidates)
     }
@@ -193,7 +354,7 @@ impl Candidates {
             .extend(record_index::passages(kind, id, &title, content));
     }
 
-    fn page(&self, ranked: Vec<Chunk>, options: &Options, mode: &str) -> Value {
+    fn page(&self, ranked: Vec<Chunk>, options: &Options, mode: &str) -> Page {
         let mut seen = HashSet::new();
         let mut grouped = Vec::new();
         // Input is already in descending relevance order, so the first passage is best.
@@ -235,25 +396,38 @@ impl Candidates {
             hit
         }).collect::<Vec<_>>();
         let end = options.offset.saturating_add(results.len());
-        json!({"results":results,"mode":mode,"total_count":total,"next_offset":(end < total).then_some(end)})
+        Page {
+            returned: results.len(),
+            total,
+            value: json!({"results":results,"mode":mode,"total_count":total,"next_offset":(end < total).then_some(end)}),
+        }
     }
 }
 
-enum Ranking {
-    Text(&'static str),
-    Vector {
+/// One page of grouped records, plus the counts a receipt reports.
+struct Page {
+    value: Value,
+    total: usize,
+    returned: usize,
+}
+
+/// The dense half of a dense request: an embedded query and the fingerprint it
+/// belongs to, or the reason the library fell back to text.
+enum Dense {
+    Query {
         fingerprint: String,
         query: Vec<f64>,
     },
+    Text(&'static str),
 }
 
-async fn vector_ranking(state: &AppState, options: &Options, query: &str) -> Result<Ranking> {
+/// The query vector one search runs with. Resolved before the workspace is
+/// locked, because embedding is a network call and must not hold the connection.
+async fn dense_query(state: &AppState, options: &Options, query: &str) -> Result<Dense> {
     let provider = match providers::snapshot(state, None).await {
         Ok(provider) if crate::jobs::check_embedding_model(&provider).is_ok() => provider,
-        Ok(_) => return Ok(Ranking::Text("text_fallback_no_embedding_model")),
-        Err(error) if error.code == "validation" => {
-            return Ok(Ranking::Text("text_fallback_no_embedding_model"));
-        }
+        Ok(_) => return Ok(Dense::Text(NO_EMBEDDING_MODEL)),
+        Err(error) if error.code == "validation" => return Ok(Dense::Text(NO_EMBEDDING_MODEL)),
         Err(error) => return Err(error),
     };
     let fingerprint = providers::fingerprint(&provider);
@@ -272,17 +446,17 @@ async fn vector_ranking(state: &AppState, options: &Options, query: &str) -> Res
         })
         .await?;
     if !has_index {
-        return Ok(Ranking::Text(NO_INDEX));
+        return Ok(Dense::Text(NO_INDEX));
     }
     match providers::embed(state, &provider, &[query.to_owned()]).await {
-        Ok(vectors) => Ok(Ranking::Vector {
+        Ok(vectors) => Ok(Dense::Query {
             fingerprint,
             query: vectors
                 .into_iter()
                 .next()
                 .ok_or_else(|| ApiError::provider("模型未返回检索向量"))?,
         }),
-        Err(_) => Ok(Ranking::Text("text_fallback_embedding_error")),
+        Err(_) => Ok(Dense::Text(EMBEDDING_ERROR)),
     }
 }
 
@@ -304,13 +478,19 @@ pub(crate) fn has_vectors(
     Ok(false)
 }
 
+/// The scoped, exact vector candidates of the `vector` page: these rows carry
+/// their text, because a vector hit has no candidate list behind it.
+///
+/// The second value is the text-fallback reason when the vectors cannot be used
+/// at all. A partially read row set survives that path, so a receipt can still
+/// say how far the read got.
 fn vector_candidates(
     db: &Connection,
     options: &Options,
     selection: Option<&str>,
     fingerprint: &str,
     query: &[f64],
-) -> Result<std::result::Result<Candidates, &'static str>> {
+) -> Result<(Candidates, Option<&'static str>)> {
     let mut indexed = false;
     let mut candidates = Candidates::default();
     for kind in Kind::ALL
@@ -329,58 +509,181 @@ fn vector_candidates(
             }
         };
         let mut stmt = db.prepare(&format!("SELECT {projection} {}", kind.indexed_from()))?;
-        let mut rows = stmt.query(params![selection, fingerprint])?;
-        while let Some(row) = rows.next()? {
-            indexed = true;
-            let raw: String = row.get(9)?;
-            let dimensions: i64 = row.get(10)?;
-            let Ok(vector) = retrieval::decode_vector(&raw) else {
-                return Ok(Err(DIMENSION_MISMATCH));
-            };
-            if vector.len() != query.len() || dimensions != vector.len() as i64 {
-                return Ok(Err(DIMENSION_MISMATCH));
+        let before = SqlCounters::before(&stmt);
+        let mut mismatch = false;
+        {
+            let mut rows = stmt.query(params![selection, fingerprint])?;
+            while let Some(row) = rows.next()? {
+                indexed = true;
+                candidates.counts.vectors += 1;
+                let raw: String = row.get(9)?;
+                let dimensions: i64 = row.get(10)?;
+                let Ok(vector) = retrieval::decode_vector(&raw) else {
+                    mismatch = true;
+                    break;
+                };
+                if vector.len() != query.len() || dimensions != vector.len() as i64 {
+                    mismatch = true;
+                    break;
+                }
+                let Some(score) = retrieval::cosine(&vector, query).filter(|score| *score >= 0.2)
+                else {
+                    continue;
+                };
+                let mut chunk = if kind == Kind::Source {
+                    store::chunk_row(row)?
+                } else {
+                    let id: String = row.get(0)?;
+                    match kind {
+                        Kind::Note => {
+                            candidates.notebook_by_note.insert(id.clone(), row.get(4)?);
+                        }
+                        Kind::Insight => {
+                            candidates
+                                .source_by_insight
+                                .insert(id.clone(), (row.get(4)?, row.get(5)?));
+                        }
+                        Kind::Source => unreachable!(),
+                    }
+                    let ordinal = row.get(3)?;
+                    Chunk {
+                        id: record_index::passage_id(kind, &id, ordinal),
+                        source_id: id,
+                        source_title: row.get(1)?,
+                        content: row.get(2)?,
+                        ordinal,
+                        page: None,
+                        start_char: 0,
+                        end_char: 0,
+                        content_hash: row.get(8)?,
+                        score: None,
+                    }
+                };
+                chunk.score = Some(score);
+                candidates.chunks.push(chunk);
             }
-            let Some(score) = retrieval::cosine(&vector, query).filter(|score| *score >= 0.2)
-            else {
-                continue;
-            };
-            let mut chunk = if kind == Kind::Source {
-                store::chunk_row(row)?
-            } else {
-                let id: String = row.get(0)?;
-                match kind {
-                    Kind::Note => {
-                        candidates.notebook_by_note.insert(id.clone(), row.get(4)?);
-                    }
-                    Kind::Insight => {
-                        candidates
-                            .source_by_insight
-                            .insert(id.clone(), (row.get(4)?, row.get(5)?));
-                    }
-                    Kind::Source => unreachable!(),
-                }
-                let ordinal = row.get(3)?;
-                Chunk {
-                    id: record_index::passage_id(kind, &id, ordinal),
-                    source_id: id,
-                    source_title: row.get(1)?,
-                    content: row.get(2)?,
-                    ordinal,
-                    page: None,
-                    start_char: 0,
-                    end_char: 0,
-                    content_hash: row.get(8)?,
-                    score: None,
-                }
-            };
-            chunk.score = Some(score);
-            candidates.chunks.push(chunk);
+        }
+        before.add_to(&stmt, &mut candidates.counts);
+        if mismatch {
+            // A row that cannot be ranked means half the scope would win by
+            // accident: the caller falls back to text, like the chat does.
+            return Ok((candidates, Some(DIMENSION_MISMATCH)));
         }
     }
     if !indexed {
-        return Ok(Err(NO_INDEX));
+        return Ok((candidates, Some(NO_INDEX)));
     }
-    Ok(Ok(candidates))
+    Ok((candidates, None))
+}
+
+/// The dense half of the fusion: exact cosine over the *scoped* indexed rows,
+/// keyed by the passage the sparse read already produced. Ids and vectors only —
+/// the candidate text is not read twice, and a row outside the requested scope is
+/// never read at all, because the filter is part of the statement.
+fn dense_rows(
+    db: &Connection,
+    options: &Options,
+    selection: Option<&str>,
+    fingerprint: &str,
+    query: &[f64],
+) -> Result<(Vec<(Kind, Vec<store::VectorRow>)>, Counts, Option<&'static str>)> {
+    let mut rows = Vec::new();
+    let mut counts = Counts::default();
+    for kind in Kind::ALL
+        .into_iter()
+        .filter(|kind| options.kinds.contains(kind))
+    {
+        let scoped = store::scoped_vectors(db, kind, selection, None, fingerprint)?;
+        counts.vectors += scoped.rows.len();
+        counts.sql_vm_steps += scoped.vm_steps;
+        counts.sql_statement_runs += scoped.statement_runs;
+        if scoped.dimension_mismatch || scoped.rows.iter().any(|row| row.vector.len() != query.len()) {
+            // The chat refuses a mixed or stale fingerprint the same way: ranking
+            // with half the vectors would silently change what the scope means.
+            return Ok((rows, counts, Some(DIMENSION_MISMATCH)));
+        }
+        rows.push((kind, scoped.rows));
+    }
+    Ok((rows, counts, None))
+}
+
+/// The dense list the fusion consumes. Rules kept from the chat: strictly
+/// positive similarity only, and every passage of an insight takes the best
+/// similarity of that insight's passages. The list is built in candidate order,
+/// so the fusion's stable sort cannot depend on the order the rows came back in.
+fn dense_list(
+    candidates: &[Chunk],
+    dense: &[(Kind, Vec<store::VectorRow>)],
+    query: &[f64],
+) -> Vec<Chunk> {
+    let mut chunks = HashMap::<String, f64>::new();
+    let mut records = HashMap::<String, f64>::new();
+    for (kind, rows) in dense {
+        for row in rows {
+            let Some(score) = retrieval::cosine(&row.vector, query) else {
+                continue;
+            };
+            match &row.key {
+                store::VectorKey::Chunk(chunk_id) => {
+                    chunks.insert(chunk_id.clone(), score);
+                }
+                store::VectorKey::Record { record_id, ordinal } => match kind {
+                    Kind::Note => {
+                        chunks.insert(
+                            record_index::passage_id(Kind::Note, record_id, *ordinal),
+                            score,
+                        );
+                    }
+                    Kind::Insight => {
+                        records
+                            .entry(record_id.clone())
+                            .and_modify(|best| *best = best.max(score))
+                            .or_insert(score);
+                    }
+                    Kind::Source => unreachable!("a source vector is keyed by its chunk"),
+                },
+            }
+        }
+    }
+    candidates
+        .iter()
+        .filter_map(|chunk| {
+            let score = if chunk.id.starts_with("note:") {
+                chunks.get(&chunk.id).copied()
+            } else if chunk.id.starts_with("insight:") {
+                records.get(&chunk.source_id).copied()
+            } else {
+                chunks.get(&chunk.id).copied()
+            }
+            .filter(|score| *score > retrieval::HYBRID_DENSE_MIN_SCORE)?;
+            let mut ranked = chunk.clone();
+            ranked.score = Some(score);
+            Some(ranked)
+        })
+        .collect()
+}
+
+/// How many records one Ask term may contribute to the evidence list. Ask never
+/// pages, so this is both the page size and the fusion's over-fetch limit.
+const ASK_LIMIT: usize = 10;
+
+/// The one place Ask's retrieval shape is written: every kind, ten records, no
+/// paging and no receipt. `requested` only names the path.
+fn ask_options(requested: Requested) -> Options {
+    Options {
+        notebooks: BTreeSet::new(),
+        kinds: HashSet::from(Kind::ALL),
+        requested,
+        explain: false,
+        limit: ASK_LIMIT,
+        offset: 0,
+    }
+}
+
+/// The one Ask refusal that also exists in the chat and the library search: an
+/// index whose dimensions disagree with the current model cannot be ranked.
+fn ask_index_mismatch() -> ApiError {
+    ApiError::provider("Ask 的索引与当前向量模型维度不一致，请重建索引")
 }
 
 /// Ask uses the same indexed, scoped results, without a text fallback unless requested.
@@ -390,26 +693,51 @@ pub(crate) fn ask_hits(
     fingerprint: &str,
     query: &[f64],
 ) -> Result<Vec<Value>> {
-    let options = Options {
-        notebooks: BTreeSet::new(),
-        kinds: HashSet::from(Kind::ALL),
-        vector: true,
-        limit: 10,
-        offset: 0,
-    };
-    match vector_candidates(db, &options, scope, fingerprint, query)? {
-        Ok(mut candidates) => {
+    let options = ask_options(Requested::Vector);
+    let (mut candidates, fallback) = vector_candidates(db, &options, scope, fingerprint, query)?;
+    match fallback {
+        None => {
             let mut ranked = std::mem::take(&mut candidates.chunks);
             sort_vector_hits(&mut ranked);
-            match candidates.page(ranked, &options, "vector")["results"].take() {
+            match candidates.page(ranked, &options, VECTOR).value["results"].take() {
                 Value::Array(results) => Ok(results),
                 _ => Err(ApiError::internal("Ask 检索结果格式无效")),
             }
         }
-        Err(NO_INDEX) => Ok(Vec::new()),
-        Err(_) => Err(ApiError::provider(
-            "Ask 的索引与当前向量模型维度不一致，请重建索引",
-        )),
+        Some(NO_INDEX) => Ok(Vec::new()),
+        Some(_) => Err(ask_index_mismatch()),
+    }
+}
+
+/// Ask's hybrid is the *same* definition as the notebook chat's and the library
+/// hybrid's: [`retrieval::bm25`] over the scoped candidates and
+/// [`retrieval::cosine`] over the scoped indexed rows, fused by
+/// [`retrieval::fuse`] with the shared depth and dense threshold, then paged by
+/// record. Ask is not a vector page topped up with text hits any more, because
+/// that shape could not agree with the other two.
+pub(crate) fn ask_hybrid_hits(
+    db: &Connection,
+    scope: Option<&str>,
+    fingerprint: &str,
+    query: &[f64],
+    term: &str,
+) -> Result<Vec<Value>> {
+    let options = ask_options(Requested::Hybrid);
+    let candidates = Candidates::load(db, &options, scope)?;
+    let (rows, _, fallback) = dense_rows(db, &options, scope, fingerprint, query)?;
+    if fallback.is_some() {
+        return Err(ask_index_mismatch());
+    }
+    let sparse = retrieval::bm25(
+        &candidates.chunks,
+        term,
+        retrieval::hybrid_sparse_limit(options.limit),
+    );
+    let dense = dense_list(&candidates.chunks, &rows, query);
+    let fused = retrieval::fuse(sparse, dense, usize::MAX);
+    match candidates.page(fused, &options, HYBRID).value["results"].take() {
+        Value::Array(results) => Ok(results),
+        _ => Err(ApiError::internal("Ask 检索结果格式无效")),
     }
 }
 
@@ -418,16 +746,10 @@ pub(crate) fn ask_text_hits(
     scope: Option<&str>,
     term: &str,
 ) -> Result<Vec<Value>> {
-    let options = Options {
-        notebooks: BTreeSet::new(),
-        kinds: HashSet::from(Kind::ALL),
-        vector: false,
-        limit: 10,
-        offset: 0,
-    };
+    let options = ask_options(Requested::Text);
     let candidates = Candidates::load(db, &options, scope)?;
     let ranked = retrieval::bm25(&candidates.chunks, term, usize::MAX);
-    match candidates.page(ranked, &options, "text")["results"].take() {
+    match candidates.page(ranked, &options, TEXT).value["results"].take() {
         Value::Array(results) => Ok(results),
         _ => Err(ApiError::internal("Ask 检索结果格式无效")),
     }
@@ -442,65 +764,287 @@ fn sort_vector_hits(ranked: &mut [Chunk]) {
     });
 }
 
-enum Snapshot {
-    Text(Candidates, &'static str),
-    Vector(Candidates, String),
+/// Everything the read phase produced for one request.
+struct Read {
+    /// The path the request asked for: text, vector or hybrid.
+    path: &'static str,
+    /// The ranking that actually runs; a `text_fallback_*` name when the dense
+    /// half was not usable.
+    mode: &'static str,
+    fallback: Option<&'static str>,
+    /// Present only when a query embedding was produced and sent.
+    fingerprint: Option<String>,
+    /// The digest seed of the ranking, for the paths that expose a ranking id.
+    seed: Option<String>,
+    /// The vector the dense half ranks against; empty when there is none.
+    vector: Vec<f64>,
+    candidates: Candidates,
+    /// Scoped vector rows for the fusion, by kind.
+    dense: Vec<(Kind, Vec<store::VectorRow>)>,
 }
 
+impl Read {
+    fn exposes_ranking_id(&self) -> bool {
+        self.path == HYBRID || self.mode == VECTOR
+    }
+}
+
+/// The measured stages of one search. Every field is a real `Instant`
+/// difference; none of them is derived from another.
+#[derive(Default)]
+struct Timings {
+    read_us: u64,
+    sparse_us: u64,
+    dense_us: u64,
+    fuse_us: u64,
+    page_us: u64,
+    total_us: u64,
+}
+
+fn micros(started: Instant) -> u64 {
+    started.elapsed().as_micros() as u64
+}
+
+/// Ranking, grouping and rendering. No workspace lock is held here.
+fn answer(options: &Options, read: &Read, query: &str, started: Instant, read_us: u64) -> Value {
+    let mut timings = Timings {
+        read_us,
+        ..Default::default()
+    };
+    let mut sparse_ranked = 0usize;
+    let mut dense_ranked = 0usize;
+    let sparse_started = Instant::now();
+    let mut scored_us = 0u64;
+    let ranked = match read.mode {
+        VECTOR => {
+            let mut ranked = read.candidates.chunks.clone();
+            sort_vector_hits(&mut ranked);
+            dense_ranked = ranked.len();
+            scored_us = micros(sparse_started);
+            ranked
+        }
+        HYBRID => {
+            // The chat's over-fetch, through the shared definition.
+            let sparse = retrieval::bm25(
+                &read.candidates.chunks,
+                query,
+                retrieval::hybrid_sparse_limit(options.limit),
+            );
+            timings.sparse_us = micros(sparse_started);
+            let dense_started = Instant::now();
+            let dense = dense_list(&read.candidates.chunks, &read.dense, &read.vector);
+            timings.dense_us = micros(dense_started);
+            sparse_ranked = sparse.len();
+            dense_ranked = dense.len();
+            let fuse_started = Instant::now();
+            let fused = retrieval::fuse(sparse, dense, usize::MAX);
+            timings.fuse_us = micros(fuse_started);
+            fused
+        }
+        // Text, and every text fallback: the sparse ranking over the scoped
+        // candidates, over the whole list like `text` mode always did.
+        _ => {
+            let sparse = retrieval::bm25(&read.candidates.chunks, query, usize::MAX);
+            sparse_ranked = sparse.len();
+            scored_us = micros(sparse_started);
+            sparse
+        }
+    };
+    if read.mode != HYBRID {
+        // No fusion ran, so this is the whole ranking step.
+        timings.sparse_us = scored_us;
+    }
+    let ranked_count = ranked.len();
+    let ranking_id = read
+        .seed
+        .as_ref()
+        .filter(|_| read.exposes_ranking_id())
+        .map(|seed| retrieval::ranking_id(seed, &ranked));
+    let page_started = Instant::now();
+    let Page {
+        mut value,
+        total,
+        returned,
+    } = read.candidates.page(ranked, options, read.mode);
+    timings.page_us = micros(page_started);
+    timings.total_us = micros(started);
+    if let Some(id) = &ranking_id {
+        value["ranking_id"] = json!(id);
+    }
+    if options.explain {
+        value["receipt"] = receipt(
+            options,
+            read,
+            sparse_ranked,
+            dense_ranked,
+            ranked_count,
+            total,
+            returned,
+            &timings,
+        );
+    }
+    value
+}
+
+fn receipt(
+    options: &Options,
+    read: &Read,
+    sparse_ranked: usize,
+    dense_ranked: usize,
+    ranked: usize,
+    total: usize,
+    returned: usize,
+    timings: &Timings,
+) -> Value {
+    let counts = &read.candidates.counts;
+    json!({
+        "path": read.path,
+        "ranking": read.mode,
+        "fallback": read.fallback,
+        "fingerprint": read.fingerprint,
+        "rows_read": {
+            "chunks": counts.chunks,
+            "notes": counts.notes,
+            "insights": counts.insights,
+            "vectors": counts.vectors,
+            "read_total": counts.read_total(),
+        },
+        "candidates": read.candidates.chunks.len(),
+        // Passages the sparse side scored, the dense side kept, and the final
+        // ranking that was grouped: in hybrid mode `ranked` is the fused list.
+        "sparse_ranked": sparse_ranked,
+        "dense_ranked": dense_ranked,
+        "ranked": ranked,
+        "grouped": total,
+        "page": {"offset": options.offset, "limit": options.limit, "returned": returned},
+        "sql": {"vm_steps": counts.sql_vm_steps, "statement_runs": counts.sql_statement_runs},
+        "elapsed_us": {
+            "read": timings.read_us,
+            "sparse": timings.sparse_us,
+            "dense": timings.dense_us,
+            "fuse": timings.fuse_us,
+            "page": timings.page_us,
+            "total": timings.total_us,
+        },
+    })
+}
+
+/// The seed of a ranking id: the fusion's fingerprint, query vector and query
+/// text, so both halves of the pair are covered. Only the digest is returned.
+fn dense_seed(fingerprint: &str, vector: &[f64], query: &str) -> String {
+    format!(
+        "{HYBRID}\n{fingerprint}\n{}\n{query}",
+        serde_json::to_string(vector).unwrap_or_default()
+    )
+}
+
+/// A text fallback asked for by a dense path still needs a paging key, and it
+/// must not look like a dense ranking.
+fn text_seed(requested: &str, query: &str) -> String {
+    format!("text_fallback\n{requested}\n{query}")
+}
+
+/// One `/api/search` library request.
+///
+/// Order of work: resolve the query vector (network, no lock held), read the
+/// scoped candidates and vectors under the read lock, then rank outside it.
 pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
+    let started = Instant::now();
     let query = required(body, "query", 4000)?;
     let options = Options::parse(body)?;
-    let ranking = if options.vector && !options.kinds.is_empty() {
-        vector_ranking(state, &options, &query).await?
+    // Asking for no kinds at all means no candidates, so the dense side must not
+    // be consulted either: no embedding request is sent for an empty selection.
+    let dense = if options.kinds.is_empty() || options.requested == Requested::Text {
+        None
     } else {
-        Ranking::Text(if options.vector { "vector" } else { "text" })
+        Some(dense_query(state, &options, &query).await?)
     };
-    let (options, snapshot) = state
+    let read_started = Instant::now();
+    // The ranking step runs outside the lock and needs the query text; the read
+    // phase needs it for the ranking seed, so both get their own handle.
+    let query_for_rank = query.clone();
+    let (options, read) = state
         .db_read(move |db| {
             // Resolve live membership in the same DB operation as results, after any provider await.
             let selection = checked_scope(db, &options.notebooks)?;
             let selection = selection.as_deref();
-            let mode = match ranking {
-                Ranking::Text(mode) => mode,
-                Ranking::Vector { fingerprint, query } => {
-                    match vector_candidates(db, &options, selection, &fingerprint, &query)? {
-                        Ok(candidates) => {
-                            let seed = format!("{fingerprint}\n{}", serde_json::to_string(&query)?);
-                            return Ok((options, Snapshot::Vector(candidates, seed)));
-                        }
-                        Err(fallback) => fallback,
-                    }
+            let requested = options.requested;
+            let embedded = match &dense {
+                Some(Dense::Query { fingerprint, query }) => {
+                    Some((fingerprint.clone(), query.clone()))
                 }
+                _ => None,
             };
-            let candidates = Candidates::load(db, &options, selection)?;
-            Ok((options, Snapshot::Text(candidates, mode)))
+            let fallback = match &dense {
+                Some(Dense::Text(mode)) => Some(*mode),
+                _ => None,
+            };
+            match (requested, embedded) {
+                (Requested::Hybrid, Some((fingerprint, vector))) => {
+                    let sparse = Candidates::load(db, &options, selection)?;
+                    let (rows, counts, dense_fallback) =
+                        dense_rows(db, &options, selection, &fingerprint, &vector)?;
+                    let mode = dense_fallback.unwrap_or(HYBRID);
+                    let mut candidates = sparse;
+                    candidates.counts.vectors = counts.vectors;
+                    candidates.counts.sql_vm_steps = counts.sql_vm_steps;
+                    candidates.counts.sql_statement_runs = counts.sql_statement_runs;
+                    Ok((
+                        options,
+                        Read {
+                            path: HYBRID,
+                            mode,
+                            fallback: dense_fallback.and_then(fallback_reason),
+                            fingerprint: Some(fingerprint.clone()),
+                            seed: Some(dense_seed(&fingerprint, &vector, &query)),
+                            vector: if dense_fallback.is_none() { vector } else { Vec::new() },
+                            candidates,
+                            dense: if dense_fallback.is_none() { rows } else { Vec::new() },
+                        },
+                    ))
+                }
+                (Requested::Vector, Some((fingerprint, vector))) => {
+                    let (candidates, vector_fallback) =
+                        vector_candidates(db, &options, selection, &fingerprint, &vector)?;
+                    Ok((
+                        options,
+                        Read {
+                            path: VECTOR,
+                            mode: vector_fallback.unwrap_or(VECTOR),
+                            fallback: vector_fallback.and_then(fallback_reason),
+                            fingerprint: Some(fingerprint.clone()),
+                            seed: Some(dense_seed(&fingerprint, &vector, &query)),
+                            vector: Vec::new(),
+                            candidates,
+                            dense: Vec::new(),
+                        },
+                    ))
+                }
+                // Text, and every text fallback: the sparse ranking over the
+                // scoped candidates, exactly what `text` mode returns.
+                _ => {
+                    let candidates = Candidates::load(db, &options, selection)?;
+                    Ok((
+                        options,
+                        Read {
+                            path: requested.name(),
+                            mode: fallback.unwrap_or(requested.name()),
+                            fallback: fallback.and_then(fallback_reason),
+                            fingerprint: None,
+                            seed: fallback.map(|_| text_seed(requested.name(), &query)),
+                            vector: Vec::new(),
+                            candidates,
+                            dense: Vec::new(),
+                        },
+                    ))
+                }
+            }
         })
         .await?;
-    // Text tokenization and final grouping/sorting don't need the workspace DB lock.
-    tokio::task::spawn_blocking(move || match snapshot {
-        Snapshot::Text(candidates, mode) => {
-            let ranked = retrieval::bm25(&candidates.chunks, &query, usize::MAX);
-            candidates.page(ranked, &options, mode)
-        }
-        Snapshot::Vector(mut candidates, seed) => {
-            use sha2::{Digest, Sha256};
-            let mut ranked = std::mem::take(&mut candidates.chunks);
-            sort_vector_hits(&mut ranked);
-            // Reject mixed offset pages when a rebuild or deletion changes the ranking.
-            let mut digest = Sha256::new();
-            digest.update(seed);
-            for chunk in &ranked {
-                digest.update(chunk.id.as_bytes());
-                digest.update([0]);
-                digest.update(chunk.content_hash.as_bytes());
-                digest.update(chunk.score.unwrap_or_default().to_bits().to_le_bytes());
-            }
-            let ranking_id = format!("{:x}", digest.finalize());
-            let mut page = candidates.page(ranked, &options, "vector");
-            page["ranking_id"] = json!(ranking_id);
-            page
-        }
-    })
-    .await
-    .map_err(|_| ApiError::internal("搜索任务中断，请重试"))
+    let read_us = micros(read_started);
+    let page =
+        tokio::task::spawn_blocking(move || answer(&options, &read, &query_for_rank, started, read_us))
+            .await
+            .map_err(|_| ApiError::internal("搜索任务中断，请重试"))?;
+    Ok(page)
 }

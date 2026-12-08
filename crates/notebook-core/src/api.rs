@@ -2,7 +2,8 @@ use crate::{
     ApiError, AppState, Result, anchors, citation_resolve, egress, evidence, id, insights, note_origins,
     now,
     optional_text,
-    providers, required, retrieval, source_selection, store, transfer, transformations,
+    providers, record_index::Kind, required, retrieval, source_selection, store, transfer,
+    transformations,
 };
 use axum::{
     Json, Router,
@@ -14,7 +15,7 @@ use axum::{
 };
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -461,6 +462,53 @@ async fn unlink_source(
     Ok(Json(json!({"ok":true})))
 }
 
+/// Where a dense read is allowed to look, and how a read row finds its
+/// candidate again.
+///
+/// The candidate set *is* the scope. `source_ids`, `note_ids` and `insight_ids`
+/// are the record ids the pushed-down statements filter on; `source_chunk_ids`
+/// and `note_chunk_keys` map a returned row back to the candidate chunk it
+/// belongs to, so the maps the dense half reads are exactly the ones the old
+/// fingerprint-wide read produced.
+#[derive(Default)]
+struct VectorScope {
+    source_ids: Vec<String>,
+    source_chunk_ids: HashSet<String>,
+    note_ids: Vec<String>,
+    note_chunk_keys: HashMap<(String, i64), String>,
+    insight_ids: Vec<String>,
+}
+
+impl VectorScope {
+    fn of(chunks: &[retrieval::Chunk]) -> Self {
+        let mut source_ids = BTreeSet::new();
+        let mut note_ids = BTreeSet::new();
+        let mut insight_ids = BTreeSet::new();
+        let mut scope = Self::default();
+        for chunk in chunks {
+            if evidence::is_note(chunk) {
+                note_ids.insert(chunk.source_id.clone());
+                scope
+                    .note_chunk_keys
+                    .insert((chunk.source_id.clone(), chunk.ordinal), chunk.id.clone());
+            } else if let Some(insight_id) = chunk.id.strip_prefix("insight:") {
+                insight_ids.insert(insight_id.to_owned());
+            } else {
+                source_ids.insert(chunk.source_id.clone());
+                scope.source_chunk_ids.insert(chunk.id.clone());
+            }
+        }
+        scope.source_ids = source_ids.into_iter().collect();
+        scope.note_ids = note_ids.into_iter().collect();
+        scope.insight_ids = insight_ids.into_iter().collect();
+        scope
+    }
+}
+
+/// The three sites — source chunks, notes and insights — read *in scope*: the
+/// candidate set the sparse half was already ranked over is the filter in the
+/// statement, so a vector outside it is never read back to be discarded. The
+/// id filters that used to run in Rust stay, so the ranking is unchanged.
 pub(crate) async fn rank_chunks(
     state: &AppState,
     chunks: Vec<retrieval::Chunk>,
@@ -469,7 +517,7 @@ pub(crate) async fn rank_chunks(
     limit: usize,
     provider_id: Option<String>,
 ) -> Result<(Vec<retrieval::Chunk>, String)> {
-    let sparse = retrieval::bm25(&chunks, query, limit.max(100));
+    let sparse = retrieval::bm25(&chunks, query, retrieval::hybrid_sparse_limit(limit));
     if mode != "hybrid" {
         return Ok((sparse.into_iter().take(limit).collect(), "text".into()));
     }
@@ -491,99 +539,65 @@ pub(crate) async fn rank_chunks(
     };
     let fingerprint = providers::fingerprint(&provider);
     let fp = fingerprint.clone();
-    let mut source_chunk_ids = HashSet::new();
-    let mut note_chunk_keys = HashMap::<(String, i64), String>::new();
-    let mut insight_ids = HashSet::<String>::new();
-    for chunk in &chunks {
-        if evidence::is_note(chunk) {
-            note_chunk_keys.insert((chunk.source_id.clone(), chunk.ordinal), chunk.id.clone());
-        } else if let Some(insight_id) = chunk.id.strip_prefix("insight:") {
-            insight_ids.insert(insight_id.to_owned());
-        } else {
-            source_chunk_ids.insert(chunk.id.clone());
-        }
-    }
-    let (vectors, insight_vectors) = state
+    let scope = VectorScope::of(&chunks);
+    let (vectors, insight_vectors, index_mismatch) = state
         .db_read(move |db| {
             let mut result = HashMap::<String, Vec<f64>>::new();
             let mut insight_map = HashMap::<String, Vec<Vec<f64>>>::new();
-            if !source_chunk_ids.is_empty() {
-                let mut stmt = db.prepare(
-                    "SELECT chunk_id,vector,dimensions FROM embeddings WHERE fingerprint=?1",
-                )?;
-                let rows = stmt
-                    .query_map([&fp], |r| {
-                        Ok((
-                            r.get::<_, String>(0)?,
-                            r.get::<_, String>(1)?,
-                            r.get::<_, i64>(2)?,
-                        ))
-                    })?
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                for (id, raw, dimension) in rows {
-                    if source_chunk_ids.contains(&id) {
-                        let vector = retrieval::decode_vector(&raw)?;
-                        if vector.len() as i64 == dimension {
-                            result.insert(id, vector);
-                        }
+            // One scoped read per kind. The candidate set is the filter in the
+            // statement, so an out-of-scope vector is never read back to be
+            // discarded; the same id filters still run below, so these maps are
+            // the ones the fingerprint-wide reads used to produce.
+            let mut index_mismatch = false;
+            if !scope.source_ids.is_empty() {
+                let read =
+                    store::scoped_vectors(db, Kind::Source, None, Some(&scope.source_ids), &fp)?;
+                index_mismatch |= read.dimension_mismatch;
+                for row in read.rows {
+                    let store::VectorKey::Chunk(id) = row.key else {
+                        unreachable!("a source vector is keyed by its chunk")
+                    };
+                    if scope.source_chunk_ids.contains(&id) {
+                        result.insert(id, row.vector);
                     }
                 }
             }
-            if !note_chunk_keys.is_empty() {
-                let mut stmt = db.prepare(
-                    "SELECT e.record_id,e.ordinal,e.vector,e.dimensions
-                     FROM record_embeddings e
-                     JOIN notes n ON n.id=e.note_id AND n.index_revision=e.revision
-                     WHERE e.kind='note' AND e.fingerprint=?1",
-                )?;
-                let rows = stmt
-                    .query_map([&fp], |r| {
-                        Ok((
-                            r.get::<_, String>(0)?,
-                            r.get::<_, i64>(1)?,
-                            r.get::<_, String>(2)?,
-                            r.get::<_, i64>(3)?,
-                        ))
-                    })?
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                for (note_id, ordinal, raw, dimension) in rows {
-                    if let Some(chunk_id) = note_chunk_keys.get(&(note_id, ordinal)) {
-                        let vector = retrieval::decode_vector(&raw)?;
-                        if vector.len() as i64 == dimension {
-                            result.insert(chunk_id.clone(), vector);
-                        }
+            if !scope.note_ids.is_empty() {
+                let read = store::scoped_vectors(db, Kind::Note, None, Some(&scope.note_ids), &fp)?;
+                index_mismatch |= read.dimension_mismatch;
+                for row in read.rows {
+                    let store::VectorKey::Record { record_id, ordinal } = row.key else {
+                        unreachable!("a note vector is keyed by its record")
+                    };
+                    if let Some(chunk_id) = scope.note_chunk_keys.get(&(record_id, ordinal)) {
+                        result.insert(chunk_id.clone(), row.vector);
                     }
                 }
             }
-            if !insight_ids.is_empty() {
-                let mut stmt = db.prepare(
-                    "SELECT e.record_id,e.vector,e.dimensions
-                     FROM record_embeddings e
-                     JOIN source_insights i ON i.id=e.insight_id AND i.index_revision=e.revision
-                     WHERE e.kind='insight' AND e.fingerprint=?1
-                     ORDER BY e.ordinal",
-                )?;
-                let rows = stmt
-                    .query_map([&fp], |r| {
-                        Ok((
-                            r.get::<_, String>(0)?,
-                            r.get::<_, String>(1)?,
-                            r.get::<_, i64>(2)?,
-                        ))
-                    })?
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                for (insight_id, raw, dimension) in rows {
-                    if insight_ids.contains(&insight_id) {
-                        let vector = retrieval::decode_vector(&raw)?;
-                        if vector.len() as i64 == dimension {
-                            insight_map.entry(insight_id).or_default().push(vector);
-                        }
-                    }
+            if !scope.insight_ids.is_empty() {
+                let read =
+                    store::scoped_vectors(db, Kind::Insight, None, Some(&scope.insight_ids), &fp)?;
+                index_mismatch |= read.dimension_mismatch;
+                for row in read.rows {
+                    let store::VectorKey::Record { record_id, .. } = row.key else {
+                        unreachable!("an insight vector is keyed by its record")
+                    };
+                    insight_map.entry(record_id).or_default().push(row.vector);
                 }
             }
-            Ok((result, insight_map))
+            Ok((result, insight_map, index_mismatch))
         })
         .await?;
+    if index_mismatch {
+        // A stored row that disagrees with its own `dimensions` cannot be
+        // ranked, and ranking half an index would silently change what the
+        // scope means: the caller gets the text ranking under the same name the
+        // library search uses for this.
+        return Ok((
+            sparse.into_iter().take(limit).collect(),
+            "text_fallback_index_dimension_mismatch".into(),
+        ));
+    }
     if vectors.is_empty() && insight_vectors.is_empty() {
         return Ok((
             sparse.into_iter().take(limit).collect(),

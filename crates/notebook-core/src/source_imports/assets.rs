@@ -276,6 +276,184 @@ pub(crate) fn reconcile(db: &Connection, assets: &Path) -> Result<()> {
 /// readable original, or `None` when the file provably does not exist. A
 /// transient I/O failure must return `Err`, which leaves the row `pending` so a
 /// later run retries it rather than permanently recording "no original".
+/// Every name this module can put into the workspace, in the shape
+/// `workspace_backup` has to answer for.
+///
+/// The two modules cannot read each other's literals, so the backup module is
+/// asked about each of these by `workspace_backup::check_written`, which the
+/// tests below call: a name added here fails that test until the backup learns
+/// it, and the backup cannot quietly grow a rule this module does not write.
+/// The three names are built from `STAGING`, `SNAPSHOT_SUFFIX` and
+/// `original_extensions`, so the declaration moves with them.
+///
+/// The hashed copy is declared as left behind on purpose, and the reason is the
+/// property `reconcile` states: an interrupted import's copy is never referenced
+/// by a committed row and is deleted the next time the workspace opens, while its
+/// bytes are the staged original's — which a backup carries.
+#[cfg(test)]
+pub(crate) fn workspace_names() -> Vec<crate::workspace_backup::Written> {
+    use crate::workspace_backup::Written;
+    let id = "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7";
+    let mut names = Vec::new();
+    for extension in original_extensions() {
+        names.push(Written::carried(
+            "source_imports::staged original",
+            format!("{STAGING}/{id}.{extension}"),
+            "the bytes the person picked, kept until the import publishes them; a retry and a restore both read this file",
+        ));
+        names.push(Written::carried(
+            "source_imports::published original",
+            format!("assets/{id}.{extension}"),
+            "the managed copy every later read of the source goes to, and what a PDF's identity digest is taken of",
+        ));
+        names.push(Written::left_behind(
+            "source_imports::hashed copy",
+            format!("{STAGING}/{id}.{extension}{SNAPSHOT_SUFFIX}"),
+            "an interrupted import's private copy of the staged original: no committed row references it, its bytes are the staged file's own, and reconcile deletes it the next time the workspace opens",
+        ));
+    }
+    names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The guard: every name this module declares is one the backup answers for —
+    /// carried within a ceiling, or left behind with a stated reason.
+    #[test]
+    fn every_name_an_import_writes_is_one_the_backup_answers_for() {
+        crate::workspace_backup::check_written(&workspace_names());
+    }
+
+    fn carried_files(bundle: &std::path::Path) -> Vec<String> {
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(bundle).unwrap()).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_reader(archive.by_name("manifest.json").unwrap()).unwrap();
+        manifest["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    fn left_behind(bundle: &std::path::Path) -> Vec<(String, String)> {
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(bundle).unwrap()).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_reader(archive.by_name("manifest.json").unwrap()).unwrap();
+        manifest["left_behind"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, reason)| (name.clone(), reason.as_str().unwrap().to_owned()))
+            .collect()
+    }
+
+    /// A workspace with one committed source, so a published original is one the
+    /// database describes. Returns the workspace root, its `assets`, and the id
+    /// the source owns — which is the id the staged name has to carry.
+    fn workspace() -> (tempfile::TempDir, PathBuf, PathBuf, String) {
+        let area = tempfile::tempdir().unwrap();
+        let root = area.path().join("workspace");
+        let assets = root.join("assets");
+        fs::create_dir_all(&assets).unwrap();
+        let mut db = Connection::open(root.join("notebook.sqlite3")).unwrap();
+        crate::store::initialize(&db).unwrap();
+        let notebook =
+            crate::store::create_notebook(&db, "导入工作区", "导入之后仍可备份").unwrap();
+        let notebook_id = notebook["id"].as_str().unwrap().to_owned();
+        let source = crate::store::insert_source(
+            &mut db,
+            &notebook_id,
+            "已导入的 PDF",
+            "pdf",
+            vec![crate::store::Page {
+                page: Some(1),
+                text: "正文".into(),
+            }],
+            None,
+        )
+        .unwrap();
+        let id = source["id"].as_str().unwrap().to_owned();
+        (area, root, assets, id)
+    }
+
+    /// The sweep: drive the real writer of the copy an interrupted import leaves,
+    /// then export the workspace for real. A killed process never runs the guard
+    /// that would have removed the copy, and the workspace it left has to be one
+    /// the person can still back up.
+    #[test]
+    fn a_workspace_an_interrupted_import_left_behind_can_be_backed_up() {
+        let (area, root, assets, id) = workspace();
+        let asset = Asset::parse(&format!("{id}.pdf")).unwrap();
+        let staging = assets.with_file_name(STAGING);
+        let staged = staging.join(&asset.filename);
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(&staged, b"%PDF-1.7\npicked bytes").unwrap();
+        let snapshot = asset.snapshot(&assets).unwrap();
+        assert!(
+            snapshot.path.is_file(),
+            "the private copy is on disk while an import runs"
+        );
+        // `Snapshot` removes its copy when it drops; a killed process never gets
+        // there, so the copy stays and no row ever described it.
+        std::mem::forget(snapshot);
+
+        let bundle = area.path().join("中断的导入.onworkspace");
+        crate::workspace_backup::export(&root, &bundle)
+            .expect("a leftover import copy must not stop a backup");
+        let carried = carried_files(&bundle);
+        assert!(
+            carried.contains(&format!("{STAGING}/{id}.pdf")),
+            "the staged original is the file a retry reads: {carried:?}"
+        );
+        assert!(
+            !carried.iter().any(|name| name.ends_with(SNAPSHOT_SUFFIX)),
+            "the private copy is never carried: {carried:?}"
+        );
+        let dropped = left_behind(&bundle);
+        assert!(
+            dropped
+                .iter()
+                .any(|(name, reason)| name.ends_with(SNAPSHOT_SUFFIX) && !reason.trim().is_empty()),
+            "the backup has to say in the manifest why the copy can be left out: {dropped:?}"
+        );
+    }
+
+    /// The other end of the same flow: an import that finishes publishes the
+    /// managed original and forgets its staging copy. The published file is the
+    /// one every later read goes to, so a backup has to carry it — and nothing is
+    /// left behind, because there is no interruption to leave it.
+    #[test]
+    fn a_workspace_an_import_published_into_can_be_backed_up() {
+        let (area, root, assets, id) = workspace();
+        let asset = Asset::parse(&format!("{id}.pdf")).unwrap();
+        let staging = assets.with_file_name(STAGING);
+        let staged = staging.join(&asset.filename);
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(&staged, b"%PDF-1.7\npicked bytes").unwrap();
+        let snapshot = asset.snapshot(&assets).unwrap();
+        asset.publish(&assets, &snapshot).unwrap().commit();
+        asset.forget(&assets);
+        drop(snapshot);
+
+        let bundle = area.path().join("已发布.onworkspace");
+        crate::workspace_backup::export(&root, &bundle)
+            .expect("a workspace an import published into must be backable-up");
+        let carried = carried_files(&bundle);
+        assert!(
+            carried.contains(&format!("assets/{id}.pdf")),
+            "the managed original a committed row points at has to be carried: {carried:?}"
+        );
+        assert!(
+            !staged.exists(),
+            "a finished import takes its staging copy away, which is why nothing is left behind"
+        );
+        assert!(left_behind(&bundle).is_empty(), "{:?}", left_behind(&bundle));
+    }
+}
+
 pub(crate) fn verify_legacy_identities<F>(
     db: &Connection,
     mut read: F,

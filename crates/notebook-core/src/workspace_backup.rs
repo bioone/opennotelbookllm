@@ -1,12 +1,16 @@
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+// The one place these names are written down. A render's directory holds them,
+// so `video::` owns them and this module asks rather than keeping a second copy
+// that could drift.
+use crate::video::{CLIP_DIR, CLIP_LIST, MAX_NARRATION_BYTES, NARRATION_EXTENSIONS};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const DATABASE: &str = "notebook.sqlite3";
@@ -25,18 +29,15 @@ const RENDER_ROOT: &str = "assets/videos";
 /// directories. Nothing in the database points at it, and its keys are the bare
 /// `uuid.wav` / `uuid.mp3` names the desktop wrote.
 const NARRATION_STAGING: &str = "assets/videos/narration-staging";
-/// The per-scene clips and the join list handed to the encoder.
-const CLIP_DIR: &str = "clips";
-const CLIP_LIST: &str = "concat.txt";
+/// The render leaves `video::` writes next to a scene. `CLIP_DIR`, `CLIP_LIST`,
+/// `NARRATION_EXTENSIONS` and `MAX_NARRATION_BYTES` are imported from there: a
+/// scene's narration copy holds the same bytes the core accepted as a narration
+/// key, so a copy can never be bigger than what it was copied from, and the clip
+/// directory and join list are names `video::` owns.
 const RENDER_PACKAGE: &str = "storyboard.pkg";
 const RENDER_SIDECAR: &str = "final.vtt";
 const RENDER_RECORD: &str = "encode.json";
 const RENDER_FILM: &str = "final.mp4";
-/// Mirrors `video::NARRATION_EXTENSIONS` and `video::MAX_NARRATION_BYTES`: a
-/// scene's copy holds the same bytes the core accepted as a narration key, so a
-/// copy can never be bigger than what it was copied from.
-const NARRATION_EXTENSIONS: [&str; 2] = ["wav", "mp3"];
-const MAX_NARRATION_COPY: u64 = 50 * MIB;
 /// One encoded picture file. `video::` draws a solid colour with a caption at
 /// 1280x720 crf 20 and adds a 128 kbps audio track, so one scene's clip should
 /// stay well inside this and 64 MiB is also half of `MAX_TOTAL`. The number is a
@@ -54,7 +55,39 @@ struct Manifest {
     format: String,
     version: u32,
     files: BTreeSet<String>,
+    /// Files this application wrote into the workspace and deliberately did not
+    /// carry, each with the reason it may be left out. A backup that drops
+    /// something says so here rather than dropping it without a word, and a
+    /// restore refuses a manifest that lists a drop without a reason.
+    #[serde(default)]
+    left_behind: BTreeMap<String, String>,
 }
+
+/// What a backup does with one workspace name.
+#[derive(Debug, PartialEq, Eq)]
+enum Disposition {
+    /// Carried, with the ceiling the file is allowed to reach.
+    Carried(u64),
+    /// Written by this application, never referenced by a committed row, and
+    /// left out of a backup on purpose. The reason is a fact a person can check,
+    /// and `export` records it in the manifest instead of dropping the file
+    /// silently.
+    LeftBehind { reason: &'static str },
+}
+
+/// Why an interrupted import's private copy is not carried.
+///
+/// `source_imports::assets` states the property this reason rests on: the copy is
+/// written while hashing a staged file, it is never referenced by a committed
+/// row, and `reconcile` deletes it the next time the workspace opens. Its bytes
+/// are the staged file's, and the writer removes that staged file only after the
+/// transaction that publishes the original has committed — so whenever the copy
+/// outlives the staged file, the original it was published into belongs to a
+/// committed row and is what a backup carries. Leaving the copy out therefore
+/// loses nothing, and carrying it would put a file into a restore that the
+/// application itself deletes the next time it opens.
+const IMPORT_SNAPSHOT_LEFT_BEHIND: &str =
+    "导入中断留下的私有副本：没有任何已提交行引用它，工作区下次打开时 source_imports::reconcile 会删除它";
 
 /// A canonical lowercase UUID: the only shape this application gives a
 /// directory it created itself.
@@ -89,7 +122,7 @@ fn caption_text(leaf: &str) -> bool {
 /// and the bytes every later read measures that scene's duration from.
 fn narration_copy_limit(leaf: &str) -> Option<u64> {
     let (position, extension) = leaf.strip_prefix("narration-")?.split_once('.')?;
-    (decimal(position) && NARRATION_EXTENSIONS.contains(&extension)).then_some(MAX_NARRATION_COPY)
+    (decimal(position) && NARRATION_EXTENSIONS.contains(&extension)).then_some(MAX_NARRATION_BYTES)
 }
 
 /// `clips/scene-<position>-<key>.mp4`, plus the join list beside them. The key
@@ -114,7 +147,7 @@ fn clip_limit(leaf: &str) -> Option<u64> {
 fn narration_staging_limit(name: &str) -> Option<u64> {
     let leaf = name.strip_prefix(NARRATION_STAGING)?.strip_prefix('/')?;
     let (id, extension) = leaf.split_once('.')?;
-    (canonical_uuid(id) && NARRATION_EXTENSIONS.contains(&extension)).then_some(MAX_NARRATION_COPY)
+    (canonical_uuid(id) && NARRATION_EXTENSIONS.contains(&extension)).then_some(MAX_NARRATION_BYTES)
 }
 
 /// `assets/videos/<render id>/<leaf>`, plus the files under `clips/`. Only a
@@ -140,17 +173,61 @@ fn render_limit(name: &str) -> Option<u64> {
     }
 }
 
-fn file_limit(name: &str) -> Option<u64> {
+/// The staging directory a picked file is read from, and the suffix the importer
+/// appends to the private copy it makes of that file while hashing it
+/// (`source_imports::assets`). They are literals here because that module cannot
+/// be reached from this one, and the declaration that module publishes to the
+/// guard test at the bottom of this file is built from its own constants: if
+/// either name changes there, the declaration changes and the guard fails,
+/// instead of a person's backup failing.
+const IMPORT_STAGING: &str = "import-staging";
+const IMPORT_SNAPSHOT_SUFFIX: &str = ".snapshot";
+
+/// `import-staging/<uuid>.<ext>.snapshot`: the private copy the importer makes of
+/// a staged file while hashing it. Its own guard removes that copy when an import
+/// ends, so only a killed import leaves one behind.
+///
+/// The rule is narrow in every part: the prefix is the staging directory, the
+/// suffix is the one suffix the writer appends, and between them has to be
+/// exactly a name the importer reads — a canonical uuid and an extension it
+/// accepts, which is the bounded set `original_extensions` states. There is no
+/// byte ceiling because the file is never copied: what this rule decides is that
+/// the name is the writer's own leftover and not something else wearing it.
+fn interrupted_import_copy(name: &str) -> bool {
+    let Some(leaf) = name
+        .strip_prefix(IMPORT_STAGING)
+        .and_then(|rest| rest.strip_prefix('/'))
+    else {
+        return false;
+    };
+    let Some(staged) = leaf.strip_suffix(IMPORT_SNAPSHOT_SUFFIX) else {
+        return false;
+    };
+    staged.split_once('.').is_some_and(|(id, extension)| {
+        canonical_uuid(id)
+            && crate::source_imports::original_extensions().any(|supported| supported == extension)
+    })
+}
+
+/// What a backup does with one name inside the workspace. `None` is the answer
+/// for a name nothing here recognises, and an export stops on it rather than
+/// writing a backup that a restore would refuse.
+fn disposition(name: &str) -> Option<Disposition> {
     if name == DATABASE {
-        return Some(MAX_TOTAL);
+        return Some(Disposition::Carried(MAX_TOTAL));
     }
     if name == "providers.secrets.json" {
-        return Some(8 * MIB);
+        return Some(Disposition::Carried(8 * MIB));
     }
     // Both are containers one level below the flat `assets/<uuid>.<ext>` shape,
     // so their own rules are matched before it.
     if let Some(limit) = narration_staging_limit(name).or_else(|| render_limit(name)) {
-        return Some(limit);
+        return Some(Disposition::Carried(limit));
+    }
+    if interrupted_import_copy(name) {
+        return Some(Disposition::LeftBehind {
+            reason: IMPORT_SNAPSHOT_LEFT_BEHIND,
+        });
     }
     let (leaf, podcast) = if let Some(leaf) = name.strip_prefix("assets/podcasts/") {
         (leaf, true)
@@ -166,11 +243,23 @@ fn file_limit(name: &str) -> Option<u64> {
         return None;
     }
     if podcast {
-        (extension == "mp3").then_some(24 * MIB)
+        (extension == "mp3")
+            .then_some(24 * MIB)
+            .map(Disposition::Carried)
     } else {
         crate::source_imports::original_extensions()
             .any(|supported| supported == extension)
             .then_some(50 * MIB)
+            .map(Disposition::Carried)
+    }
+}
+
+/// The ceiling a carried name is copied under. A name this returns `None` for is
+/// never copied: either it was left behind on purpose, or it is unknown.
+fn file_limit(name: &str) -> Option<u64> {
+    match disposition(name) {
+        Some(Disposition::Carried(limit)) => Some(limit),
+        _ => None,
     }
 }
 
@@ -187,6 +276,7 @@ fn collect(
     directory: &str,
     source_ids: Option<&BTreeSet<String>>,
     files: &mut BTreeSet<String>,
+    left_behind: &mut BTreeMap<String, &'static str>,
 ) -> Result<()> {
     let path = root.join(directory);
     match fs::symlink_metadata(&path) {
@@ -207,8 +297,15 @@ fn collect(
         if matches!(name.as_str(), "assets/podcasts" | RENDER_ROOT) {
             continue;
         }
-        if file_limit(&name).is_none() {
-            return Err(format!("工作区资料目录含无法备份的文件：{name}").into());
+        match disposition(&name) {
+            Some(Disposition::Carried(_)) => {}
+            // Left out on purpose, with the reason the manifest will carry. It is
+            // still a decision this module made, not a name it failed to read.
+            Some(Disposition::LeftBehind { reason }) => {
+                left_behind.insert(name, reason);
+                continue;
+            }
+            None => return Err(format!("工作区资料目录含无法备份的文件：{name}").into()),
         }
         if let Some(source_ids) = source_ids
             && !leaf.split_once('.').is_some_and(|(id, _)| source_ids.contains(id))
@@ -366,6 +463,7 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
     drop(db);
 
     let mut files = BTreeSet::from([DATABASE.to_owned()]);
+    let mut left_behind = BTreeMap::new();
     let snapshot_db = Connection::open_with_flags(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     files.extend(validated_podcast_assets(&snapshot_db, &root)?);
     files.extend(validated_render_assets(&snapshot_db, &root)?);
@@ -381,9 +479,15 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
     {
         files.insert("providers.secrets.json".into());
     }
-    collect(&root, "assets", Some(&source_ids), &mut files)?;
+    collect(&root, "assets", Some(&source_ids), &mut files, &mut left_behind)?;
     collect_narration_staging(&root, &mut files)?;
-    collect(&root, "import-staging", None, &mut files)?;
+    collect(
+        &root,
+        "import-staging",
+        None,
+        &mut files,
+        &mut left_behind,
+    )?;
     if files.len() >= MAX_ENTRIES {
         return Err("工作区文件数量超过备份上限。".into());
     }
@@ -391,6 +495,10 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
         format: FORMAT.into(),
         version: 1,
         files,
+        left_behind: left_behind
+            .into_iter()
+            .map(|(name, reason)| (name, reason.to_owned()))
+            .collect(),
     };
     let mut output = tempfile::NamedTempFile::new_in(&outside)?;
     let mut writer = ZipWriter::new(output.as_file_mut());
@@ -450,6 +558,23 @@ pub fn unpack(archive: &Path, stage: &Path) -> Result<()> {
         || zip.len() != manifest.files.len() + 1
     {
         return Err("工作区备份格式不受支持，或有文件缺失。".into());
+    }
+    // Leaving a file out is only allowed as a stated decision: a manifest that
+    // drops a name without a reason, or that both carries and drops one, is not
+    // one this version writes.
+    if manifest
+        .left_behind
+        .values()
+        .any(|reason| reason.trim().is_empty())
+    {
+        return Err("工作区备份没有说明为什么可以不带其中某些文件。".into());
+    }
+    if manifest
+        .left_behind
+        .keys()
+        .any(|name| manifest.files.contains(name))
+    {
+        return Err("工作区备份的清单自相矛盾：同一文件既被带上又被留下。".into());
     }
     let mut restored = BTreeSet::new();
     let mut total = 0u64;
@@ -518,6 +643,118 @@ fn validated_podcast_assets(db: &Connection, stage: &Path) -> Result<BTreeSet<St
         files.insert(path);
     }
     Ok(files)
+}
+
+/// One kind of file a module that writes into the workspace can create, as that
+/// module states it. The writer owns the statement; `check_written` asks this
+/// module's whitelist about every name in it.
+///
+/// This is a declaration of what a writer *can* write, not proof of what it
+/// *did* write. It is what makes the two sides fail together, in a test, instead
+/// of failing the person's next export: a new file a writer adds has to be named
+/// here, and this module then has to answer for it. A file written by a path
+/// nobody declared is not caught here — the sweeps that drive a real writer and
+/// then export the workspace (in `video::tests` and
+/// `source_imports::assets::tests`) are what catch that, and only for the flows
+/// those tests run.
+#[cfg(test)]
+pub(crate) struct Written {
+    /// The module and the kind of file, for the failure message.
+    pub(crate) writer: &'static str,
+    /// A concrete workspace-relative name in exactly the shape the writer
+    /// produces, so the whitelist is asked about a name a real workspace holds.
+    pub(crate) name: String,
+    /// What the writer says a backup owes this file.
+    pub(crate) owed: Owed,
+    /// Why. For `Carried` this is the reason the bytes matter to the person; for
+    /// `LeftBehind` it is the reason losing them costs nothing.
+    pub(crate) why: &'static str,
+}
+
+/// What a backup owes one name.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Owed {
+    /// A backup must carry it, within the ceiling the whitelist states.
+    Carried,
+    /// Written into the workspace, deliberately not carried: this module has to
+    /// state a reason, and that statement is what the guard checks.
+    LeftBehind,
+}
+
+#[cfg(test)]
+impl Written {
+    pub(crate) fn carried(writer: &'static str, name: String, why: &'static str) -> Self {
+        Self {
+            writer,
+            name,
+            owed: Owed::Carried,
+            why,
+        }
+    }
+
+    pub(crate) fn left_behind(writer: &'static str, name: String, why: &'static str) -> Self {
+        Self {
+            writer,
+            name,
+            owed: Owed::LeftBehind,
+            why,
+        }
+    }
+}
+
+/// The guard the writers call from their own tests, with the declaration of the
+/// names they can write. Two things are checked, and both are about a person
+/// being able to back up a workspace they just used:
+///
+/// * every declared name has to be one this module answers for — carried within
+///   a ceiling, or left behind with a reason;
+/// * nothing *wider* than a declared name may be accepted, so the whitelist
+///   stays a set of shapes rather than growing a prefix that swallows whatever a
+///   later writer happens to put there.
+#[cfg(test)]
+pub(crate) fn check_written(written: &[Written]) {
+    for written in written {
+        let answer = disposition(&written.name);
+        let agrees = match (written.owed, &answer) {
+            (Owed::Carried, Some(Disposition::Carried(limit))) => *limit > 0,
+            (Owed::LeftBehind, Some(Disposition::LeftBehind { reason })) => {
+                !reason.trim().is_empty()
+            }
+            _ => false,
+        };
+        assert!(
+            agrees,
+            "{} declares it can write {} ({}), but this backup answers {answer:?} for it. \
+             A workspace file the backup cannot name stops the next export of the whole \
+             workspace: teach `disposition` about this name, or fix the declaration.",
+            written.writer, written.name, written.why
+        );
+        for wider in wider_than(&written.name) {
+            assert_eq!(
+                disposition(&wider),
+                None,
+                "{} declares {}, and this backup must not accept {wider} either: a declared \
+                 name is a shape, not a prefix.",
+                written.writer,
+                written.name
+            );
+        }
+    }
+}
+
+/// Names just past a declared one, none of which any writer declares: the same
+/// name with a suffix appended, and the same name with its last path segment
+/// shouted. Appending `x` is deliberately *not* among them: `doc` plus `x` is
+/// `docx`, a real extension, and a guard that trips over a legal name would be a
+/// worse guard than no guard.
+#[cfg(test)]
+fn wider_than(name: &str) -> [String; 2] {
+    let shouted = match name.rsplit_once('/') {
+        Some((directory, leaf)) => format!("{directory}/{}", leaf.to_uppercase()),
+        None => name.to_uppercase(),
+    };
+    [format!("{name}.bak"), shouted]
 }
 
 #[cfg(test)]
@@ -602,6 +839,66 @@ mod tests {
         ] {
             assert_eq!(file_limit(&name), None, "{name} must not enter a backup");
         }
+    }
+
+    /// The private copy an interrupted import leaves in the staging area is
+    /// *decided*, not unknown: it is never carried, and this module says in words
+    /// why it may be left out. Every extension the importer reads is covered, so
+    /// the answer does not depend on which file was interrupted.
+    #[test]
+    fn an_interrupted_imports_private_copy_is_named_as_left_behind() {
+        let id = "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7";
+        let mut checked = 0;
+        for extension in crate::source_imports::original_extensions() {
+            let name = format!("import-staging/{id}.{extension}.snapshot");
+            assert_eq!(file_limit(&name), None, "{name} must never be carried");
+            match disposition(&name) {
+                Some(Disposition::LeftBehind { reason }) => {
+                    assert!(!reason.trim().is_empty(), "{name} has to say why")
+                }
+                other => panic!("the importer's own leftover has to be decided, not unknown: {name} -> {other:?}"),
+            }
+            checked += 1;
+        }
+        assert!(checked >= 11, "the importer reads at least its own eleven extensions: {checked}");
+    }
+
+    /// All three parts of the rule have to hold: the staging directory, the one
+    /// suffix its writer appends, and a base that is exactly a name the importer
+    /// reads. Anything else is unknown, and unknown stops the export.
+    #[test]
+    fn only_the_importers_own_leftover_is_left_behind() {
+        let id = "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7";
+        for name in [
+            format!("import-staging/{id}.pdf.snapshot.bak"),
+            format!("import-staging/{id}.pdf.snapshotx"),
+            format!("import-staging/{id}.pdf.snapshot.snapshot"),
+            format!("import-staging/{}.pdf.snapshot", id.to_uppercase()),
+            format!("import-staging/not-a-uuid.pdf.snapshot"),
+            format!("import-staging/{id}.ogg.snapshot"),
+            "import-staging/sub/dir.snapshot".to_owned(),
+            format!("assets/{id}.pdf.snapshot"),
+            format!("{id}.pdf.snapshot"),
+            "assets/videos/narration-staging/2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7.wav.snapshot".to_owned(),
+        ] {
+            assert_eq!(
+                disposition(&name),
+                None,
+                "{name} is not the importer's own leftover and must stay unknown"
+            );
+        }
+    }
+
+    /// `video::` owns where a render and its staging area live and this module
+    /// scans those paths, so the two have to compose into the same name. Pinned
+    /// here rather than both sides keeping a literal of the whole path.
+    #[test]
+    fn the_render_layout_this_module_scans_is_the_one_video_builds() {
+        assert_eq!(format!("assets/{}", crate::video::RENDER_DIR), RENDER_ROOT);
+        assert_eq!(
+            format!("{RENDER_ROOT}/{}", crate::video::NARRATION_STAGING),
+            NARRATION_STAGING
+        );
     }
 
     /// The rules that were already there keep their meaning.

@@ -251,13 +251,49 @@ pub fn cosine(a: &[f64], b: &[f64]) -> Option<f64> {
         Some((product / (na * nb)).clamp(-1.0, 1.0))
     }
 }
+
+/// The reciprocal rank fusion constant. This is the *only* place the weight of a
+/// rank lives: the notebook chat (`api::rank_chunks`) and the library search
+/// hybrid both fuse through [`fuse`], so "hybrid" cannot drift into two
+/// algorithms.
+pub const RRF_K: f64 = 60.0;
+/// How deep each list is fused. Ranks past this are not credited, for either
+/// half, in every caller.
+pub const RRF_DEPTH: usize = 100;
+/// How many sparse candidates the chat asks BM25 for before fusing. Kept as a
+/// function so a second caller cannot quietly pick another over-fetch depth.
+pub fn hybrid_sparse_limit(limit: usize) -> usize {
+    limit.max(RRF_DEPTH)
+}
+/// A dense candidate must be *strictly* more similar than this to take part in
+/// the fusion. The independent library vector page keeps its own documented 0.2
+/// floor; this is the chat's rule.
+pub const HYBRID_DENSE_MIN_SCORE: f64 = 0.0;
+
+/// The opaque key a client compares across pages of one ranking: the seed (the
+/// embedding fingerprint, the query vector and the query) plus every ranked
+/// passage with its hash and score. The same ranking gives the same key, any
+/// change to the ranking gives a different one, and a text fallback gets its own
+/// seed so it can never be mistaken for a dense ranking.
+pub fn ranking_id(seed: &str, ranked: &[Chunk]) -> String {
+    let mut digest = Sha256::new();
+    digest.update(seed.as_bytes());
+    for chunk in ranked {
+        digest.update(chunk.id.as_bytes());
+        digest.update([0]);
+        digest.update(chunk.content_hash.as_bytes());
+        digest.update(chunk.score.unwrap_or_default().to_bits().to_le_bytes());
+    }
+    format!("{:x}", digest.finalize())
+}
+
 pub fn fuse(sparse: Vec<Chunk>, mut dense: Vec<Chunk>, limit: usize) -> Vec<Chunk> {
     dense.sort_by(|a, b| b.score.unwrap_or(0.0).total_cmp(&a.score.unwrap_or(0.0)));
     let mut by_id = HashMap::<String, Chunk>::new();
     let mut scores = HashMap::<String, f64>::new();
     for ranked in [sparse, dense] {
-        for (i, item) in ranked.into_iter().take(100).enumerate() {
-            *scores.entry(item.id.clone()).or_default() += 1.0 / (60.0 + i as f64 + 1.0);
+        for (i, item) in ranked.into_iter().take(RRF_DEPTH).enumerate() {
+            *scores.entry(item.id.clone()).or_default() += 1.0 / (RRF_K + i as f64 + 1.0);
             by_id.entry(item.id.clone()).or_insert(item);
         }
     }
@@ -372,4 +408,78 @@ pub fn citations(answer: &str, chunks: &[Chunk]) -> Result<Value> {
         .map(|label| source_citation(label, &chunks[label - 1]))
         .collect::<Vec<_>>();
     Ok(json!(records))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(id: &str, content_hash: &str, score: Option<f64>) -> Chunk {
+        Chunk {
+            id: id.to_owned(),
+            source_id: "source".into(),
+            source_title: "title".into(),
+            content: "text".into(),
+            page: None,
+            ordinal: 0,
+            start_char: 0,
+            end_char: 4,
+            content_hash: content_hash.to_owned(),
+            score,
+        }
+    }
+
+    /// The paging contract in one value: seed, then every ranked passage as
+    /// `id \0 content_hash score-bits-little-endian`, hashed with sha256. The
+    /// expected digest was computed outside this crate (an independent SHA-256
+    /// implementation over the same bytes), so this is a golden value and not a
+    /// second copy of the code. The old `library_search` vector path hashed
+    /// exactly these bytes in exactly this order, so a vector page's ranking id
+    /// keeps the value it had; a change here would silently change every client's
+    /// paging key.
+    #[test]
+    fn the_ranking_id_is_a_sha256_of_the_seed_and_every_ranked_passage() {
+        let ranked = [chunk("c1", "h1", Some(1.0)), chunk("c2", "h2", None)];
+        assert_eq!(
+            ranking_id("golden-seed", &ranked),
+            "4b37c5feeabcc81bcf6427557c318ab605b928e35ea2b4b741592aa3dcea36db"
+        );
+        // A different seed, or the same passages in another order, is another key.
+        assert_ne!(ranking_id("other-seed", &ranked), ranking_id("golden-seed", &ranked));
+        let reversed = [ranked[1].clone(), ranked[0].clone()];
+        assert_ne!(ranking_id("golden-seed", &reversed), ranking_id("golden-seed", &ranked));
+        assert_eq!(ranking_id("golden-seed", &[]).len(), 64);
+    }
+
+    /// The fusion is one reciprocal rank per list. Both of these numbers are what
+    /// `api::rank_chunks` has always produced, so keeping them here keeps the
+    /// chat and the library hybrid on the same definition.
+    #[test]
+    fn the_fusion_credits_one_reciprocal_rank_per_list() {
+        let sparse = vec![chunk("a", "ha", Some(9.0)), chunk("b", "hb", Some(1.0))];
+        let dense = vec![chunk("a", "ha", Some(0.9)), chunk("c", "hc", Some(0.5))];
+        let fused = fuse(sparse, dense, usize::MAX);
+        let score = |id: &str| {
+            fused
+                .iter()
+                .find(|chunk| chunk.id == id)
+                .and_then(|chunk| chunk.score)
+                .unwrap_or_default()
+        };
+        assert_eq!(score("a"), 2.0 / (RRF_K + 1.0), "rank 1 in both lists");
+        assert_eq!(score("b"), 1.0 / (RRF_K + 2.0), "rank 2 of the sparse list");
+        assert_eq!(score("c"), 1.0 / (RRF_K + 2.0), "rank 2 of the dense list");
+        assert_eq!(fused.len(), 3);
+        // The chat's over-fetch depth, and the depth the fusion credits, are the
+        // same number by construction.
+        assert_eq!(hybrid_sparse_limit(1), RRF_DEPTH);
+        assert_eq!(hybrid_sparse_limit(500), 500);
+        // Ranks past the fusion depth are not credited at all.
+        let long = (0..RRF_DEPTH + 5)
+            .map(|index| chunk(&format!("s{index:03}"), "h", Some(1.0)))
+            .collect::<Vec<_>>();
+        let deep = fuse(long, Vec::new(), usize::MAX);
+        assert_eq!(deep.len(), RRF_DEPTH);
+        assert!(!deep.iter().any(|chunk| chunk.id == format!("s{:03}", RRF_DEPTH + 4)));
+    }
 }

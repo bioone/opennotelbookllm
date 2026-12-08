@@ -472,22 +472,16 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
                 let offset = evidence.len();
                 let fp_query = fp.clone();
                 let term = search.term.clone();
-                let include_lexical = mode == "hybrid";
+                let hybrid = mode == "hybrid";
                 let Some(batch) = guarded(state, ticket, &scope, &evidence, move |db, scope| {
-                    let mut hits = library_search::ask_hits(db, scope, &fp_query, &vector)?;
-                    if include_lexical && hits.len() < 10 {
-                        for item in library_search::ask_text_hits(db, scope, &term)? {
-                            if hits.len() >= 10 {
-                                break;
-                            }
-                            let duplicate = hits
-                                .iter()
-                                .any(|h| h["kind"] == item["kind"] && h["id"] == item["id"]);
-                            if !duplicate {
-                                hits.push(item);
-                            }
-                        }
-                    }
+                    // One hybrid definition, shared with the notebook chat and the
+                    // library search: Ask used to rank a vector page and top it up
+                    // with text hits until ten, which is a third algorithm.
+                    let hits = if hybrid {
+                        library_search::ask_hybrid_hits(db, scope, &fp_query, &vector, &term)?
+                    } else {
+                        library_search::ask_hits(db, scope, &fp_query, &vector)?
+                    };
                     hits.into_iter()
                         .enumerate()
                         .map(|(index, hit)| Evidence::new(db, scope, offset + index + 1, hit))

@@ -1,5 +1,8 @@
-use crate::{ApiError, Result, evidence::ScopeStamp, id, now, retrieval, transformations};
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use crate::{
+    ApiError, Result, evidence::ScopeStamp, id, now, record_index::Kind, retrieval,
+    transformations,
+};
+use rusqlite::{Connection, OptionalExtension, Row, StatementStatus, params};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -998,6 +1001,130 @@ pub fn scoped_chunks_sql(selected: Option<usize>) -> String {
         None => format!("{base} ORDER BY s.created_at,c.ordinal"),
     }
 }
+/// One in-scope embedding row: the record it belongs to and its vector. No
+/// candidate text is read with it, so a caller that already ranked the scoped
+/// text does not pay for it twice.
+pub(crate) struct VectorRow {
+    pub key: VectorKey,
+    pub vector: Vec<f64>,
+}
+
+/// How an embedding row is addressed. A source vector belongs to one chunk; a
+/// note or insight vector belongs to one passage of a record.
+pub(crate) enum VectorKey {
+    Chunk(String),
+    Record { record_id: String, ordinal: i64 },
+}
+
+/// What one scoped vector read returned, and what SQLite charged for it.
+pub(crate) struct ScopedVectors {
+    pub rows: Vec<VectorRow>,
+    /// A stored row whose encoded vector disagrees with its `dimensions`.
+    /// Reported instead of hidden, because the caller has to fall back to text.
+    pub dimension_mismatch: bool,
+    pub vm_steps: i64,
+    pub statement_runs: i64,
+}
+
+/// The statement `scoped_vectors` runs. Exposed for the same reason
+/// `scoped_chunks_sql` is: the filter can then be checked to be *in* the query
+/// rather than applied after the rows were read. `?1` is the notebook scope (a
+/// JSON array of notebook ids, or NULL for every notebook), `?2` the embedding
+/// fingerprint, then the selected record ids.
+pub(crate) fn scoped_vectors_sql(kind: Kind, selected: Option<usize>) -> String {
+    let projection = match kind {
+        Kind::Source => "c.id,NULL,e.vector,e.dimensions",
+        Kind::Note | Kind::Insight => "e.record_id,e.ordinal,e.vector,e.dimensions",
+    };
+    let filter = match selected {
+        None => String::new(),
+        Some(0) => " AND 1=0".to_owned(),
+        Some(count) => {
+            let placeholders = std::iter::repeat_n("?", count)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(" AND {} IN ({placeholders})", record_column(kind))
+        }
+    };
+    let order = match kind {
+        Kind::Source => "c.source_id,c.ordinal",
+        Kind::Note | Kind::Insight => "e.record_id,e.ordinal",
+    };
+    format!(
+        "SELECT {projection} {}{filter} ORDER BY {order}",
+        kind.indexed_from()
+    )
+}
+
+/// The column a selected id is matched against: the source of a chunk, or the
+/// record itself for a note or an insight.
+fn record_column(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Source => "s.id",
+        Kind::Note => "n.id",
+        Kind::Insight => "i.id",
+    }
+}
+
+/// [`scoped_vectors_sql`] by [`Kind::name`], so a caller outside the crate can
+/// check the filter is in the statement rather than applied afterwards, the same
+/// way `scoped_chunks_sql` is checked. `None` for an unknown kind name.
+pub fn scoped_vectors_statement(kind: &str, selected: Option<usize>) -> Option<String> {
+    Kind::parse(kind).map(|kind| scoped_vectors_sql(kind, selected))
+}
+
+/// The vectors one scoped retrieval is allowed to see: the notebook (and, where
+/// given, the selected records) filter is inside the statement, so a row outside
+/// the scope is never read back and then discarded. This is the vector-path
+/// counterpart of `scoped_chunks`.
+pub(crate) fn scoped_vectors(
+    db: &Connection,
+    kind: Kind,
+    scope: Option<&str>,
+    selected: Option<&[String]>,
+    fingerprint: &str,
+) -> Result<ScopedVectors> {
+    let sql = scoped_vectors_sql(kind, selected.map(<[String]>::len));
+    let mut stmt = db.prepare(&sql)?;
+    let vm_before = i64::from(stmt.get_status(StatementStatus::VmStep));
+    let runs_before = i64::from(stmt.get_status(StatementStatus::Run));
+    let params = std::iter::once(scope)
+        .chain(std::iter::once(Some(fingerprint)))
+        .chain(selected.into_iter().flatten().map(|id| Some(id.as_str())))
+        .collect::<Vec<_>>();
+    let mut rows = Vec::new();
+    let mut dimension_mismatch = false;
+    {
+        let mut statement_rows = stmt.query(rusqlite::params_from_iter(params.iter()))?;
+        while let Some(row) = statement_rows.next()? {
+            let key = match kind {
+                Kind::Source => VectorKey::Chunk(row.get(0)?),
+                Kind::Note | Kind::Insight => VectorKey::Record {
+                    record_id: row.get(0)?,
+                    ordinal: row.get(1)?,
+                },
+            };
+            let raw: String = row.get(2)?;
+            let dimensions: i64 = row.get(3)?;
+            let Ok(vector) = retrieval::decode_vector(&raw) else {
+                dimension_mismatch = true;
+                continue;
+            };
+            if vector.len() as i64 != dimensions {
+                dimension_mismatch = true;
+                continue;
+            }
+            rows.push(VectorRow { key, vector });
+        }
+    }
+    Ok(ScopedVectors {
+        rows,
+        dimension_mismatch,
+        vm_steps: i64::from(stmt.get_status(StatementStatus::VmStep)) - vm_before,
+        statement_runs: i64::from(stmt.get_status(StatementStatus::Run)) - runs_before,
+    })
+}
+
 pub(crate) struct NoteDocument {
     pub id: String,
     pub title: String,
@@ -1511,5 +1638,315 @@ mod scoped_tests {
             all.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
             both.iter().map(|c| c.id.clone()).collect::<Vec<_>>()
         );
+    }
+
+    // ---- the vector path: the same scope pushdown, ids and vectors only ----
+
+    /// This is about which rows are read, not about models, so one fingerprint
+    /// and one two-dimensional vector describe every row.
+    const FINGERPRINT: &str = "fp-scope-test";
+
+    fn vector_of(row: f64) -> Vec<f64> {
+        vec![row, 1.0 - row]
+    }
+
+    fn add_source_vectors(db: &Connection, source_id: &str, offset: f64) {
+        for (index, chunk) in source_chunks(db, source_id).unwrap().iter().enumerate() {
+            db.execute(
+                "INSERT INTO embeddings(chunk_id,fingerprint,dimensions,vector) VALUES(?1,?2,?3,?4)",
+                params![
+                    &chunk.id,
+                    FINGERPRINT,
+                    vector_of(offset).len() as i64,
+                    retrieval::encode_vector(&vector_of(offset + index as f64)).unwrap()
+                ],
+            )
+            .unwrap();
+        }
+    }
+
+    /// Writes the rows an embed job writes for one note, through the production
+    /// writer, so the revision join is exercised rather than bypassed.
+    fn add_note(db: &Connection, book: &str, title: &str, text: &str) -> String {
+        let note = create_note(db, book, title, text, "manual").unwrap();
+        let note_id = note["id"].as_str().unwrap().to_owned();
+        publish_record(db, Kind::Note, &note_id);
+        note_id
+    }
+
+    fn add_insight(db: &Connection, source_id: &str, title: &str, text: &str) -> String {
+        let insight_id = id();
+        db.execute(
+            "INSERT INTO source_insights(id,source_id,title,content,created_at) VALUES(?1,?2,?3,?4,?5)",
+            params![&insight_id, source_id, title, text, now()],
+        )
+        .unwrap();
+        publish_record(db, Kind::Insight, &insight_id);
+        insight_id
+    }
+
+    fn publish_record(db: &Connection, kind: Kind, record_id: &str) {
+        let table = match kind {
+            Kind::Note => "notes",
+            Kind::Insight => "source_insights",
+            Kind::Source => unreachable!(),
+        };
+        let (title, content, revision): (String, String, String) = db
+            .query_row(
+                &format!("SELECT title,content,index_revision FROM {table} WHERE id=?1"),
+                [record_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        let chunks = crate::record_index::passages(kind, record_id, &title, content);
+        let vectors = (0..chunks.len())
+            .map(|index| vector_of(0.2 + index as f64 / 10.0))
+            .collect::<Vec<_>>();
+        crate::record_index::publish(db, kind, &revision, FINGERPRINT, &chunks, vectors).unwrap();
+    }
+
+    /// The notebook scope the search endpoint builds: a JSON array of ids, or
+    /// `None` for every notebook.
+    fn scope(books: &[&str]) -> String {
+        serde_json::to_string(books).unwrap()
+    }
+
+    struct VectorFixture {
+        db: Connection,
+        book: String,
+        sources: Vec<String>,
+        notes: Vec<String>,
+        insights: Vec<String>,
+    }
+
+    /// Two sources, two notes and two insights, each with vectors: enough that
+    /// selecting one record has to read strictly fewer rows than reading all of
+    /// them and discarding afterwards.
+    fn vector_fixture() -> VectorFixture {
+        let (db, book, a, b) = fixture();
+        add_source_vectors(&db, &a, 0.1);
+        add_source_vectors(&db, &b, 0.4);
+        let notes = vec![
+            add_note(&db, &book, "First", "潮位计在正午报告读数。"),
+            add_note(&db, &book, "Second", "潮位计在午夜报告读数。"),
+        ];
+        let insights = vec![
+            add_insight(&db, &a, "Insight one", "正午读数偏高。"),
+            add_insight(&db, &b, "Insight two", "午夜读数偏低。"),
+        ];
+        VectorFixture {
+            db,
+            book,
+            sources: vec![a, b],
+            notes,
+            insights,
+        }
+    }
+
+    impl VectorFixture {
+        fn records(&self, kind: Kind) -> &[String] {
+            match kind {
+                Kind::Source => &self.sources,
+                Kind::Note => &self.notes,
+                Kind::Insight => &self.insights,
+            }
+        }
+
+        /// Reads every row for the fingerprint with no filter at all, then
+        /// filters in Rust: the implementation this replaces. Keys come back in
+        /// the same shape `vector_keys` produces, so the two can be compared row
+        /// for row.
+        fn unfiltered_baseline(&self, kind: Kind) -> Vec<(String, Vec<f64>)> {
+            let (sql, ordinal_column) = match kind {
+                Kind::Source => (
+                    "SELECT c.id,e.vector,e.dimensions FROM embeddings e
+                     JOIN chunks c ON c.id=e.chunk_id JOIN sources s ON s.id=c.source_id
+                     WHERE e.fingerprint=?1 ORDER BY c.source_id,c.ordinal",
+                    None,
+                ),
+                Kind::Note => (
+                    "SELECT e.record_id,e.ordinal,e.vector,e.dimensions FROM record_embeddings e
+                     JOIN notes n ON n.id=e.note_id AND n.index_revision=e.revision
+                     WHERE e.kind='note' AND e.fingerprint=?1 ORDER BY e.record_id,e.ordinal",
+                    Some(1usize),
+                ),
+                Kind::Insight => (
+                    "SELECT e.record_id,e.ordinal,e.vector,e.dimensions FROM record_embeddings e
+                     JOIN source_insights i ON i.id=e.insight_id AND i.index_revision=e.revision
+                     WHERE e.kind='insight' AND e.fingerprint=?1 ORDER BY e.record_id,e.ordinal",
+                    Some(1usize),
+                ),
+            };
+            let vector_column = if ordinal_column.is_some() { 2 } else { 1 };
+            let mut statement = self.db.prepare(sql).unwrap();
+            let mut rows = statement.query([FINGERPRINT]).unwrap();
+            let mut out = Vec::new();
+            while let Some(row) = rows.next().unwrap() {
+                let id: String = row.get(0).unwrap();
+                let key = match ordinal_column {
+                    Some(index) => format!("{id}:{}", row.get::<_, i64>(index).unwrap()),
+                    None => id,
+                };
+                let raw: String = row.get(vector_column).unwrap();
+                out.push((key, retrieval::decode_vector(&raw).unwrap()));
+            }
+            out
+        }
+    }
+
+    /// The key of one row, in the shape the unfiltered baseline uses.
+    fn vector_keys(rows: &[VectorRow]) -> Vec<String> {
+        rows.iter()
+            .map(|row| match &row.key {
+                VectorKey::Chunk(chunk_id) => chunk_id.clone(),
+                VectorKey::Record { record_id, ordinal } => format!("{record_id}:{ordinal}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_vector_scope_really_is_in_the_statement() {
+        let scoped = scoped_vectors_sql(Kind::Source, None);
+        assert!(
+            scoped.contains("WHERE s.status='ready' AND (?1 IS NULL OR s.id IN ("),
+            "{scoped}"
+        );
+        assert!(scoped.contains("e.fingerprint=?2"), "{scoped}");
+        assert!(scoped.ends_with("ORDER BY c.source_id,c.ordinal"), "{scoped}");
+        // Ids and vectors only: the candidate text is read once, by the text half.
+        assert!(!scoped.contains("c.content"), "{scoped}");
+        let selected = scoped_vectors_sql(Kind::Source, Some(2));
+        assert!(selected.contains("AND s.id IN (?,?)"), "{selected}");
+        let notes = scoped_vectors_sql(Kind::Note, Some(1));
+        assert!(notes.contains("AND n.id IN (?)"), "{notes}");
+        assert!(!notes.contains("e.content"), "{notes}");
+        let insights = scoped_vectors_sql(Kind::Insight, Some(1));
+        assert!(insights.contains("AND i.id IN (?)"), "{insights}");
+        assert!(!insights.contains("e.content"), "{insights}");
+        assert_eq!(
+            scoped_vectors_sql(Kind::Note, None).matches(" IN (").count(),
+            1,
+            "an unscoped note read keeps only the notebook filter"
+        );
+        assert!(scoped_vectors_sql(Kind::Source, Some(0)).contains("AND 1=0"));
+    }
+
+    #[test]
+    fn the_scoped_vector_read_matches_reading_everything_then_filtering() {
+        let fixture = vector_fixture();
+        let all = scope(&[&fixture.book]);
+        for kind in [Kind::Source, Kind::Note, Kind::Insight] {
+            let name = kind.name();
+            let selected = vec![fixture.records(kind)[0].clone()];
+            let pushed_down =
+                scoped_vectors(&fixture.db, kind, Some(&all), Some(&selected), FINGERPRINT).unwrap();
+            assert_eq!(pushed_down.rows.len(), 1, "{name}: one selected record");
+            assert!(
+                !pushed_down.dimension_mismatch,
+                "a consistent fixture cannot report a mismatch"
+            );
+            assert!(pushed_down.vm_steps > 0, "SQLite did the work: {name}");
+            assert!(pushed_down.statement_runs >= 1);
+
+            let baseline = fixture.unfiltered_baseline(kind);
+            let wanted = vector_keys(&pushed_down.rows);
+            let from_baseline = baseline
+                .iter()
+                .filter(|(key, _)| wanted.contains(key))
+                .collect::<Vec<_>>();
+            assert_eq!(from_baseline.len(), 1, "{name}: the baseline finds the same row");
+            // Identical keys and identical vectors, not merely the same count.
+            assert_eq!(from_baseline[0].0, wanted[0], "{name}");
+            assert_eq!(&pushed_down.rows[0].vector, &from_baseline[0].1, "{name}");
+
+            // The pushed-down read sees exactly the fingerprint's rows, and reads
+            // strictly less than reading all of them.
+            let everything = scoped_vectors(&fixture.db, kind, None, None, FINGERPRINT).unwrap();
+            assert_eq!(everything.rows.len(), baseline.len(), "{name}");
+            assert!(
+                everything.rows.len() > pushed_down.rows.len(),
+                "{name}: the filter must reduce what is read"
+            );
+        }
+    }
+
+    #[test]
+    fn an_out_of_scope_notebook_reads_no_vectors_at_all() {
+        let fixture = vector_fixture();
+        let other = create_notebook(&fixture.db, "Other", "").unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        for kind in [Kind::Source, Kind::Note, Kind::Insight] {
+            let name = kind.name();
+            let inside = scoped_vectors(
+                &fixture.db,
+                kind,
+                Some(&scope(&[&fixture.book])),
+                None,
+                FINGERPRINT,
+            )
+            .unwrap();
+            assert!(!inside.rows.is_empty(), "{name} has rows in scope");
+            let outside =
+                scoped_vectors(&fixture.db, kind, Some(&scope(&[&other])), None, FINGERPRINT)
+                    .unwrap();
+            assert!(outside.rows.is_empty(), "{name} must not leak across notebooks");
+            let everywhere = scoped_vectors(&fixture.db, kind, None, None, FINGERPRINT).unwrap();
+            assert_eq!(everywhere.rows.len(), inside.rows.len(), "{name}");
+        }
+    }
+
+    #[test]
+    fn an_empty_vector_selection_reads_nothing() {
+        let fixture = vector_fixture();
+        let all = scope(&[&fixture.book]);
+        let empty =
+            scoped_vectors(&fixture.db, Kind::Source, Some(&all), Some(&[]), FINGERPRINT).unwrap();
+        assert!(empty.rows.is_empty());
+        assert!(
+            empty.statement_runs >= 1,
+            "the statement still runs once for an empty selection"
+        );
+        let one = scoped_vectors(
+            &fixture.db,
+            Kind::Source,
+            Some(&all),
+            Some(std::slice::from_ref(&fixture.sources[0])),
+            FINGERPRINT,
+        )
+        .unwrap();
+        let both = scoped_vectors(
+            &fixture.db,
+            Kind::Source,
+            Some(&all),
+            Some(&fixture.sources),
+            FINGERPRINT,
+        )
+        .unwrap();
+        assert!(one.rows.len() < both.rows.len());
+        // A selection is still a selection without a notebook scope, which is the
+        // shape the notebook chat needs.
+        let unscoped =
+            scoped_vectors(&fixture.db, Kind::Source, None, Some(&fixture.sources), FINGERPRINT)
+                .unwrap();
+        assert_eq!(unscoped.rows.len(), both.rows.len());
+    }
+
+    #[test]
+    fn a_stale_fingerprint_reads_no_vectors() {
+        let fixture = vector_fixture();
+        for kind in [Kind::Source, Kind::Note, Kind::Insight] {
+            let name = kind.name();
+            let stale = scoped_vectors(
+                &fixture.db,
+                kind,
+                Some(&scope(&[&fixture.book])),
+                None,
+                "another-model",
+            )
+            .unwrap();
+            assert!(stale.rows.is_empty(), "{name} must not rank another model's vectors");
+        }
     }
 }

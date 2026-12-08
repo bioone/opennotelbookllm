@@ -90,10 +90,13 @@ pub(crate) fn migrate(tx: &rusqlite::Connection) -> Result<()> {
 
 /// Only the desktop stages narration audio, as a bare `uuid.wav` / `uuid.mp3`
 /// key. A user file path or a name with a separator is never accepted.
-const NARRATION_STAGING: &str = "narration-staging";
-const NARRATION_EXTENSIONS: [&str; 2] = ["wav", "mp3"];
+/// `workspace_backup` reads `NARRATION_EXTENSIONS` and `MAX_NARRATION_BYTES`
+/// instead of keeping a copy of them: a scene's stored copy holds the same bytes
+/// this module accepted, so it can never be bigger than what the key allowed.
+pub(crate) const NARRATION_STAGING: &str = "narration-staging";
+pub(crate) const NARRATION_EXTENSIONS: [&str; 2] = ["wav", "mp3"];
 /// Mirrors the import staging ceiling.
-const MAX_NARRATION_BYTES: u64 = 50 * 1024 * 1024;
+pub(crate) const MAX_NARRATION_BYTES: u64 = 50 * 1024 * 1024;
 /// Used only when a scene has no narration audio to measure. It is reported as
 /// `duration_source: "estimated"` and never passed off as a measurement.
 const ESTIMATED_SCENE_MS: u32 = 2_000;
@@ -113,9 +116,14 @@ const FONT_ENV: &str = "ON_FONT";
 /// that is not editing the source. The report says when this was used.
 const STRATEGY_ENV: &str = "ON_VIDEO_STRATEGY";
 /// Where a render keeps its per-scene clips, and the join list handed to the
-/// encoder. A clip's name carries the hash of its inputs.
-const CLIP_DIR: &str = "clips";
-const CLIP_LIST: &str = "concat.txt";
+/// encoder. A clip's name carries the hash of its inputs. `workspace_backup`
+/// reads both names rather than keeping a second copy of them.
+pub(crate) const CLIP_DIR: &str = "clips";
+pub(crate) const CLIP_LIST: &str = "concat.txt";
+/// The container under the workspace's `assets` that holds one directory per
+/// render, each named by the render's own id. A backup scans `assets/videos`
+/// itself rather than the flat `assets/<uuid>.<ext>` shape.
+pub(crate) const RENDER_DIR: &str = "videos";
 const FRAME_RATE: u32 = 30;
 const FRAME_WIDTH: u32 = 1280;
 const FRAME_HEIGHT: u32 = 720;
@@ -275,11 +283,11 @@ fn slide_text(page: &Value) -> String {
 }
 
 fn video_dir(state: &AppState, render_id: &str) -> PathBuf {
-    state.assets.join("videos").join(render_id)
+    state.assets.join(RENDER_DIR).join(render_id)
 }
 
 fn narration_staging_dir(state: &AppState) -> PathBuf {
-    state.assets.join("videos").join(NARRATION_STAGING)
+    state.assets.join(RENDER_DIR).join(NARRATION_STAGING)
 }
 
 fn write_file(path: &FsPath, bytes: &[u8]) -> Result<()> {
@@ -1736,6 +1744,84 @@ async fn video_package(State(state): State<AppState>, Path(id): Path<String>) ->
     })))
 }
 
+/// Every name this module can put into the workspace, in the shape
+/// `workspace_backup` has to answer for.
+///
+/// The two modules cannot read each other's literals, so the backup module is
+/// asked about each of these by `workspace_backup::check_written`, which the
+/// tests below call. A render that starts writing a new file has to be named
+/// here, and the backup then has to answer for it — in a test, instead of in a
+/// person's next export. The clip names and the narration extensions are built
+/// from this module's own constants, so the declaration moves with them.
+#[cfg(test)]
+pub(crate) fn workspace_names() -> Vec<crate::workspace_backup::Written> {
+    use crate::workspace_backup::Written;
+    let render = "assets/videos/2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7";
+    let key = "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7";
+    let mut names = vec![
+        Written::carried(
+            "video::storyboard package",
+            format!("{render}/storyboard.pkg"),
+            "the package every later read rebuilds the storyboard, its captions and its timeline from",
+        ),
+        Written::carried(
+            "video::scene package",
+            format!("{render}/scene-1.pkg"),
+            "one scene's own bytes, which video_scenes.segment_sha256 describes; an edit rebuilds this one file",
+        ),
+        Written::carried(
+            "video::subtitle sidecar",
+            format!("{render}/final.vtt"),
+            "the captions the player shows and the package is checked against",
+        ),
+        Written::carried(
+            "video::subtitle sidecar",
+            format!("{render}/final.srt"),
+            "the same captions in the format an external player reads",
+        ),
+        Written::carried(
+            "video::encoder record",
+            format!("{render}/encode.json"),
+            "what the last encode did, including whether a film was produced; without it a render cannot say why it is degraded",
+        ),
+        Written::carried(
+            "video::encoded film",
+            format!("{render}/final.mp4"),
+            "the only playable video the person has, and nothing rebuilds it without the encoder that made it",
+        ),
+        Written::carried(
+            "video::caption input",
+            format!("{render}/caption-1.txt"),
+            "the text handed to the encoder's drawtext filter, which a killed run leaves behind and nothing else holds",
+        ),
+        Written::carried(
+            "video::clip",
+            format!("{render}/{CLIP_DIR}/scene-1-0123456789abcdef.mp4"),
+            "one scene's encoded picture and sound, joined into the film; its name is the digest of its inputs",
+        ),
+        Written::carried(
+            "video::clip join list",
+            format!("{render}/{CLIP_DIR}/{CLIP_LIST}"),
+            "the list of clips the join was handed",
+        ),
+    ];
+    for extension in NARRATION_EXTENSIONS {
+        names.push(Written::carried(
+            "video::narration copy",
+            format!("{render}/narration-1.{extension}"),
+            "the copy a scene's measured duration is re-derived from on every read: losing it would report an estimated timeline for a scene that has real narration, without saying so",
+        ));
+        // The desktop writes this key, and this module is what accepts and reads
+        // it, so the shape is declared here next to `NARRATION_EXTENSIONS`.
+        names.push(Written::carried(
+            "desktop->video::staged narration key",
+            format!("assets/videos/{NARRATION_STAGING}/{key}.{extension}"),
+            "the person's own recording, staged and not yet tied to a scene",
+        ));
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2024,4 +2110,131 @@ mod tests {
         assert_eq!(view[1]["reused"], true, "the record still says what that render did");
         assert_eq!(view[1]["mtime_ms"], Value::Null);
     }
+
+    /// The guard a writer owes the backup: every name this module declares is a
+    /// name `workspace_backup` answers for, and nothing wider than a declared
+    /// name is accepted there either. This is what fails when a render starts
+    /// writing a new kind of file and the allowlist has not learned about it.
+    #[test]
+    fn every_name_a_render_writes_is_one_the_backup_answers_for() {
+        crate::workspace_backup::check_written(&workspace_names());
+    }
+
+    fn files_under(root: &FsPath, directory: &str) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut pending = vec![directory.to_owned()];
+        while let Some(directory) = pending.pop() {
+            for entry in std::fs::read_dir(root.join(&directory)).unwrap() {
+                let entry = entry.unwrap();
+                let leaf = entry.file_name().to_string_lossy().into_owned();
+                let name = format!("{directory}/{leaf}");
+                if entry.file_type().unwrap().is_dir() {
+                    pending.push(name);
+                } else {
+                    names.push(name);
+                }
+            }
+        }
+        names.sort();
+        names
+    }
+
+    fn carried_files(bundle: &FsPath) -> Vec<String> {
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(bundle).unwrap()).unwrap();
+        let manifest: Value =
+            serde_json::from_reader(archive.by_name("manifest.json").unwrap()).unwrap();
+        manifest["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// The sweep: publish a render for real, then back the workspace up for real.
+    /// A file a render writes that the backup cannot name stops the person's only
+    /// external copy — that is the defect this started from (`assets/videos`
+    /// stopped every export) — and this test is where the next one fails, with a
+    /// new name the declaration above does not know either.
+    #[test]
+    fn a_workspace_that_just_published_a_render_can_be_backed_up() {
+        let area = tempfile::tempdir().unwrap();
+        let workspace = area.path().join("workspace");
+        std::fs::create_dir(&workspace).unwrap();
+        let database = workspace.join("notebook.sqlite3");
+        let state = crate::AppState::open(&database, "v".repeat(40)).unwrap();
+        let mut conn = rusqlite::Connection::open(&database).unwrap();
+        crate::store::initialize(&conn).unwrap();
+        let notebook =
+            crate::store::create_notebook(&conn, "视频工作区", "渲染之后仍可备份").unwrap();
+        let notebook_id = notebook["id"].as_str().unwrap().to_owned();
+        let source = crate::store::insert_source(
+            &mut conn,
+            &notebook_id,
+            "已审核幻灯片",
+            "text",
+            vec![crate::store::Page {
+                page: None,
+                text: "第一页".into(),
+            }],
+            None,
+        )
+        .unwrap();
+        let deck = uuid::Uuid::new_v4().to_string();
+        conn.execute(
+            "INSERT INTO slide_decks(id,notebook_id,source_id,title,created_at,updated_at) VALUES(?1,?2,?3,'演示','now','now')",
+            (&deck, &notebook_id, source["id"].as_str().unwrap()),
+        )
+        .unwrap();
+        let render = uuid::Uuid::new_v4().to_string();
+        // One scene the person narrated, one they left without audio: the two
+        // paths write different files. The staged key is the desktop's own file
+        // name, `uuid.wav`, not the bare id.
+        let key = format!("{}.wav", uuid::Uuid::new_v4());
+        let staged = workspace.join(format!("assets/videos/{NARRATION_STAGING}/{key}"));
+        std::fs::create_dir_all(staged.parent().unwrap()).unwrap();
+        std::fs::write(&staged, wav(27_200, 16_000)).unwrap();
+        let drafts = vec![
+            SceneDraft {
+                position: 1,
+                narration: "第一场旁白".to_owned(),
+                subtitle: "第一场字幕".to_owned(),
+                slide_text: "chart=42".to_owned(),
+                narration_input: NarrationInput::Staged(key),
+            },
+            SceneDraft {
+                position: 2,
+                narration: "第二场旁白".to_owned(),
+                subtitle: "第二场字幕".to_owned(),
+                slide_text: "note".to_owned(),
+                narration_input: NarrationInput::Keep,
+            },
+        ];
+        publish(&state, &conn, &render, &deck, &notebook_id, drafts, &[]).unwrap();
+
+        let written = files_under(&workspace, &format!("assets/videos/{render}"));
+        assert!(
+            written.len() >= 7,
+            "the render has to have written its products before this proves anything: {written:?}"
+        );
+        let bundle = area.path().join("渲染之后.onworkspace");
+        crate::workspace_backup::export(&workspace, &bundle)
+            .expect("a workspace that has just published a render must be backable-up");
+        let carried = carried_files(&bundle);
+        for name in &written {
+            assert!(
+                carried.contains(name),
+                "{name} is in the render directory but not in the backup: {carried:?}"
+            );
+        }
+        // The film is carried when the encoder produced one; either way the
+        // workspace is complete, which is what the export above already proved.
+        assert!(
+            written
+                .iter()
+                .any(|name| name.ends_with("storyboard.pkg") || name.ends_with("scene-1.pkg")),
+            "{written:?}"
+        );
+    }
 }
+
