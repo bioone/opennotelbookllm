@@ -28,14 +28,19 @@ pub enum Channel {
     Embedding,
     Speech,
     Transcription,
+    /// A search query leaving the machine. It deserved its own channel from the
+    /// start: the refusal used to say "conversation content" while what actually
+    /// left was the words the user typed into a search box.
+    Search,
 }
 
 impl Channel {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Chat,
         Self::Embedding,
         Self::Speech,
         Self::Transcription,
+        Self::Search,
     ];
 
     /// What would actually be read by the remote service, so the refusal can
@@ -46,6 +51,7 @@ impl Channel {
             Self::Embedding => "资料正文",
             Self::Speech => "播客台词",
             Self::Transcription => "音频",
+            Self::Search => "检索关键词",
         }
     }
 }

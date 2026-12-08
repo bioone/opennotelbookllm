@@ -1339,8 +1339,9 @@ fn search_status_error(status: axum::http::StatusCode) -> ApiError {
 /// any request is built, exactly as it does for the model channels. The refusal
 /// is the same typed `egress_blocked` error, so a caller and the interface can
 /// treat a blocked search like any other blocked call. It travels on
-/// [`crate::egress::Channel::Chat`] because this build has no search channel and
-/// a question is user-authored text; a channel of its own is the honest fix.
+/// [`crate::egress::Channel::Search`], so the refusal names what actually leaves
+/// - the words typed into a search box - instead of claiming that conversation
+/// content is on its way to a model service.
 pub async fn search_web(
     state: &AppState,
     endpoint: &str,
@@ -1349,7 +1350,7 @@ pub async fn search_web(
 ) -> Result<Vec<SearchHit>> {
     let egress_url = endpoint.to_owned();
     state
-        .db_read(move |db| crate::egress::check_egress(db, crate::egress::Channel::Chat, &egress_url))
+        .db_read(move |db| crate::egress::check_egress(db, crate::egress::Channel::Search, &egress_url))
         .await?;
     let address = search_request_url(endpoint, query, limit)?;
     let response = state
