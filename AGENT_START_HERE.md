@@ -76,4 +76,6 @@ npm run test:ui
 
 更新 [STATE.json](agent-handoff/STATE.json) 的 current_ticket、tickets、runs 和 next_action。每条运行写命令、平台、退出码、实际断言、回执路径；对缺工具链或依赖的项目写清原因。若在改动中间切换 Agent，把已改文件、最后一次真实失败和下一条可执行命令放进 checkpoint。新 Agent 应能从该处继续，不必再做一轮全库评审。
 
+**每张票收尾必须跑一次全量门禁**，而不是只跑这张票自己的测试文件。T09-A 到 T18-A 十张票就是这样各自只跑了自己的一个测试文件，漏掉了一处桌面白名单缺失（作品的「恢复此版本」按钮调用的路由不在允许清单里，按钮始终不可用），直到 T18-A 之后重跑全量门禁才暴露。全量门禁至少包含：`cargo test --locked --workspace`、`npm run typecheck`、`npm run test:integration`、`npm run test:desktop`、`env -u ELECTRON_RUN_AS_NODE npm run test:ui`；各步退出码逐条写进 `runs`。
+
 需要某项设计背景时，从 [24 项详细 backlog](agent-handoff/review/development_backlog.json)、[依赖图](agent-handoff/review/task_dependency_graph.json)、[验收指标](agent-handoff/review/evaluation_plan.json) 定位到对应任务。产品原意保存在 [原始委托](agent-handoff/review/original-brief.txt)，全量评审从 [执行摘要](agent-handoff/review/00_EXECUTIVE_SUMMARY.md) 进入。
