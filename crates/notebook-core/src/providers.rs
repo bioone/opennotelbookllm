@@ -249,6 +249,13 @@ async fn request_chat(
     output_budget: Option<usize>,
     response_mode: ChatResponse<'_>,
 ) -> Result<(String, Value)> {
+    // Decide before any request is built or sent. Under a local-only policy a
+    // remote destination must produce this error and zero requests, so this
+    // stays the first statement of every provider call.
+    let egress_url = provider["base_url"].as_str().unwrap_or_default().to_owned();
+    state
+        .db_read(move |db| crate::egress::check_egress(db, crate::egress::Channel::Chat, &egress_url))
+        .await?;
     let secret = provider.secret.clone();
     let model = provider["chat_model"].as_str().unwrap_or_default();
     let kind = provider["kind"].as_str().unwrap_or_default();
@@ -350,6 +357,13 @@ pub async fn embed(
     provider: &ProviderSnapshot,
     texts: &[String],
 ) -> Result<Vec<Vec<f64>>> {
+    // Decide before any request is built or sent; see `request_chat`.
+    let egress_url = provider["base_url"].as_str().unwrap_or_default().to_owned();
+    state
+        .db_read(move |db| {
+            crate::egress::check_egress(db, crate::egress::Channel::Embedding, &egress_url)
+        })
+        .await?;
     let model = provider["embedding_model"].as_str().unwrap_or_default();
     if model.trim().is_empty() {
         return Err(ApiError::validation(
@@ -476,6 +490,11 @@ pub async fn synthesize_speech(
     text: &str,
     voice: &str,
 ) -> Result<Vec<u8>> {
+    // Decide before any request is built or sent; see `request_chat`.
+    let egress_url = provider["base_url"].as_str().unwrap_or_default().to_owned();
+    state
+        .db_read(move |db| crate::egress::check_egress(db, crate::egress::Channel::Speech, &egress_url))
+        .await?;
     check_speech_provider(provider)?;
     let allowed = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"];
     let voice = if allowed.contains(&voice) { voice } else { "alloy" };
@@ -507,7 +526,9 @@ pub async fn transcribe_audio(
     // remote destination must produce this error and zero requests.
     let base_url = provider["base_url"].as_str().unwrap_or_default().to_owned();
     state
-        .db_read(move |db| crate::egress::check_audio_egress(db, &base_url))
+        .db_read(move |db| {
+            crate::egress::check_egress(db, crate::egress::Channel::Transcription, &base_url)
+        })
         .await?;
     let kind = provider["kind"].as_str().unwrap_or_default();
     let secret = provider.secret.clone();
