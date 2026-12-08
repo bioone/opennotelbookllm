@@ -3,7 +3,7 @@
   "project": "open-notebook-rs",
   "as_of": "2026-12-08",
   "current_ticket": "T19-A",
-  "next_action": "T18-A 已验收。下一张按队列为 T19-A（检索性能基线）。SQLite 版本为 v25。",
+  "next_action": "T18-A 已验收，全量门禁在 24230e5 上七步全绿（cargo 152 项、integration 160 项、desktop 18 项、UI 42 步）。下一张按队列为 T19-A（检索性能基线）。SQLite 版本为 v25。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -691,6 +691,78 @@
       "status": "passed",
       "assertion": "在 2500 毫秒处插话后，回答包含当前台词绑定的证据摘录「亲和力需要实验测定」。播放位置停在 2500 毫秒，事件顺序为 interrupt、answer。关闭进程再打开后位置与暂停状态仍在。继续播放后追加 resume 事件且位置仍是 2500 毫秒。",
       "evidence": "tests/podcast-playback.test.mjs"
+    },
+    {
+      "ticket": "T09-A..T18-A",
+      "command": "全量门禁（第一次，未修复树）：cargo build --locked -p open-notebook-core && cargo test --locked --workspace && npm run build:web && npm run typecheck && npm run test:integration && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, npm 11.20.0, cargo 1.100.1, rustc 1.100.1; 树 0e984f5",
+      "exit_code": 1,
+      "status": "failed_then_fixed",
+      "assertion": "七步中六步通过，test:desktop 失败：tests/desktop.test.mjs:159 断言 POST /api/artifacts/artifact-1/restore 应被放行，实际被 policy.cjs:109 拒绝。该路由已在 artifacts.rs:65 注册、由 ArtifactEditor.tsx:90 的「恢复此版本」按钮调用，但桌面白名单漏列，因此该按钮在应用里始终不可用。T07-A 之后 10 张票只跑各自单测、从未再跑 desktop 套件，所以一直没暴露。修复见提交 24230e5。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-140251/"
+    },
+    {
+      "ticket": "T09-A..T18-A",
+      "command": "cargo build --locked -p open-notebook-core",
+      "platform": "win32-x64 cargo 1.100.1; commit 24230e5",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "调试二进制可用；后续集成测试的前置步骤。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-140534/cargo-build-core.log"
+    },
+    {
+      "ticket": "T09-A..T18-A",
+      "command": "cargo test --locked --workspace",
+      "platform": "win32-x64 cargo 1.100.1, rustc 1.100.1; commit 24230e5",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "25 个测试二进制合计 152 项通过、0 失败，覆盖 SQLite v1→v25 升级与恢复。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-140534/cargo-test-workspace.log"
+    },
+    {
+      "ticket": "T09-A..T18-A",
+      "command": "npm run build:web",
+      "platform": "win32-x64 node v26.13.1, npm 11.20.0; commit 24230e5",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "renderer 构建成功（326ms），只有既存的 chunk 体积警告，非本次引入。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-140534/build-web.log"
+    },
+    {
+      "ticket": "T09-A..T18-A",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 node v26.13.1; commit 24230e5",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "tsc --noEmit 无输出，TS strict 通过。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-140534/typecheck.log"
+    },
+    {
+      "ticket": "T09-A..T18-A",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 node v26.13.1; commit 24230e5",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "160 项通过、0 失败（T07-A 时为 142）。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-140534/test-integration.log"
+    },
+    {
+      "ticket": "T09-A..T18-A",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 node v26.13.1; commit 24230e5",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18 项通过、0 失败，含修复后的 template IPC 白名单断言。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-140534/test-desktop.log"
+    },
+    {
+      "ticket": "T09-A..T18-A",
+      "command": "env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, Electron; commit 24230e5",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "42 个 UI 步骤全部 PASS、0 FAIL（T07-A 时为 41 步）。",
+      "evidence": "E:/electron/notebook/test-output/gate-20261208-140534/test-ui.log"
     }
   ],
   "checkpoint": {
@@ -761,7 +833,7 @@
       "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
       "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
     ],
-    "remaining": "T03 父任务尚未关闭：T03-C 卡面还要求「源间共享物理 blob 及其回收策略」，本次只实现了版本回收，跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。其余 QUEUE 父任务按票另做，下一张为 T02-A。",
+    "remaining": "T03 父任务尚未关闭：T03-C 卡面还要求「源间共享物理 blob 及其回收策略」，本次只实现了版本回收，跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。其余 QUEUE 父任务按票另做。首切片队列已推进到 T19-A（检索性能基线），其后剩 T20-A、T21-A、T22-A、T23-A、T24-A；24 个父任务的完整 DoD 均未关闭。",
     "resume_command": "node agent-handoff/checks/source-identity.mjs",
     "setup": "AGENT_START_HERE.md",
     "environment_notes": [
