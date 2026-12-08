@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project": "open-notebook-rs",
-  "as_of": "2026-12-07",
-  "current_ticket": "T09-A",
-  "next_action": "T07-A 已验收并推送。下一张按 QUEUE 为 T09-A（作品和报告）。SQLite 版本仍为 v16（T07-A 只改查询，未加迁移）。",
+  "as_of": "2026-12-08",
+  "current_ticket": "T19-A",
+  "next_action": "T18-A 已验收。下一张按队列为 T19-A（检索性能基线）。SQLite 版本为 v25。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -137,9 +137,97 @@
     },
     {
       "id": "T09-A",
-      "status": "ready",
+      "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": []
+      "depends_on_slices": ["T08-A", "T10-A"],
+      "checks": [
+        "crates/notebook-core/src/artifacts.rs",
+        "tests/artifacts.test.mjs",
+        "tests/ui-smoke.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T10-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": [],
+      "checks": [
+        "crates/notebook-core/src/job_steps.rs",
+        "tests/job-steps.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T17-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": [],
+      "checks": [
+        "tests/eval/claims-zh-v1.json",
+        "tests/eval/score_claims.mjs",
+        "tests/eval/score-claims.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T11-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T02-A", "T07-A", "T08-A", "T10-A"],
+      "checks": ["tests/research.test.mjs", "apps/desktop/src/ResearchInbox.tsx"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T12-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T04-A", "T09-A"],
+      "checks": [
+        "crates/notebook-doc-import/src/xlsx.rs",
+        "tests/spreadsheet.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T13-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T02-A", "T09-A", "T10-A"],
+      "checks": ["crates/notebook-core/src/podcast.rs", "tests/podcast.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T14-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T09-A", "T12-A"],
+      "checks": ["crates/notebook-core/src/slides.rs", "tests/slides.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T15-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T13-A", "T14-A"],
+      "checks": ["crates/notebook-core/src/video.rs", "tests/video.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T16-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T09-A"],
+      "checks": ["crates/notebook-core/src/learning.rs", "tests/learning.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T18-A",
+      "status": "verified",
+      "card": "agent-handoff/QUEUE.md",
+      "depends_on_slices": ["T13-A", "T15-A"],
+      "checks": ["crates/notebook-core/src/podcast_playback.rs", "tests/podcast-playback.test.mjs"],
+      "evidence": "agent-handoff/STATE.json#runs"
     }
   ],
   "runs": [
@@ -513,6 +601,96 @@
       "status": "passed",
       "assertion": "Rust 0 failed；typecheck 0；integration 142/142；desktop 18/18；UI 41 个 PASS 步骤；T03-A 桥接验收仍 PASS。",
       "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "T10-A",
+      "command": "node --test tests/job-steps.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "确定性清单步骤在进程被杀死后可复用且只发布一次；远程状态未知时拒绝未经确认的恢复；计划任务跨重启保持等待，取消后不再执行。",
+      "evidence": "tests/job-steps.test.mjs"
+    },
+    {
+      "ticket": "T09-A",
+      "command": "node --test tests/artifacts.test.mjs && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v22.23.4, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "只改一节时其余章节和证据保持不变；过期版本返回冲突；生成失败不产生作品；旧 Markdown 引用可往返；笔记本导出导入保留版本。界面步骤确认第 2 版与任务中心回执。",
+      "evidence": "tests/artifacts.test.mjs, tests/ui-smoke.mjs"
+    },
+    {
+      "ticket": "T17-A",
+      "command": "node --test tests/eval/score-claims.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "冻结的支持、相反、信息不足三条金标可重复评分。故意调换标签得到逐条错判和混淆矩阵。80 ms 配到湿润高温条件被标为 wrong_condition。标注分歧保留，kappa 为 0.5。改动原文哈希后拒绝评分。",
+      "evidence": "tests/eval/score-claims.test.mjs"
+    },
+    {
+      "ticket": "T11-A",
+      "command": "node --test tests/research.test.mjs tests/library-index.test.mjs tests/source-library.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "录制检索返回 3 条候选，只导入读过并批准的 1 条，拒绝其余 2 条，计数为 3/1/1。相同录制重放同一个研究。重复地址合并，打不开的链接不能导入，预算用尽时停止下一次查询。关进程重开后决定和摘要仍在。",
+      "evidence": "tests/research.test.mjs"
+    },
+    {
+      "ticket": "T12-A",
+      "command": "cargo test --locked -p notebook-doc-import --test office xlsx_keeps_a_measurement_unit_and_a_truly_empty_cell -- --exact && node --test tests/spreadsheet.test.mjs",
+      "platform": "win32-x64 node v22.23.4, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "XLSX 的 B1 保留原值 42 mM 和单位 mM；B2 是真正的空单元格；没有缓存值的公式不算空。导入后按 sheet 与坐标读回，界面可点格子定位。",
+      "evidence": "tests/spreadsheet.test.mjs"
+    },
+    {
+      "ticket": "T13-A",
+      "command": "node --test tests/podcast.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "两名角色各一句，每句证据指向简报。台词确认前语音请求数为 0；确认后才合成。不合格 JSON 进入 needs_correction，语音请求数仍为 0。",
+      "evidence": "tests/podcast.test.mjs"
+    },
+    {
+      "ticket": "T14-A",
+      "command": "node --test tests/slides.test.mjs",
+      "platform": "win32-x64 node v22.23.4",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "研究表生成两页幻灯片。单位从 mM 改为 mmol/L 后，数值仍是 42，引文仍是 测量!B1，备注页不变。过长单位被拒绝。导出的 PPTX 逐对象含更新后的单位、原数值、引文和未改动的备注。",
+      "evidence": "tests/slides.test.mjs"
+    },
+    {
+      "ticket": "T15-A",
+      "command": "node --test tests/video.test.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "两页已审核幻灯片配两段旁白和字幕，生成两场视频。替换第二场旁白后，第一场片段哈希、生成时间和文件字节都不变；第二场片段和最终封装重新生成。成片可按盒子解码，时长 4000 毫秒，两段字幕分别是原来的第一场和新的第二场。",
+      "evidence": "tests/video.test.mjs"
+    },
+    {
+      "ticket": "T16-A",
+      "command": "node --test tests/learning.test.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "保存三张带答案和引文的卡。引文不在原文中或不是三张时拒绝。第二张标为需复习、第一张标为已掌握并停在第二张后，关闭进程再打开，位置和熟练度仍在。修改第二张答案后卡片变为第 2 版，第 1 版答案和资料版本哈希都保持可查，熟练度仍是需复习。",
+      "evidence": "tests/learning.test.mjs"
+    },
+    {
+      "ticket": "T18-A",
+      "command": "node --test tests/podcast-playback.test.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "在 2500 毫秒处插话后，回答包含当前台词绑定的证据摘录「亲和力需要实验测定」。播放位置停在 2500 毫秒，事件顺序为 interrupt、answer。关闭进程再打开后位置与暂停状态仍在。继续播放后追加 resume 事件且位置仍是 2500 毫秒。",
+      "evidence": "tests/podcast-playback.test.mjs"
     }
   ],
   "checkpoint": {
@@ -566,7 +744,7 @@
       "crates/notebook-core/src/source_library/tests.rs",
       "crates/notebook-core/src/anchors.rs"
     ],
-    "last_product_assertion": "T07-A: a source selection returns the same hits in the same order, from fewer chunks",
+    "last_product_assertion": "T18-A: 2500 毫秒处插话后证据摘录可核对，关进程再开仍能回到同一位置继续",
     "what_changed": [
       "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
       "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
