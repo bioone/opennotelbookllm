@@ -78,4 +78,6 @@ npm run test:ui
 
 **每张票收尾必须跑一次全量门禁**，而不是只跑这张票自己的测试文件。T09-A 到 T18-A 十张票就是这样各自只跑了自己的一个测试文件，漏掉了一处桌面白名单缺失（作品的「恢复此版本」按钮调用的路由不在允许清单里，按钮始终不可用），直到 T18-A 之后重跑全量门禁才暴露。全量门禁至少包含：`cargo test --locked --workspace`、`npm run typecheck`、`npm run test:integration`、`npm run test:desktop`、`npm run test:baseline`、`npm run test:release`、`env -u ELECTRON_RUN_AS_NODE npm run test:ui`；各步退出码逐条写进 `runs`。
 
+**改了 `crates/**` 之后，必须先 `cargo build --locked -p open-notebook-core` 再跑 node 测试。** 集成、桌面与 UI 测试默认加载 `target/debug/open-notebook-core.exe`（或用 `ON_CORE_BIN` 指定），它们**不会自己重建**。如果你像并行开发时那样把构建放进 `CARGO_TARGET_DIR`，那么 `target/debug` 里留的是旧二进制，node 测试会拿旧核心去跑并给出假绿或假红——本轮已经实际发生过一次。
+
 需要某项设计背景时，从 [24 项详细 backlog](agent-handoff/review/development_backlog.json)、[依赖图](agent-handoff/review/task_dependency_graph.json)、[验收指标](agent-handoff/review/evaluation_plan.json) 定位到对应任务。产品原意保存在 [原始委托](agent-handoff/review/original-brief.txt)，全量评审从 [执行摘要](agent-handoff/review/00_EXECUTIVE_SUMMARY.md) 进入。
