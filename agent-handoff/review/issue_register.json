@@ -85,7 +85,8 @@
     "evidence_status": "pdf-identity-experiment.json（独立算法试验）",
     "impact": "旧 UNIQUE 约束和引用迁移",
     "resolution": "分开 raw_sha256、提取哈希、来源 origin；给共享正文建立不同来源/版本。回填 v10、建立引用投影、加 backup manifest，保留无原件状态。",
-    "status": "open"
+    "status": "open",
+    "progress": "2026-12-09：T03-A/B/C/D/E 均为 verified（原件字节身份 pdf-bytes-v1、v10 回填、来源历史版本、无原件状态保留）。本条保持 open，待父任务 T03 的完整验收关闭；状态见 agent-handoff/STATE.json。"
   },
   {
     "issue_id": "I04",
@@ -175,7 +176,8 @@
     "evidence_status": "本轮静态审计；动态证据见第18章及附件",
     "impact": "估算误差与模型限额漂移",
     "resolution": "给最终请求减去系统/问题/历史/工具/输出占用；按任务选择全文、定向检索或章节覆盖。复用 ScopeStamp，披露截断与所读章节。",
-    "status": "open"
+    "status": "closed_with_documented_boundaries",
+    "progress": "2026-12-09：T06-A/B/C/D/E 均为 verified，父任务 T06 为 closed_doD_with_documented_boundaries，回执 agent-handoff/verification/e06/receipt.json。边界：预算是 UTF-8 字节估算而非 tokenizer；全部走本机模拟端点；覆盖章节未随回答落库。"
   },
   {
     "issue_id": "I07",
@@ -205,7 +207,8 @@
     "evidence_status": "library-search-materialization.json（候选 SQL 微测）",
     "impact": "中文分词损失、切换期间漏索引",
     "resolution": "先下推范围和字段投影，复用稀疏/向量候选融合；以固定分词数据比较 FTS5；按 generation 原子切换，保留精确对照。",
-    "status": "open"
+    "status": "open",
+    "progress": "2026-12-09：T07-A/C/D 为 verified（选源过滤下推 SQL、混合检索）。是否以固定分词数据比较 FTS5 尚无记录，本条保持 open。"
   },
   {
     "issue_id": "I08",
@@ -238,7 +241,8 @@
     "evidence_status": "本轮静态审计；动态证据见第18章及附件",
     "impact": "过严验证误拒答",
     "resolution": "共用 AnswerOutcome 与 claim-evidence，接受独立 insufficient；数字/单位检查；保存到笔记时存关系；citation reader 显示快照、原文、高亮和变更。",
-    "status": "open"
+    "status": "open",
+    "progress": "2026-12-09：T08-A/B/C/D/E/F 均为 verified（保存回答的证据快照、从笔记引文回到经核对的来源）。本条保持 open，待父任务 T08 的完整验收关闭。"
   },
   {
     "issue_id": "I09",

@@ -65,15 +65,21 @@ Electron 启动 Rust 二进制，传入数据目录，并为这一运行实例�
 | `artifacts` / `artifact_revisions` / `artifact_evidence` | 结构化作品（报告、学习指南、常见问题）的稳定小节 ID、不可变版本链与逐条证据行 |
 | `research_runs` / `research_candidates` | 研究运行、录制的候选地址及其已读、已拒绝、已导入状态 |
 | `podcast_lines` / `podcast_playback` / `podcast_playback_events` | 播客逐句台词及其证据绑定；播放位置、暂停状态与插话事件序列 |
+| `podcast_audio_timeline` / `podcast_voice_pauses` / `podcast_voice_operations` | WAV 摘要和实际台词时标、绑定音频版本的续听位置，以及避免重复调用模型的操作状态 |
 | `slide_decks` / `slide_pages` / `slide_objects`；`video_renders` / `video_scenes` | 幻灯片逐对象（数值、单位、引文分开保存）与叙述视频的分场记录、片段哈希 |
 | `learning_decks` / `learning_cards` / `learning_card_revisions` / `learner_state` | 学习卡组的当前位置、卡定义版本与熟练度；熟练度与卡定义分开保存 |
+| `learning_overviews` / `learning_overview_progress` | 概览保存生成的章节与证据。进度保存当前章、完成记录和同本作品的关联 |
+| `short_videos` | 经审核的分镜、引用、画幅和修订号，以及最后发布的短片摘要 |
+| `infographics` / `infographic_revisions` | 图的当前版本以及每版的画幅、主题、卡片图文、原始数据与展示值 |
+| `cinematic_videos` / `cinematic_operations` | 有据分镜、镜头素材审核、最后发布的成片和生成操作状态 |
+| `visual_answers` / `visual_answer_images` | 视觉回答、资料范围版本、PDF 页码与选区，以及按摘要复用的实际像素证据 |
 | `source_identity_backfill` 及 `sources.identity_key` | 资料原件身份的内部去重键与旧记录回填状态，与对外的 `content_hash` 分离 |
 
 所有对象使用应用自己的 ID，不继承上游 SurrealDB record ID。相同类型及相同页面内容的资料可以去重，并关联到另一本笔记本。v11 之后“同一份内容”按内部 `identity_key` 判定：带原件校验的 PDF 按原件字节、网页按规范化地址，纯文本仍按解析后的正文；对外的 `content_hash` 含义不变，仍是“类型 + 解析页面”。
 
 “移出资料”只删除当前笔记本的关联；删除笔记本也不会删除资料实体。在全局资料库中可筛选未关联资料并逐份确认删除。Rust 在同一事务中记录文件回收意图、解除全部关系并删除资料，然后只按该资料 ID 回收 `assets/` 内的应用副本；遇到不可访问的文件时保留待办，启动重试。此流程不清除原始输入路径，也不是安全擦除。
 
-SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 schema 为 **v25**，工作区启动时按顺序补跑 `v1–v24` 的迁移（[`store.rs`](../crates/notebook-core/src/store.rs) 的 `initialize` 逐条判断 `if version < N`）；v3 之前的两步写在 `store.rs` 内，v11–v16 是 `store.rs` 的本地函数，v17 起每一步都由所属模块自己的 `migrate()` 提供。旧消息、旧任务不会伪造范围记录或重试参数，旧模板、资料、链接和片段保留原有 ID。不兼容的新版本明确拒绝打开。
+SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 schema 为 **v40**。工作区启动时按顺序执行 `v1–v39` 需要的迁移，入口为 [`store::initialize`](../crates/notebook-core/src/store.rs)。升级保留原有资料、链接、片段和任务的 ID。遇到较新的数据库版本时，应用会提示使用相应的版本打开。
 
 | 版本 | 迁移 | 归属 |
 | --- | --- | --- |
@@ -89,6 +95,21 @@ SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 sc
 | 23 | `video::migrate` | T15-A 分场视频 |
 | 24 | `learning::migrate` | T16-A 闪卡与学习进度 |
 | 25 | `podcast_playback::migrate` | T18-A 播客播放插话恢复 |
+| 26 | `store::migrate_doc_blocks` | T04-B 文档块与阅读顺序（按已有几何回填） |
+| 27 | `store::initialize` | Ask 保存正文摘要 |
+| 28 | `data_tables::migrate` | Studio 数据表和追加式修订 |
+| 29 | `mind_maps::migrate` | Studio 思维导图和节点引文 |
+| 30 | `quizzes::migrate` | 测验版本、答卷、判分和反馈 |
+| 31 | `learning_overviews::migrate` | 章节内容与证据、学习进度、同本作品关联 |
+| 32 | `podcast::timeline::migrate`、`podcast_playback::migrate_voice` | 真实音频时标、版本化暂停点和语音插问状态 |
+| 33 | `video::shorts::migrate` | 短片分镜修订、渲染占用及已发布媒体 |
+| 34 | `infographics::migrate` | 信息图及其历次图文、数据和引文修订 |
+| 35 | `video::cinematic::migrate` | 电影式分镜、镜头审核、成片和操作凭据 |
+| 36 | `visual_answers::migrate` | 实际像素证据、同本视觉回答和原图定位 |
+| 37 | `store::initialize` | 普通聊天与单资料会话保存依据状态，可随单本 v16 备份复查 |
+| 38 | `store::initialize` | 笔记本保存聊天偏好，每轮助手回答保存生效的风格及长度，单本 v17 可恢复两者 |
+| 39 | `job_notifications::migrate` | 保存生成通知的站内已读与桌面领取时间，迁移前的终态记录视为已读 |
+| 40 | `epub_chapters::migrate` | 按 EPUB 的目录保存章节区间（Unicode 字符位置），并在资料对话回合上记录所问的章节 |
 
 `crates/notebook-core/src/` 下由此新增的模块是 `artifacts.rs`、`job_steps.rs`、`learning.rs`、`podcast_playback.rs`、`research_candidates.rs`、`slides.rs`、`video.rs`；每个模块自带 `migrate()` 和 `routes()`，[`api.rs`](../crates/notebook-core/src/api.rs) 只把它们的路由 `.merge()` 进来。上面这张表描述的是**迁移链的归属**，不等于每张票的父任务已完成——见第 10 节。
 
@@ -108,9 +129,25 @@ Electron 将选中的文件先复制到工作区 `import-staging/`，提取器�
 
 ### 音频与转写
 
-桌面文件导入额外接受 **WAV 与 MP3**（暂存副本上限 50 MiB）。音频在 Rust 内先做重采样等本地预处理，再调用默认连接的语音转写接口（OpenAI 兼容的 `/audio/transcriptions`，或 Google Gemini 的音频输入），结果落成一条没有页码的资料正文。**这条路径受外发策略约束**：`/api/egress-policy` 默认为 `local_only`，此时指向非回环地址的转写目标会在发出任何请求之前被拒绝，只有显式改为 `allow_remote` 才会外发。该策略现已覆盖对话、向量、语音合成与转写四条通道，每条都在构造请求之前判定，拒绝返回类型化 `egress_blocked`；模型发现、连接测试与抓取公网网页仍不看这个设置。视频文件本身不做转写。
+桌面文件导入额外接受 **WAV 与 MP3**（暂存副本上限 50 MiB）。音频在 Rust 内先做重采样等本地预处理，再调用默认连接的语音转写接口（OpenAI 兼容的 `/audio/transcriptions`，或 Google Gemini 的音频输入），结果落成一条没有页码的资料正文。**这条路径受外发策略约束**：`/api/egress-policy` 默认为 `local_only`，此时指向非回环地址的转写目标会在发出任何请求之前被拒绝，只有显式改为 `allow_remote` 才会外发。该策略约束的是**资料内容**而不是全部网络访问：现覆盖对话、向量、语音合成、转写、检索关键词及电影式视频提示和参考图，每条都在构造请求之前判定，拒绝返回类型化 `egress_blocked`。地址类请求按构造豁免：模型发现与连接测试只带地址（连接测试另带你刚粘贴的凭据），抓取的是你点名的公网地址（应用自己挑的地址以 `fetch_not_user_named` 拒绝）——它们不含资料内容，因此不受 `local_only` 限制。核心的 HTTP 客户端禁用代理（`no_proxy`），所以环境里的 `HTTP_PROXY` 无法把资料内容路由到策略未曾检查的目的地。视频文件本身不做转写。
 
-表格类资料（XLSX 等）在导入时另外提取测量单元格，保存 sheet、坐标、原值和单位，并区分“真正的空单元格”与缺失值。当前只用于单张表生成幻灯片和表格视图定位，不是通用电子表格计算引擎。
+XLSX、CSV 和 TSV 导入保存工作表、坐标、原值和单位。已记录的空单元格与未记录的坐标分别保留。Studio 数据表从同宽区域追加行，固定每格证据。手工修改生成新修订并保留原始快照。来源跳转使用当前笔记本关联、来源版本和单元格摘要进行核验。
+
+数据表的 [`routes.rs`](../crates/notebook-core/src/data_tables/routes.rs) 处理请求和下载响应。`cells.rs` 定义区域、单元格和摘要规则，`sources.rs` 读取并核对原始单元格。`revisions.rs` 在事务内维护当前版本并追加修订。`backup.rs` 恢复单本备份中的本地引用，`xlsx.rs` 将版本写成含数据页和证据页的工作簿。
+
+Studio 的 [`studio_evidence.rs`](../crates/notebook-core/src/studio_evidence.rs) 负责已选资料取样、输入预算、逐字引文和发布前的来源复核。思维导图模块拥有节点结构、编辑和布局。测验的 `model.rs` 拥有题型、公开题面、答案规则和判分，`generation.rs` 负责出题。测验 `store.rs` 在事务中保存题目版本、答卷和已提交反馈。每次作答使用开始时的题目版本。
+
+学习概览复用 Studio 的资料与引文校验。章节生成器建议活动类型，用户决定加入哪个作品。进度写入校对版本和作品归属，章节内使用原有导图、学习卡片和测验组件。按 v13 单本备份恢复时，先重新建立作品，再把章节关联指向本次恢复的 ID。
+
+短视频的分镜来自当前笔记本选定的资料，可用已选幻灯片页提供编排线索。旁白合成、实际时长测量和 FFmpeg 编码都在 SQLite 写锁外完成。短事务复核分镜修订和来源后发布媒体摘要。完整工作区备份核对已发布短片的文件归属和 SHA-256。
+
+信息图的生成模块校验数字、单位和原文。编辑的展示值与原始记录一起写入新版本，出图使用同一数据计算图形和标注。SVG 版式同时供预览和 PNG 光栅化使用。单本 v14 恢复时保留各版编辑值，引文与单元格可复核时重连。
+
+电影式视频单独保存分镜、镜头素材和审核状态。镜头可来自本地 MP4 或所选 Gemini 连接，素材先独立解码并核对运动。实际旁白决定影片切点，出处随镜头写入画面和播放器的核对入口。生成与编码在 SQLite 写锁外运行，发布时复核来源与修订。持久操作记录显示请求数量和目标时长，保留收费状态的可见性。
+
+独立 PNG/JPEG 以实际原件 SHA-256 和格式标识来源。有字继续本地 OCR，有效无字图片留下零个文字片段。视觉提问经用户选择后单独进入外发检查。独立图提交实际受管原件；PDF 提交桌面 PDF.js 渲染的指定页面或选区，并核对原件摘要、页码和归一化坐标。回答在提交前复核资料关联和原件。完整工作区备份保护原件和像素证据；单本 v15 可保存无字图片的逻辑资料记录。
+
+播客合成逐句解码，再拼成一个 24 kHz 单声道 PCM WAV。发布音频时一起记录样本区间、音频摘要和台词摘要。播放与插问共用该音频版本。语音操作在转写、生成回答和合成前分别复核暂停点、台词和来源关联。持久状态只有断点和操作阶段，录音、语音转写及答复在当次交互中传递。
 
 ### 切块
 
@@ -152,7 +189,7 @@ content / content_hash
 
 ### 预算和历史
 
-证据上下文使用约 **50,000 Unicode 字符**的预算检查，计算片段、标题及元数据。历史至多取最近 6 个问答对、20,000 字符。仅当记录的资料和笔记版本都仍在本轮选择内时，旧回合才可使用；仅检查引用编号不足以证明模型没有看到未引用的笔记。没有范围记录的旧会话或备份会话只供阅读。
+笔记本问答以模型窗口为上限，按 UTF-8 字节估算实际系统提示、回答偏好、问题、证据和历史，并预留对应长度的输出额度。默认、学习指南和自定义角色沿用同一选源及引用核验。请求读取笔记本偏好或采用本轮覆盖值，回答完成时与生效设置一起保存。仅当记录的资料和笔记版本都仍在本轮选择内时，旧回合才可使用。缺少范围记录的旧会话和导入会话可在历史中查看。
 
 这不是模型 tokenizer 级预算。笔记本问答中，问题、系统提示和实际供应商分词可能仍使请求超限。独立资料对话改用连接的模型窗口与 UTF-8 字节估算，预留输出、提示、问题和有限历史，按预算保留原文前缀及整条洞见，并保存截断提示。它不使用笔记本检索、笔记或聊天历史，也不自动切换大上下文模型。
 
@@ -213,7 +250,7 @@ Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分�
 
 ## 10. 首批切片：已落地的产物及其边界
 
-本节覆盖已实现的切片：v17–v25 的迁移对应其中的九张（T09-A–T16-A、T18-A），T17-A（论断评分器）与 T02 的两张切片（音频外发策略与其通道扩展）不带迁移。它们都有真实代码和测试，但**每一张都只是对应父任务的一个可验收切片**。下面只描述代码里已经成立的部分，并把已知边界写在同一个表里。
+本节覆盖已实现的切片：v17–v26 的迁移对应其中的十张（T09-A–T16-A、T18-A 与 T04-B），T17-A（论断评分器）与 T02 的切片（音频外发策略及其通道扩展与分类）不带迁移。它们都有真实代码和测试，但**每一张都只是对应父任务的一个可验收切片**。下面只描述代码里已经成立的部分，并把已知边界写在同一个表里。
 
 | 能力 | 入口 | 代码里已经成立的部分 | 不应误解为 |
 | --- | --- | --- | --- |
@@ -225,7 +262,7 @@ Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分�
 | 幻灯片 | `/api/notebooks/:id/slides`、`/api/slides/:id`、对象编辑、`/api/slides/:id/pptx` | 数值、单位、引文是分开的对象；改单位不会改数值或另一页；导出 PPTX 的逐对象结构可被重新读回 | 通用演示文稿编辑器 |
 | 分场视频 | `/api/slides/:id/video`、`/api/videos/:id`、`/api/videos/:id/package`、`/api/videos/:id/scenes/:position` | 每场独立保存，替换一场只重建该场与最终封装；已重建/未改动可从片段哈希判断 | 可播放的视频。见下方说明 |
 | 学习卡片 | `/api/notebooks/:id/learning-decks`、`/api/learning-decks/:id`、卡片编辑、`/api/learning-cards/:id/revisions/:revision` | 熟练度与卡定义分开保存，改答案会产生新版本且旧版本仍可查 | 间隔重复算法或学习曲线 |
-| 播客播放插话 | `/api/notebooks/:id/podcasts/:episode_id/playback` 及其 interrupt / resume 路由 | 固定时间点插话后返回一条必须包含当前台词证据摘录的回答，恢复后位置不漂移；事件序列 `interrupt`、`answer`、`resume` 持久保存 | 真实音频播放器的流式打断，或对任意音频的通用实现 |
+| 播客播放插话 | `/api/notebooks/:id/podcasts/:episode_id/playback`、文字插话、语音暂停、提交和续听 | 新 WAV 以真实帧定位台词，审核主持人回答的引用后才合成语音，续听使用同一时间线与原断点。旧节目仍可文字插话，并可按原审阅台词升级 | 语音转写、回答与合成使用配置的 OpenAI 兼容连接 |
 
 **T15-A 的“视频”曾经不是真视频，T15-B 之后是了。** T15-A 手工拼装了一个具备 `ftyp` / `moov` / `mdat` 外形的容器，`moov` 里只有一个 `mvhd` 时间轴，`mdat` 装的是幻灯片文本与旁白拼成的文本样本，另外附一个自定义 `vttc` 盒装字幕——实测交给真解码器是**零视频流、零音频流、`duration=N/A`**，而它当时的 `package` 接口靠自家 `decode_package` 返回 `decodable: true`，属于自证。T15-B 把它换成真编码：[`video.rs`](../crates/notebook-core/src/video.rs) 现在产出 h264 画面轨 + aac 音轨 + `mov_text` 字幕轨，时长取自旁白的**真实音频**（1.7 s + 2.4 s → 4.1 s，容器、画面轨与字幕轨三种时长一致），并且只有在**外部解码器**真的报出这两条轨时 `playable` / `decoder_verified` 才为真；旧的 `decodable` 字段已删除。编码器不随包分发——调用配置路径或 PATH 上的 ffmpeg，缺失时请求仍然成功、分镜完整、并给出 `encoder_missing`，不发布半成品。仍薄的部分：画面只有纯色底加一行居中字幕（无版式、无溢出检查），改一场仍整片重编。
 
@@ -233,7 +270,7 @@ Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分�
 
 **T17-A/T17-B 的门禁已扩容，但仍不是人工盲评。** 金标现为 45 条（三类各 15 条、34 类推理、13 个学科，全部是合成语料，逐条带出处哈希与标注依据），schema 上有数据驱动的下限，评分器输出每类指标、Wilson 区间与按推理类型/学科汇总，并能拒绝改过原文哈希的输入。但标注只有一位 AI agent 的语义遍加一遍确定性机器清单遍：人工盲评一致性**没有测**，报告里的 `kappa` 0.967 是机器遍间一致率且含规则调参成分，不证明标签正确，**不足以**作为发布级的论断支持门禁。
 
-**T02-A 当时只守住了音频转写一处，后续切片已补齐四条通道。** [`egress.rs`](../crates/notebook-core/src/egress.rs) 的策略默认 `local_only`，判定只认回环地址；[`providers.rs`](../crates/notebook-core/src/providers.rs) 现在在对话、embedding、语音合成与转写四条通道构造请求之前先判后发，拒绝返回类型化 `egress_blocked`。仍未覆盖：模型发现（`GET {base}/models`、ollama `/api/tags`）、连接测试，以及抓取任意公网网页；桌面端已有这个设置项的开关（T02-C，`apps/desktop/src/egress-policy.tsx`），被拒时提示可直达该设置。
+**T02-A 当时只守住了音频转写一处，后续切片扩展了内容通道，并把地址类请求单独分类。** [`egress.rs`](../crates/notebook-core/src/egress.rs) 的策略默认 `local_only`，判定只认回环地址；[`providers.rs`](../crates/notebook-core/src/providers.rs) 和电影式视频适配器在对话、向量、语音合成、转写、检索和视频生成前检查外发策略，拒绝返回类型化 `egress_blocked`。地址类请求不在此列且是显式决定：模型发现（`GET {base}/models`、ollama `/api/tags`）与连接测试只带地址和用户刚粘贴的凭据（否则默认策略下根本无法配置远程模型），抓取公网网页只带你点名的地址（应用自选的地址以 `fetch_not_user_named` 拒绝）。核心 HTTP 客户端禁用代理，因此继承来的 `HTTP_PROXY`/`ALL_PROXY` 无法把资料内容带到一个策略未曾检查的目的地。桌面端已有这个设置项的开关（T02-C，`apps/desktop/src/egress-policy.tsx`），被拒时提示可直达该设置。
 
 这十张票之外，T01–T24 其余父任务的完整 DoD 也都还没有关闭；上面的表只能说明“有一个可验收的切片存在”，不能用来宣称对应领域已经做完。
 

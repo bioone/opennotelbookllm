@@ -18,7 +18,7 @@
 // the receipt.
 
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,6 +45,7 @@ const NOT_COVERED = [
   'Does not verify license compatibility, SPDX correctness, NOTICE obligations or redistribution rights.',
   'A digest match proves the packaged file is byte-identical to this repository copy; it does not prove upstream published those bytes.',
   'Does not read app.asar, the installer or any signed artifact, and does not prove that the unpacked payload has no extra files.',
+  'The bundled-encoder check matches file names; an encoder linked into another binary or renamed would not be seen by it.',
   'Does not check the Electron/Chromium notices that electron-builder adds on its own.',
 ]
 
@@ -63,6 +64,23 @@ const skip = detail => { notes.push(detail); console.log(`NOTE ${detail}`) }
 const sha256 = data => createHash('sha256').update(data).digest('hex')
 const display = filename => path.relative(root, filename).split(path.sep).join('/')
 const failList = values => values.join(', ')
+
+// T15 encodes with an ffmpeg that is already on the machine and never bundles
+// one, which is what keeps the codec's licence out of the distributable. That
+// claim is only worth something if the package can be shown not to carry one, so
+// the whole unpacked tree is walked for the names an encoder ships under.
+const ENCODER_BINARY = /^(ffmpeg|ffprobe|avcodec|avformat|avutil|swscale|swresample)(-[0-9]+)?(\.exe)?$/i
+
+async function findBundledEncoders(directory, found = []) {
+  let entries
+  try { entries = await readdir(directory, { withFileTypes: true }) } catch { return found }
+  for (const entry of entries) {
+    const target = path.join(directory, entry.name)
+    if (entry.isDirectory()) await findBundledEncoders(target, found)
+    else if (ENCODER_BINARY.test(entry.name)) found.push(display(target))
+  }
+  return found
+}
 
 function readOptions(argv) {
   const options = { packageDir: '', out: '' }
@@ -270,6 +288,14 @@ if (blocked.length) {
       if (missing.length) fail('notice-text', `${noticeDisplay} is missing the ${licenseExpression} markers: ${failList(missing)}`)
       else pass('notice-text', `${noticeDisplay} contains the ${licenseExpression} markers ${failList(markers)}`)
     }
+  }
+
+  // T15/T24: the encoder is the machine's, not the package's.
+  const bundledEncoders = await findBundledEncoders(packageDir)
+  if (bundledEncoders.length) {
+    fail('no-bundled-encoder', `the package carries an encoder (${failList(bundledEncoders)}); T15 uses the ffmpeg already installed on the machine and bundles none, so shipping one changes the licence story this check exists to state`)
+  } else {
+    pass('no-bundled-encoder', `no encoder binary (ffmpeg, ffprobe, avcodec, avformat, avutil, swscale, swresample) under ${display(packageDir)}`)
   }
   await status()
 }

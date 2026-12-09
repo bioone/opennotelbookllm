@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project": "open-notebook-rs",
-  "as_of": "2026-12-08",
-  "current_ticket": "T07-C（给 Ask 的 hybrid 补行为测试并收紧护栏；再补 contract.md 六处）",
-  "next_action": "**T06（上下文预算与长文路由）已按 DoD 关闭，这是 24 个父任务里第一条真的关掉的**：E06 按整条协议在本机跑完并留下回执 agent-handoff/verification/e06/receipt.json（schema 2、五个契约字段齐备、11/11 项 PASS、verdict=passed），驱动命令 node scripts/e06-acceptance.mjs --out agent-handoff/verification/e06 --before-core <6be06bc 之前的二进制>，其中模型端是会在收到请求时按同一口径复算并拒收超预算体的假端点（tests/budget-fixture.mjs，另有反向验证证明它会拒收），并留下 6be06bc 前后两条同夹具对比（前：末页从未进请求、模型如实回答无此记录；后：末页送达并成为引用，mode=ranked_with_tail）。evaluation_plan.json 里 E06 的 result 已从 not_run_as_release_gate 改成 passed_mock_only_not_a_release_gate；桌面端从这一轮起显示当轮已读章节（apps/desktop/src/App.tsx 的 .context-coverage），断言在真实 Electron 的 tests/ui-context-coverage.mjs。**边界逐条写明，不回避**：预算按 UTF-8 字节估算（不是任何 tokenizer，最紧的通过用例只剩约 16 字节估算余量）；全部走假端点，real_provider.used 实测 false，无真实模型与回答质量结论；探针只看 Node 侧套接字；**覆盖章节未随回答落库，重开会话或重启应用后同一条回答不显示覆盖章节（需要给 messages 加列，属未做）**，UI 断言专门钉住这条边界；对比用的旧二进制是另建的；T06 的 depends_on T01 仍未关闭，回执只记录 T01-B 的收据契约已落地；只在 Windows x64 跑过。其余 23 个父任务仍未关闭：evaluation_plan 里另外 23 条 E 仍为 not_run_as_release_gate，按 DoD 口径共 1 个达成（T06）。**本会话在 d294ea6 结束，工作树干净；该提交是 WIP 检查点，不是完成态。** 未提交的工作已全部落盘（含此前一直没进 Git 的 T07-B 整份交付：图书馆检索的同一套融合、向量范围下推、explain 回执、10k 夹具与「只能有一个融合实现」的结构护栏）。**两个已知缺口，未隐藏**：(1) `ask.rs` 的 hybrid 改动**只过了编译、没有行为测试**（改动者自标「已实现未验证」），这是最大缺口；(2) `docs/contract.md` 缺六处更新（全库搜索 mode 新增 `hybrid`、`explain` 字段与 `receipt` 字段表、`ranking_id` 在 vector/hybrid 出现而 text 不出现、`hybrid` 仅带 `notebook_id` 时仍走旧单本路径、Ask 的行为变化、hybrid 的 `total_count` 受融合深度上界限制），且结构性护栏 `the_hybrid_definition_has_one_implementation` **尚未收紧到覆盖 `ask.rs`**。**下一步顺序**：给 Ask 的 hybrid 补行为测试并收紧护栏 → 补 `contract.md` 六处 → 在干净树上跑八步全量门禁（上次全绿是 `a6c71ac`，其后十余个提交未经验证）→ 再按 `test-output/closure/closure-plan.md` 关闭 T09 或 T03。**主事人已明确要求「一次只关掉一个父任务」，并授权使用 `keel`（架构治理）与 `coding-protocol`（执行与证据）两个技能。** SQLite 版本 v26。",
+  "as_of": "2026-12-09",
+  "current_ticket": "T04-C / G19 电子书章节",
+  "next_action": "电子书章节主流程已接通。48 项已接通 35 项、部分实现 11 项、尚未实现 2 项。下一项按优先级为 G15 网页 URL（P1）。G38 与 G60 留最后。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [
@@ -139,7 +139,10 @@
       "id": "T09-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T08-A", "T10-A"],
+      "depends_on_slices": [
+        "T08-A",
+        "T10-A"
+      ],
       "checks": [
         "crates/notebook-core/src/artifacts.rs",
         "tests/artifacts.test.mjs",
@@ -174,15 +177,26 @@
       "id": "T11-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T02-A", "T07-A", "T08-A", "T10-A"],
-      "checks": ["tests/research.test.mjs", "apps/desktop/src/ResearchInbox.tsx"],
+      "depends_on_slices": [
+        "T02-A",
+        "T07-A",
+        "T08-A",
+        "T10-A"
+      ],
+      "checks": [
+        "tests/research.test.mjs",
+        "apps/desktop/src/ResearchInbox.tsx"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T12-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T04-A", "T09-A"],
+      "depends_on_slices": [
+        "T04-A",
+        "T09-A"
+      ],
       "checks": [
         "crates/notebook-doc-import/src/xlsx.rs",
         "tests/spreadsheet.test.mjs"
@@ -193,64 +207,114 @@
       "id": "T13-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T02-A", "T09-A", "T10-A"],
-      "checks": ["crates/notebook-core/src/podcast.rs", "tests/podcast.test.mjs"],
+      "depends_on_slices": [
+        "T02-A",
+        "T09-A",
+        "T10-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/podcast.rs",
+        "tests/podcast.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T14-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T09-A", "T12-A"],
-      "checks": ["crates/notebook-core/src/slides.rs", "tests/slides.test.mjs"],
+      "depends_on_slices": [
+        "T09-A",
+        "T12-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/slides.rs",
+        "tests/slides.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T15-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T13-A", "T14-A"],
-      "checks": ["crates/notebook-core/src/video.rs", "tests/video.test.mjs"],
+      "depends_on_slices": [
+        "T13-A",
+        "T14-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/video.rs",
+        "tests/video.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T16-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T09-A"],
-      "checks": ["crates/notebook-core/src/learning.rs", "tests/learning.test.mjs"],
+      "depends_on_slices": [
+        "T09-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/learning.rs",
+        "tests/learning.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T18-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T13-A", "T15-A"],
-      "checks": ["crates/notebook-core/src/podcast_playback.rs", "tests/podcast-playback.test.mjs"],
+      "depends_on_slices": [
+        "T13-A",
+        "T15-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/podcast_playback.rs",
+        "tests/podcast-playback.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T02-B",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T02-A"],
-      "checks": ["crates/notebook-core/src/egress.rs", "crates/notebook-core/src/providers.rs", "crates/notebook-core/tests/egress_policy.rs", "tests/egress-guard.test.mjs"],
+      "depends_on_slices": [
+        "T02-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/egress.rs",
+        "crates/notebook-core/src/providers.rs",
+        "crates/notebook-core/tests/egress_policy.rs",
+        "tests/egress-guard.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T02-C",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T02-B"],
-      "checks": ["apps/desktop/src/egress-policy.tsx", "tests/ui-egress-policy.mjs", "tests/ui-smoke.mjs"],
+      "depends_on_slices": [
+        "T02-B"
+      ],
+      "checks": [
+        "apps/desktop/src/egress-policy.tsx",
+        "tests/ui-egress-policy.mjs",
+        "tests/ui-smoke.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T17-B",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T17-A"],
-      "checks": ["tests/eval/claims-zh-v1.json", "tests/eval/gold-scale.test.mjs", "tests/eval/rule_checklist.mjs", ".github/workflows/desktop-build.yml"],
+      "depends_on_slices": [
+        "T17-A"
+      ],
+      "checks": [
+        "tests/eval/claims-zh-v1.json",
+        "tests/eval/gold-scale.test.mjs",
+        "tests/eval/rule_checklist.mjs",
+        ".github/workflows/desktop-build.yml"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
@@ -258,15 +322,24 @@
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": [],
-      "checks": ["crates/notebook-core/src/retrieval_perf.rs", "crates/notebook-core/tests/retrieval_perf.rs"],
+      "checks": [
+        "crates/notebook-core/src/retrieval_perf.rs",
+        "crates/notebook-core/tests/retrieval_perf.rs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T20-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T08-B"],
-      "checks": ["apps/desktop/src/evidence-return.ts", "tests/ui-citation-return.mjs", "tests/ui-smoke.mjs"],
+      "depends_on_slices": [
+        "T08-B"
+      ],
+      "checks": [
+        "apps/desktop/src/evidence-return.ts",
+        "tests/ui-citation-return.mjs",
+        "tests/ui-smoke.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
@@ -274,46 +347,81 @@
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
       "depends_on_slices": [],
-      "checks": ["scripts/verify-bundled-licenses.mjs", "tests/bundle-licenses.test.mjs", ".github/workflows/desktop-build.yml"],
+      "checks": [
+        "scripts/verify-bundled-licenses.mjs",
+        "tests/bundle-licenses.test.mjs",
+        ".github/workflows/desktop-build.yml"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T23-A",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T01-A", "T03-A"],
-      "checks": ["scripts/verify-windows-install.mjs", "tests/install-verification.test.mjs", "tests/package-config.test.mjs", "release/t23a-acceptance/receipt.json"],
+      "depends_on_slices": [
+        "T01-A",
+        "T03-A"
+      ],
+      "checks": [
+        "scripts/verify-windows-install.mjs",
+        "tests/install-verification.test.mjs",
+        "tests/package-config.test.mjs",
+        "release/t23a-acceptance/receipt.json"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T01-B",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T01-A"],
-      "checks": ["scripts/review-baseline.mjs", "tests/receipt-contract.test.mjs", "tests/source-manifest.test.mjs", ".github/workflows/desktop-build.yml"],
+      "depends_on_slices": [
+        "T01-A"
+      ],
+      "checks": [
+        "scripts/review-baseline.mjs",
+        "tests/receipt-contract.test.mjs",
+        "tests/source-manifest.test.mjs",
+        ".github/workflows/desktop-build.yml"
+      ],
       "evidence": "agent-handoff/verification/t01-baseline/receipt/receipt.json"
     },
     {
       "id": "T04-B",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T04-A"],
-      "checks": ["crates/notebook-core/src/anchors.rs", "crates/notebook-core/src/store.rs", "crates/notebook-core/tests/doc_blocks.rs", "tests/doc-blocks.test.mjs", "tests/ui-doc-blocks.mjs"],
+      "depends_on_slices": [
+        "T04-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/anchors.rs",
+        "crates/notebook-core/src/store.rs",
+        "crates/notebook-core/tests/doc_blocks.rs",
+        "tests/doc-blocks.test.mjs",
+        "tests/ui-doc-blocks.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T06-B",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T06-A"],
-      "checks": ["crates/notebook-core/src/context_plan.rs", "crates/notebook-core/src/notebook_chat.rs", "tests/context-routing.test.mjs"],
+      "depends_on_slices": [
+        "T06-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/context_plan.rs",
+        "crates/notebook-core/src/notebook_chat.rs",
+        "tests/context-routing.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T06",
       "status": "closed_doD_with_documented_boundaries",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on": ["T01（未关闭；T06 只用它的收据契约，T01-B 已落地）"],
+      "depends_on": [
+        "T01（未关闭；T06 只用它的收据契约，T01-B 已落地）"
+      ],
       "checks": [
         "agent-handoff/verification/e06/receipt.json",
         "scripts/e06-acceptance.mjs",
@@ -344,17 +452,366 @@
       "id": "T11-B",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T11-A"],
-      "checks": ["crates/notebook-core/src/providers.rs", "crates/notebook-core/src/research_candidates.rs", "crates/notebook-core/tests/research_live_search.rs", "crates/notebook-core/tests/real_search_contract.rs", "tests/research.test.mjs"],
+      "depends_on_slices": [
+        "T11-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/providers.rs",
+        "crates/notebook-core/src/research_candidates.rs",
+        "crates/notebook-core/tests/research_live_search.rs",
+        "crates/notebook-core/tests/real_search_contract.rs",
+        "tests/research.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
     },
     {
       "id": "T15-B",
       "status": "verified",
       "card": "agent-handoff/QUEUE.md",
-      "depends_on_slices": ["T15-A"],
-      "checks": ["crates/notebook-core/src/video.rs", "tests/video.test.mjs"],
+      "depends_on_slices": [
+        "T15-A"
+      ],
+      "checks": [
+        "crates/notebook-core/src/video.rs",
+        "tests/video.test.mjs"
+      ],
       "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T01-C",
+      "status": "verified",
+      "title": "Windows CI 检出完整历史供源码清单校验",
+      "checks": [
+        ".github/workflows/desktop-build.yml",
+        "tests/source-manifest.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T03-D",
+      "status": "verified",
+      "title": "工作区备份与恢复校验已核验的 PDF 原件",
+      "checks": [
+        "crates/notebook-core/src/workspace_backup.rs",
+        "crates/notebook-core/tests/workspace_backup.rs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T10-B",
+      "status": "verified",
+      "title": "Studio 取消任务后阻止迟到响应发布或修改终态",
+      "checks": [
+        "crates/notebook-core/src/artifacts.rs",
+        "tests/artifacts.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T07-D",
+      "status": "verified",
+      "title": "Ask 发送并保存原文命中摘录",
+      "checks": [
+        "crates/notebook-core/src/ask/grounding.rs",
+        "tests/ask.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T06-C",
+      "status": "verified",
+      "title": "普通聊天保留能放入预算的后续匹配片段",
+      "checks": [
+        "crates/notebook-core/src/context_plan.rs",
+        "tests/streaming.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T06-D",
+      "status": "verified",
+      "title": "Ask 各阶段模型窗口和实际证据预算",
+      "checks": [
+        "crates/notebook-core/src/ask.rs",
+        "tests/ask-budget.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T07-C",
+      "status": "verified",
+      "title": "Ask 与桌面的混合检索行为和分页",
+      "checks": [
+        "tests/ask.test.mjs",
+        "crates/notebook-core/tests/search_hybrid_contract.rs",
+        "apps/desktop/src/LibrarySearch.tsx",
+        "tests/ui-library-search.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T08-D",
+      "status": "verified",
+      "title": "普通聊天保存合法的长洞见引用",
+      "checks": [
+        "crates/notebook-core/src/note_origins.rs",
+        "tests/note-evidence.test.mjs"
+      ],
+      "evidence": "agent-handoff/STATE.json#runs"
+    },
+    {
+      "id": "T08-E",
+      "status": "verified",
+      "title": "Ask 原答、跨本引用范围与来源版本",
+      "checks": [
+        "crates/notebook-core/src/ask/save.rs",
+        "crates/notebook-core/src/ask/grounding.rs",
+        "crates/notebook-core/src/citation_resolve.rs",
+        "crates/notebook-core/src/transfer.rs",
+        "tests/ask.test.mjs",
+        "tests/ui-ask.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-ask-notes/summary.json"
+    },
+    {
+      "id": "T03-E",
+      "status": "verified",
+      "title": "网页返回已记录正文时复用原片段",
+      "checks": [
+        "crates/notebook-core/src/source_library.rs",
+        "crates/notebook-core/src/source_library/tests.rs"
+      ],
+      "evidence": "../test-output/gate-20261209-web-citations/summary.json"
+    },
+    {
+      "id": "T08-F",
+      "status": "verified",
+      "title": "普通聊天直接核查和定位引用",
+      "checks": [
+        "crates/notebook-core/src/anchors.rs",
+        "crates/notebook-core/src/citation_resolve.rs",
+        "tests/citation-locator.test.mjs",
+        "tests/ui-claim-refusal.mjs",
+        "tests/ui-citation-return.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-web-citations/summary.json"
+    },
+    {
+      "id": "T11-C",
+      "status": "verified",
+      "title": "外部检索候选和确认导入始终绑定原目标",
+      "checks": [
+        "apps/desktop/src/ResearchInbox.tsx",
+        "tests/ui-research-scope.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-web-citations/summary.json"
+    },
+    {
+      "id": "T12-B",
+      "status": "verified",
+      "title": "CSV/TSV 导入与精确 XLSX 字面值回读",
+      "checks": [
+        "crates/notebook-doc-import/src/delimited.rs",
+        "crates/notebook-doc-import/src/xlsx.rs",
+        "crates/notebook-core/tests/document_extract.rs",
+        "tests/ui-document-import.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-studio-data-table/summary.json"
+    },
+    {
+      "id": "T12-C",
+      "status": "verified",
+      "title": "Studio 工作簿区域建表、编辑、逐格回证与导出",
+      "checks": [
+        "crates/notebook-core/src/data_tables.rs",
+        "apps/desktop/src/DataTableEditor.tsx",
+        "tests/data-tables.test.mjs",
+        "tests/ui-data-tables.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-studio-data-table/summary.json"
+    },
+    {
+      "id": "T16-B",
+      "status": "verified",
+      "title": "可展开、编辑、回证和导出的有出处思维导图",
+      "checks": [
+        "crates/notebook-core/src/mind_maps.rs",
+        "apps/desktop/src/MindMapStudio.tsx",
+        "tests/mind-maps.test.mjs",
+        "tests/ui-mind-maps.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-studio-mind-map/summary.json"
+    },
+    {
+      "id": "T16-C",
+      "status": "verified",
+      "title": "单选、多选、填空及带原文出处的判分反馈",
+      "checks": [
+        "crates/notebook-core/src/quizzes.rs",
+        "crates/notebook-core/src/studio_evidence.rs",
+        "apps/desktop/src/QuizStudio.tsx",
+        "tests/quizzes.test.mjs",
+        "tests/ui-quizzes.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-studio-quiz/summary.json"
+    },
+    {
+      "id": "T16-D",
+      "status": "verified",
+      "title": "带原文出处、可续学及嵌入 Studio 作品的学习概览",
+      "checks": [
+        "crates/notebook-core/src/learning_overviews.rs",
+        "crates/notebook-core/src/learning/backup.rs",
+        "apps/desktop/src/LearningOverviewStudio.tsx",
+        "tests/learning-overviews.test.mjs",
+        "tests/ui-learning-overviews.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-learning-overviews/summary.json"
+    },
+    {
+      "id": "T18-B",
+      "status": "verified",
+      "title": "有据播客语音插问及按实测时间线续听",
+      "checks": [
+        "crates/notebook-core/src/podcast/timeline.rs",
+        "crates/notebook-core/src/podcast_playback/voice.rs",
+        "apps/desktop/electron/podcast-microphone.cjs",
+        "apps/desktop/src/podcast/PodcastPlayer.tsx",
+        "tests/podcast-voice.test.mjs",
+        "tests/ui-podcast-voice.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-podcast-voice/summary.json"
+    },
+    {
+      "id": "T15-D",
+      "status": "verified",
+      "title": "可审核分镜、实测旁白时长及可播放下载的专用短视频",
+      "checks": [
+        "crates/notebook-core/src/video/shorts.rs",
+        "crates/notebook-core/src/video/shorts/encode.rs",
+        "apps/desktop/src/ShortVideoStudio.tsx",
+        "tests/short-videos.test.mjs",
+        "tests/ui-short-videos.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-short-videos/summary.json"
+    },
+    {
+      "id": "T14-B",
+      "status": "verified",
+      "title": "有据单页信息图、数据修订及 SVG 与 PNG 导出",
+      "checks": [
+        "crates/notebook-core/src/infographics.rs",
+        "crates/notebook-core/src/infographics/backup.rs",
+        "apps/desktop/src/InfographicStudio.tsx",
+        "apps/desktop/src/infographics/rendering.ts",
+        "tests/infographics.test.mjs",
+        "tests/ui-infographics.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-infographics/summary.json"
+    },
+    {
+      "id": "T18-C",
+      "status": "verified",
+      "title": "有据电影式分镜、动态镜头审核、取消和带出处成片",
+      "checks": [
+        "crates/notebook-core/src/video/cinematic.rs",
+        "crates/notebook-core/src/video/cinematic/provider.rs",
+        "crates/notebook-core/src/video/cinematic/encode.rs",
+        "apps/desktop/src/CinematicVideoStudio.tsx",
+        "tests/cinematic-videos.test.mjs",
+        "tests/ui-cinematic-videos.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-cinematic-videos/summary.json"
+    },
+    {
+      "id": "T04-C",
+      "status": "verified",
+      "title": "独立图片身份、PDF 选区视觉问答及像素证据",
+      "checks": [
+        "crates/notebook-core/src/visual_answers.rs",
+        "crates/notebook-core/src/source_imports/assets.rs",
+        "apps/desktop/src/VisualAnswerStudio.tsx",
+        "apps/desktop/src/visual-answers/PdfVisualSelection.tsx",
+        "tests/visual-answers.test.mjs",
+        "tests/ui-visual-answers.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-visual-answers/summary.json"
+    },
+    {
+      "id": "T08-C",
+      "status": "verified",
+      "title": "普通聊天、单资料对话和 Ask 的可保存拒答与分歧",
+      "depends_on_slices": [
+        "T06-A",
+        "T08-A",
+        "T08-B"
+      ],
+      "checks": [
+        "crates/notebook-core/src/grounded_reply.rs",
+        "crates/notebook-core/src/source_chat/save.rs",
+        "crates/notebook-core/src/ask/grounding.rs",
+        "tests/grounded-refusals.test.mjs",
+        "tests/ask.test.mjs",
+        "tests/ui-grounded-refusals.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-grounded-refusals/summary.json"
+    },
+    {
+      "id": "T06-E",
+      "status": "verified",
+      "title": "独立选择聊天风格和长度并恢复每轮设置",
+      "depends_on_slices": [
+        "T06-A",
+        "T08-C"
+      ],
+      "checks": [
+        "crates/notebook-core/src/notebook_chat/settings.rs",
+        "apps/desktop/src/ChatPreferences.tsx",
+        "tests/chat-settings.test.mjs",
+        "tests/ui-chat-settings.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-chat-settings/summary.json"
+    },
+    {
+      "id": "T10-C",
+      "status": "verified",
+      "title": "Studio 文本作品预约生成与持久完成通知",
+      "depends_on_slices": [
+        "T10-A",
+        "T09-A",
+        "T10-B"
+      ],
+      "checks": [
+        "crates/notebook-core/src/artifacts/schedule.rs",
+        "crates/notebook-core/src/job_notifications.rs",
+        "crates/notebook-core/src/job_steps.rs",
+        "apps/desktop/electron/desktop-job-notifications.cjs",
+        "apps/desktop/src/ArtifactSchedule.tsx",
+        "apps/desktop/src/JobNotifications.tsx",
+        "tests/job-notifications.test.mjs",
+        "tests/ui-job-notifications.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-job-notifications/summary.json"
+    },
+    {
+      "id": "T04-C",
+      "status": "verified",
+      "title": "EPUB 章节目录、就本章提问与章节引用定位",
+      "depends_on_slices": [
+        "T03-A",
+        "T08-A",
+        "T08-B"
+      ],
+      "checks": [
+        "crates/notebook-doc-import/src/epub.rs",
+        "crates/notebook-core/src/epub_chapters.rs",
+        "crates/notebook-core/src/source_chat/answer.rs",
+        "crates/notebook-core/src/citation_resolve.rs",
+        "apps/desktop/src/EpubReader.tsx",
+        "tests/epub-chapters.test.mjs",
+        "tests/ui-epub-chapters.mjs"
+      ],
+      "evidence": "../test-output/gate-20261209-full/summary.json"
     }
   ],
   "runs": [
@@ -1126,9 +1583,2635 @@
       "assertion": "两次运行里“被选中的具体页集合”会漂：after 侧见过 [6,9,11,12]+末页 与 [2,6,10,12,14]，before 侧见过 [5,10,12,13] 与 [2,5,7,12]——BM25 在近同分布语料上并列名次不稳定。结论本身两次一致：before 侧末页都未送达、marker_reached_model=false、answer_cited_page=null、模型如实回答“本次证据中没有停机校验码的记录”；after 侧末页都送达并被引用为第 14 页、coverage_mode=ranked_with_tail、tail_covered=true。回执里的比较项只钉这些稳定量。",
       "reason": "“选中的具体页集合”不是稳定量，因此回执与断言都不建立在它上面。",
       "evidence": "agent-handoff/verification/e06/comparison/before.json, after.json"
+    },
+    {
+      "ticket": "T03-D",
+      "command": "cargo test --locked --offline -p open-notebook-core --test workspace_backup",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "7/7。拒绝缺失原件、同长度替换和旧备份的损坏原件，保留旧备份，兼容纯摘录、旧版身份迁移和别名。修复前 3 条缺陷断言失败。",
+      "evidence": "crates/notebook-core/tests/workspace_backup.rs"
+    },
+    {
+      "ticket": "T10-B",
+      "command": "node --test tests/artifacts.test.mjs",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "6/6。原先三个取消回归均失败。现在取消确认后成功与失败响应都保持原回执、步骤和事件，不新增作品或修订。",
+      "evidence": "tests/artifacts.test.mjs"
+    },
+    {
+      "ticket": "T07-D",
+      "command": "node --test tests/ask.test.mjs",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "13/13。旧核心对末尾证据返回 no_evidence。修复后模型请求、引用与保存的摘录使用同一段原文，笔记本范围不扩大。",
+      "evidence": "tests/ask.test.mjs"
+    },
+    {
+      "ticket": "T06-C",
+      "command": "node --test tests/streaming.test.mjs tests/context-routing.test.mjs tests/context-acceptance.test.mjs tests/claim-outcome.test.mjs",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "41/41。修复前 4K 请求因第一条过长片段报错。修复后两种传输都使用后续短片段及对应引文，全部超预算时仍不调用模型。",
+      "evidence": "tests/streaming.test.mjs"
+    },
+    {
+      "ticket": "T01-C",
+      "command": "node --test tests/source-manifest.test.mjs",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "同一提交的本地单层浅检出 1/3。完整历史 3/3，42 项差异均由导入提交 834ef79 解释。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/baseline.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "通过 270，失败 0，忽略 1。配置忽略一条公网搜索。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/rust-workspace.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "ON_REQUIRE_ENCODER=1 npm run test:integration",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "235 项，235 通过，0 失败，0 跳过。已使用本机 FFmpeg 和 FFprobe 9.1。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/integration.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18 项，18 通过，0 失败，0 跳过。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/desktop.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11 项，11 通过，0 失败，0 跳过。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/baseline.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "ON_REQUIRE_REMOTE_EGRESS=1 npm run test:ui",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "日志包含 47 条 PASS、0 条 NOT RUN。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/ui.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "node agent-handoff/checks/source-identity.mjs",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "观察不同内容字节的同文 PDF、改名重复导入、重启后的原件。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/pdf-source-identity.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "npm run test:migration",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5 项，5 通过，0 失败，0 跳过。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/migration.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "重建本机 debug 核心后才运行 Node 集成与桌面测试。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/cargo-build.log"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "npm run build:web / npm run typecheck / npm run test:guards",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "渲染器构建、TypeScript 类型检查和 11 条结构护栏均通过。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "2026-12-09 桌面回归",
+      "command": "npm run test:release",
+      "platform": "win32-x64, node 26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。安装器相关断言引用旧候选 4f8778a，本次工作树尚无新安装包验收回执。",
+      "evidence": "../test-output/gate-20261209-desktop-foundations/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T06-D",
+      "command": "node --test tests/ask-budget.test.mjs tests/ask.test.mjs",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "20/20，包含 5 个旧核心失败的新预算场景。模型实际收到的输出额度为 1024/2048/4096。超出阶段预算时没有发出该阶段请求。",
+      "evidence": "tests/ask-budget.test.mjs"
+    },
+    {
+      "ticket": "T07-C",
+      "command": "cargo test --locked --offline -p open-notebook-core --test search_hybrid_contract",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "7/7，混合检索使用共享融合。历史核心在相同 Ask 夹具返回无证据；本轮确认词项结果进入模型并被引用。",
+      "evidence": "crates/notebook-core/tests/search_hybrid_contract.rs"
+    },
+    {
+      "ticket": "T08-D",
+      "command": "node --test --test-name-pattern=\"a saved answer preserves a long insight\" tests/note-evidence.test.mjs",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "旧核心保存 1401 字符的合法长洞见返回 400，新核心通过，独立库导出恢复后原答、完整引文及 SHA-256 一致。",
+      "evidence": "tests/note-evidence.test.mjs"
+    },
+    {
+      "ticket": "T07-C",
+      "command": "node tests/ui-smoke.mjs（旧渲染器）",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 1,
+      "status": "red_as_expected",
+      "assertion": "旧渲染器下拉框没有 hybrid。新渲染器首次运行验证了模式切换；同模式变化用例的断言改为从旧第一页继续翻页后，完整 UI 套件通过。",
+      "evidence": "../test-output/gate-20261209-ask-search/ui-hybrid-before.log"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "编译当前 Rust 核心后运行 Node/Electron 验证。",
+      "evidence": "../test-output/gate-20261209-ask-search/cargo-build.log"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "npm run build:web / npm run typecheck",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "渲染器生产构建及 TypeScript 类型检查通过。",
+      "evidence": "本机运行输出"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "ON_REQUIRE_ENCODER=1 npm run test:integration",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "243/243，0 跳过，使用已安装 FFmpeg 和 FFprobe。",
+      "evidence": "../test-output/gate-20261209-ask-search/integration.log"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "ON_REQUIRE_REMOTE_EGRESS=1 npm run test:ui",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "完整复验 47 条 PASS，0 条 NOT RUN。覆盖混合检索、未索引的关键词命中、文本降级、恢复、排序变化和分页。",
+      "evidence": "../test-output/gate-20261209-ask-search/ui-rerun.log"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。",
+      "evidence": "../test-output/gate-20261209-ask-search/desktop.log"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-ask-search/baseline.log"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-ask-search/guards.log"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "npm run test:release",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18，使用旧候选 4f8778a 执行身份和发行检查。",
+      "evidence": "../test-output/gate-20261209-ask-search/release-existing-candidate.log"
+    },
+    {
+      "ticket": "2026-12-09 Ask 和检索",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "通过 Rust 工作区测试。真实公网搜索按配置忽略。",
+      "evidence": "../test-output/gate-20261209-ask-search/rust-workspace.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "node --test --test-name-pattern=\"(Ask runs scoped|an Ask note|Ask stores the version)\" tests/ask.test.mjs（固定旧核心）",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 1,
+      "status": "red_as_expected",
+      "assertion": "三处新断言分别识别无原答、导出版本仍为 2、缺失来源版本。",
+      "evidence": "../test-output/gate-20261209-ask-notes/ask-before.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "构建 v27 原生核心。",
+      "evidence": "../test-output/gate-20261209-ask-notes/cargo-build.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "node --test tests/ask.test.mjs tests/note-evidence.test.mjs tests/citation-locator.test.mjs",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "43/43，验证双本保存、独立导出导入、重解析并重启后可查看旧解析段落。",
+      "evidence": "../test-output/gate-20261209-ask-notes/provenance-focused.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "npm run build:web / npm run typecheck",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "新增语义标注和完整 JSX 更新后的构建与类型检查均通过。",
+      "evidence": "../test-output/gate-20261209-ask-notes/build-web-rerun.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "ON_REQUIRE_ENCODER=1 npm run test:integration",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "245/245，无跳过。覆盖 v27 导入、重存旧 Ask 笔记后保留改稿、未关联的资料只保留摘录。",
+      "evidence": "../test-output/gate-20261209-ask-notes/integration.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "ON_REQUIRE_REMOTE_EGRESS=1 npm run test:ui",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "完整复跑 47 条 PASS。双本保存、原答、当前段落、历史解析片段分区域核对并验证编辑不改原答。",
+      "evidence": "../test-output/gate-20261209-ask-notes/ui-rerun.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。",
+      "evidence": "../test-output/gate-20261209-ask-notes/desktop.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-ask-notes/baseline.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-ask-notes/guards.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。",
+      "evidence": "../test-output/gate-20261209-ask-notes/migration.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "npm run test:release",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18，使用旧候选 4f8778a。",
+      "evidence": "../test-output/gate-20261209-ask-notes/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T08-E",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 node 26.13.1 cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "272 项通过，0 项失败，1 项忽略。包含 v26→v27 的旧笔记迁移回归。",
+      "evidence": "../test-output/gate-20261209-ask-notes/rust-workspace.log"
+    },
+    {
+      "ticket": "T03-E",
+      "command": "cargo test --locked --offline -p open-notebook-core --lib returning_to_a_web_version_keeps_both_citations_openable",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 1,
+      "status": "red_as_expected",
+      "assertion": "在旧发布逻辑触发第二次 A 的活跃块 ID 与该版本的历史块 ID 不一致。",
+      "evidence": "crates/notebook-core/src/source_library/tests.rs"
+    },
+    {
+      "ticket": "T08-F",
+      "command": "node --test --test-name-pattern=\"a chat citation opens its committed\" tests/citation-locator.test.mjs（固定旧核心）",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 1,
+      "status": "red_as_expected",
+      "assertion": "旧核心可完成聊天，直接引用核对入口返回 404。",
+      "evidence": "../test-output/gate-20261209-web-citations/http-before.log"
+    },
+    {
+      "ticket": "T08-F",
+      "command": "node --test --test-name-pattern=\"renderer bridge accepts only scoped\" tests/desktop.test.mjs",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "旧白名单拒绝直接引用，新规则通过限定笔记本、消息、引文编号和 GET 方法的回归。",
+      "evidence": "../test-output/gate-20261209-web-citations/ipc-after.log"
+    },
+    {
+      "ticket": "T11-C",
+      "command": "node tests/ui-research-scope.mjs（旧渲染器红，新渲染器绿）",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "原先切到 B 还保留 A 的已读候选；现在迟到的检索、读取和导入回执都不会覆盖 B，实际入库与确认目的本一致。",
+      "evidence": "tests/ui-research-scope.mjs"
+    },
+    {
+      "ticket": "T08-F",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "修正 SQLite 列类型和 Unicode 字形坐标映射后重新构建 debug 核心。",
+      "evidence": "../test-output/gate-20261209-web-citations/cargo-build.log"
+    },
+    {
+      "ticket": "T08-F",
+      "command": "cargo test --locked --offline -p open-notebook-core --lib",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "104/104。修正 UTF-8 字节偏移与字形字符下标，覆盖长日文、含 emoji 的重复短语，以及网页旧 ID 的唯一匹配。",
+      "evidence": "crates/notebook-core/src/anchors.rs"
+    },
+    {
+      "ticket": "T08-F",
+      "command": "node --test tests/citation-locator.test.mjs",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "4/4 通过。已提交的助手消息可以定位旋转 PDF，跨本、用户消息和无此标签为 404。解除关联后保留摘录。",
+      "evidence": "tests/citation-locator.test.mjs"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "更新的桌面渲染器生产构建。",
+      "evidence": "../test-output/gate-20261209-web-citations/build-web.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-web-citations/typecheck.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "ON_REQUIRE_ENCODER=1 npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "246/246，无跳过，使用现有 FFmpeg 和 FFprobe。",
+      "evidence": "../test-output/gate-20261209-web-citations/integration.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "ON_REQUIRE_REMOTE_EGRESS=1 npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "48 条 PASS。涵盖 PDF 行内定位、折叠导航、返回草稿和研究回执目标。",
+      "evidence": "../test-output/gate-20261209-web-citations/ui.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。",
+      "evidence": "../test-output/gate-20261209-web-citations/desktop.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-web-citations/guards.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-web-citations/baseline.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。",
+      "evidence": "../test-output/gate-20261209-web-citations/migration.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18，安装器身份校验使用已有的 4f8778a 候选。",
+      "evidence": "../test-output/gate-20261209-web-citations/release-existing-candidate.log"
+    },
+    {
+      "ticket": "2026-12-09 网页刷新与引用",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "276 项通过，1 项忽略。覆盖真实发布函数的 A→B→A→C 和保守重复定位。",
+      "evidence": "../test-output/gate-20261209-web-citations/rust-workspace.log"
+    },
+    {
+      "ticket": "T12-C",
+      "command": "node --test tests/data-tables.test.mjs（固定旧核心）",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 1,
+      "status": "red_as_expected",
+      "assertion": "真实 XLSX 可导入，旧核心无工作表选择字段和数据表路由。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/http-before.log"
+    },
+    {
+      "ticket": "T12-C",
+      "command": "node --test tests/data-tables.test.mjs tests/spreadsheet.test.mjs tests/slides.test.mjs",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "4/4。真实 XLSX 区域、编辑原子性、历史、单本备份、同版本下单元格变化时不再跳转。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/http-targeted.log"
+    },
+    {
+      "ticket": "T12-C",
+      "command": "使用独立 Python XLSX 读取器重新读回真实导出",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "数据与证据两张表均能读取。A2 仍为文本 007，B2 空值，C2 仍为公式样式文本。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/independent-xlsx-readback.json"
+    },
+    {
+      "ticket": "T12-C",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "重编拆分后的 Rust 核心并包含 Excel 文本转义回读。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/cargo-final.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "桌面生产构建通过。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/build-web.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/typecheck.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "ON_REQUIRE_ENCODER=1 npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "248/248，无跳过。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/integration.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "ON_REQUIRE_REMOTE_EGRESS=1 npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "49 个桌面步骤通过。含真实 XLSX 选择区域至导出读回、CSV/TSV 的实际桌面文件导入。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/ui.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/desktop.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。含数字坐标 IPC 和路由覆盖。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/guards.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/baseline.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/migration.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18，安装器测试使用现有 4f8778a 候选。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T12 桌面回归",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1 Cargo 1.100.1 Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "287 项通过，1 项忽略。含 v27→v28、XLSX 特殊字符往返及 CSV/TSV 边界。",
+      "evidence": "../test-output/gate-20261209-studio-data-table/rust-workspace.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "node --test --test-name-pattern=\"Studio generates\" tests/mind-maps.test.mjs（固定旧核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "red_as_expected",
+      "assertion": "旧核心可以建立笔记本和导入资料，思维导图创建返回 404。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/http-before.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "重建包含 v29 迁移和导图模块的 debug 核心。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/cargo-build.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "node --test tests/mind-maps.test.mjs tests/citation-locator.test.mjs tests/data-tables.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "10/10。覆盖两份资料、无效引文、并发编辑、旧库资料、v11 恢复和重新关联拒绝。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/http-targeted.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "生产渲染器构建通过。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/build-web.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/typecheck.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "ON_REQUIRE_ENCODER=1 npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "252/252，无跳过。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/integration.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "ON_REQUIRE_REMOTE_EGRESS=1 npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "50 步通过，含双资料生成、折叠/缩放、打开原段、编辑重开、PNG 下载解码、追加草稿与解除关联。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/ui.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。逐条核对导图 allowlist 方法。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/desktop.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/guards.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/baseline.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/migration.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18，使用已有的 4f8778a 安装器检查。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T16-B",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "294 项通过，1 项忽略。含 v28→v29 旧数据表迁移、节点/深度/引文校验和长资料候选。",
+      "evidence": "../test-output/gate-20261209-studio-mind-map/rust-workspace.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "node --test --test-name-pattern \"Studio quizzes grade\" tests/quizzes.test.mjs（原核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "原核心创建笔记本、导入资料后，创建测验返回 404。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/http-before.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "node --test --test-name-pattern \"renderer bridge\" tests/desktop.test.mjs（原 IPC 策略）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "新增的测验路由在原策略下被明确拒绝。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/ipc-before.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "编译包含 v30 测验迁移与 v12 单本备份的新核心。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/cargo-build.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "node --test tests/quizzes.test.mjs tests/mind-maps.test.mjs tests/learning.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "8/8。按选定资料生成三种题型，题面隐去答案和反馈。验证版本固定、重复交卷、来源撤联、无效判分与引文、单本恢复和既有学习流程。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/http-targeted.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "React 生产构建成功。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/build-web.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/typecheck.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "255/255。使用新核心、真实 SQLite 与本机模拟模型。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/integration.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 51 条检查通过。覆盖两次进程重启、暂存续答、2/3 判分、引文跳转、独立重测、重新出题后仍可读旧版原题和成绩、撤联后回看摘录。出题使用本机模拟模型。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/ui.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。测验路由仅允许规定的方法和路径。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/desktop.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。桌面与核心的路由方法及范围一致。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/guards.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。回执契约和源文件清单检查。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/baseline.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。原有上游迁移路径回归通过。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/migration.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。打包配置、许可及安装记录使用已有的 4f8778a Windows 候选。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T16-C",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "298 项通过，1 项按配置跳过（真实公网搜索）。含 v29→v30 升级和旧导图保留。",
+      "evidence": "../test-output/gate-20261209-studio-quiz/rust-workspace.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "node --test --test-name-pattern 'Studio learning overview resumes' tests/learning-overviews.test.mjs（v30 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "真实 v30 核心可创建笔记本和来源，学习概览入口返回 404。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/http-before.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "node --test --test-name-pattern 'renderer bridge' tests/desktop.test.mjs（旧桌面策略）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "旧桌面桥拒绝学习概览 API。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/ipc-before.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "构建可重开的 SQLite v31 核心及 v13 单本交换。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/cargo-build-final.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "node --test tests/learning-overviews.test.mjs tests/quizzes.test.mjs tests/mind-maps.test.mjs tests/learning.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。包含引用校验、进度冲突、跨本拒绝、重启、v13 三类作品与卡片答案历史恢复及损坏包回滚。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/http-targeted.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "node tests/ui-learning-overviews.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 通过。章节回证、重启续学、三类活动、单层原文阅读、实时输入焦点、保存与撤销、追问草稿。使用本机模拟模型。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/ui-targeted.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "node --test --test-name-pattern 'editing a Cargo integration test' tests/core-freshness.test.mjs（原新鲜度检查）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "仅更新 Rust 集成用例也被错误认定为生产二进制过期。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/freshness-before.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "生产前端构建成功。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/build-web.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/typecheck.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run test:integration（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed",
+      "assertion": "257/258。文档块 fixture 仍断言 schema 30。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/integration-before-schema-assertions.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "cargo test --locked --offline --workspace --quiet（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 101,
+      "status": "failed",
+      "assertion": "文档块的两处现行 schema 断言仍为 v30。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/rust-workspace-before-schema-assertions.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run test:integration（同一核心复验）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "258/258。使用与首轮相同 SHA256 的核心，文档块版本断言同步为 31。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/integration-recheck.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 52 条检查通过，涵盖新增学习概览和旧成果。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/ui.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。学习概览的限定方法、路由范围及原有桌面边界。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/desktop.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run test:guards（复验）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "12/12。确认只改 Cargo integration 测试时生产核心可复用，修改生产源码仍触发过期。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/guards-recheck.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。回执契约和源文件清单。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/baseline.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。上游迁移原有行为。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/migration.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。使用已有 Windows 候选 4f8778a 检查打包配置、许可与安装记录。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T16-D",
+      "command": "cargo test --locked --offline --workspace --quiet（复验）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "303 项通过，1 项按配置跳过（公网搜索）。包含 v30→v31 后旧答卷保留及 v13 卡片备份校验。",
+      "evidence": "../test-output/gate-20261209-learning-overviews/rust-workspace-recheck.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "node --test --test-name-pattern 'voice interruption uses measured' tests/podcast-voice.test.mjs（v31 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "旧核心可创建并合成播客，播放详情尚无实际时间线的 voice_ready。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/http-before.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "构建包含 v32 时间标记、语音操作和旧节目升级路径的核心。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/cargo-build.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "node --test tests/podcast.test.mjs tests/podcast-playback.test.mjs tests/podcast-voice.test.mjs tests/egress-guard.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "10/10。验证不等长样本选对台词和音色，问题经 STT 后返回可播放的有据语音，拒绝并发重复、无效证据、撤联来源，跨重启续听，升级失败保留旧节目。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/http-targeted.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "node tests/ui-podcast-voice.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 经用户点击授权播放、录音、转写和主持人应答。三次用音频信号到达本机 STT，正常结束和提前确认均从暂停处继续，转写失败后重启恢复位置。设备输入用合成麦克风。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/ui-targeted.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "生产前端构建成功。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/build-web.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/typecheck.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "261/261。用固定 v32 核心执行，含实际 WAV，语音请求和既有外发规则。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/integration.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run test:ui（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed",
+      "assertion": "旧双文件批量导入用例在 15 秒时显示一份完成、另一份等待或解析。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/ui.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run test:ui（同一核心独立复验）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 53 条检查通过。首轮旧批量导入、WAV 工作区备份与恢复和语音插问均通过。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/ui-recheck.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "21/21。覆盖可信界面的一次性麦克风权限、PCM 样本尾批和 30 秒上限。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/desktop.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "12/12。新语音 POST 的路由与桌面允许方法一致。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/guards.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。回执契约与源文件清单。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/baseline.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。上游迁移原有行为。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/migration.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。打包配置、许可和已有 Windows 候选 4f8778a。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T18-B",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "308 项通过，1 项按配置忽略（公网搜索）。含 WAV 样本拼接，旧 MP3 与 WAV 工作区备份的归属、摘要和帧数校验。",
+      "evidence": "../test-output/gate-20261209-podcast-voice/rust-workspace.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "node --test --test-name-pattern 'Short video keeps selected' tests/short-videos.test.mjs（v32 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "v32 短视频入口返回 404。",
+      "evidence": "../test-output/gate-20261209-short-videos/http-before.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "node --test tests/short-videos.test.mjs（修复前）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed",
+      "assertion": "首次打开新工作区时无 assets 根目录，核心提前退出。",
+      "evidence": "../test-output/gate-20261209-short-videos/startup-before.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "构建修复空工作区启动和初次发布的 v33 核心。",
+      "evidence": "../test-output/gate-20261209-short-videos/cargo-build-final.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "node tests/ui-short-videos.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实桌面从普通资料编辑分镜、播放并下载 720×1280 的 57 秒 MP4，FFprobe 测得声画字幕，抽帧 OCR 读回 42 mm、17 mm 及来源，重启下载 SHA-256 一致。生成服务使用本机固定配音与分镜响应。",
+      "evidence": "../test-output/gate-20261209-short-videos/ui-targeted.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "生产前端构建成功。",
+      "evidence": "../test-output/gate-20261209-short-videos/build-web.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "类型检查通过。",
+      "evidence": "../test-output/gate-20261209-short-videos/typecheck.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "266/266。短视频 5/5，包含旧库重开、真实解码、顺序与事实、选页隔离、时长失败保留草稿、来源撤联及合成期间 SQLite 可写。",
+      "evidence": "../test-output/gate-20261209-short-videos/integration.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 54 条检查通过，涵盖短视频出片、播放、原文核对、下载和重开。",
+      "evidence": "../test-output/gate-20261209-short-videos/ui.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "21/21。短视频创建、编辑、渲染、下载和引用仅按限定路径与方法放行。",
+      "evidence": "../test-output/gate-20261209-short-videos/desktop.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "12/12。桌面与核心路由一致。",
+      "evidence": "../test-output/gate-20261209-short-videos/guards.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。回执契约和源文件清单。",
+      "evidence": "../test-output/gate-20261209-short-videos/baseline.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。已有上游迁移行为。",
+      "evidence": "../test-output/gate-20261209-short-videos/migration.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。复用 Windows 候选 4f8778a 验证发行配置、许可及安装记录。",
+      "evidence": "../test-output/gate-20261209-short-videos/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T15-D",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "317 项通过，1 项按配置忽略（公网搜索）。包括 v33 新目录行为、事实边界和短视频工作区恢复摘要校验。",
+      "evidence": "../test-output/gate-20261209-short-videos/rust-workspace.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "node --test --test-name-pattern 'infographic revision keeps' tests/infographics.test.mjs（v33 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "旧核心信息图入口返回 404。",
+      "evidence": "../test-output/gate-20261209-infographics/http-before.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "v34 核心及单本 v14 交换编译通过。",
+      "evidence": "../test-output/gate-20261209-infographics/cargo-build.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "node --test tests/infographics.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "3/3。可编辑展示值与原始单元格分别保存，拒绝失实数字和失效来源，v14 各版可恢复。",
+      "evidence": "../test-output/gate-20261209-infographics/http-targeted.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "node tests/ui-infographics.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 生成英文横版图，核对两个 CSV 单元格，42→142 mM 使比较柱与轴同步缩放，下载 SVG/PNG，独立核对像素和文字，重启可复查原值。生成走本机模型模拟。",
+      "evidence": "../test-output/gate-20261209-infographics/ui-targeted.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "生产前端构建成功。",
+      "evidence": "../test-output/gate-20261209-infographics/build-web.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-infographics/typecheck.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "269/269，含 G58 支持生成、数字编辑和备份。",
+      "evidence": "../test-output/gate-20261209-infographics/integration.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "55 条真实 Electron 检查通过，含信息图的预览、编辑、缩放、双格式下载和重开。",
+      "evidence": "../test-output/gate-20261209-infographics/ui.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "21/21，含信息图 IPC 方法及路径限制。",
+      "evidence": "../test-output/gate-20261209-infographics/desktop.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "12/12，含核心路由和桌面方法一致性。",
+      "evidence": "../test-output/gate-20261209-infographics/guards.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11，回执契约和源文件清单。",
+      "evidence": "../test-output/gate-20261209-infographics/baseline.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5，上游迁移行为回归。",
+      "evidence": "../test-output/gate-20261209-infographics/migration.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18，核对已有 Windows 候选 4f8778a 的打包配置、许可和安装记录。",
+      "evidence": "../test-output/gate-20261209-infographics/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T14-B",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "322 项通过，1 项按配置忽略。包括数量边界、编辑修订和 v14 中精确单元格归属核验。",
+      "evidence": "../test-output/gate-20261209-infographics/rust-workspace.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "node --test --test-name-pattern 'Cinematic video uses approved' tests/cinematic-videos.test.mjs（v34 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "v34 无电影式视频入口，实际返回 404。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/http-before.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "构建 v35 有据分镜、媒体、审核与操作状态。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/cargo-build-verified.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "node --test tests/cinematic-videos.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "4/4。实际生成与导入动态片、审核、真实旁白/字幕合成、重新打开媒体；取消拒绝迟到结果，静态视频拒绝，禁止未授权外发。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/http-targeted.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "前端 Vite 生产构建通过。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/build-web.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/typecheck.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "273/273。包含电影动态镜头与相关外发、状态及字幕检查。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/integration.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run test:ui（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed",
+      "assertion": "既有桌面套件结束时 taskkill 处理同时退出的子进程返回128，后续桌面用例尚未执行。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/ui.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run test:ui（同核心独立复验）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "56 条真实 Electron 检查通过。G54 逐幕预览、重做、再审核、12 秒成片播放和下载、声画字幕、时间点出处、跨进程重开字节不变。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/ui-recheck.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "21/21。电影式视频 IPC 方法和路径仅允许所需入口。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/desktop.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "12/12。核心和桌面路由契约一致。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/guards.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11。回执契约与源文件清单。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/baseline.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5。已有上游迁移用例。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/migration.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18。使用已有 4f8778a Windows 候选验证打包配置、许可与安装记录。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T18-C",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "330 项通过，1 项按配置忽略。含视频生成 REST 数据边界、动态视频验证以及镜头与完整成片受管备份。",
+      "evidence": "../test-output/gate-20261209-cinematic-videos/rust-workspace.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "node --test --test-name-pattern 'visual source keeps' tests/visual-answers.test.mjs（v35 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "旧核心在图像解码摘要的入库交接返回 422。",
+      "evidence": "../test-output/gate-20261209-visual-answers/http-before.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "v36 合并生产核心及单本 v15 逻辑图片快照构建通过。",
+      "evidence": "../test-output/gate-20261209-visual-answers/cargo-build-verified.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "node --test tests/visual-answers.test.mjs tests/ocr.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5，同 OCR 不同图、无字图片、使用实际原件、解绑快照、关联代际变化与远程拒绝，以及既有 OCR。",
+      "evidence": "../test-output/gate-20261209-visual-answers/http-targeted.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "node tests/ui-visual-answers.mjs（主链专项）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 文件选择录入 3 张原图和 2 页 PDF；红蓝柱互换的回答相反，Gemini fixture 从未识字图片识别形状。只发送第二页选中的局部，回到原页高亮和解绑后快照均通过。",
+      "evidence": "../test-output/gate-20261209-visual-answers/ui-targeted.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "前端 Vite 构建通过。",
+      "evidence": "../test-output/gate-20261209-visual-answers/build-web.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查通过。",
+      "evidence": "../test-output/gate-20261209-visual-answers/typecheck.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "276/276，视觉问答、资料关联和既有 HTTP 行为。",
+      "evidence": "../test-output/gate-20261209-visual-answers/integration.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:ui（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed",
+      "assertion": "旧窗口的测试断言完成后，Windows taskkill 遇到已退出的子进程并返回 128。",
+      "evidence": "../test-output/gate-20261209-visual-answers/ui.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:ui（独立首轮复验）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed",
+      "assertion": "先通过 52 条检查，随后旧播客用例的浏览器进程中断。",
+      "evidence": "../test-output/gate-20261209-visual-answers/ui-recheck.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "Test UI same core（连续通过的前段＋五份单独复验）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "57 条真实 Electron 检查；在最终核心中验证图片和 PDF 像素问答、原件与选区以及历史快照。",
+      "evidence": "../test-output/gate-20261209-visual-answers/ui-verified-complete.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "21/21，视觉问答与证据的允许路径、方法和既有加载边界。",
+      "evidence": "../test-output/gate-20261209-visual-answers/desktop.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "12/12，核心视觉路由和桌面请求契约一致。",
+      "evidence": "../test-output/gate-20261209-visual-answers/guards.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "11/11，回执契约与源文件清单。",
+      "evidence": "../test-output/gate-20261209-visual-answers/baseline.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "5/5，既有上游迁移。",
+      "evidence": "../test-output/gate-20261209-visual-answers/migration.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "18/18，使用已有 4f8778a Windows 候选核对配置、许可和安装记录。",
+      "evidence": "../test-output/gate-20261209-visual-answers/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "335 项通过、1 项按配置忽略。包含跨格式原件和像素证据备份、v15 图片逻辑快照、两类视觉模型适配与边界。",
+      "evidence": "../test-output/gate-20261209-visual-answers/rust-workspace.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "node --test tests/grounded-refusals.test.mjs（旧 v36 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "旧核心将明确的无据拒答登记为 model_omitted_citations。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/http-before.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "编译用于固定摘要验证的 v37 核心。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/cargo-build-final.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "node --test tests/grounded-refusals.test.mjs tests/claim-outcome.test.mjs tests/streaming.test.mjs tests/note-evidence.test.mjs tests/source-chat.test.mjs tests/ask.test.mjs tests/ask-budget.test.mjs tests/context-routing.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "逐字引文、数值换算、禁用资料、续问、错误证据、拒答/部分支持/冲突、v16 和旧档恢复、流式、Ask 条件与窗口回归。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/http-targeted.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "node tests/ui-grounded-refusals.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "实际 Electron 检查引用返回各自原文、模型草稿不提前流入显示、三条入口可留存拒答、删原聊天后重启核对原答。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/ui-targeted.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "cargo test --locked --offline --workspace --quiet（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 101,
+      "status": "failed",
+      "assertion": "人工构造的 v5 样本缺少 v5 实际引入的单资料会话表，已补齐样本。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/rust-workspace-first.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run test:integration（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed",
+      "assertion": "三处旧断言预期 v3、v4 或 v6，新对话包含已提交的依据状态，导出为 v16。修正预期并保留旧格式导入。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/integration-first.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "前端生产构建。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/build-web.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/typecheck.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 流程，包括新加入的依据状态和重启复查。 58 条通过记录。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/ui.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "桌面请求契约、备份和加载保护。 21/21 通过。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/desktop.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "核心与桌面请求白名单的契约。 12/12 通过。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/guards.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "验证回执及源文件清单。 11/11 通过。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/baseline.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "既有上游迁移。 5/5 通过。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/migration.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "针对已有 4f8778a 安装候选检查配置、许可和安装回执。 18/18 通过。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 工作区回归，含结构化引文、计量、迁移与归档恢复。 344 项通过、1 项按配置忽略。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/rust-workspace.log"
+    },
+    {
+      "ticket": "T08-C",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "HTTP 及各功能集成回归。 283/283 通过。",
+      "evidence": "../test-output/gate-20261209-grounded-refusals/integration.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "node --test --test-name-pattern 'chat style and response length' tests/chat-settings.test.mjs（已验收的 v37 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "旧核心的完整回答缺少有效配置字段，不能在历史中检查默认风格与长度。",
+      "evidence": "../test-output/gate-20261209-chat-settings/http-before.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "使用锁文件编译并固定 v38 核心。",
+      "evidence": "../test-output/gate-20261209-chat-settings/cargo-build.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "node --test tests/chat-settings.test.mjs tests/context-routing.test.mjs tests/context-acceptance.test.mjs tests/grounded-refusals.test.mjs tests/streaming.test.mjs tests/note-evidence.test.mjs tests/source-insights.test.mjs tests/source-library.test.mjs（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed",
+      "assertion": "测试的原核心清理先于重开的核心，Windows 返回 SQLite 文件占用。已让测试先关闭重开的核心再删除目录。",
+      "evidence": "../test-output/gate-20261209-chat-settings/http-targeted-first.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "node --test tests/chat-settings.test.mjs tests/context-routing.test.mjs tests/context-acceptance.test.mjs tests/grounded-refusals.test.mjs tests/streaming.test.mjs tests/note-evidence.test.mjs tests/source-insights.test.mjs tests/source-library.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "98/98，比较实际提示及输出上限、跨笔记本范围、并发修改、生效设置、v16/v17 备份和旧上下文契约。",
+      "evidence": "../test-output/gate-20261209-chat-settings/http-targeted.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "node tests/ui-chat-settings.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "在真实 Electron 完成七个流式回答。固定资料与问题比较风格、三档输出上限，并在整进程重启和重置偏好后回查旧设置。",
+      "evidence": "../test-output/gate-20261209-chat-settings/ui-targeted.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 工作区。包含旧库迁移、自定义字节及原生备份测试。 348 项通过、1 项按配置忽略。",
+      "evidence": "../test-output/gate-20261209-chat-settings/rust-workspace.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Vite 生产构建。",
+      "evidence": "../test-output/gate-20261209-chat-settings/build-web.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查。",
+      "evidence": "../test-output/gate-20261209-chat-settings/typecheck.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "HTTP 集成。包含流式终态、异步偏好变更及旧备份的回归。 286/286 通过。",
+      "evidence": "../test-output/gate-20261209-chat-settings/integration.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 逐项回归。 59 条通过记录。",
+      "evidence": "../test-output/gate-20261209-chat-settings/ui.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Electron 桥接与桌面核心进程。 21/21 通过。",
+      "evidence": "../test-output/gate-20261209-chat-settings/desktop.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 端点与桌面请求契约。 12/12 通过。",
+      "evidence": "../test-output/gate-20261209-chat-settings/guards.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "运行回执和源文件清单。 11/11 通过。",
+      "evidence": "../test-output/gate-20261209-chat-settings/baseline.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "现有上游迁移。 5/5 通过。",
+      "evidence": "../test-output/gate-20261209-chat-settings/migration.log"
+    },
+    {
+      "ticket": "T06-E",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "使用已有 4f8778a 候选核对安装回执、配置和许可证。 18/18 通过。",
+      "evidence": "../test-output/gate-20261209-chat-settings/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "node --test --test-name-pattern 'an actual report due' tests/job-notifications.test.mjs（已验收的 v38 核心）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_as_expected",
+      "assertion": "旧核心没有报告预约入口，接口实际返回 404。",
+      "evidence": "../test-output/gate-20261209-job-notifications/http-before.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "cargo build --locked --offline -p open-notebook-core（首轮）",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 101,
+      "status": "failed",
+      "assertion": "合并后的版本变量名与 SQLite 计数类型编译失败，均已修复。",
+      "evidence": "../test-output/gate-20261209-job-notifications/cargo-build-first.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "cargo build --locked --offline -p open-notebook-core",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "编译并固定用于桌面和 HTTP 验收的 v39 核心摘要。",
+      "evidence": "../test-output/gate-20261209-job-notifications/cargo-build.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "node --test tests/job-notifications.test.mjs tests/artifacts.test.mjs tests/job-steps.test.mjs tests/jobs.test.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "20/20。到期跨重启、等待模型凭据、绑定资料和模型、同一次预约复用回执、未知远端不重送、取消丢弃迟到结果和精确修订通知。三种文本作品均验证了生成。",
+      "evidence": "../test-output/gate-20261209-job-notifications/http-targeted.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "node tests/ui-job-notifications.mjs",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 从预约入口到关闭后到期并重开生成，持久未读从另一本打开精确历史修订才清除，并验证失败和取消回执。",
+      "evidence": "../test-output/gate-20261209-job-notifications/ui-targeted.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "cargo test --locked --offline --workspace --quiet",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 工作区，含到期重启领取、远端未知和通知迁移。 352 项通过、1 项按配置忽略。",
+      "evidence": "../test-output/gate-20261209-job-notifications/rust-workspace.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Vite 生产构建。",
+      "evidence": "../test-output/gate-20261209-job-notifications/build-web.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 类型检查。",
+      "evidence": "../test-output/gate-20261209-job-notifications/typecheck.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "HTTP 全量集成。 290/290 通过。",
+      "evidence": "../test-output/gate-20261209-job-notifications/integration.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run test:ui",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 全量回归。 60 条通过记录。",
+      "evidence": "../test-output/gate-20261209-job-notifications/ui.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Electron 桥接、备份及可选桌面通知行为。 23/23 通过。",
+      "evidence": "../test-output/gate-20261209-job-notifications/desktop.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 路由和渲染进程契约。 12/12 通过。",
+      "evidence": "../test-output/gate-20261209-job-notifications/guards.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "回执及源文件清单。 11/11 通过。",
+      "evidence": "../test-output/gate-20261209-job-notifications/baseline.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "现有上游迁移。 5/5 通过。",
+      "evidence": "../test-output/gate-20261209-job-notifications/migration.log"
+    },
+    {
+      "ticket": "T10-C",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 26.13.1, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "使用已有 4f8778a 候选核对安装回执、配置和许可证。 18/18 通过。",
+      "evidence": "../test-output/gate-20261209-job-notifications/release-existing-candidate.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "cargo test --locked --offline --workspace",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 工作区测试全部通过。",
+      "evidence": "../test-output/gate-20261209-full/core.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run typecheck",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "TypeScript 严格模式类型检查。 0 个错误。",
+      "evidence": "../test-output/gate-20261209-full/typecheck.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run build:web",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Vite 生产构建。",
+      "evidence": "../test-output/gate-20261209-full/buildweb.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:integration",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Node 集成测试。 294/294 通过，0 跳过。",
+      "evidence": "../test-output/gate-20261209-full/integration.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:desktop",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "桌面边界与核心关闭测试。",
+      "evidence": "../test-output/gate-20261209-full/desktop.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:baseline",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "回执与源文件清单。",
+      "evidence": "../test-output/gate-20261209-full/baseline.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:guards",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "接口白名单、核心新鲜度与测试覆盖检查。 15/15 通过。",
+      "evidence": "../test-output/gate-20261209-full/guards.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:migration",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "上游迁移测试。",
+      "evidence": "../test-output/gate-20261209-full/migration.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "npm run test:release",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "发行检查（使用已有候选安装包）。",
+      "evidence": "../test-output/gate-20261209-full/release.log"
+    },
+    {
+      "ticket": "T04-C",
+      "command": "env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 Node 22.23.4, Cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron 界面流程。 19 个场景脚本全部 PASS。",
+      "evidence": "../test-output/gate-20261209-full/ui.log"
     }
   ],
   "checkpoint": {
+    "job_notifications_2026_12_09": {
+      "verification": "../test-output/gate-20261209-job-notifications/summary.json",
+      "core_sha256": "16ff8a1ac9c99771ee2fd7df5712a5008f85309bc5ebb99831aa0869947a62ee",
+      "schema": 39,
+      "portable_bundle": 17,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 34,
+        "partial": 12,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54",
+          "G18",
+          "G31",
+          "G33",
+          "G62"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "报告、学习指南和 FAQ 使用原有 Studio 生成流程，可预约到期时间。领取前可停机，到期重开且已装载凭据后才执行。同一请求返回既有回执。失败、取消和完成均有持久通知，生成成功可打开发布时的精确修订。",
+      "follow_up": "播客脚本接入终态通知。其他作品类型的预约、真实模型、系统实际弹窗和本次工作树安装包仍待扩展或验收。",
+      "next": "G19 电子书与授权教材。沿用 EPUB 读取顺序并保存章节，桌面目录、原文和引用要能定位到章节。检查重开与单本恢复，并按授权来源分别跟踪教材访问。G38 与 G60 留最后。"
+    },
+    "chat_settings_2026_12_09": {
+      "verification": "../test-output/gate-20261209-chat-settings/summary.json",
+      "core_sha256": "0ce6436467457aa0dc94b6fa2d79c88d3daae5dabf178e0578fb252a911dc5b3",
+      "schema": 38,
+      "portable_bundle": 17,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 33,
+        "partial": 13,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54",
+          "G18",
+          "G31",
+          "G33"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "普通聊天独立选择默认、学习指南、自定义角色及简短、标准、详细。笔记本保存默认值，每轮回复持久保存实际使用值。经真实桌面验证切换模型、资料及检索方式时设置各自生效。4K 窗口捕获输出预留 512/1024/1365，验证旧会话缺省、v16 读入及 v17 往返。",
+      "follow_up": "本机模拟模型验证实发请求与流程。真实模型对风格和长度的遵从程度及本次工作树的安装包仍待验收。",
+      "next": "G62 完成通知与稍后生成。复用报告、学习指南与 FAQ 的生成流程及任务步骤回执。离开生成页后仍可查看完成、失败与取消，完成通知打开对应作品修订。检查到期前退出、到期后重开、重复提交和未知远程结果。G38 与 G60 留最后。"
+    },
+    "grounded_refusals_2026_12_09": {
+      "verification": "../test-output/gate-20261209-grounded-refusals/summary.json",
+      "first_regression": "../test-output/gate-20261209-grounded-refusals/summary-first.json",
+      "core_sha256": "b5a412d7f6b4dde8d3d9b85b1b4cc3522d8da8d900fb8bef60e0dddaae69e98f",
+      "schema": 37,
+      "portable_bundle": 16,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 32,
+        "partial": 14,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54",
+          "G18",
+          "G31"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "普通聊天、单资料对话与全库 Ask 分别处理有据回答、依据不足、部分有据和资料冲突。结构化对话只接收本轮逐字证据，明确数值和单位须能由引用核实。拒答保留正式说明，可在重启及 v16 单本恢复后复查。Ask 保存时同时记录原问题和检索范围，可分别保留同条件分歧双方的引文或不同条件的独立结论。",
+      "follow_up": "真实 Electron 配合本机模拟模型验证行为。真实模型的语义支持和拒答准确率、当前工作树安装包尚待验收。",
+      "next": "G33 聊天配置。让用户分别选择默认、学习或自定义风格及回答长度。请求、已提交回合与重启后的历史须保留生效配置。沿用当前选源、预算和有据回答校验。G38 与 G60 留最后。"
+    },
+    "visual_answers_2026_12_09": {
+      "verification": "../test-output/gate-20261209-visual-answers/summary.json",
+      "core_sha256": "9d3f8f3b6bd3deffcabe46c010372e4eae6a1fc8b4bccadbad0451539843bfec",
+      "schema": 36,
+      "portable_bundle": 15,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 31,
+        "partial": 15,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54",
+          "G18"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "图片原件以格式和 SHA-256 标识，独立无字图可保存零文字片段。视觉问题只发送当前选中的受管 PNG/JPEG 或经过确认的 PDF.js 页面/裁区 PNG，复核原件、坐标及笔记本关联。SQLite 保存去重的像素证据，重开和解绑后可查看已存快照。原件和像素通过完整工作区归档恢复，单本 v15 保留图片逻辑记录。",
+      "follow_up": "实际视觉供应商的识别准确率和新版安装包仍待真实验收。先前若图片按 OCR 合并且只有一份原件，缺失的独立图需重新导入。",
+      "next": "G31 有证据的拒答。以普通聊天、单资料对话及 Ask 的真实路径验证有据回答、无答案、部分回答、同条件冲突。让依据不足成为可保存和重开的结果，保留范围、分歧与引文。区分超预算、提供方失败和来源变更，增加误拒回归。G38 与 G60 留最后。",
+      "first_regression": "../test-output/gate-20261209-visual-answers/summary-before-ui-recheck.json"
+    },
+    "cinematic_videos_2026_12_09": {
+      "verification": "../test-output/gate-20261209-cinematic-videos/summary.json",
+      "first_regression": "../test-output/gate-20261209-cinematic-videos/summary-before-ui-recheck.json",
+      "core_sha256": "8d252b0dc3ffc67214ce9c4990b8da41c0b76c68446c4f7ef389a04c3cfaa8cb",
+      "schema": 35,
+      "portable_bundle": 14,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 30,
+        "partial": 16,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "建立有据分镜，独立选择本地动态 MP4 或由配置模型生成镜头。参考图需显式发送，单次请求目标 6 秒、720p。运动解码后逐幕审核，合成使用实际旁白时间并保留字幕、画面出处与时间点回查。取消或重启状态可追踪，旧的已验证成片可读。",
+      "follow_up": "实际供应商镜头质量、跨镜头一致性与实付账单待真实账号验收，当前适配以受限的内联 MP4 为主。新版安装候选待验。首轮全套 Electron 的旧测试 Windows 清理错误有留档；同一核心独立复验通过。",
+      "next": "G18 独立图片与图表问答。先用原件字节身份分开 OCR 文本相同但像素不同的资料，允许无字图片正常进入笔记本。随后接稳定的图像选择、视觉请求及可回查的原图或 PDF 图表证据。用红蓝柱互换的同标签图和无字形状图实测，包含范围限制、远程拒绝零请求、重启和解除关联后的快照。G38 和 G60 继续留到最后。"
+    },
+    "infographics_2026_12_09": {
+      "verification": "../test-output/gate-20261209-infographics/summary.json",
+      "sample": "../test-output/gate-20261209-infographics/sample.png",
+      "core_sha256": "6694a890eed5b13df72ae58d8bafc73726c21b33637d48bef2bf2a063217efa9",
+      "schema": 34,
+      "portable_bundle": 14,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 29,
+        "partial": 16,
+        "unimplemented": 3,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "根据所选资料生成有逐字支持的卡片和数据，保存原值与手工展示值，CAS 写入新修订；同单位比较图随展示值重算，源格可核对，模板按中英文设定显示，统一版式供缩放预览和 SVG／PNG 导出。备份保留全修订并核对重连。",
+      "follow_up": "本轮验证使用本机模拟模型。真实模型、更多语言的固定模板文案及新版安装包继续单独验收。",
+      "next": "G54 电影式视频。基于所选资料保存可审阅的多镜头方案，让用户审阅并选择合法本地视觉素材或自己配置的视觉生成连接。验收使用真正逐镜头解码的画面、真实旁白、出处和下载；验证回看、失败、取消和可用费用信息。代码与数据分析 G38、交互站点 G60 继续放在最后。"
+    },
+    "short_videos_2026_12_09": {
+      "verification": "../test-output/gate-20261209-short-videos/summary.json",
+      "core_sha256": "f38bcebb3c252508946be08c088bdf7912cd9caf67c29834544ef0d83a2cfcd3",
+      "schema": 33,
+      "portable_bundle": 13,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 28,
+        "partial": 16,
+        "unimplemented": 4,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "从资料或选定幻灯片页生成可审核故事板，编辑顺序和听写，保持事实及引用，真实旁白在45–75秒时产出横版或竖版帧动画与 MP4。合成和编码在 SQLite 写锁外，发布前复核修改版本及来源，完整工作区恢复媒体归属与摘要。",
+      "follow_up": "实际外部模型的分镜及配音质量与新版安装包还待验。单本 JSON 继续 v13，短视频媒体通过完整工作区备份恢复。",
+      "next": "G58 信息图。先接通选源、可核对的图文与数字、方向和详略、画布预览与缩放；验证编辑数值时仍能核对原始表格与引文，并由真实 Electron 下载和解码位图及矢量文件。"
+    },
+    "podcast_voice_2026_12_09": {
+      "verification": "../test-output/gate-20261209-podcast-voice/summary.json",
+      "first_regression": "../test-output/gate-20261209-podcast-voice/summary-before-ui-recheck.json",
+      "core_sha256": "524ae177b76d3dbfc28cbbccfce46f3958f8aec3d64a9757d1b044a3c426c476",
+      "schema": 32,
+      "portable_bundle": 13,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 27,
+        "partial": 16,
+        "unimplemented": 5,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "以真实 WAV 采样帧定位台词，用户操作后取得一次性音频权限并保存暂停点。转写、主持人逐字引用校验、语音合成、播放与续听分别负责自己的阶段。保存断点和操作状态，工作区归档根据音频归属、摘要与实际帧数恢复。",
+      "follow_up": "真实模型的转写与主持人回答质量、真实硬件及新版安装候选仍待分别验收。旧批量导入首轮超时日志已保留，同构建独立 Electron 全套复验通过。",
+      "next": "G53 专用短视频。复用现有分场渲染和可播放 MP4 出口，从已审核的来源和幻灯片选场，接入真实旁白、短片版式、画幅、字幕和下载。以独立解码核对约一分钟时长，以及删节后数字、单位和出处。保持既有逐页长版流程可用，编码在数据库写锁外完成，发布时复核场景版本。"
+    },
+    "studio_learning_overview_2026_12_09": {
+      "verification": "../test-output/gate-20261209-learning-overviews/summary.json",
+      "first_regression": "../test-output/gate-20261209-learning-overviews/summary-before-schema-assertions.json",
+      "core_sha256": "eaa403aca7ba6fad80d15792dbc438d37f87f71962dc22c5ab89debb69f87a89",
+      "schema": 31,
+      "portable_bundle": 13,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 26,
+        "partial": 16,
+        "unimplemented": 6,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "按选源生成 2–6 个有引用的章节。活动独立存储，章节可选加入导图、学习卡片与测验。恢复时重映射三类作品并保留章节及作答进度。嵌入编辑保护未保存的答案与节点标题。",
+      "follow_up": "真实模型生成质量和当前工作树的安装候选待验收。",
+      "next": "G51 播客互动。当前文字插话依赖固定两秒的台词分段，且桌面目前拒绝麦克风请求。先让原节目用真实编码时长关联有据台词，再接入用户明确触发的语音提问、主持人有据的语音回答和原位置续听。沿用出网策略并在真实 Electron 核对退出、断点和失败恢复。"
+    },
+    "studio_quiz_2026_12_09": {
+      "verification": "../test-output/gate-20261209-studio-quiz/summary.json",
+      "schema": 30,
+      "portable_bundle": 12,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 25,
+        "partial": 16,
+        "unimplemented": 7,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "从选定资料生成单选、多选和填空。出题、判分、答卷、原文回查与前端分层。每份答卷固定试卷版本，单本导入核对恢复后的判分和引文。",
+      "follow_up": "补齐真实服务的出题质量验收、简答评阅、题目编辑和反馈追问。当前工作树待生成新的安装候选。",
+      "next": "G49 交互学习概览。实现带原文出处的分章学习路线，接入已有导图、学习卡片和测验。路线定义、章节进度和界面分别落地，验证完成章节、重启续学和引用回查。"
+    },
+    "studio_mind_map_2026_12_09": {
+      "verification": "../test-output/gate-20261209-studio-mind-map/summary.json",
+      "schema": 29,
+      "portable_bundle": 11,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 24,
+        "partial": 16,
+        "unimplemented": 8,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ]
+      },
+      "workflow": "按已选资料生成、树结构校验、逐字引文、版本化标题编辑、原段/历史摘录、PNG 导出和节点追问。",
+      "next": "G48 单选、多选、填空与有出处反馈，复用资料证据能力并保持测验判分与学习卡片各自归属。"
+    },
+    "studio_data_table_2026_12_09": {
+      "verification": "../test-output/gate-20261209-studio-data-table/summary.json",
+      "schema": 28,
+      "portable_bundle": 10,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 23,
+        "partial": 16,
+        "unimplemented": 9,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "modules": [
+        "data_tables/routes.rs",
+        "data_tables/cells.rs",
+        "data_tables/sources.rs",
+        "data_tables/revisions.rs",
+        "data_tables/backup.rs",
+        "data_tables/xlsx.rs"
+      ],
+      "remaining_acceptance": "自动抽表、复杂单位归一与完整 E12 继续跟踪。发布级测试仍单独记录。"
+    },
+    "web_and_inline_citations_2026_12_09": {
+      "verification": "../test-output/gate-20261209-web-citations/summary.json",
+      "refresh": "复用经过校验的网页历史解析片段。旧 ID 已失效时，原版本内原文与页码都唯一匹配才读回段落。",
+      "direct_citation": "消息引用直接核对同本、提交结果、片段和页内位置。几何与原文逐字对应时可定位重复短语。资料移除时保留摘录。",
+      "research": "目标切换隔离检索、已读和导入回执。已确认的导入仍记在确认时选定的笔记本。",
+      "next": "T12 从已有 XLSX 单元格做出工作室端到端表格。编辑后区分人工值与来源值，导出保留证据。"
+    },
+    "ask_note_origin_2026_12_09": {
+      "schema": 27,
+      "verification": "../test-output/gate-20261209-ask-notes/summary.json",
+      "saved_note": "原始答案、首次正文摘要和最终实际引用分开保存。引用目标取决于目的笔记本的关联和精确文本验证。",
+      "portability": "单本 JSON 保留引用快照。新工作区重映射可验证的链接，历史版本 ID 属于整库工作区。",
+      "next": "验证真实网页刷新回到旧正文时的历史依据，再接普通聊天正文的定位。"
+    },
+    "ask_and_library_search_2026_12_09": {
+      "verification": "../test-output/gate-20261209-ask-search/summary.json",
+      "ask_budget": "三阶段分别从实际模型连接读取窗口。按 UTF-8 估算算入序列化、系统消息与消息开销，只在允许的证据中编号。",
+      "next_acceptance": "保存到 A/B 两本，打开原答逐条核对实际摘录。只在目的本当前可访问且版本已核验时打开原件。覆盖编辑、撤销关联、重启和单本导出恢复。",
+      "pending": "真实模型质量、远端 CI、当前工作树的安装包验收。"
+    },
+    "2026-12-09": {
+      "base_commit": "5987712cb43b1d3bb407fe55ae705e1e282a4cac",
+      "scope": {
+        "desktop_features": 48,
+        "excluded": [
+          "G04",
+          "G05",
+          "G07",
+          "G08",
+          "G14",
+          "G63",
+          "G67"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ]
+      },
+      "verified_subtasks": [
+        "T01-C",
+        "T03-D",
+        "T10-B",
+        "T07-D",
+        "T06-C"
+      ],
+      "gate_logs": "../test-output/gate-20261209-desktop-foundations",
+      "pending": "Ask 各阶段预算、带出处的保存与历史版本入口，远端 Windows CI 和同版本安装包验收。"
+    },
     "product_files_changed": [
       "crates/notebook-core/src/store.rs",
       "crates/notebook-core/src/source_imports.rs",
@@ -1280,7 +4363,28 @@
       "新增 pub scoped_chunks_sql(selected) 以便断言过滤确实在语句里，而不是事后过滤。",
       "ORDER BY s.created_at,c.ordinal 在所有分支保持一致，因此结果 ID 与顺序不变。",
       "空选择生成 AND 1=0，不再读任何行；跨本来源校验与拒绝行为不变。"
-    ]
+    ],
+    "epub_chapters_2026_12_09": {
+      "verification": "../test-output/gate-20261209-full/summary.json",
+      "schema": 40,
+      "portable_bundle": 18,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 35,
+        "partial": 11,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G19"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ]
+      },
+      "workflow": "导入 EPUB 时由独立解析进程按书内目录（EPUB3 nav 或 NCX）给出章节区间，按 Unicode 字符位置完整覆盖正文；核心把章节与解析版本一起保存，并按章节分块建立索引。阅读器可切换章节、就本章提问，回答只来自该章。引用解析返回所在章节、章节版本和原句在全文中的位置，桌面据此打开章节并高亮。单本备份 v18 保存章节，位置不一致时拒绝导入。正文被加密的 EPUB 报告为受保护，仅字体混淆的可以导入。",
+      "follow_up": "真实付费模型、当前提交的安装包、macOS 与 Linux 尚未验收。第三方订阅教材目录没有接入。Rust 工作区仍有一个与本票无关的未使用函数警告（providers.rs 的 parse）。",
+      "next": "G15 网页 URL（P1）。"
+    }
   },
   "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。"
 }

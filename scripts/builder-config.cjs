@@ -22,9 +22,12 @@ module.exports = {
     { from: path.join(root, 'licenses', 'office_oxide-MIT.txt'), to: 'licenses/office_oxide-MIT.txt' },
     { from: path.join(root, 'node_modules', 'tesseract.js', 'LICENSE.md'), to: 'licenses/tesseract-Apache-2.0.txt' },
   ],
-  win: { target:'nsis' },
+  // Icons are build-time inputs, so they are addressed by absolute path rather
+  // than through electron-builder's buildResources lookup. brand/tools/make-icons.mjs
+  // writes the two containers from brand/assets; do not hand-edit either file.
+  win: { target:'nsis', icon: path.join(root, 'brand/assets/icon.ico') },
   nsis: { oneClick:false,allowToChangeInstallationDirectory:true },
-  mac: { target:'dmg',category:'public.app-category.productivity' },
-  linux: { target:'AppImage',category:'Office' },
+  mac: { target:'dmg',category:'public.app-category.productivity', icon: path.join(root, 'brand/assets/icon.icns') },
+  linux: { target:'AppImage',category:'Office', icon: path.join(root, 'brand/assets/appicon-512.png') },
   publish: null,
 }

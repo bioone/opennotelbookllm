@@ -1,0 +1,14 @@
+{
+  "screens": {
+    "board.html": {
+      "original": {
+        "kind": "web",
+        "size": "1600x2600"
+      }
+    }
+  },
+  "devices": [
+    "1600x2600"
+  ],
+  "format": "dsh-design-studio/page-settings@1"
+}

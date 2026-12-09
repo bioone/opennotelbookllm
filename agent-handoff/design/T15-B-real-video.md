@@ -17,6 +17,17 @@
 
 ---
 
+## 决定（2026-12-08，主事人）
+
+**T15 就按"本机已安装的 ffmpeg + 缺失即显式降级"发布：不捆绑编码器、不新增编解码依赖。**
+
+- §5 的三条候选路线里选定"调用机器上已有的 ffmpeg"这条；纯 Rust 编码器与"继续不做真实编码"都不采纳。
+- 不随包分发 ffmpeg（许可证与体积的理由见 §1.3：本机 GPL 构建单文件约 220 MiB，是安装包体积翻倍的代价）。缺失时的行为必须是**显式降级**：请求成功、分镜与字幕完整、`encoder_missing` 明确、不发布半成品、不声称可播放。
+- 这条决定同时是**验收边界**：`scripts/verify-bundled-licenses.mjs` 现在会遍历解包目录，只要出现 `ffmpeg`/`ffprobe`/`avcodec`/`avformat`/`avutil`/`swscale`/`swresample` 之类的文件就判失败（反向验证：往夹具里放一个假的 `ffmpeg.exe` 必须变红）；CI 也会安装 ffmpeg 并设 `ON_REQUIRE_ENCODER=1`，使缺编码器时视频套件直接失败而不是静默 skip。
+- 据此，§1.5 里"先批 2–3 人日把 T15 降级为分镜预览"的建议**不再适用**：真实编码已经是交付形态，剩余工作是把画面质量与局部重编做到位（见 T15-C 的 S2）。
+
+---
+
 ## 1. 结论摘要
 
 1. 审计原文对 `video.rs` 的描述**完全属实**，并且我把它推到了审计没做的最后一步：**把 `package_mp4` 的字节逐字节复刻出来交给真实 `ffprobe`/`ffmpeg`**。结果是：容器被识别为 `mov,mp4,m4a,3gp,3g2,mj2`（`probe_score 100`），但**只有 1 条 `codec_type=data` 的流，零视频流、零音频流**；`ffmpeg -i` 报 `Stream #0:0[0xffffffff]: Data: none`、`Duration: N/A`，解码时报 `Output file does not contain any stream`。**`decodable:true` 在"能被播放器播放"这个意义上不成立。**

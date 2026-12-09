@@ -43,6 +43,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The source-manifest test checks hashes against the import commit.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -53,6 +55,20 @@ jobs:
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
       - name: Install locked npm dependencies
         run: npm ci
+      # The renderer is TypeScript with strict mode, and a type error is a gate
+      # locally (`npm run typecheck`). It was never run here, so a strict-mode
+      # regression could only ever be found on someone's laptop.
+      - name: Typecheck the renderer
+        run: npm run typecheck
+      # Two contracts that had no guard, each of which already cost this project a
+      # real defect or a false result:
+      #   * the desktop IPC allowlist must keep matching the core router it
+      #     proxies (an artifact route once shipped unreachable);
+      #   * the node suites must not run a core binary older than the sources it
+      #     was built from (a stale target/debug once produced a false green).
+      # Both are cheap and neither needs a build, so they run before the long steps.
+      - name: Check the IPC allowlist against the core router, and the core freshness rule
+        run: npm run test:guards
       # T01: the baseline regression no longer runs only on a reviewer's laptop.
       # The receipt it writes carries the five contract fields
       # test_receipt(snapshot,toolchain,fixture_hash,real_provider,report_hash),
@@ -102,7 +118,24 @@ jobs:
         run: npm run build
       - name: Run desktop tests
         run: npm run test:desktop
+      # T15 encodes with an already-installed ffmpeg: the app never bundles one and
+      # must degrade honestly when it is missing. Without this step every encoder
+      # cross-check in tests/video.test.mjs skips, and a skip is not evidence, so
+      # ON_REQUIRE_ENCODER (on the integration step below) turns a missing encoder
+      # into a failure rather than a silent pass.
+      - name: Install ffmpeg for the encoder cross-checks
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'ffmpeg is still not on PATH after installing it.' }
+          if (-not (Get-Command ffprobe -ErrorAction SilentlyContinue)) { throw 'ffprobe is still not on PATH after installing it.' }
+          ffmpeg -version | Select-Object -First 1
+          ffprobe -version | Select-Object -First 1
       - name: Run integration tests against the release executable
+        env:
+          ON_REQUIRE_ENCODER: '1'
         run: |
           $env:ON_CORE_BIN = (Resolve-Path 'target/release/open-notebook-core.exe').Path
           npm run test:integration
@@ -111,6 +144,12 @@ jobs:
           $env:ON_CORE_BIN = (Resolve-Path 'target/release/open-notebook-core.exe').Path
           npm run test:migration
       - name: Run Electron UI workflow against the release executable
+        env:
+          # CI has a non-loopback interface, so the "explicitly allowed, so it
+          # really left" half of the egress check must run here. Without this the
+          # host had no such address and the half silently vanished while the
+          # suite still passed.
+          ON_REQUIRE_REMOTE_EGRESS: '1'
         run: |
           $env:ON_CORE_BIN = (Resolve-Path 'target/release/open-notebook-core.exe').Path
           npm run test:ui
@@ -120,6 +159,18 @@ jobs:
         run: npm run test:packaged
       - name: Verify the bundled third-party notices
         run: node scripts/verify-bundled-licenses.mjs --package-dir release/win-unpacked --out release/license-check
+      # T23-A/T24-A: these checks used to run only on a laptop, and two of them
+      # skipped without ON_INSTALLER ("set ON_INSTALLER to a built candidate").
+      # Pointing it at the candidate this job just built turns them into real
+      # assertions: the installer's digest is measured and re-checked, and a name
+      # that does not carry the commit must fail the identity phase. The full
+      # install/restart/uninstall acceptance stays a deliberate release step.
+      - name: Run the release checks against the candidate installer this job built
+        run: |
+          $installers = @(Get-ChildItem -Path 'release/*.exe' -File)
+          if ($installers.Count -ne 1) { throw "Expected exactly one candidate installer, found $($installers.Count)." }
+          $env:ON_INSTALLER = $installers[0].FullName
+          npm run test:release
       - name: Verify the distributable and bundled Rust executable
         run: |
           $ErrorActionPreference = 'Stop'

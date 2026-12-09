@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Open Notebook">
+  <title>Open Notebook — 折了角的那一页</title>
+  <!--
+    Direction A · DOG-EAR / 折角的那一页（已选定）
+    折角是读书人沿用了几百年的标记动作：「这一句，我记住了。」
+    绿色书页 = 导入的原文；赭色折角 = 被标出的那一句；页内浅色文字线 = 正文。
+    整枚标识只有一个实体剪影，缩到 16px 仍然是一页纸。
+
+    Palette v2 (Morandi): 明度几乎不动、彩度砍半。
+    品牌绿 #4E6355 与旧版 #446B4F 亮度相同，所以与白底的对比度不降反升
+    （6.06 到 6.11:1）；证据赭 #C2A57F 反而比旧版更亮，折角与书页的分离度
+    从 2.43 提到 2.77:1，16px 下比原来更清楚。
+    这三个值必须与 brand/tools/palette.mjs 一致，build.mjs 会校验。
+  -->
+  <style>
+    .pg { fill: #4E6355; }
+    .line { fill: #FFFFFF; fill-opacity: 0.45; }
+    .mark { fill: #C2A57F; }
+  </style>
+  <path class="pg" d="M8.4 4.4 H18.3 L23.8 9.9 V25.3 A2.3 2.3 0 0 1 21.5 27.6 H7.1 A2.3 2.3 0 0 1 4.8 25.3 V6.7 A2.3 2.3 0 0 1 7.1 4.4 Z"/>
+  <rect class="line" x="8.2" y="14.6" width="12.4" height="2.3" rx="1.15"/>
+  <rect class="line" x="8.2" y="19.3" width="12.4" height="2.3" rx="1.15"/>
+  <rect class="line" x="8.2" y="24.0" width="8.6" height="2.3" rx="1.15"/>
+  <path class="mark" d="M18.3 4.4 L23.8 9.9 H18.3 Z"/>
+</svg>
