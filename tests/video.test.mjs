@@ -15,11 +15,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHash, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { root, startCore } from './fixtures.mjs'
+import { binary, root, startCore } from './fixtures.mjs'
+import { wav } from './audio-fixtures.mjs'
 
 const cells = [
   { sheet: '测量', coordinate: 'B1', raw: '42 mM', unit: 'mM', missing: false },
@@ -31,26 +32,6 @@ const MP3_FIXTURE_MS = 360
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
-}
-
-/** Mono PCM16 RIFF/WAVE with exactly `frames` playable frames. */
-function wav(frames, rate = 16_000) {
-  const data = Buffer.alloc(frames * 2)
-  const header = Buffer.alloc(44)
-  header.write('RIFF', 0)
-  header.writeUInt32LE(36 + data.length, 4)
-  header.write('WAVE', 8)
-  header.write('fmt ', 12)
-  header.writeUInt32LE(16, 16)
-  header.writeUInt16LE(1, 20)
-  header.writeUInt16LE(1, 22)
-  header.writeUInt32LE(rate, 24)
-  header.writeUInt32LE(rate * 2, 28)
-  header.writeUInt16LE(2, 32)
-  header.writeUInt16LE(16, 34)
-  header.write('data', 36)
-  header.writeUInt32LE(data.length, 40)
-  return Buffer.concat([header, data])
 }
 
 /** The desktop stages narration audio as a bare `uuid.wav` / `uuid.mp3` key. */
@@ -118,6 +99,19 @@ function hasTool(name) {
 const ffmpegMissing = !hasTool('ffmpeg')
 const ffprobeMissing = !hasTool('ffprobe')
 const encoderSkip = ffmpegMissing || ffprobeMissing ? 'ffmpeg/ffprobe are not on PATH; no encoding cross-check was run' : false
+
+// A skip is not evidence, and this file is the only evidence for the claims that
+// the film has a real picture track, a real audio track, and per-scene locality.
+// The environment that gates the work must therefore have the encoder: CI sets
+// ON_REQUIRE_ENCODER=1, and a missing ffmpeg fails the file loudly instead of
+// quietly deleting six cross-checks. Unset locally, where ffmpeg is optional and
+// the honest outcome is "not run", not "passed".
+if (process.env.ON_REQUIRE_ENCODER === '1' && (ffmpegMissing || ffprobeMissing)) {
+  throw new Error(
+    'ON_REQUIRE_ENCODER=1 but ffmpeg/ffprobe are not on PATH, so the encoder cross-checks in this file would be ' +
+      'skipped. Install ffmpeg, or unset ON_REQUIRE_ENCODER to record this run as not run instead of passed.',
+  )
+}
 
 function ffprobe(entry, file, format = 'default=nw=1') {
   const result = tool('ffprobe', ['-v', 'error', '-show_entries', entry, '-of', format, file])
@@ -614,6 +608,41 @@ test('T15-B/S1: without an encoder the render still publishes, and says why it h
     if (previous === undefined) delete process.env.ON_FFMPEG
     else process.env.ON_FFMPEG = previous
   }
+})
+
+test('T15-B: a workspace whose record claims a missing film can still be backed up, after the startup repair', { timeout: 60_000 }, async t => {
+  // Only reachable in a workspace written before `encode_video` demoted the record
+  // before deleting the film. Until it is repaired, `workspace_backup` refuses to
+  // export the whole workspace, because the record claims an artifact no file can
+  // answer. The evidence here is the record itself plus the export that follows.
+  const area = await mkdtemp(path.join(tmpdir(), 'on-video-torn-'))
+  const dataDir = path.join(area, 'workspace')
+  const render = path.join(dataDir, 'assets', 'videos', randomUUID())
+  await mkdir(render, { recursive: true })
+  const record = path.join(render, 'encode.json')
+  await writeFile(record, JSON.stringify({
+    produced: true, reason: null, tool: 'ffmpeg', encoded_at: '2026-01-01T00:00:00Z', clips: [{ position: 1 }],
+  }))
+  const app = await startCore(dataDir)
+  t.after(async () => {
+    await app.cleanup()
+    await rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
+  })
+
+  const repaired = JSON.parse(await readFile(record, 'utf8'))
+  assert.equal(repaired.produced, false, 'the false claim must not survive startup')
+  assert.equal(repaired.reason, 'artifact_missing')
+  assert.equal(repaired.encoded_at, '2026-01-01T00:00:00Z', 'what the last encode did is kept')
+  assert.equal(repaired.clips[0].position, 1, 'the clips are still on disk and are kept')
+
+  // And the workspace can be exported again: `workspace_backup` asks for the film
+  // only while the record claims one. The export runs as its own process, the way
+  // the desktop runs it.
+  await app.cleanup()
+  const archive = path.join(area, 'workspace.onworkspace')
+  const exported = spawnSync(binary, ['--workspace-backup', dataDir, archive], { encoding: 'utf8', timeout: 120_000, windowsHide: true })
+  assert.equal(exported.status, 0, `the export must succeed after the repair: ${exported.stdout}${exported.stderr}`)
+  assert.ok((await stat(archive)).size > 0, 'the export must write a real archive')
 })
 
 // T15-C/S2: one clip per scene, stitched at the end. The point of the whole

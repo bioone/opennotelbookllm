@@ -1,0 +1,12 @@
+.podcast-player { display: grid; gap: 9px; width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); }
+.podcast-player > audio, .podcast-player section audio { width: 100%; }
+.podcast-player > audio[inert] { opacity: .7; }
+.podcast-player > label { display: grid; gap: 4px; font-size: 12px; }
+.podcast-player > label input { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; color: inherit; background: var(--paper); }
+.podcast-player > button { justify-self: start; }
+.podcast-player p { margin: 0; }
+.podcast-player small { display: block; }
+.podcast-voice-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.podcast-checkpoint, .podcast-phase, .podcast-hint { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.podcast-checkpoint time { font-variant-numeric: tabular-nums; color: var(--ink); }
+.podcast-player [aria-label="语音插问回答"] { display: grid; gap: 8px; padding: 10px 12px; border-inline-start: 3px solid var(--green); }

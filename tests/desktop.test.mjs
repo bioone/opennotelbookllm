@@ -4,12 +4,15 @@ import { mkdir, mkdtemp, readdir, readFile, rename, writeFile, rm } from 'node:f
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { EventEmitter } from 'node:events'
 import { extractFile } from '../apps/desktop/electron/extract.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
 const require = createRequire(import.meta.url)
 const policy = require('../apps/desktop/electron/policy.cjs')
 const { validateRequest, trustedRenderer } = policy
 const { KeyVault } = require('../apps/desktop/electron/key-vault.cjs')
+const { createPodcastMicrophone } = require('../apps/desktop/electron/podcast-microphone.cjs')
+const { createDesktopJobNotifications } = require('../apps/desktop/electron/desktop-job-notifications.cjs')
 const { installWorkspace, recoverInterruptedRestore, assertBackupIdle } = require('../apps/desktop/electron/workspace-backup.cjs')
 
 test('backup refuses active desktop or core work before pausing the workspace', async () => {
@@ -25,6 +28,74 @@ test('backup refuses active desktop or core work before pausing the workspace', 
   await assert.rejects(assertBackupIdle(request, () => false), /后台任务正在进行/)
   assert.equal(checked, 1)
   await assertBackupIdle(async () => ({ active: false }), () => false)
+})
+
+test('native job notices are opt-in, generic, click-scoped and survive restarting the preference reader', async () => {
+  const area = await mkdtemp(path.join(tmpdir(), 'on-desktop-job-notices-'))
+  const preferenceFile = path.join(area, 'enabled')
+  const id = '4c103fb0-3611-4322-8310-7aecaf21f65f'
+  const notices = [], opened = []
+  let claims = 0
+  let canPoll = true
+  class Notification extends EventEmitter {
+    static isSupported() { return true }
+    constructor(options) { super(); this.options = options }
+    show() { notices.push(this) }
+    close() { this.emit('close') }
+  }
+  const options = {
+    Notification, preferenceFile, canPoll: () => canPoll, openJob: job => opened.push(job),
+    claim: async () => {
+      claims++
+      return { notifications: [
+        { job_id: id, status: 'completed', kind: 'artifact_generate', error: 'Private source excerpt' },
+        { job_id: '/not-a-job', status: 'completed', kind: 'artifact_generate' },
+      ] }
+    },
+  }
+  const bridge = createDesktopJobNotifications(options)
+  try {
+    await bridge.refreshPreference()
+    await bridge.poll()
+    assert.equal(claims, 0)
+    assert.equal(bridge.getEnabled(), false)
+    assert.throws(() => bridge.setEnabled('true'), /通知设置/)
+    assert.equal(await bridge.setEnabled(true), true)
+    const reopened = createDesktopJobNotifications(options)
+    await reopened.refreshPreference()
+    assert.equal(reopened.getEnabled(), true)
+    canPoll = false
+    await reopened.poll()
+    assert.equal(claims, 0)
+    canPoll = true
+    await reopened.poll()
+    assert.equal(claims, 1)
+    assert.equal(notices.length, 1)
+    assert.match(notices[0].options.body, /工作室生成任务已完成/)
+    assert.doesNotMatch(notices[0].options.body, /Private source excerpt/)
+    notices[0].emit('click')
+    assert.deepEqual(opened, [id])
+    await reopened.poll()
+    assert.equal(await reopened.setEnabled(false), false)
+    notices[1].emit('click')
+    assert.deepEqual(opened, [id], 'a stale OS notice cannot open a job after opt-out')
+    await bridge.refreshPreference()
+    assert.equal(bridge.getEnabled(), false)
+  } finally { await rm(area, { recursive: true, force: true }) }
+})
+
+test('the renderer can schedule Studio work and read notices through exact routes', () => {
+  const job = '4c103fb0-3611-4322-8310-7aecaf21f65f'
+  const schedule = '/api/notebooks/test-book/artifacts/schedule'
+  const read = `/api/jobs/${job}/notification/read`
+  assert.doesNotThrow(() => validateRequest('POST', schedule, {}))
+  assert.doesNotThrow(() => validateRequest('GET', '/api/jobs/notifications'))
+  assert.doesNotThrow(() => validateRequest('POST', read, {}))
+  for (const url of ['/api/jobs/notifications/desktop-claim', '/api/jobs/scheduler/pause', '/api/jobs/scheduler/resume']) {
+    assert.throws(() => validateRequest('POST', url, {}))
+  }
+  assert.throws(() => validateRequest('GET', schedule))
+  assert.throws(() => validateRequest('POST', `${read}?all=1`, {}))
 })
 
 test('workspace restore rolls back failed activation and repairs an interrupted swap', async () => {
@@ -89,6 +160,118 @@ test('renderer bridge accepts only scoped API methods and rejects arbitrary URLs
   for (const method of ['GET', 'PATCH', 'DELETE']) assert.throws(() => validateRequest(method, saveAnswer))
   assert.throws(() => validateRequest('POST', '/api/notebooks/book-1/messages/message-1/save'))
   assert.throws(() => validateRequest('POST', '/api/messages/message-1/save-as-note'))
+  const messageCitation = '/api/notebooks/book-1/messages/message-1/citations/2/resolve'
+  const noteCitation = '/api/notebooks/book-1/notes/note-1/citations/2/resolve'
+  assert.equal(validateRequest('GET', messageCitation), undefined)
+  assert.equal(validateRequest('GET', noteCitation), undefined)
+  for (const method of ['POST', 'PATCH', 'DELETE']) assert.throws(() => validateRequest(method, messageCitation))
+  assert.throws(() => validateRequest('GET', `${messageCitation}?source_id=source-1`))
+  assert.throws(() => validateRequest('GET', '/api/messages/message-1/citations/2/resolve'))
+  const tables = '/api/notebooks/book-1/data-tables'
+  const table = `${tables}/table-1`
+  const version = `${table}/revisions/revision-1`
+  assert.equal(validateRequest('GET', tables), undefined)
+  assert.equal(validateRequest('POST', tables, { title: '比较表' }), '{"title":"比较表"}')
+  assert.equal(validateRequest('GET', table), undefined)
+  assert.equal(validateRequest('PATCH', `${table}/cells`, {}), '{}')
+  assert.equal(validateRequest('POST', `${table}/restore`, {}), '{}')
+  assert.equal(validateRequest('GET', version), undefined)
+  assert.equal(validateRequest('GET', `${version}/xlsx`), undefined)
+  assert.equal(validateRequest('GET', `${version}/cells/0/1/resolve`), undefined)
+  assert.throws(() => validateRequest('POST', `${version}/xlsx`, {}))
+  assert.throws(() => validateRequest('GET', `${version}/cells/0/a/resolve`))
+  assert.throws(() => validateRequest('GET', `${version}/cells/0/1/resolve?source_id=other-source`))
+  const maps = '/api/notebooks/book-1/mind-maps'
+  const map = `${maps}/map-1`
+  const mapNode = `${map}/nodes/node-1`
+  const nodeCitation = `${mapNode}/citations/1/resolve`
+  assert.equal(validateRequest('GET', maps), undefined)
+  assert.equal(validateRequest('POST', maps, { title: '导图', source_ids: ['source-1'] }), '{"title":"导图","source_ids":["source-1"]}')
+  assert.equal(validateRequest('GET', map), undefined)
+  assert.equal(validateRequest('PATCH', mapNode, { base_revision: 1, title: '修订' }), '{"base_revision":1,"title":"修订"}')
+  assert.equal(validateRequest('GET', nodeCitation), undefined)
+  assert.throws(() => validateRequest('POST', nodeCitation, {}))
+  assert.throws(() => validateRequest('GET', `${nodeCitation}?source_id=other`))
+  assert.throws(() => validateRequest('PATCH', map, {}))
+  const quizzes = '/api/notebooks/book-1/quizzes'
+  const quiz = `${quizzes}/quiz-1`
+  const attempt = `${quiz}/attempts/attempt-1`
+  const quizCitation = `${attempt}/questions/question-1/citations/1/resolve`
+  assert.equal(validateRequest('GET', quizzes), undefined)
+  assert.equal(validateRequest('POST', quizzes, { title: '测验' }), '{"title":"测验"}')
+  assert.equal(validateRequest('GET', quiz), undefined)
+  assert.equal(validateRequest('POST', `${quiz}/regenerate`, {}), '{}')
+  assert.equal(validateRequest('POST', `${quiz}/attempts`, {}), '{}')
+  assert.equal(validateRequest('GET', attempt), undefined)
+  assert.equal(validateRequest('PATCH', attempt, { base_version: 1, answers: [] }), '{"base_version":1,"answers":[]}')
+  assert.equal(validateRequest('POST', `${attempt}/submit`, {}), '{}')
+  assert.equal(validateRequest('GET', quizCitation), undefined)
+  assert.throws(() => validateRequest('GET', `${attempt}/questions/question-1/key`))
+  assert.throws(() => validateRequest('GET', `${quizCitation}?source_id=other`))
+  assert.throws(() => validateRequest('PATCH', quizCitation, {}))
+  const overviews = '/api/notebooks/book-1/learning-overviews'
+  const overview = `${overviews}/overview-1`
+  const chapterCitation = `${overview}/chapters/chapter-1/citations/1/resolve`
+  assert.equal(validateRequest('GET', overviews), undefined)
+  assert.equal(validateRequest('POST', overviews, { title: '学习概览' }), '{"title":"学习概览"}')
+  assert.equal(validateRequest('GET', overview), undefined)
+  assert.equal(validateRequest('PATCH', `${overview}/progress`, { action: 'visit' }), '{"action":"visit"}')
+  assert.equal(validateRequest('GET', chapterCitation), undefined)
+  assert.throws(() => validateRequest('GET', `${chapterCitation}?source_id=other`))
+  assert.throws(() => validateRequest('POST', chapterCitation, {}))
+  assert.throws(() => validateRequest('GET', `${overview}/chapters/chapter-1/citations/acme/resolve`))
+  assert.throws(() => validateRequest('DELETE', overview))
+  const shorts = '/api/notebooks/book-1/short-videos'
+  const short = `${shorts}/short-1`
+  const shortCitation = `${short}/scenes/scene-1/citations/1/resolve`
+  assert.equal(validateRequest('GET', shorts), undefined)
+  assert.equal(validateRequest('POST', shorts, { title: '短视频' }), '{"title":"短视频"}')
+  assert.equal(validateRequest('GET', short), undefined)
+  assert.equal(validateRequest('PATCH', short, { revision: 1 }), '{"revision":1}')
+  assert.equal(validateRequest('POST', `${short}/render`, { revision: 1 }), '{"revision":1}')
+  assert.equal(validateRequest('GET', `${short}/media`), undefined)
+  assert.equal(validateRequest('GET', shortCitation), undefined)
+  assert.throws(() => validateRequest('POST', `${short}/media`, {}))
+  assert.throws(() => validateRequest('GET', `${shortCitation}?source_id=other`))
+  const infographics = '/api/notebooks/book-1/infographics'
+  const graphic = `${infographics}/graphic-1`
+  const graphicCitation = `${graphic}/cards/card-1/citations/1/resolve`
+  assert.equal(validateRequest('GET', infographics), undefined)
+  assert.equal(validateRequest('POST', infographics, { title: '信息图' }), '{"title":"信息图"}')
+  assert.equal(validateRequest('GET', graphic), undefined)
+  assert.equal(validateRequest('PATCH', graphic, { revision: 1 }), '{"revision":1}')
+  assert.equal(validateRequest('GET', graphicCitation), undefined)
+  assert.throws(() => validateRequest('POST', graphicCitation, {}))
+  assert.throws(() => validateRequest('GET', `${graphicCitation}?source_id=other`))
+  const cinematic = '/api/notebooks/book-1/cinematic-videos'
+  const film = `${cinematic}/film-1`
+  const shot = `${film}/scenes/shot-1`
+  assert.equal(validateRequest('GET', cinematic), undefined)
+  assert.equal(validateRequest('POST', cinematic, { title: '电影式视频' }), '{"title":"电影式视频"}')
+  assert.equal(validateRequest('PATCH', film, { revision: 1 }), '{"revision":1}')
+  assert.equal(validateRequest('POST', `${shot}/generate`, { revision: 1 }), '{"revision":1}')
+  assert.equal(validateRequest('POST', `${shot}/upload`, {}), '{}')
+  assert.equal(validateRequest('POST', `${shot}/approve`, {}), '{}')
+  assert.equal(validateRequest('GET', `${shot}/media`), undefined)
+  assert.equal(validateRequest('GET', `${shot}/citations/1/resolve`), undefined)
+  assert.equal(validateRequest('POST', `${film}/cancel`, {}), '{}')
+  assert.throws(() => validateRequest('GET', `${shot}/generate`))
+  assert.throws(() => validateRequest('POST', `${shot}/media`, {}))
+  assert.throws(() => validateRequest('GET', `${film}/media?filename=other.mp4`))
+  const vision = '/api/notebooks/book-1/sources/source-1/visual-answers'
+  const visualEvidence = '/api/notebooks/book-1/visual-answers/answer-1/evidence'
+  assert.equal(validateRequest('GET', vision), undefined)
+  assert.equal(validateRequest('POST', vision, { question: '哪根柱更高？' }), '{"question":"哪根柱更高？"}')
+  assert.equal(validateRequest('GET', '/api/notebooks/book-1/sources/source-1/visual-original'), undefined)
+  assert.equal(validateRequest('GET', visualEvidence), undefined)
+  assert.throws(() => validateRequest('POST', visualEvidence, {}))
+  assert.throws(() => validateRequest('GET', `${visualEvidence}?source_id=other`))
+  const playback = '/api/notebooks/book-1/podcasts/podcast-1/playback'
+  assert.equal(validateRequest('POST', `${playback}/voice-pause`, { position_ms: 2400 }), '{"position_ms":2400}')
+  assert.equal(validateRequest('POST', `${playback}/voice-interrupt`, {}), '{}')
+  assert.throws(() => validateRequest('GET', `${playback}/voice-interrupt`))
+  assert.throws(() => validateRequest('POST', `${playback}/voice-interrupt?source_id=other`, {}))
+  assert.throws(() => validateRequest('POST', `${playback}/voice-pause/extra`, {}))
   // T04-A: the anchor lookup is the only other route that may carry a query, and
   // only these three keys.
   assert.equal(validateRequest('GET', '/api/sources/source-1/anchors?page=1&phrase=signal&occurrence=1'), undefined)
@@ -118,6 +301,35 @@ test('IPC verifies both webContents identity and the trusted top-level frame', (
   assert.equal(trustedRenderer({sender:contents,senderFrame:{url:frame.url}},window),false)
   frame.url='https://attacker.test'
   assert.equal(trustedRenderer({sender:contents,senderFrame:frame},window),false)
+})
+
+test('podcast recording allows one short-lived audio-only grant for the trusted top frame', () => {
+  const frame = { url: 'notebook://app/index.html' }
+  const contents = { mainFrame: frame }
+  const window = { webContents: contents, isDestroyed: () => false }
+  const audio = { isMainFrame: true, requestingUrl: frame.url, securityOrigin: 'notebook://app', mediaTypes: ['audio'] }
+  let now = 1
+  const microphone = createPodcastMicrophone(() => window, () => now)
+  const request = (details = audio, sender = contents, permission = 'media') => {
+    let allowed
+    microphone.handleRequest(sender, permission, value => { allowed = value }, details)
+    return allowed
+  }
+  assert.equal(request(), false)
+  microphone.arm()
+  assert.equal(request({ ...audio, isMainFrame: false }), false)
+  assert.equal(request({ ...audio, requestingUrl: 'https://example.test/' }), false)
+  assert.equal(request({ ...audio, mediaTypes: ['audio', 'video'] }), false)
+  assert.equal(request(audio, { mainFrame: frame }), false)
+  assert.equal(request(audio, contents, 'display-capture'), false)
+  assert.equal(request(), true)
+  assert.equal(request(), false)
+  microphone.arm()
+  now += 5_000
+  assert.equal(request(), false)
+  microphone.arm()
+  microphone.revoke()
+  assert.equal(request(), false)
 })
 
 test('stream IPC uses a separate exact allowlist and does not expose ordinary RPC', () => {
@@ -169,6 +381,10 @@ test('template IPC exposes only CRUD and explicit preview/run actions', () => {
 test('renderer bridge permits only the scoped source chat methods', () => {
   const list = '/api/notebooks/notebook-1/sources/source-1/chat/sessions'
   const one = `${list}/session-1`
+  const save = `${one}/messages/message-1/save-as-note`
+  assert.equal(validateRequest('POST', save, { title: '依据不足' }), '{"title":"依据不足"}')
+  assert.throws(() => validateRequest('GET', save))
+  assert.throws(() => validateRequest('POST', `${save}?scope=other`, {}))
   for (const [method, path] of [['GET', list], ['POST', list], ['GET', one], ['PATCH', one], ['DELETE', one], ['POST', `${one}/messages`]]) {
     assert.doesNotThrow(() => validateRequest(method, path))
   }

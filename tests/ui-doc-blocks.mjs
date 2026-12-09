@@ -10,7 +10,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { _electron as electron } from 'playwright'
-import { root, binary, startCore } from './fixtures.mjs'
+import { root, binary, startCore, electronEnv } from './fixtures.mjs'
 import { twoColumnPdf, TWO_COLUMN_BLOCKS } from './doc-block-fixture.mjs'
 
 const require = createRequire(import.meta.url)
@@ -25,7 +25,7 @@ async function launch() {
   const args = [path.join(root, 'tests/electron-harness.cjs')]
   if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
   if (process.getuid?.() === 0) args.unshift('--no-sandbox')
-  const env = { ...process.env, ON_DATA_DIR: dataDir, ON_CORE_BIN: binary }
+  const env = electronEnv({ ON_DATA_DIR: dataDir, ON_CORE_BIN: binary })
   delete env.ON_DEV_URL
   app = await electron.launch({ executablePath: require('electron'), args, env, timeout: 30_000 })
   const page = await app.firstWindow({ timeout: 30_000 })

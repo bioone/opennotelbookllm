@@ -9,8 +9,9 @@ import './library-search.css'
 const PAGE_SIZE = 10
 const MAX_NOTEBOOKS = 50
 const kinds = { source: '资料', insight: '洞见', note: '笔记' } as const
+const modes = { text: '文本检索', vector: '向量检索', hybrid: '混合检索' } as const
 type Kind = keyof typeof kinds
-type Mode = 'text' | 'vector'
+type Mode = keyof typeof modes
 type Hit = { id: string; title: string; content: string } & (
   { kind: 'source'; chunk_id: string; page: number | null } |
   { kind: 'insight'; source_id: string; source_title: string } |
@@ -22,7 +23,8 @@ type Query = { query: string; notebook_ids: string[]; kinds: Kind[]; mode: Mode;
 type Page = { mode: string; results: Hit[]; total_count: number; next_offset: number | null; ranking_id?: string }
 type Reply = { query: Query; revision: number; page?: Page; error?: string; restartReason?: string }
 
-const rankingKey = (page: Page) => page.mode === 'vector' ? page.ranking_id ?? 'vector' : 'text'
+const resultMode = (page: Page): Mode => page.mode === 'vector' || page.mode === 'hybrid' ? page.mode : 'text'
+const rankingKey = (page: Page) => `${resultMode(page)}:${page.ranking_id ?? ''}`
 
 export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSource, onOpenNote, action }: {
   notebooks: Notebook[]; revision: number; onOpenSource: (target: SearchTarget) => void; onOpenNote: (target: SearchNoteTarget) => void;
@@ -36,8 +38,8 @@ export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSour
   const [reply, setReply] = useState<Reply>()
 
 
-  // Do not repeat a possible billable embedding because an unrelated import finished.
-  const searchRevision = query?.mode === 'vector' ? 0 : revision
+  // Only text search refreshes automatically when workspace records change.
+  const searchRevision = query?.mode === 'text' ? revision : 0
   const current = reply && reply.query === query && reply.revision === searchRevision ? reply : undefined
   const result = current?.page
   const waiting = Boolean(query && !current)
@@ -51,7 +53,7 @@ export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSour
       if (!live) return
       if (query.offset && expectedRanking && expectedRanking !== rankingKey(page)) {
         setReply({ query, revision: searchRevision, restartReason: '检索排序已改变，请从第一页重新开始。' })
-      } else if (query.offset && !page.results.length && query.mode === 'vector') {
+      } else if (query.offset && !page.results.length && query.mode !== 'text') {
         setReply({ query, revision: searchRevision, restartReason: '搜索结果已变化，请从第一页重新开始。' })
       } else if (query.offset && !page.results.length) {
         // Deletions or unlinks may shrink the live result set between requests.
@@ -86,10 +88,11 @@ export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSour
           }} />{kinds[kind]}
         </label>)}</fieldset>
         <label className="library-search-mode">检索方式 <select value={mode} onChange={event => { setMode(event.target.value as Mode); show(null) }}>
-          <option value="text">文本检索</option><option value="vector">向量检索</option>
+          <option value="text">{modes.text}</option><option value="vector">{modes.vector}</option><option value="hybrid">{modes.hybrid}</option>
         </select></label>
       </div>
       {mode === 'vector' && <p className="form-hint">向量检索只匹配当前向量模型已索引的正文，模型只收到搜索词。要查找未索引的记录，请切换到文本检索。</p>}
+      {mode === 'hybrid' && <p className="form-hint">混合检索合并关键词匹配与已索引正文的语义匹配。向量模型只收到搜索词。</p>}
       <details className="library-search-scope">
         <summary><strong>按笔记本筛选</strong><span>{notebookIds.length ? `已选 ${notebookIds.length} 本` : '全库 · 含未关联资料'}</span></summary>
         <p className="form-hint">选择最多 50 本笔记本，匹配其中任一本；不选则搜索全库。</p>
@@ -110,7 +113,7 @@ export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSour
       </div>}
       {result && query && <>
         {searchFallback[result.mode] && <p className="search-fallback">{searchFallback[result.mode]}</p>}
-        <p className="search-summary" role="status"><strong>找到 {result.total_count} 条结果</strong><span>{result.mode === 'vector' ? '向量检索' : '文本检索'} · 按相关性</span></p>
+        <p className="search-summary" role="status"><strong>找到 {result.total_count} 条结果</strong><span>{modes[resultMode(result)]} · 按相关性</span></p>
         {!result.total_count && <div className="pane-empty"><Search size={25} /><h3>没有找到相关结果</h3><p>试试其他关键词、扩大笔记本范围或调整类型。</p></div>}
         <div className="search-results">{result.results.map(item => <button className="search-result" aria-label={item.title} key={`${item.kind}:${item.id}`}
           onClick={() => open(item)}>

@@ -1,0 +1,15 @@
+.pdf-visual { display: grid; gap: 10px; min-width: 0; }
+.pdf-visual-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pdf-visual-tools label { display: inline-flex; align-items: center; gap: 4px; }
+.pdf-visual-tools input { width: 4.5em; }
+.pdf-visual-tools [aria-pressed="true"] { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.pdf-visual-stage { overflow: auto; max-height: min(52vh, 470px); border: 1px solid var(--border); background: var(--paper); }
+.pdf-visual-sheet { position: relative; width: min(100%, 720px); margin: 0 auto; overflow: hidden; line-height: 0; }
+.pdf-visual-sheet canvas { display: block; width: 100%; height: auto; }
+.pdf-visual-sheet.is-selecting { touch-action: none; cursor: crosshair; user-select: none; }
+.pdf-visual-box { position: absolute; pointer-events: none; box-sizing: border-box; border: 2px solid #2179af; outline: 1px solid white; box-shadow: 0 0 0 1800px rgba(0, 0, 0, .22); }
+.pdf-visual-fields { display: flex; flex-wrap: wrap; gap: 6px 12px; border: 0; padding: 0; margin: 0; }
+.pdf-visual-fields legend { font-size: 12px; padding: 0 0 4px; color: var(--muted); }
+.pdf-visual-fields label { display: grid; gap: 3px; font-size: 12px; }
+.pdf-visual-fields input { width: 6em; }
+.pdf-visual > button { justify-self: start; }

@@ -142,3 +142,57 @@ test('T09-A: artifact versions survive notebook export and import', { timeout: 2
     await fx.provider.close()
   }
 })
+
+for (const { outcome, appendRevision, providerFails } of [
+  { outcome: 'a successful reply for a new artifact', appendRevision: false, providerFails: false },
+  { outcome: 'a successful reply for a new revision', appendRevision: true, providerFails: false },
+  { outcome: 'a failed reply', appendRevision: false, providerFails: true },
+]) {
+  test(`Studio cancellation discards ${outcome} received after the cancellation receipt`, { timeout: 20_000 }, async () => {
+    const entered = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    const fx = await seed(async () => {
+      entered.resolve()
+      await release.promise
+      if (providerFails) throw new Error('late fixture failure')
+      return answer
+    })
+    try {
+      const route = `/api/notebooks/${fx.book.id}/artifacts`
+      const existing = appendRevision
+        ? await fx.request('POST', `${route}/import-markdown`, { kind: 'report', markdown: '## 已有作品\n\n保留这个版本。' })
+        : null
+      const before = await fx.request('GET', route)
+      const generation = fx.request('POST', route, {
+        kind: 'report', title: '不应发布', artifact_id: existing?.artifact.id,
+      }).then(value => ({ value }), error => ({ error }))
+      assert.equal(await Promise.race([entered.promise.then(() => true), generation.then(() => false)]), true,
+        'the model request must remain in flight until cancellation')
+
+      const { jobs } = await fx.request('GET', `/api/notebooks/${fx.book.id}/workspace`)
+      const job = jobs.find(item => item.kind === 'artifact_generate')
+      assert.equal(job?.status, 'running')
+      const jobRoute = `/api/jobs/${job.id}`
+      const cancelled = await fx.request('POST', `${jobRoute}/cancel`, {})
+      assert.equal(cancelled.status, 'cancelled')
+      const journal = await fx.request('GET', `${jobRoute}/steps`)
+      assert.equal(journal.steps.find(step => step.step_key === 'generate_sections')?.state, 'cancelled')
+
+      release.resolve()
+      const { error } = await generation
+      assert.deepEqual(await fx.request('GET', jobRoute), cancelled)
+      assert.deepEqual(await fx.request('GET', `${jobRoute}/steps`), journal)
+      assert.deepEqual(await fx.request('GET', route), before)
+      if (existing) {
+        assert.deepEqual(await fx.request('GET', `/api/artifacts/${existing.artifact.id}`), existing)
+      }
+      assert.equal(error?.status, 409)
+      assert.match(error.message, /已取消/)
+      assert.equal(fx.provider.calls.length, 1)
+    } finally {
+      release.resolve()
+      await fx.app.cleanup()
+      await fx.provider.close()
+    }
+  })
+}

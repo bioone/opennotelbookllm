@@ -1,0 +1,42 @@
+.modal:has(.lo-layout) { width: min(1080px, 95vw); }
+.lo-studio { display: grid; min-width: 0; align-content: start; gap: 16px; }
+.lo-studio > p, .lo-heading h3, .lo-heading p, .lo-index h4, .lo-chapter > header h3,
+.lo-question p, .lo-activity > header h4, .lo-citation h4, .lo-citation > p { margin: 0; }
+.lo-heading, .lo-chapter > header, .lo-activity > header, .lo-unattached {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 9px 14px;
+}
+.lo-heading { border-bottom: 1px solid var(--border); padding-bottom: 13px; }
+.lo-heading h3 { font-size: 20px; overflow-wrap: anywhere; }
+.lo-heading p, .lo-question small { color: var(--muted); font-size: 12px; line-height: 1.65; }
+.lo-heading progress { accent-color: var(--green); height: 7px; width: min(140px, 100%); }
+.lo-layout { display: grid; grid-template-columns: minmax(160px, .85fr) minmax(0, 3fr); align-items: start; gap: 18px; }
+.lo-index { padding: 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--paper); }
+.lo-index h4, .lo-citation h4 { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.lo-index h4 { margin: 0 0 7px; color: var(--muted); }
+.lo-index button {
+  display: flex; align-items: baseline; gap: 7px; width: 100%; text-align: start; border: 1px solid transparent;
+  background: transparent; color: inherit; border-radius: 6px; padding: 7px; font-size: 12px;
+}
+.lo-index button span { font-variant-numeric: tabular-nums; color: var(--muted); }
+.lo-index button strong { flex: 1; overflow-wrap: anywhere; }
+.lo-index button svg { align-self: center; flex-shrink: 0; color: var(--green); }
+.lo-index button[aria-current="step"] { border-color: var(--green); background: color-mix(in srgb, var(--paper) 93%, var(--green)); }
+.lo-chapter { min-width: 0; display: grid; align-content: start; gap: 13px; }
+.lo-chapter > header h3 { font-size: 18px; overflow-wrap: anywhere; }
+.lo-references { display: flex; flex-wrap: wrap; gap: 6px; }
+.lo-references > button { padding: 4px 8px; font-size: 12px; color: inherit; background: var(--paper); border: 1px solid var(--border); border-radius: 6px; }
+.lo-references > button[aria-pressed="true"] { border-color: var(--green); }
+.lo-citation, .lo-question { padding: 11px 13px; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; }
+.lo-evidence-fields { padding: 0; margin: 0; border: 0; min-width: 0; }
+.lo-citation { display: grid; gap: 8px; border-inline-start: 3px solid var(--green); }
+.lo-citation blockquote, .lo-question p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 13px; line-height: 1.75; }
+.lo-citation > button { justify-self: start; }
+.lo-question { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.lo-question > p { width: 100%; }
+.lo-activity { min-width: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.lo-activity > header { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.lo-activity > :not(header) { min-width: 0; }
+.lo-error, .lo-unattached, .lo-citation [role="alert"] { color: var(--danger, #934a38); font-size: 12px; }
+@media (max-width: 720px) {
+  .lo-layout { grid-template-columns: 1fr; }
+}

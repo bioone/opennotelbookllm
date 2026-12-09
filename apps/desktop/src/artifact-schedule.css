@@ -1,0 +1,13 @@
+.artifact-schedule { min-width: 0; margin-block: 6px; }
+.artifact-schedule > button { display: inline-flex; align-items: center; gap: 5px; }
+.artifact-schedule-form { display: grid; gap: 9px; margin-top: 7px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); }
+.artifact-schedule-form > label, .artifact-schedule-receipt { display: grid; gap: 4px; min-width: 0; }
+.artifact-schedule-form > button { justify-self: start; }
+.artifact-schedule-form input[type="datetime-local"] { width: min(100%, 255px); }
+.artifact-schedule-form p { margin: 0; font-size: 12px; line-height: 1.65; }
+.schedule-hint, .artifact-schedule-receipt small { color: var(--muted); }
+.schedule-error { color: var(--danger, #934a38); }
+.artifact-schedule-receipt { padding-inline-start: 10px; border-inline-start: 3px solid var(--green); font-size: 13px; }
+.artifact-schedule-receipt time { font-variant-numeric: tabular-nums; }
+.artifact-schedule-receipt small { overflow-wrap: anywhere; }
+.artifact-schedule-receipt > div { display: flex; flex-wrap: wrap; gap: 8px; }

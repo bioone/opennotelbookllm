@@ -1,0 +1,4 @@
+.studio-generation-sources { margin: 0; padding: 8px 13px; border: 1px solid var(--border); border-radius: 8px; max-height: 230px; overflow: auto; }
+.studio-generation-sources legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
+.studio-generation-sources label { display: flex; align-items: center; gap: 9px; padding: 6px 2px; font-size: 13px; overflow-wrap: anywhere; }
+.studio-generation-sources input { flex-shrink: 0; accent-color: var(--green); }

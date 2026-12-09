@@ -1,0 +1,16 @@
+.cin-media { display: grid; align-items: start; gap: 9px; min-width: 0; }
+.cin-media h4, .cin-media p { margin: 0; }
+.cin-media header { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+.cin-media .cin-size, .cin-media > [role="status"], .cin-current p { font-size: 12px; color: var(--muted); }
+.cin-media video { justify-self: center; display: block; max-width: 100%; max-height: 42vh; width: auto; height: auto; background: #141916; border-radius: 8px; }
+.cin-media > button { justify-self: start; }
+.cin-timeline { display: flex; flex-wrap: wrap; gap: 5px; }
+.cin-timeline button {
+  display: grid; flex: 1 1 90px; gap: 3px; padding: 7px 9px; text-align: left; background: var(--paper);
+  border: 1px solid var(--border); border-radius: 6px; color: var(--ink);
+}
+.cin-timeline button[aria-current="step"] { border-color: var(--green); background: color-mix(in srgb, var(--green) 8%, var(--paper)); }
+.cin-timeline small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.cin-current { display: grid; gap: 5px; border-inline-start: 2px solid var(--green); padding-inline-start: 10px; }
+.cin-citations { display: flex; flex-wrap: wrap; gap: 8px; }
+.cin-media-error { display: grid; justify-items: start; gap: 5px; color: var(--danger, #9c4539); font-size: 12px; }

@@ -1,0 +1,8 @@
+.answer-outcome[data-kind="partial_evidence"], .answer-outcome[data-kind="conflicting_evidence"] {
+  background: var(--paper); border: 1px solid var(--border); color: var(--ink);
+}
+.answer-outcome[data-kind="partial_evidence"] { border-inline-start: 3px solid #a07f39; }
+.answer-outcome[data-kind="conflicting_evidence"] { border-inline-start: 3px solid #7f6092; }
+.answer-outcome span { color: var(--muted); }
+.source-saved-answer { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.source-saved-answer [role="status"] { color: var(--green); font-size: 12px; }

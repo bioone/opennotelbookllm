@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { _electron as electron } from 'playwright'
 import { createRequire } from 'node:module'
-import { mockProvider, root } from './fixtures.mjs'
+import { binary, electronEnv, mockProvider, root } from './fixtures.mjs'
 
 const require = createRequire(import.meta.url)
 export const citationReturnBook = 'T20-A 长会话返回'
@@ -49,7 +49,10 @@ export async function citationReturnRespond(body, res) {
 export async function exerciseCitationReturn(page, app, providerBaseUrl) {
   const call = (method, url, body) => page.evaluate(([m, u, b]) => window.notebook.request(m, u, b), [method, url, body])
   const book = await call('POST', '/api/notebooks', { name: citationReturnBook })
-  for (const source of sources) await call('POST', '/api/sources', { notebook_id: book.id, title: source.title, kind: 'text', content: source.body })
+  for (const [index, source] of sources.entries()) {
+    await call('POST', '/api/sources', { notebook_id: book.id, title: source.title, kind: 'web',
+      content: source.body, url: `https://example.invalid/citation-return/${index}` })
+  }
   await call('POST', '/api/providers', { name: citationReturnProvider.name, kind: 'openai', base_url: providerBaseUrl, chat_model: citationReturnProvider.model, is_default: false })
   await page.reload()
   await page.getByRole('button', { name: new RegExp(citationReturnBook) }).first().click()
@@ -112,6 +115,7 @@ export async function exerciseCitationReturn(page, app, providerBaseUrl) {
   await secondCitation().click()
   const inspector = page.getByRole('dialog').last()
   await inspector.locator('.citation-context blockquote').waitFor()
+  await inspector.locator('.reader-chunk.highlighted').waitFor()
   assert.match(await inspector.locator('.citation-context strong').innerText(), /\[2\]/, 'the snapshot must be the second citation')
   assert.match(await inspector.locator('.citation-context blockquote').innerText(), /资料[甲乙]记录/, 'the snapshot must show the cited text')
   assert.equal(await inspector.getByRole('button', { name: '返回原消息', exact: true }).count(), 1, 'the inspector must offer a way back to the message it came from')
@@ -158,6 +162,50 @@ export async function exerciseCitationReturn(page, app, providerBaseUrl) {
   const untouched = await measure()
   assert.ok(Math.abs(untouched.offset - returned.offset) <= 1, 'closing evidence that did not come from the conversation must not move the thread')
   assert.equal(untouched.draft, draft, 'closing evidence must not touch the unsent question')
+
+  // Hold a real successful resolve at the desktop boundary, then close its
+  // loading dialog and open an unrelated source before that reply arrives.
+  const citation = messages[3].citations[1]
+  const resolvePath = `/api/notebooks/${book.id}/messages/${messages[3].id}/citations/${citation.label}/resolve`
+  await app.evaluate((_electron, { entry, resolvePath }) => {
+    const { CoreProcess } = process.getBuiltinModule('module').createRequire(entry)('./core-process.cjs')
+    const request = CoreProcess.prototype.request
+    const ready = Promise.withResolvers(), release = Promise.withResolvers(), returned = Promise.withResolvers()
+    CoreProcess.prototype.request = async function (method, url, ...args) {
+      const result = await request.call(this, method, url, ...args)
+      if (method === 'GET' && url === resolvePath) {
+        ready.resolve(); await release.promise; returned.resolve()
+      }
+      return result
+    }
+    globalThis.citationReply = { ready, release, returned, restore: () => { CoreProcess.prototype.request = request } }
+  }, { entry: path.join(root, 'apps/desktop/electron/main.cjs'), resolvePath })
+  try {
+    await secondCitation().click()
+    await inspector.getByText('正在读取引用位置…', { exact: true }).waitFor()
+    await app.evaluate(() => Promise.race([globalThis.citationReply.ready.promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('citation result did not arrive')), 5000))]))
+    await inspector.getByRole('button', { name: '关闭窗口', exact: true }).click()
+    await page.getByRole('region', { name: '资料', exact: true }).locator('.source-open').first().click()
+    await fromLibrary.locator('.reader-content').waitFor()
+    await app.evaluate(async () => { globalThis.citationReply.release.resolve(); await globalThis.citationReply.returned.promise })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await fromLibrary.getByRole('button', { name: '返回原消息', exact: true }).count(), 0)
+    await fromLibrary.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  } finally {
+    await app.evaluate(() => { globalThis.citationReply.release.resolve(); globalThis.citationReply.restore(); delete globalThis.citationReply })
+  }
+
+  // The renderer still lists this captured webpage. Unlink it through the
+  // core, then click the old answer without refreshing the workspace.
+  await call('DELETE', `/api/notebooks/${book.id}/sources/${citation.source_id}`)
+  await secondCitation().click()
+  await inspector.getByText('资料引用快照', { exact: true }).waitFor()
+  assert.equal(await inspector.locator('blockquote').innerText(), citation.content)
+  assert.equal(await inspector.locator('.reader-content').count(), 0)
+  assert.equal(await inspector.getByText('查看回答时的解析段落', { exact: true }).count(), 0)
+  await inspector.getByRole('button', { name: '返回原消息', exact: true }).click()
+  assert.equal(await box.inputValue(), draft)
 }
 
 async function main() {
@@ -171,7 +219,7 @@ async function main() {
     if (process.getuid?.() === 0) args.unshift('--no-sandbox')
     app = await electron.launch({
       executablePath: require('electron'), args,
-      env: { ...process.env, ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: process.env.ON_CORE_BIN || path.join(root, 'target/debug', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`) },
+      env: electronEnv({ ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: binary }),
       timeout: 30_000,
     })
     page = await app.firstWindow()

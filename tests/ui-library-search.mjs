@@ -150,27 +150,56 @@ export async function exerciseRankingChange(page, setEmbeddingFailure) {
       }
       if (job.status !== 'completed') throw new Error(job.error || job.status)
     }
+    await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '仅关键词命中的资料', kind: 'text', content: `${marker} exact-match-only`,
+    })
   }, marker)
   await page.reload()
   await page.getByRole('button', { name: '全库搜索', exact: true }).click()
   const section = page.getByRole('region', { name: '全库搜索', exact: true })
   await section.getByText('按笔记本筛选', { exact: true }).click()
   await section.getByRole('checkbox', { name: '排序变化测试', exact: true }).check()
-  await section.getByRole('combobox', { name: '检索方式', exact: true }).selectOption('vector')
   await section.getByRole('textbox', { name: '搜索关键词', exact: true }).fill(marker)
-  setEmbeddingFailure(true)
-  try {
-    await section.getByRole('button', { name: '搜索', exact: true }).click()
-    await section.getByText(/向量模型暂时无法连接/).waitFor()
+  const modePicker = section.getByRole('combobox', { name: '检索方式', exact: true })
+  const lexicalOnly = section.getByRole('button', { name: '仅关键词命中的资料', exact: true })
+  const next = section.getByRole('button', { name: '下一页', exact: true })
+  const restart = section.getByText('检索排序已改变，请从第一页重新开始。', { exact: true })
+  const first = section.getByRole('button', { name: '返回第一页', exact: true })
+  for (const [mode, label, count] of [['vector', '向量检索', 12], ['hybrid', '混合检索', 13]]) {
+    await modePicker.selectOption(mode, { timeout: 5000 })
+    setEmbeddingFailure(true)
+    try {
+      await section.getByRole('button', { name: '搜索', exact: true }).click()
+      await section.getByText(/向量模型暂时无法连接/).waitFor()
+      await section.getByText('第 1 / 2 页', { exact: true }).waitFor()
+    } finally { setEmbeddingFailure(false) }
+    await next.click()
+    await restart.waitFor({ timeout: 5000 })
+    assert.equal(await section.locator('.search-result').count(), 0)
+    await first.click()
+    await section.getByText(`${label} · 按相关性`, { exact: true }).waitFor()
+    await section.getByText(`找到 ${count} 条结果`, { exact: true }).waitFor()
     await section.getByText('第 1 / 2 页', { exact: true }).waitFor()
-  } finally { setEmbeddingFailure(false) }
-  await section.getByRole('button', { name: '下一页', exact: true }).click()
-  await section.getByText('检索排序已改变，请从第一页重新开始。', { exact: true }).waitFor({ timeout: 5000 })
-  assert.equal(await section.locator('.search-result').count(), 0)
-  await section.getByRole('button', { name: '返回第一页', exact: true }).click()
-  await section.getByText('向量检索 · 按相关性', { exact: true }).waitFor()
+    const onFirst = await lexicalOnly.count()
+    await next.click()
+    await section.getByText('第 2 / 2 页', { exact: true }).waitFor()
+    assert.equal(await section.locator('.search-result').count(), count - 10)
+    assert.equal(onFirst + await lexicalOnly.count(), mode === 'hybrid' ? 1 : 0)
+  }
+  // A content change can alter the ranking even while the same provider and
+  // successful hybrid mode are still in use. Take the first page before the
+  // change, then continue to the second page with its ranking ID.
+  await section.getByRole('button', { name: '上一页', exact: true }).click()
   await section.getByText('第 1 / 2 页', { exact: true }).waitFor()
-  await section.getByRole('button', { name: '下一页', exact: true }).click()
-  await section.getByText('第 2 / 2 页', { exact: true }).waitFor()
-  assert.equal(await section.locator('.search-result').count(), 2)
+  await page.evaluate(async marker => {
+    const notebooks = await window.notebook.request('GET', '/api/notebooks')
+    const book = notebooks.find(item => item.name === '排序变化测试')
+    await window.notebook.request('POST', '/api/sources', {
+      notebook_id: book.id, title: '新增关键词匹配', kind: 'text', content: `${marker} new keyword match`,
+    })
+  }, marker)
+  await next.click()
+  await restart.waitFor({ timeout: 5000 })
+  await first.click()
+  await section.getByText('找到 14 条结果', { exact: true }).waitFor()
 }

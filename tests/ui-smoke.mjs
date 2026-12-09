@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { startCore, mockProvider, root, binary } from './fixtures.mjs'
+import { startCore, mockProvider, root, binary, electronEnv } from './fixtures.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
 import { exerciseCancelledNoteRead, exerciseLibrarySearch, exerciseRankingChange } from './ui-library-search.mjs'
 import { exerciseLibraryIndex } from './ui-library-index.mjs'
+import { exerciseResearchScope } from './ui-research-scope.mjs'
 import { askEmbedding, askReply, exerciseAsk } from './ui-ask.mjs'
 import { exerciseLiveChat, uiLiveFixture } from './ui-streaming.mjs'
 import { citationReturnRespond, exerciseCitationReturn } from './ui-citation-return.mjs'
@@ -49,7 +50,10 @@ const provider=await mockProvider({ stream: liveFixture.respond, embedding: askE
 } })
 const records=[]
 let app,page
-async function step(name,work){await work();records.push({name,status:'passed'});console.log(`PASS ${name}`)}
+// A step that could not exercise everything it covers reports why instead of
+// being counted as a pass: `work` may return { notRun: reason }, and the artifact
+// then carries that reason, so a missing environment cannot look like evidence.
+async function step(name,work){const outcome=await work();if(outcome&&outcome.notRun){records.push({name,status:'not_run',reason:outcome.notRun});console.log(`NOT RUN ${name}: ${outcome.notRun}`)}else{records.push({name,status:'passed'});console.log(`PASS ${name}`)}}
 async function withCompactSidebar(work) {
   const window = await app.browserWindow(page)
   const [width, height] = await window.evaluate(win => win.getContentSize())
@@ -88,7 +92,7 @@ try {
   const args=[path.join(root,'tests/electron-harness.cjs')]
   if(process.platform==='linux'&&!process.env.DISPLAY)args.unshift('--headless')
   if(process.getuid?.()===0)args.unshift('--no-sandbox')
-  app=await electron.launch({executablePath:require('electron'),args,env:{...process.env,ON_DATA_DIR:dataDir,ON_CORE_BIN:binary},timeout:30000})
+  app=await electron.launch({executablePath:require('electron'),args,env:electronEnv({ON_DATA_DIR:dataDir,ON_CORE_BIN:binary}),timeout:30000})
   page=await app.firstWindow({timeout:30000})
   page.setDefaultTimeout(15000)
   const errors=[]
@@ -323,7 +327,7 @@ try {
     await app.close()
     app = await electron.launch({
       executablePath: require('electron'), args,
-      env: { ...process.env, ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(dataDir, 'electron-test-profile'), ON_CORE_BIN: binary },
+      env: electronEnv({ ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(dataDir, 'electron-test-profile'), ON_CORE_BIN: binary }),
       timeout: 30_000,
     })
     page = await app.firstWindow()
@@ -347,7 +351,7 @@ try {
     const citationDialog = top()
     await citationDialog.getByRole('button', { name: '完成', exact: true }).waitFor()
     // The snapshot is readable without any verification.
-    await citationDialog.locator('blockquote').waitFor()
+    await citationDialog.getByRole('region', { name: '保存的证据摘录' }).locator('blockquote').waitFor()
     // The current-original button only exists once the server allows it.
     await citationDialog.getByText(/当前原文与回答时的引用逐字一致|当前原文与回答时的引用不同|当前资料不可访问/).waitFor()
     const canOpen = await citationDialog.getByRole('button', { name: /去当前段落|打开已核实原件/ }).count()
@@ -951,15 +955,17 @@ try {
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   })
 
+  await step('Keeps research candidates and imports with their selected notebook despite late responses', () =>
+    exerciseResearchScope(page, app))
   await step('Searches the library in compact Electron and opens exact cross-notebook records', () =>
     exerciseLibrarySearch(page, withCompactSidebar, content => { nextInsightBody = content }))
   await step('A delayed search result cannot overwrite a newer notebook draft', () =>
     exerciseCancelledNoteRead(app, page, path.join(root, 'apps/desktop/electron/main.cjs')))
-  await step('Restarts pagination rather than mixing text and vector rankings after provider recovery', () =>
+  await step('Keeps vector and hybrid pages consistent across fallback, recovery and ranking changes', () =>
     exerciseRankingChange(page, value => { failEmbedding = value }))
   await step('Rebuilds the index in compact Electron, reopens progress and follows a semantic note hit', () =>
     exerciseLibraryIndex(page, withCompactSidebar, value => { pausedIndex = value }))
-  await step('Completes scoped multi-step Ask across reload, opens a citation, and saves into two notebooks', () =>
+  await step('Saves Ask in two notebooks, then reopens original answers, scoped citations and parsed passages after reload and edits', () =>
     exerciseAsk(page, withCompactSidebar, value => { pausedAsk = value }))
   await step('Streams real model fragments in notebook and source chats, stops, reloads and cancels Ask', () =>
     exerciseLiveChat(page, withCompactSidebar, liveFixture, app, path.join(root, 'apps/desktop/electron/main.cjs')))
@@ -975,7 +981,7 @@ try {
     // the models and conversations the earlier steps left behind. A null base
     // means this host exposed no reachable non-loopback address.
     const { service, base } = await egressPolicyFixture()
-    try { await exerciseEgressPolicy(page, service, base) } finally { await service.close() }
+    try { return await exerciseEgressPolicy(page, service, base) } finally { await service.close() }
   })
 
   await step('T09/T10: edits one report section, keeps the other, and shows the job in the task center', async () => {

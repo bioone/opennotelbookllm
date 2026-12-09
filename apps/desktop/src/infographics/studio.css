@@ -1,0 +1,49 @@
+.modal:has(.ig-workarea) { width: min(1160px, 95vw); }
+.ig-studio { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.ig-top, .ig-toolbar, .ig-preview > header, .ig-zoom, .ig-card-editor > header, .ig-manual-value,
+.ig-cell-source, .ig-citations { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; }
+.ig-top, .ig-preview > header { justify-content: space-between; }
+.ig-top { padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.ig-studio h3, .ig-studio h4, .ig-studio p, .ig-metric-source dl { margin: 0; }
+.ig-top h3 { font-size: 20px; overflow-wrap: anywhere; }
+.ig-top p, .ig-card-editor small, .ig-notice { color: var(--muted); font-size: 12px; line-height: 1.65; }
+.ig-workarea { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(285px, .8fr); align-items: start; gap: 15px; }
+.ig-preview { min-width: 0; position: sticky; top: 0; display: grid; gap: 8px; }
+.ig-preview h4 { font-size: 13px; }
+.ig-zoom { gap: 0; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.ig-zoom button { display: grid; place-items: center; width: 28px; height: 27px; border: none; background: var(--paper); color: inherit; cursor: pointer; }
+.ig-zoom output { min-width: 45px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ig-fields, .ig-card-editor { display: grid; gap: 9px; min-width: 0; }
+.ig-fields > label, .ig-card-editor > label, .ig-manual-value > label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.ig-fields > label input, .ig-card-editor input, .ig-card-editor textarea {
+  min-width: 0; width: 100%; padding: 7px 9px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--paper); color: inherit; font: inherit;
+}
+.ig-card-editor { padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.ig-card-editor > header h4 { font-size: 14px; }
+.ig-card-editor textarea { resize: vertical; line-height: 1.65; }
+.ig-metric-edit { display: grid; gap: 9px; padding: 9px; border-inline-start: 3px solid var(--green); background: color-mix(in srgb, var(--paper) 94%, var(--green)); }
+.ig-metric-source { display: flex; gap: 4px 12px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+.ig-metric-source strong, .ig-metric-source dd { font-size: 13px; }
+.ig-metric-source dl { display: inline-flex; align-items: baseline; gap: 6px; }
+.ig-metric-source dt { font-size: 11px; color: var(--muted); }
+.ig-metric-source dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ig-manual-value { align-items: end; font-size: 12px; }
+.ig-manual-value > label { width: min(145px, 100%); }
+.ig-cell-source { font-size: 12px; overflow-wrap: anywhere; }
+.ig-citations button { border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: inherit; font-size: 12px; padding: 4px 8px; }
+.ig-citations button[aria-pressed="true"] { border-color: var(--green); }
+.ig-citation { display: grid; gap: 6px; padding: 10px; border-inline-start: 2px solid var(--green); }
+.ig-citation h4 { display: flex; align-items: center; gap: 6px; }
+.ig-citation blockquote { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.ig-citation > button { justify-self: start; }
+.ig-save { justify-content: flex-end; }
+.ig-error, .ig-citation [role="alert"] { font-size: 12px; color: var(--danger, #934a38); }
+.ig-conflicts { padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; }
+.ig-conflicts > div { margin-top: 8px; }
+.ig-conflicts p { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ig-conflicts button { margin-inline-end: 8px; }
+@media (max-width: 820px) {
+  .ig-workarea { grid-template-columns: 1fr; }
+  .ig-preview { position: static; }
+}

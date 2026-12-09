@@ -2,24 +2,27 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { errorMessage, request } from './api'
 import { EgressBlockedNotice } from './egress-policy'
 import { LivePreview, canStopTurn, reconcileTurn, useLiveTurn } from './LiveChat'
-import type { Provider, SourceChatCitation, SourceChatSession, SourceChatTurn } from './types'
+import { AnswerOutcomeNotice, committedAnswer } from './AnswerOutcomeNotice'
+import { SaveSourceTurn, SourceChatEvidence } from './SourceChatEvidence'
+import type { EpubChapter, Note, Provider, SourceChatCitation, SourceChatSession, SourceChatTurn, SourceDetail, StoredAnswerOutcome } from './types'
 
 type Props = {
   notebookId: string
   sourceId: string
+  chapter?: { chapter: EpubChapter; versionId: string }
   providers: Provider[]
   renderAnswer: (turn: SourceChatTurn, open: (citation: SourceChatCitation) => void) => ReactNode
-  openOriginal: (citation: SourceChatCitation) => void
-  hasLiveExcerpt: (text: string) => boolean
+  openOriginal: (citation: SourceChatCitation, detail: SourceDetail, offset: number) => void
+  onNoteSaved: (note: Note) => void
 }
 
-export function SourceChat({ notebookId, sourceId, providers, renderAnswer, openOriginal, hasLiveExcerpt }: Props) {
+export function SourceChat({ notebookId, sourceId, chapter, providers, renderAnswer, openOriginal, onNoteSaved }: Props) {
   const url = `/api/notebooks/${notebookId}/sources/${sourceId}/chat/sessions`
   const [sessions, setSessions] = useState<SourceChatSession[] | null>(null)
   const [selected, setSelected] = useState('')
   const [history, setHistory] = useState<{ id: string; turns: SourceChatTurn[] } | null>(null)
   const [question, setQuestion] = useState('')
-  const live = useLiveTurn(url)
+  const live = useLiveTurn(chapter ? JSON.stringify([url, chapter.versionId, chapter.chapter.ordinal]) : url)
   const pending = live.turn
   const [busy, setBusy] = useState(false)
   const operation = useRef(false)
@@ -71,8 +74,9 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
     finally { operation.current = false; setBusy(false) }
   }
 
-  async function create(title?: string) {
+  async function create(title?: string, current: () => boolean = () => true) {
     const added = await request<SourceChatSession>('POST', url, { ...(title ? { title } : {}), provider_id: nextProvider || null })
+    if (!current()) return added
     setSessions(current => [added, ...(current ?? [])])
     switchTo(added.id)
     setHistory({ id: added.id, turns: [] })
@@ -104,12 +108,15 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
     if (!message || !sessions || (session && !turns)) return
     await run(() => live.run(message, async turnRun => {
       // Keep the question editable on failure, including a failed first turn.
-      const target = session ?? await create(Array.from(message).slice(0, 30).join('').trim())
+      const target = session ?? await create(Array.from(message).slice(0, 30).join('').trim(), turnRun.current)
       if (!turnRun.current()) return
       setQuestion(message)
       try {
-        const { turn } = await turnRun.send<{ turn: SourceChatTurn }>(`${url}/${target.id}/messages/stream`, { message })
+        const result = await turnRun.send<{ turn: SourceChatTurn; outcome?: StoredAnswerOutcome }>(`${url}/${target.id}/messages/stream`,
+          { message, ...(chapter && { chapter_ordinal: chapter.chapter.ordinal, chapter_version_id: chapter.versionId }) })
         if (!turnRun.current()) return
+        const turn = result.turn.answer_outcome == null && result.outcome
+          ? { ...result.turn, answer_outcome: result.outcome } : result.turn
         setHistory(current => {
           const existing = current?.id === target.id ? current.turns : []
           return { id: target.id, turns: existing.some(item => item.id === turn.id) ? existing : [...existing, turn] }
@@ -127,7 +134,9 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
   }
 
   return <section className="source-chat-panel" aria-label="单资料对话">
-    <p className="form-hint">只使用这份资料的原文和洞见，不读取笔记本聊天或其他资料。</p>
+    {chapter
+      ? <section className="form-hint" aria-label="本章提问范围"><strong>本章提问范围</strong> · {chapter.chapter.title}</section>
+      : <p className="form-hint">只使用这份资料的原文和洞见，不读取笔记本聊天或其他资料。</p>}
     <div className="source-chat-tools">
       {sessions && sessions.length > 0 && <label>资料会话<select aria-label="资料会话" value={selected} disabled={busy} onChange={e => switchTo(e.target.value)}>
         {sessions.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
@@ -157,26 +166,30 @@ export function SourceChat({ notebookId, sourceId, providers, renderAnswer, open
     <div className="source-chat-thread" ref={thread} aria-label="资料问答记录">
       {!sessions || (session && !turns) ? !error && <p className="form-hint" role="status">正在读取资料会话…</p>
         : !turns?.length && !pending && <p className="form-hint">{session ? '这段会话还没有问答。' : '还没有资料会话，发送问题即可开始。'}</p>}
-      {turns?.map(turn => <article key={turn.id} className="source-chat-turn">
+      {turns?.map(turn => <article key={turn.id} className="source-chat-turn" data-turn-id={turn.id}>
+        {turn.epub_chapter && <p className="form-hint">本轮提问章节 · {turn.epub_chapter.title}</p>}
         <p className="source-chat-question"><strong>你</strong> {turn.question}</p>
-        {renderAnswer(turn, setCitation)}
+        {renderAnswer({ ...turn, answer: committedAnswer(turn.answer, turn.citations.length, turn.answer_outcome) }, setCitation)}
+        <AnswerOutcomeNotice outcome={turn.answer_outcome} content={turn.answer} references={turn.citations.length}
+          scope={turn.epub_chapter ? `章节 · ${turn.epub_chapter.title}` : '当前资料'} />
         {turn.context_truncated && <p className="form-hint">上下文已按模型预算截断。</p>}
+        {turn.citations.length > 0 && <div className="citation-list">{turn.citations.map(item => {
+          const title = item.kind === 'insight' ? item.insight_title
+            : item.epub_chapter ? `${item.source_title} · ${item.epub_chapter.title}` : item.source_title
+          return <button type="button" key={item.label} className="citation-chip" aria-label={`打开证据 ${item.label}：${title}`}
+            onClick={() => setCitation(item)}><span>{item.label}</span>{title}</button>
+        })}</div>}
+        <SaveSourceTurn path={`${url}/${selected}/messages/${turn.id}/save-as-note`} onSaved={onNoteSaved} />
       </article>)}
       {pending && <article className="source-chat-turn"><p className="source-chat-question"><strong>你</strong> {pending.question}</p><LivePreview turn={pending} /></article>}
     </div>
-    {citation && <aside className="source-chat-citation citation-context" aria-label="资料引用快照">
-      <div><strong>引用 [{citation.label}]：{citation.kind === 'insight' ? citation.insight_title : citation.source_title}</strong><span>回答生成时的快照</span></div>
-      <blockquote>{citation.content}</blockquote>
-      <div className="source-chat-tools">
-        {(citation.kind === 'source_excerpt' ? hasLiveExcerpt(citation.content) : citation.insight_id) && <button type="button" className="text-button" onClick={() => openOriginal(citation)}>查看{citation.kind === 'insight' ? '原洞见' : '完整原文'}</button>}
-        <button type="button" className="text-button" onClick={() => setCitation(null)}>关闭引用</button>
-      </div>
-    </aside>}
+    {citation && <SourceChatEvidence key={`${citation.kind}:${citation.label}:${citation.content_hash}`} notebookId={notebookId}
+      sourceId={sourceId} citation={citation} onOpen={openOriginal} onClose={() => setCitation(null)} />}
     <form className="source-chat-composer form" onSubmit={send}>
-      <label>向这份资料提问<textarea aria-label="向这份资料提问" rows={2} maxLength={20_000} value={question}
+      <label>{chapter ? '向本章提问' : '向这份资料提问'}<textarea aria-label={chapter ? '向本章提问' : '向这份资料提问'} rows={2} maxLength={20_000} value={question}
         disabled={busy || !sessions || Boolean(session && !turns)} onChange={e => setQuestion(e.target.value)}
         onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} /></label>
-      <button className="button primary" disabled={busy || !question.trim() || !sessions || Boolean(session && !turns)}>发送资料问题</button>
+      <button className="button primary" disabled={busy || !question.trim() || !sessions || Boolean(session && !turns)}>{chapter ? '发送本章问题' : '发送资料问题'}</button>
       {pending && <button type="button" className="button secondary" disabled={!canStopTurn(pending)} onClick={live.stop}>停止回答</button>}
     </form>
   </section>

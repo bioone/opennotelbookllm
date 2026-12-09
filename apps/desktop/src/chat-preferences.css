@@ -1,0 +1,18 @@
+.chat-preferences { margin: 0 0 5px; min-width: 0; }
+.pref-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 3px 5px; border: none; border-radius: 4px; background: transparent; color: var(--ink); font-size: 11px; cursor: pointer; }
+.pref-toggle small { color: var(--muted); font-size: 10px; }
+.pref-toggle[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.pref-panel { padding: 8px 10px; margin: 4px 0 8px; display: grid; gap: 7px; min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); }
+.pref-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pref-panel label { display: grid; gap: 3px; min-width: 0; color: var(--ink); font-size: 11px; }
+.pref-panel select, .pref-panel textarea { min-width: 0; width: 100%; padding: 5px 7px; color: inherit; background: var(--paper); border: 1px solid var(--border); border-radius: 5px; font: inherit; }
+.pref-panel textarea { resize: vertical; min-height: 41px; max-height: 150px; }
+.pref-panel small, .pref-panel > p { margin: 0; font-size: 10px; line-height: 1.45; color: var(--muted); }
+.pref-panel [aria-invalid="true"] { border-color: #bd765f; }
+.pref-panel > .pref-error { color: var(--danger, #934a38); }
+.pref-actions { display: flex; flex-wrap: wrap; gap: 7px 10px; align-items: center; }
+.pref-actions .button { padding: 5px 9px; font-size: 11px; }
+.turn-chat-settings { min-width: 0; margin-block: 7px 3px; font-size: 11px; color: var(--muted); }
+.turn-chat-settings summary { width: fit-content; cursor: pointer; }
+.turn-chat-settings dl { margin: 5px 0; padding-inline-start: 9px; display: grid; grid-template-columns: auto 1fr; gap: 2px 9px; border-inline-start: 2px solid var(--border); }
+.turn-chat-settings dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }

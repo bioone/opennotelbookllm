@@ -4,10 +4,35 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { assertCoreFresh } from './core-freshness.mjs'
+import { wav } from './audio-fixtures.mjs'
 const require = createRequire(import.meta.url)
 const { CoreProcess } = require('../apps/desktop/electron/core-process.cjs')
 export const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 export const binary=process.env.ON_CORE_BIN||path.join(root,'target/debug',`open-notebook-core${process.platform==='win32'?'.exe':''}`)
+
+// None of these suites rebuild the core, so a binary left over from the previous
+// revision would answer every request with the old behaviour. Checked once per
+// process, and only for the default path: ON_CORE_BIN is an explicit choice (the
+// E06 comparison deliberately runs an older build) and is never second-guessed.
+// The rule itself, and its own tests, live in core-freshness.mjs.
+if (!process.env.ON_CORE_BIN) assertCoreFresh(binary, root)
+
+/**
+ * The environment for a launched Electron.
+ *
+ * A shell that presets ELECTRON_RUN_AS_NODE starts Electron as plain Node, and
+ * every UI suite dies with "Process failed to launch!". The documented local gate
+ * works around it with `env -u ELECTRON_RUN_AS_NODE`, which CI never needs — so
+ * the same suite ran two different code paths depending on the machine. Dropping
+ * the variable here makes local and CI identical, and the documented command
+ * keeps working.
+ */
+export function electronEnv(extra = {}) {
+  const env = { ...process.env, ...extra }
+  delete env.ELECTRON_RUN_AS_NODE
+  return env
+}
 
 // Only for isolated tests that construct an older on-disk schema using DDL.
 export const removeV10Index = `
@@ -41,6 +66,12 @@ export const removeV18Artifacts = `
   DROP TABLE IF EXISTS artifact_evidence;
   DROP TABLE IF EXISTS artifact_revisions;
   DROP TABLE IF EXISTS artifacts;
+`
+
+// v40 added epub_chapters and source_chat_turns.epub_chapter.
+export const removeV39Chapters = `
+  DROP TABLE IF EXISTS epub_chapters;
+  ALTER TABLE source_chat_turns DROP COLUMN epub_chapter;
 `
 
 export const removeV25Playback = `
@@ -135,10 +166,20 @@ export async function waitForJob(request, initial) {
 
 const defaultEmbedding = text => [text.includes('抗体')||text.includes('binding')?1:0.1, text.includes('实验')?1:0.2,0.4]
 export async function mockProvider({ reply, beforeEmbed, stream, finishReason, embedding = defaultEmbedding,
-  speechAudio = Buffer.from('ID3fake-podcast-audio-bytes-for-tests') } = {}) {
+  speechAudio = wav(48_000, 24_000, 440), transcribe } = {}) {
   const calls=[]
   const server=createServer(async(req,res)=>{
     try {
+      if (transcribe && req.url.endsWith('/audio/transcriptions')) {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const body = Buffer.concat(chunks)
+        calls.push({ path: req.url, body })
+        const text = await transcribe(body, req.headers['content-type'])
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify({ text }))
+        return
+      }
       // A UTF-8 sequence may cross TCP chunk boundaries.
       req.setEncoding('utf8')
       let raw=''
@@ -150,8 +191,9 @@ export async function mockProvider({ reply, beforeEmbed, stream, finishReason, e
       if(String(latest).includes('FAIL_PROVIDER')){res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:'fixture unauthorized'}}));return}
       res.setHeader('content-type','application/json')
       if(req.url.endsWith('/audio/speech')) {
-        res.setHeader('content-type','audio/mpeg')
-        res.end(speechAudio)
+        const audio = typeof speechAudio === 'function' ? await speechAudio(body) : speechAudio
+        res.setHeader('content-type', audio.subarray(8, 12).toString('ascii') === 'WAVE' ? 'audio/wav' : 'audio/mpeg')
+        res.end(audio)
         return
       }
       if(req.url.endsWith('/embeddings')) {

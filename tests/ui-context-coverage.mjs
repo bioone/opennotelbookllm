@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { _electron as electron } from 'playwright'
-import { root, binary, startCore } from './fixtures.mjs'
+import { root, binary, startCore, electronEnv } from './fixtures.mjs'
 import { budgetProvider } from './budget-fixture.mjs'
 import { MARKER, QUESTION, longPages, shortPages, replyFor } from './context-fixture.mjs'
 
@@ -37,12 +37,11 @@ async function launch() {
   const args = [path.join(root, 'tests/electron-harness.cjs')]
   if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
   if (process.getuid?.() === 0) args.unshift('--no-sandbox')
-  const env = {
-    ...process.env, ON_DATA_DIR: dataDir,
+  const env = electronEnv({
+    ON_DATA_DIR: dataDir,
     ON_TEST_PROFILE_DIR: path.join(dataDir, 'electron-test-profile'), ON_CORE_BIN: binary,
-  }
+  })
   delete env.ON_DEV_URL
-  delete env.ELECTRON_RUN_AS_NODE
   app = await electron.launch({ executablePath: require('electron'), args, env, timeout: 30_000 })
   const page = await app.firstWindow({ timeout: 30_000 })
   page.setDefaultTimeout(15_000)

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -107,7 +108,7 @@ test('changed note revisions reject stale chat writes and preserve historical ci
     }
     const exportBundle = () => request('GET', `/api/notebooks/${a.id}/export`)
     const bundle = await exportBundle()
-    assert.equal(bundle.version, 2)
+    assert.equal(bundle.version, 17)
     const restored = await restore(bundle)
     assert.equal(restored.citation.note_id, restored.notes[0].id)
     assert.notEqual(restored.citation.note_id, note.id)
@@ -183,7 +184,7 @@ test('v2 backup round-trips a valid turn with more than 200 note citations', { t
     const result = await request('POST', '/api/chat', { session_id: session.id, message: '逐条引用观测', mode: 'context', source_ids: [], note_ids: ids })
     assert.equal(result.message.citations.length, size)
     const bundle = await request('GET', `/api/notebooks/${a.id}/export`)
-    assert.equal(bundle.version, 2)
+    assert.equal(bundle.version, 17)
     const restored = await request('POST', '/api/import', { bundle })
     const ws = await request('GET', `/api/notebooks/${restored.id}/workspace`)
     const history = await request('GET', `/api/sessions/${ws.sessions[0].id}`)
@@ -238,6 +239,53 @@ const saveAsNote = (request, book, message, fields = {}) =>
   request('POST', `/api/notebooks/${book.id}/messages/${message}/save-as-note`, {
     title: '保存的回答', request_id: crypto.randomUUID(), ...fields,
   })
+
+test('T08-A: a saved answer preserves a long insight citation through notebook export and restore', { timeout: 20000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const insightText = '测'.repeat(1400) + '🧪'
+  const expectedHash = createHash('sha256').update(insightText).digest('hex')
+  const provider = await mockProvider({
+    reply: body => body.messages[0].content.includes('你是资料分析助手') ? insightText : '测量记录见洞见。[1]',
+  })
+  t.after(provider.close)
+  const request = (method, url, body) => app.core.request(method, url, body)
+  await connect(request, provider, { source_chat_context_tokens: 65536 })
+  const book = await request('POST', '/api/notebooks', { name: '长洞见' })
+  const source = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: '实验记录', kind: 'text', content: '测量记录。',
+  })
+  const template = await request('POST', '/api/transformations', { name: '测量汇总', prompt: '汇总测量记录。' })
+  const insights = `/api/notebooks/${book.id}/sources/${source.id}/insights`
+  const job = await waitForJob(request, await request('POST', insights, { transformation_id: template.id }))
+  assert.equal(job.status, 'completed', job.error)
+  const session = await request('POST', '/api/sessions', { notebook_id: book.id })
+  const answer = await request('POST', '/api/chat', {
+    session_id: session.id, message: '测量结果如何？', source_context: { [source.id]: 'insights' },
+  })
+  const checkCitation = citations => {
+    assert.equal(citations.length, 1)
+    assert.equal(citations[0].kind, 'insight')
+    assert.equal(citations[0].content, insightText)
+    assert.equal(citations[0].content_hash, expectedHash)
+  }
+  checkCitation(answer.message.citations)
+
+  const saved = await saveAsNote(request, book, answer.message.id)
+  const detail = await request('GET', `/api/notes/${saved.note.id}`)
+  assert.equal(detail.origin.original_answer, answer.message.content)
+  checkCitation(detail.origin.snapshots)
+  const bundle = await request('GET', `/api/notebooks/${book.id}/export`)
+  const clean = await startCore()
+  t.after(clean.cleanup)
+  const restored = await clean.core.request('POST', '/api/import', { bundle })
+  const workspace = await clean.core.request('GET', `/api/notebooks/${restored.id}/workspace`)
+  const restoredNote = workspace.notes.find(note => note.kind === 'answer')
+  assert.ok(restoredNote)
+  const restoredDetail = await clean.core.request('GET', `/api/notes/${restoredNote.id}`)
+  assert.equal(restoredDetail.origin.original_answer, answer.message.content)
+  checkCitation(restoredDetail.origin.snapshots)
+})
 
 test('T08-A: a saved answer keeps its original answer and snapshots after the chat is deleted', { timeout: 20000 }, async t => {
   const { request, a, session, answer } = await answeredNotebook(t)
@@ -348,10 +396,18 @@ test('T08-A: a bundle round-trip keeps the original answer and remaps or nulls i
   const { request, a, answer, app } = await answeredNotebook(t)
   const saved = await saveAsNote(request, a, answer.message.id)
   const bundle = await request('GET', `/api/notebooks/${a.id}/export`)
-  assert.equal(bundle.version, 8, 'a bundle with saved provenance must be v8')
+  assert.equal(bundle.version, 17, 'a new answer carries its committed evidence outcome and settings')
+  const legacy = structuredClone(bundle)
+  legacy.version = 8
+  for (const session of legacy.sessions) {
+    for (const message of session.messages) {
+      delete message.answer_outcome
+      delete message.chat_settings
+    }
+  }
   const clean = await startCore()
   t.after(clean.cleanup)
-  const restored = await clean.core.request('POST', '/api/import', { bundle })
+  const restored = await clean.core.request('POST', '/api/import', { bundle: legacy })
   const ws = await clean.core.request('GET', `/api/notebooks/${restored.id}/workspace`)
   const restoredNote = ws.notes.find(n => n.kind === 'answer')
   assert.equal(restoredNote.id !== saved.note.id, true, 'note IDs are rebuilt on import')
@@ -366,7 +422,7 @@ test('T08-A: a bundle round-trip keeps the original answer and remaps or nulls i
     if (citation.note_id) assert.ok(restoredNoteIds.has(citation.note_id), 'stale note id survived')
   }
   // A v1-v7 bundle cannot carry provenance.
-  const older = structuredClone(bundle)
+  const older = structuredClone(legacy)
   older.version = 7
   await assert.rejects(clean.core.request('POST', '/api/import', { bundle: older }), /v1–v8|笔记来源/)
 })

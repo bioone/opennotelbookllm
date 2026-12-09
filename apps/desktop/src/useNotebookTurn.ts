@@ -34,7 +34,11 @@ export function useNotebookTurn(notebookId: string | null, ui: Hooks) {
         confirmed = true
         if (turn.current()) ui.onPlan(receipt.message.id, receipt.context_plan)
         const messages = await history()
-        if (turn.current()) ui.onMessages(messages)
+        if (turn.current()) {
+          const outcome = receipt.message.answer_outcome ?? receipt.outcome
+          ui.onMessages(outcome ? messages.map(message => message.id === receipt.message.id && message.answer_outcome == null
+            ? { ...message, answer_outcome: outcome } : message) : messages)
+        }
       } catch (error) {
         if (!turn.current()) return
         if (confirmed) ui.onError('回答已保存，但会话未能刷新；请重新打开会话，不要重复发送。')

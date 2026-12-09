@@ -2,11 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import os from 'node:os'
 import { startCore } from './fixtures.mjs'
+import { wav } from './audio-fixtures.mjs'
 
 // T02-B. T02-A proved the audio boundary with a local counting server that the
 // policy has to call a remote destination. Chat, embedding and speech synthesis
@@ -51,7 +52,7 @@ function nonLoopbackAddress() {
 
 const SCRIPT_SYSTEM = '你是播客台词编辑'
 const ANSWER = '资料中的实验结果需要用 BLI 或 SPR 验证，不能仅凭结构预测判定结合。[1]'
-const AUDIO = Buffer.from('ID3fake-egress-guard-audio-bytes-for-tests')
+const AUDIO = wav(24_000, 24_000, 330)
 
 async function countingService() {
   const hits = { chat: 0, embeddings: 0, speech: 0, other: 0 }
@@ -68,7 +69,7 @@ async function countingService() {
     hits[channel] += 1
     requests.push({ channel, path: req.url, body })
     if (channel === 'speech') {
-      res.setHeader('content-type', 'audio/mpeg')
+      res.setHeader('content-type', 'audio/wav')
       res.end(AUDIO)
       return
     }
@@ -204,21 +205,27 @@ test('T02-B: local-only policy sends no speech request to a remote destination, 
   assert.equal(reviewed.lines.length, 1)
   assert.equal(service.hits.speech, 0, 'an unreviewed script must reach no speech endpoint')
 
-  const audioFile = path.join(app.dataDir, 'assets', 'podcasts', `${episode.id}.mp3`)
+  const audioDirectory = path.join(app.dataDir, 'assets', 'podcasts')
   await allow('local_only')
   const refused = await finished(request, await voice())
   assert.equal(refused.status, 'failed')
   assert.match(refused.error, /仅本机/)
   assert.equal(service.hits.speech, 0, 'a local-only policy must send no speech request to a remote destination')
   assert.equal(service.hits.other, 0)
-  await assert.rejects(readFile(audioFile), { code: 'ENOENT' })
+  const files = await readdir(audioDirectory).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+    return []
+  })
+  assert.deepEqual(files, [])
 
   await allow('allow_remote')
   const voiced = await finished(request, await voice())
   assert.equal(voiced.status, 'completed', voiced.error)
   assert.equal(service.hits.speech, 1, 'an explicit allow must send exactly one speech request')
-  assert.equal((await readFile(audioFile)).includes(Buffer.from('fake-egress-guard-audio')), true)
-  assert.equal((await request('GET', `/api/notebooks/${book.id}/podcasts`))[0].status, 'voiced')
+  const [published] = await request('GET', `/api/notebooks/${book.id}/podcasts`)
+  assert.equal(published.status, 'voiced')
+  assert.equal(published.audio_format, 'wav')
+  assert.deepEqual(await readFile(path.join(audioDirectory, `${published.timeline_id}.wav`)), AUDIO)
 })
 
 test('T02-B: a loopback destination carries chat, embedding and speech without an explicit allow', { timeout: 30000 }, async t => {
@@ -234,7 +241,7 @@ test('T02-B: a loopback destination carries chat, embedding and speech without a
     try { body = JSON.parse(raw_body) } catch { /* only JSON channels are exercised */ }
     if (req.url.endsWith('/audio/speech')) {
       hits.speech += 1
-      res.setHeader('content-type', 'audio/mpeg')
+      res.setHeader('content-type', 'audio/wav')
       res.end(AUDIO)
       return
     }

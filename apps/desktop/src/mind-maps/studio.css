@@ -1,0 +1,36 @@
+.modal:has(.mm-heading) { width: min(980px, 95vw); }
+.mm-studio { display: grid; min-width: 0; align-content: start; gap: 16px; }
+.mm-studio h3, .mm-studio h4, .mm-studio p { margin: 0; }
+.mm-heading, .mm-node-panel header, .mm-node-panel footer, .mm-form-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 14px; }
+.mm-heading h3, .mm-node-panel h3 { min-width: 0; overflow-wrap: anywhere; }
+.mm-heading h3 { font-size: 20px; font-weight: 630; }
+.mm-heading p, .mm-hint, .mm-form-footer p { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.mm-create { display: grid; gap: 16px; }
+.mm-form-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.mm-form-fields label, .mm-node-form label { display: grid; gap: 5px; min-width: 0; font-size: 12px; }
+.mm-form-fields select, .mm-form-fields input, .mm-node-form input {
+  width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--paper); color: inherit; font: inherit;
+}
+.mm-form-footer { justify-content: space-between; }
+.mm-node-panel { padding-inline-start: 15px; border-inline-start: 3px solid var(--green); display: grid; gap: 10px; }
+.mm-node-panel header > button { margin-inline-start: auto; }
+.mm-node-panel header > span { font-size: 11px; color: var(--green); }
+.mm-node-panel h3 { font-size: 16px; }
+.mm-node-summary, .mm-citation blockquote { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+.mm-node-form { display: flex; align-items: end; gap: 8px; }
+.mm-node-form label { flex: 1; }
+.mm-chips { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px; }
+.mm-chips button { border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; color: inherit; background: var(--paper); font-size: 12px; text-align: start; overflow-wrap: anywhere; }
+.mm-chips button[aria-pressed="true"] { border-color: var(--green); }
+.mm-chips b { color: var(--green); }
+.mm-citation { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); display: grid; gap: 7px; }
+.mm-citation h4 { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.mm-citation > p { font-size: 12px; color: var(--muted); }
+.mm-citation blockquote { margin: 0; }
+.mm-citation > button { justify-self: start; }
+.mm-error, .mm-citation [role="alert"] { color: var(--danger, #984737); font-size: 12px; }
+@media (max-width: 650px) {
+  .mm-form-fields { grid-template-columns: 1fr; }
+  .mm-node-form { flex-wrap: wrap; }
+}

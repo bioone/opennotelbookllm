@@ -1,0 +1,25 @@
+.chapter-activities, .chapter-activity-group { display: grid; gap: 8px; min-width: 0; }
+.chapter-activities h3, .chapter-activity-group h4 { margin: 0; }
+.chapter-activity-group { border-top: 1px solid var(--border); padding: 10px 0; }
+.chapter-activity-group > header, .chapter-activity-group li, .chapter-activity-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+}
+.chapter-activity-group h4 { font-size: 13px; }
+.chapter-activity-recommended, .chapter-activity-status { font-size: 11px; color: var(--muted); }
+.chapter-activity-recommended { color: var(--green); }
+.chapter-activity-group ul { display: grid; gap: 5px; list-style: none; padding: 0; margin: 0; }
+.chapter-activity-open {
+  display: inline-flex; gap: 4px; align-items: center; max-width: 100%; padding: 3px 0;
+  background: none; border: 0; color: inherit; font: inherit; font-size: 13px; text-align: left;
+}
+.chapter-activity-open > span, .chapter-activity-unavailable { overflow-wrap: anywhere; }
+.chapter-activity-open:hover, .chapter-activity-open[aria-current], .chapter-activity-create[aria-current] { color: var(--green); text-decoration: underline; }
+.chapter-activity-remove { margin-inline-start: auto; }
+.chapter-activity-unavailable, .chapter-activity-actions label { font-size: 12px; color: var(--muted); }
+.chapter-activity-actions { align-items: end; }
+.chapter-activity-actions label { display: grid; gap: 3px; min-width: 0; max-width: 100%; }
+.chapter-activity-actions select {
+  min-width: 100px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--border);
+  border-radius: 5px; color: inherit; background: var(--paper); font: inherit;
+}
+.chapter-activity-actions .text-button { align-self: end; min-height: 28px; }

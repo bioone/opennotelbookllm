@@ -14,7 +14,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { _electron as electron } from 'playwright'
 import { createRequire } from 'node:module'
-import { binary, root } from './fixtures.mjs'
+import { binary, electronEnv, root } from './fixtures.mjs'
 
 const require = createRequire(import.meta.url)
 export const egressPolicyBook = 'T02-C 外发策略'
@@ -183,12 +183,25 @@ export async function exerciseEgressPolicy(page, service, reachable) {
     await restored.dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
     await restored.dialog.waitFor({ state: 'detached' })
   } else {
-    console.log('SKIP the switch-back-to-success half: no reachable non-loopback address on this host')
+    // A host without a reachable non-loopback address cannot demonstrate the
+    // "explicitly allowed, so it really leaves" half. That is a not-run, not a
+    // pass: the caller records it as such, and an environment that is supposed to
+    // exercise this path (CI) can require the address instead of losing the check.
+    if (process.env.ON_REQUIRE_REMOTE_EGRESS === '1') {
+      throw new Error(
+        'ON_REQUIRE_REMOTE_EGRESS=1 but this host exposed no reachable non-loopback address, so the ' +
+          'switch-to-allowed half of the egress check would have been skipped.',
+      )
+    }
+    console.log('NOT RUN the switch-back-to-success half: no reachable non-loopback address on this host')
     await settings.getByRole('button', { name: '关闭窗口', exact: true }).click()
     await settings.waitFor({ state: 'detached' })
   }
   assert.ok(await region.locator('.chat-thread').isVisible(), 'the workspace shell must stay rendered')
-  return { endToEnd: Boolean(reachable) }
+  return {
+    endToEnd: Boolean(reachable),
+    notRun: reachable ? undefined : 'this host exposed no reachable non-loopback address, so the switch-to-allowed half did not run',
+  }
 }
 
 async function main() {
@@ -204,7 +217,7 @@ async function main() {
     if (process.getuid?.() === 0) args.unshift('--no-sandbox')
     app = await electron.launch({
       executablePath: require('electron'), args,
-      env: { ...process.env, ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: process.env.ON_CORE_BIN || binary },
+      env: electronEnv({ ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: binary }),
       timeout: 30_000,
     })
     page = await app.firstWindow()

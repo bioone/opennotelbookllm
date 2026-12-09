@@ -17,3 +17,13 @@
 .ask-evidence blockquote{margin:6px 0;color:var(--muted)}
 .ask-save{margin:18px 0 0}
 .ask-save>.button{margin-top:10px}
+.ask-scope,.ask-preview-status,.ask-explanation{font-size:12px;line-height:1.65}
+.ask-preview-status{margin:0 0 9px;color:var(--muted)}
+.ask-scope strong,.ask-gaps strong,.ask-conflicts strong{margin-inline-end:4px}
+.ask-verdict{margin:0 0 8px;font-weight:650;color:var(--green-dark)}
+.ask-verdict[data-outcome="no_evidence"],.ask-verdict[data-outcome="conflicting_evidence"]{color:var(--ink)}
+.ask-refusal,.ask-gaps li,.ask-conflicts p{white-space:pre-wrap;overflow-wrap:anywhere}
+.ask-gaps,.ask-conflicts{margin-top:13px}
+.ask-final h4{margin:8px 0 3px}
+.ask-gaps ul{margin:4px 0;padding-inline-start:20px}
+.ask-conflicts>div{margin:8px 0;padding-inline-start:10px;border-inline-start:2px solid var(--border)}

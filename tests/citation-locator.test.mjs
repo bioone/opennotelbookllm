@@ -51,19 +51,62 @@ async function importWithGeometry(app, book, name, bytes, { pages, geometry } = 
   return sources.find(item => item.title === name)
 }
 
-// One committed answer that cites label [1], saved as a note: the same path the
-// reader takes when it opens "当前原文" from a saved note.
-async function citedNote(request, book, source, question) {
+async function citedAnswer(request, book, source, question) {
   const session = await request('POST', '/api/sessions', { notebook_id: book.id, title: question })
   const answer = await request('POST', '/api/chat', { session_id: session.id, message: question, source_ids: [source.id] })
   assert.equal(answer.message.citations.length, 1, JSON.stringify(answer.message.citations))
+  return { session, answer, citation: answer.message.citations[0] }
+}
+
+async function citedNote(request, book, source, question) {
+  const { session, answer, citation } = await citedAnswer(request, book, source, question)
   const saved = await request('POST', `/api/notebooks/${book.id}/messages/${answer.message.id}/save-as-note`, {
     title: `${question} 的笔记`, request_id: randomUUID(),
   })
-  const label = answer.message.citations[0].label
-  const resolve = await request('GET', `/api/notebooks/${book.id}/notes/${saved.note.id}/citations/${label}/resolve`)
-  return { session, answer, saved, citation: answer.message.citations[0], resolve }
+  const resolve = await request('GET', `/api/notebooks/${book.id}/notes/${saved.note.id}/citations/${citation.label}/resolve`)
+  return { session, answer, saved, citation, resolve }
 }
+
+test('G29: a chat citation opens its committed source phrase within its own notebook', { timeout: 60_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider({ reply: () => '见测量基准点。[1]' })
+  t.after(provider.close)
+  const request = app.core.request.bind(app.core)
+  await request('POST', '/api/providers', {
+    name: 'Chat locator fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true,
+  })
+  const book = await request('POST', '/api/notebooks', { name: '引用所属笔记本' })
+  const other = await request('POST', '/api/notebooks', { name: '独立笔记本' })
+  const source = await importWithGeometry(app, book, 'rotated-two-words.pdf', await readFile(path.join(root, ROTATED)))
+  const { session, answer, citation } = await citedAnswer(request, book, source, 'signal 出现在哪里？')
+  const resolve = (bookId, messageId, label) =>
+    request('GET', `/api/notebooks/${bookId}/messages/${messageId}/citations/${label}/resolve`)
+  const opened = await resolve(book.id, answer.message.id, citation.label)
+  assert.equal(opened.message_id, answer.message.id)
+  assert.equal(opened.open_current, true)
+  assert.equal(opened.verified_original, true)
+  assert.equal(opened.open_version, true)
+  assert.deepEqual(opened.citation, citation)
+  assert.deepEqual([opened.locator.exact, opened.locator.page, opened.locator.phrase, opened.locator.occurrence], [true, 1, 'signal', 0])
+  const anchor = await request('GET', `/api/sources/${source.id}/anchors?page=1&phrase=signal&occurrence=0`)
+  for (const key of ['x', 'y', 'width', 'height']) assert.equal(opened.locator.box[key], anchor[key])
+
+  const { messages } = await request('GET', `/api/sessions/${session.id}`)
+  const user = messages.find(message => message.role === 'user')
+  for (const [bookId, messageId, label] of [
+    [other.id, answer.message.id, citation.label],
+    [book.id, user.id, citation.label],
+    [book.id, answer.message.id, citation.label + 1],
+  ]) {
+    await assert.rejects(resolve(bookId, messageId, label), error => error.status === 404)
+  }
+  await request('DELETE', `/api/notebooks/${book.id}/sources/${source.id}`)
+  const detached = await resolve(book.id, answer.message.id, citation.label)
+  assert.equal(detached.open_current, false)
+  assert.equal(detached.open_version, false)
+  assert.deepEqual(detached.citation, citation)
+})
 
 test('T08-B: a saved citation resolves to the phrase and occurrence of the cited text', { timeout: 60_000 }, async t => {
   const app = await startCore()

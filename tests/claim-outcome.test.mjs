@@ -81,16 +81,56 @@ test('T08: a turn reports cited, model omitted, or insufficient evidence, and on
   assert.equal(missing.outcome.matched_items, 0, 'nothing the turn sent was measured as relevant')
   assert.notEqual(missing.outcome.kind, omitted.outcome.kind, 'the same reply text must not hide a different evidence state')
   assert.deepEqual(missing.message.citations, [])
-  assert.ok(missing.message.content.startsWith(UNCITED), 'the reply is still saved')
-  assert.ok(missing.message.content.includes(MARKER), 'the saved answer must name the missing basis')
+  assert.ok(missing.message.content.startsWith(MARKER), 'the saved answer must name the missing basis')
+  assert.ok(!missing.message.content.includes(UNCITED), 'a refusal must not carry the unverified model prose')
 
   // Every turn saved once, in order, and the state is readable back.
   const history = await request('GET', `/api/sessions/${session.id}`)
   assert.deepEqual(history.messages.map(message => message.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant'])
   assert.equal(history.messages[3].content, UNCITED)
   assert.ok(!history.messages[3].content.includes(MARKER))
-  assert.ok(history.messages[5].content.includes(MARKER))
+  assert.equal(history.messages[5].content, missing.message.content)
+  assert.deepEqual(history.messages[5].answer_outcome, missing.outcome)
+  const saved = await request('POST', `/api/notebooks/${book.id}/messages/${missing.message.id}/save-as-note`, {
+    title: '待补资料的问题', request_id: crypto.randomUUID(),
+  })
+  assert.equal(saved.note.origin.original_answer, missing.message.content)
+  assert.deepEqual(saved.note.origin.snapshots, [])
   assert.equal(provider.calls.length, 3, 'all three turns were answered by the model, none was silently dropped')
+})
+
+test('a paraphrased zero-hit question can still cite exact proof from the actual fallback', { timeout: 20_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const quote = '该次复核通过了质量检查。'
+  const provider = await mockProvider({ reply: body => {
+    assert.ok(body.messages.at(-1).content.includes(quote), 'the exact original reached the model')
+    return JSON.stringify({
+      outcome: 'answered', answer: 'It passed the quality check. [1]',
+      evidence: [{ ref: 1, quote }],
+    })
+  } })
+  t.after(provider.close)
+  const request = app.core.request.bind(app.core)
+  await request('POST', '/api/providers', {
+    name: 'Exact excerpt fixture', kind: 'openai', base_url: provider.base_url,
+    chat_model: 'fixture-chat', is_default: true,
+  })
+  const book = await request('POST', '/api/notebooks', { name: '跨语言资料' })
+  const source = await request('POST', '/api/sources', {
+    notebook_id: book.id, kind: 'text', title: '测试记录', content: `说明。\n${quote}\n初始条件已核实。`,
+  })
+  const session = await request('POST', '/api/sessions', { notebook_id: book.id, title: '跨语言问答' })
+  const result = await request('POST', '/api/chat', {
+    session_id: session.id, message: 'Did the review pass?', mode: 'retrieval', source_ids: [source.id],
+  })
+  assert.equal(result.outcome.matched_items, 0)
+  assert.equal(result.outcome.kind, 'cited')
+  assert.equal(result.outcome.reason, 'verified_excerpts')
+  assert.equal(result.message.citations[0].content, quote)
+  assert.ok(result.message.citations[0].excerpt_anchor.start_char > 0)
+  const history = await request('GET', `/api/sessions/${session.id}`)
+  assert.deepEqual(history.messages[1].answer_outcome, result.outcome)
 })
 
 test('T08: a streaming turn reports the same outcome as the buffered one', { timeout: 30_000 }, async t => {

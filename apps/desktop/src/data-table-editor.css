@@ -1,0 +1,52 @@
+.dt-editor { display: grid; gap: 16px; min-width: 0; align-content: start; }
+.dt-editor h3, .dt-editor h4, .dt-editor p, .dt-editor dl { margin: 0; }
+.dt-editor label { display: grid; gap: 5px; min-width: 0; font-size: 12px; }
+.dt-editor input, .dt-editor select {
+  width: 100%; min-width: 0; padding: 8px 9px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--paper); color: inherit; font: inherit;
+}
+.dt-create { display: grid; gap: 18px; }
+.dt-create fieldset { margin: 0; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
+.dt-create legend { padding: 0 5px; font-size: 13px; font-weight: 600; }
+.dt-range-fields { display: grid; grid-template-columns: minmax(110px, 1.3fr) minmax(90px, 1fr) minmax(85px, .8fr) auto; gap: 8px; align-items: end; }
+.dt-editor .dt-hint, .dt-empty, .dt-header p, .dt-version > span {
+  font-size: 12px; line-height: 1.6; color: var(--muted);
+}
+.dt-create .dt-hint { margin-top: 9px; }
+.dt-range-list { margin: 12px 0 0; padding-left: 22px; font-size: 12px; }
+.dt-range-list li { padding: 3px 0; overflow-wrap: anywhere; }
+.dt-range-list code { margin-inline: 8px; }
+.dt-actions, .dt-header, .dt-version, .dt-selection-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.dt-create > .dt-actions { justify-content: flex-end; }
+.dt-header { justify-content: space-between; gap: 12px; }
+.dt-header h3 { font-size: 19px; overflow-wrap: anywhere; }
+.dt-version { align-items: end; }
+.dt-version select { width: auto; }
+.dt-scroll { max-width: 100%; max-height: 40vh; overflow: auto; border: 1px solid var(--border); border-radius: 7px; }
+.dt-scroll table { border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; }
+.dt-scroll th, .dt-scroll td { border-inline-end: 1px solid var(--border); border-block-end: 1px solid var(--border); }
+.dt-scroll th { padding: 5px 10px; text-align: center; color: var(--muted); background: var(--paper); font-size: 11px; font-weight: 600; }
+.dt-scroll thead { position: sticky; top: 0; z-index: 1; }
+.dt-scroll tbody th { position: sticky; left: 0; }
+.dt-scroll td { padding: 0; background: var(--paper); vertical-align: top; }
+.dt-scroll td.selected { box-shadow: inset 0 0 0 2px var(--green, #4f7b58); }
+.dt-cell { display: flex; align-items: baseline; gap: 6px; width: 100%; min-width: 78px; max-width: 300px; padding: 9px 10px; border: 0; background: none; color: inherit; text-align: start; cursor: pointer; }
+.dt-cell span { overflow-wrap: anywhere; white-space: pre-wrap; }
+.dt-cell small, .dt-cell[data-origin="missing"] { color: var(--muted); }
+.dt-cell svg { flex-shrink: 0; }
+.dt-inline-edit { display: grid; min-width: 180px; gap: 6px; padding: 9px; }
+.dt-inline-edit .button { padding: 5px 9px; }
+.dt-selection { display: grid; gap: 8px; }
+.dt-selection-head > button { margin-left: auto; }
+.dt-origin { font-size: 11px; color: var(--muted); }
+.dt-origin.manual { font-weight: 600; color: var(--green, #4f7b58); }
+.dt-snapshot { display: grid; gap: 8px; margin-top: 7px; padding: 12px; border-inline-start: 3px solid var(--green, #4f7b58); background: var(--paper); }
+.dt-snapshot p, .dt-snapshot dl { font-size: 13px; overflow-wrap: anywhere; }
+.dt-snapshot dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.dt-snapshot dt { color: var(--muted); }
+.dt-snapshot dd { margin: 0; white-space: pre-wrap; }
+.dt-snapshot button { justify-self: start; }
+.dt-error, .dt-create [role="alert"] { color: var(--danger, #934a38); font-size: 12px; }
+@media (max-width: 720px) {
+  .dt-range-fields { grid-template-columns: 1fr 1fr; }
+}

@@ -1,0 +1,67 @@
+.notification-badge {
+  min-width: 21px;
+  margin-inline-start: auto;
+  border-radius: 10px;
+  padding: 2px 6px;
+  background: #315b46;
+  color: #fff;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-inbox, .notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notification-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notification-preference {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.notification-row {
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.notification-row[data-unread="true"] {
+  border-inline-start: 3px solid var(--green);
+  padding-inline-start: 13px;
+}
+
+.notification-row-header, .notification-meta, .notification-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+}
+
+.notification-icon { flex-shrink: 0; }
+.notification-icon.completed { color: #36714f; }
+.notification-icon.failed { color: #a64d3a; }
+.notification-icon.cancelled { color: var(--muted); }
+.notification-status, .notification-unread, .notification-meta, .notification-error, .notification-reason { font-size: 12px; }
+.notification-unread { color: var(--green); font-weight: 650; }
+.notification-meta { color: var(--muted); margin-top: 5px; }
+.notification-reason { margin-top: 6px; }
+.notification-error { color: #a64d3a; }
+.notification-actions { margin-top: 9px; }
+.artifact-unread { font-weight: 650; color: var(--green); }
+
+[data-theme="dark"] .notification-icon.completed { color: #9dcead; }
+[data-theme="dark"] .notification-icon.failed, [data-theme="dark"] .notification-error { color: #efab99; }

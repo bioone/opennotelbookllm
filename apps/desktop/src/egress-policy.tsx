@@ -54,7 +54,7 @@ export function EgressBlockedNotice({ error }: { error: unknown }) {
     <AlertCircle size={16} />
     <div>
       <strong>这次请求被外发策略拦下了，没有发出任何内容。</strong>
-      <p>当前策略是「仅本机」：只允许连接回环地址（localhost、127.0.0.1 这类）。局域网地址也算远程，会被一起拦下。</p>
+      <p>当前策略是「仅本机」：资料内容（对话、资料正文、台词、录音、检索关键词）只发往回环地址（localhost、127.0.0.1 这类）。局域网地址也算远程，会被一起拦下。</p>
       <p className="egress-blocked-detail">{detail}</p>
       <button type="button" className="button secondary" onClick={openEgressSettings}>去设置外发策略</button>
     </div>
@@ -111,11 +111,11 @@ export function EgressPolicyPanel() {
       <div>
         <strong>数据外发策略</strong>
         {stored !== null && <p className="egress-policy-status" role="status">
-          当前生效：{stored === 'local_only' ? '仅本机（只允许回环地址）' : '允许外发到所选连接'}
+          当前生效：{stored === 'local_only' ? '仅本机（资料内容只发往回环地址）' : '允许外发到所选连接'}
         </p>}
       </div>
     </div>
-    <p className="form-hint">决定这台设备之外可以去哪里，同时约束对话、向量、语音合成与转写。</p>
+    <p className="form-hint">此设置控制对话、向量、语音合成、转写、检索关键词、电影式视频的提示词和参考图，以及看图问答所选图片或页面快照可发送到哪里。连接测试、模型发现和直接访问指定网页使用地址类请求。</p>
     {readError
       ? <div className="error-box" role="alert"><AlertCircle size={16} /><span>无法读取当前外发策略：{readError}</span>
         <button type="button" className="text-button" disabled={busy} onClick={() => setRevision(value => value + 1)}>重新读取</button></div>
@@ -125,12 +125,12 @@ export function EgressPolicyPanel() {
           <label className="egress-policy-option">
             <input type="radio" name="egress-policy" value="local_only" checked={choice === 'local_only'} disabled={busy}
               onChange={() => { setChoice('local_only'); setSaved(''); setSaveError('') }} />
-            <span><strong>仅本机（默认）</strong><em>只允许回环地址：localhost、127.0.0.1、::1。局域网地址（例如 192.168.1.20）也会离开这台设备，因此同样算远程，会被拦下。</em></span>
+            <span><strong>仅本机（默认）</strong><em>只把资料内容发往回环地址：localhost、127.0.0.1、::1。局域网地址（例如 192.168.1.20）也会离开这台设备，因此同样算远程，会被拦下。连接测试、模型发现与你点名的网页地址只带地址本身，不在此列；连接测试还会带上你在本页粘贴的凭据。</em></span>
           </label>
           <label className="egress-policy-option">
             <input type="radio" name="egress-policy" value="allow_remote" checked={choice === 'allow_remote'} disabled={busy}
               onChange={() => { setChoice('allow_remote'); setSaved(''); setSaveError('') }} />
-            <span><strong>允许外发到所选连接</strong><em>允许把对话内容、资料正文、播客台词和录音发送给本页配置的模型服务；远程服务因此可用。</em></span>
+            <span><strong>允许外发到所选连接</strong><em>允许把对话内容、资料正文、播客台词、录音和检索关键词发送给本页配置的模型服务；远程服务因此可用。</em></span>
           </label>
         </div>}
     <div className="egress-policy-actions">

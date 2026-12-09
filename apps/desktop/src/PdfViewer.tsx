@@ -6,7 +6,7 @@ import type { DocBlock } from './types'
 // pdf.js 6 puts destroy() on the loading task, not on the document proxy. The
 // proxy only has cleanup(). Calling destroy() on the proxy throws and, because
 // it happens in an effect cleanup, React tears down the whole tree.
-type PdfDoc = {
+export type PdfDoc = {
   numPages: number
   getPage(pageNumber: number): Promise<{
     getViewport(params: { scale: number }): { width: number; height: number }
@@ -15,11 +15,11 @@ type PdfDoc = {
   }>
   cleanup(): void
 }
-type PdfLoadingTask = { promise: Promise<PdfDoc>; destroy(): Promise<void> }
+export type PdfLoadingTask = { promise: Promise<PdfDoc>; destroy(): Promise<void> }
 
 let pdfjsPromise: Promise<{ getDocument(src: Record<string, unknown>): PdfLoadingTask }> | null = null
 
-async function loadPdfJs() {
+export async function loadPdfJs() {
   if (!pdfjsPromise) {
     pdfjsPromise = (async () => {
       const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -31,6 +31,11 @@ async function loadPdfJs() {
   return pdfjsPromise
 }
 
+export async function pdfOriginalDigest(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 // A box in normalized visible-page space: 0..1 from the top-left, y downward.
 // Because it is a fraction of the drawn page, it lands in the same place at any
 // zoom and any device pixel ratio.
@@ -40,8 +45,9 @@ const BLOCK_KIND_LABELS: Record<DocBlock['kind'], string> = {
   title: '标题', paragraph: '段落', list_item: '列表项',
 }
 
-export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
-  sourceId: string; initialPage?: number | null; anchor?: PageAnchor | null
+export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null, expectedSha256, onPageChange }: {
+  sourceId: string; notebookId?: string; initialPage?: number | null; anchor?: PageAnchor | null
+  expectedSha256?: string; onPageChange?: (page: number) => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const docRef = useRef<PdfDoc | null>(null)
@@ -82,6 +88,10 @@ export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
     selectedRef.current?.scrollIntoView({ block: 'nearest' })
   }, [selected])
 
+  useEffect(() => {
+    if (status === 'ready') onPageChange?.(page)
+  }, [onPageChange, page, status])
+
   async function toggleBlocks() {
     if (blocks) {
       setBlocks(null)
@@ -109,7 +119,7 @@ export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
       try {
         let bytes: Uint8Array | null = null
         try {
-          bytes = await nativeBridge().readSourcePdf(sourceId)
+          bytes = await nativeBridge().readSourcePdf(sourceId, notebookId)
         } catch {
           bytes = null
         }
@@ -118,9 +128,14 @@ export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
           setStatus('missing')
           return
         }
+        const data = new Uint8Array(bytes)
+        if (expectedSha256 && await pdfOriginalDigest(data) !== expectedSha256) {
+          throw new Error('当前 PDF 与回答时保存的原件不同。返回后可查看证据快照。')
+        }
         const pdfjs = await loadPdfJs()
+        if (cancelled) return
         const task = pdfjs.getDocument({
-          data: new Uint8Array(bytes),
+          data,
           isEvalSupported: false,
           useWorkerFetch: false,
           disableAutoFetch: true,
@@ -148,7 +163,7 @@ export function PdfViewer({ sourceId, initialPage = 1, anchor = null }: {
       // Destroy the loading task, which owns the worker and the transport.
       if (activeTask) void activeTask.destroy().catch(() => {})
     }
-  }, [sourceId])
+  }, [sourceId, notebookId, expectedSha256])
 
   useEffect(() => {
     const doc = docRef.current

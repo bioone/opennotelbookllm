@@ -1,0 +1,13 @@
+.overview-generation { display: grid; gap: 14px; min-width: 0; }
+.overview-generation > label, .overview-generation-settings > label {
+  display: grid; gap: 5px; min-width: 0; color: var(--ink); font-size: 12px;
+}
+.overview-generation > label input, .overview-generation > label textarea,
+.overview-generation-settings input, .overview-generation-settings select {
+  width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 6px; color: var(--ink); background: var(--paper); font: inherit;
+}
+.overview-generation textarea { resize: vertical; }
+.overview-generation-settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(84px, 125px); gap: 12px; }
+.overview-generation footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.overview-generation footer > span { color: var(--muted); font-size: 12px; }

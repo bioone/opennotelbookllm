@@ -88,14 +88,22 @@ test('backup round-trips a near-budget insight citation without restoring unlink
       const nb = await clean.core.request('POST', '/api/import', { bundle })
       const ws = await clean.core.request('GET', `/api/notebooks/${nb.id}/workspace`)
       const history = await clean.core.request('GET', `/api/sessions/${ws.sessions[0].id}`)
-      return { ws, citation: history.messages[1].citations[0] }
+      return { ws, citation: history.messages[1].citations[0], outcome: history.messages[1].answer_outcome }
     }
     const linked = await backup()
-    assert.equal(linked.version, 4)
+    assert.equal(linked.version, 17)
     const restored = await restore(linked)
     const mappedSource = restored.ws.sources.find(s => s.title === source.title)
     assert.notEqual(mappedSource.id, source.id)
     assert.deepEqual(restored.citation, { ...original, source_id: mappedSource.id })
+    assert.equal(restored.outcome.kind, 'cited')
+    const legacy = structuredClone(linked)
+    legacy.version = 4
+    delete legacy.sessions[0].messages[1].answer_outcome
+    delete legacy.sessions[0].messages[1].chat_settings
+    const oldCopy = await restore(legacy)
+    assert.deepEqual(oldCopy.citation, restored.citation)
+    assert.equal(oldCopy.outcome, undefined)
     assert.equal((await clean.core.request('GET', `${insights(restored.ws.notebook, mappedSource)}/${entry.id}`)).content, snapshot)
     await clean.core.request('POST', '/api/providers', { name: 'Restored fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true, source_chat_context_tokens: 262144 })
     await clean.core.request('POST', '/api/chat', { session_id: restored.ws.sessions[0].id, message: '导入后再问', source_context: { [mappedSource.id]: 'insights' } })
@@ -428,7 +436,7 @@ test('insights export with their linked source and restore without duplicates or
     await request('POST', '/api/chat', { session_id: session.id, message: '记录校准方式', source_ids: [], note_ids: [note.id], mode: 'context' })
 
     const bundle = await request('GET', `/api/notebooks/${a.id}/export`)
-    assert.equal(bundle.version, 3)
+    assert.equal(bundle.version, 17)
     const exported = bundle.sources.find(item => item.source.id === source.id)
     assert.deepEqual(exported.insights, [entry])
     const duplicate = await request('POST', '/api/import', { bundle })

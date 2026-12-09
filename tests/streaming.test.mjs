@@ -92,6 +92,35 @@ async function seed(core, remote, kind = 'openai') {
   return { book, source, session, sourcePath: `${collection}/${sourceSession.id}`, chatPath: `/api/sessions/${session.id}` }
 }
 
+test('structured refusals never stream the model draft and only publish canonical text', { timeout: 20_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const remote = await provider(async (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    for (const part of [' \n', '{', '"outcome":"insufficient",', '"answer":"UNSUPPORTED_RAW_NUMBER 993",', '"evidence":[]}']) {
+      res.write(openAI(part))
+      await delay(3)
+    }
+    res.end(openAI(null, 'stop') + sse('[DONE]'))
+  })
+  t.after(remote.close)
+  const { source, session, sourcePath } = await seed(app.core, remote)
+  const message = 'What salinity did the gauge report?'
+  for (const [url, body, key] of [
+    ['/api/chat/stream', { session_id: session.id, message, mode: 'context', source_ids: [source.id] }, 'message'],
+    [`${sourcePath}/messages/stream`, { message }, 'turn'],
+  ]) {
+    let published
+    for await (const frame of events(response(app.core, 'POST', url, body))) {
+      assert.doesNotMatch(JSON.stringify(frame), /UNSUPPORTED_RAW_NUMBER|993/)
+      assert.notEqual(frame.type, 'error', frame.message)
+      if (frame.type === 'complete') published = frame.result[key]
+    }
+    assert(published)
+    assert.match(published.content ?? published.answer, /依据不足|无法根据/)
+  }
+})
+
 test('notebook chat streams split OpenAI text before any turn is saved', { timeout: 15_000 }, async () => {
   const finish = gate()
   const remote = await provider(async (_req, res) => {
@@ -494,6 +523,47 @@ test('T06-A: retrieval mode sends only whole ranked chunks that fit, and cites o
   assert.deepEqual(sent, Array.from({ length: plan.evidence_count }, (_, index) => index + 1))
   assert.equal(plan.evidence_chunk_ids.length, plan.evidence_count)
   assert.ok(outboundBytes(body) <= 4096 - 1024)
+})
+
+test('T06-A: retrieval skips an oversized match and cites the next match in both chat modes', { timeout: 20000 }, async t => {
+  const { request, book, session, model, app } = await budgetWorkspace(t, { window: 4096, sources: 0 })
+  const oversized = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: 'Oversized record', kind: 'text',
+    content: `LONG_ONLY ${'ZEPHYR '.repeat(30)}${'风'.repeat(1050)}`,
+  })
+  const short = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: 'Short record', kind: 'text', content: 'ZEPHYR is 42.',
+  })
+  const query = 'ZEPHYR'
+  const ranked = await request('POST', '/api/search', { notebook_id: book.id, query, mode: 'text' })
+  assert.deepEqual(ranked.results.map(hit => hit.source_id), [oversized.id, short.id])
+
+  const input = { message: query, source_ids: [oversized.id, short.id] }
+  await assert.rejects(
+    request('POST', '/api/chat', { ...input, session_id: session.id, source_ids: [oversized.id] }),
+    /没有证据能装进当前模型窗口 4096 token/,
+  )
+  assert.equal(model.calls.length, 0)
+
+  const buffered = await request('POST', '/api/chat', { ...input, session_id: session.id })
+  const twin = await request('POST', '/api/sessions', { notebook_id: book.id, title: '流式预算会话' })
+  const { result: streamed } = await until(
+    events(response(app.core, 'POST', '/api/chat/stream', { ...input, session_id: twin.id })),
+    'complete',
+  )
+  assert.equal(model.calls.length, 2)
+  for (const body of model.calls) {
+    const sent = body.messages.at(-1).content
+    assert.match(sent, /^\[1\] SOURCE: Short record\b/m)
+    assert.match(sent, /ZEPHYR is 42\./)
+    assert.doesNotMatch(sent, /LONG_ONLY/)
+    assert.ok(outboundBytes(body) <= 4096 - 1024)
+  }
+  for (const result of [buffered, streamed]) {
+    const citations = result.message.citations
+    assert.deepEqual(citations.map(({ label, source_id }) => [label, source_id]), [[1, short.id]])
+    assert.deepEqual(result.context_plan.evidence_chunk_ids, [citations[0].chunk_id])
+  }
 })
 
 test('T06-A: a 2048 window rejects an over-long question before any outbound call', { timeout: 20000 }, async t => {

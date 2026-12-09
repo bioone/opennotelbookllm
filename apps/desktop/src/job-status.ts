@@ -2,7 +2,7 @@ import type { Job } from './types'
 
 export const isPendingJob = (job: Pick<Job, 'status'>) => job.status === 'queued' || job.status === 'running'
 const names: Record<string, string> = { embed: '语义索引', insight: '资料洞见', refresh: '网页刷新', podcast_speech: '播客合成', notebook_digest: '资料清单', artifact_generate: '作品生成' }
-export const jobName = (job: Job) => names[job.kind] ?? '资料处理'
+export const jobName = (job: Pick<Job, 'kind'>) => names[job.kind] ?? '资料处理'
 const statusOrder: Record<Job['status'], number> = { queued: 0, running: 1, completed: 2, failed: 2, cancelled: 2 }
 const phaseOrder: Record<Job['phase'], number> = { legacy: 0, extract: 0, queued: 1, scheduled: 1, prepare: 2, fetch: 3, provider: 3, publish: 4, done: 5 }
 const activePhase: Record<Job['phase'], string> = {

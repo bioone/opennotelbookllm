@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, History, Loader2, RotateCcw, Upload } from 'lucide-react'
 import { request, errorMessage } from './api'
+import { ArtifactSchedule, artifactNames as kindLabel, artifactRequest } from './ArtifactSchedule'
 import type { ArtifactDetail, ArtifactKind, ArtifactSectionView, Provider } from './types'
 
-const kindLabel: Record<ArtifactKind, string> = { report: '研究报告', study_guide: '学习指南', faq: '常见问题' }
 const originLabel: Record<string, string> = {
   generated: '模型生成', manual_edit: '人工修订', restored: '恢复自旧版本', imported_markdown: 'Markdown 导入',
 }
@@ -11,10 +11,13 @@ const statusLabel: Record<string, string> = {
   supported: '有证据支持', needs_review: '待核实', manual_edited: '人工修订',
 }
 
-export function ArtifactEditor({ notebookId, providers, initialArtifactId, onClose, onChanged }: {
+export function ArtifactEditor({ notebookId, providers, initialArtifactId, initialRevisionId, onOpenedRevision, onOpenTaskCenter, onClose, onChanged }: {
   notebookId: string
   providers: Provider[]
   initialArtifactId?: string
+  initialRevisionId?: string
+  onOpenedRevision?: (artifactId: string, revisionId: string) => void
+  onOpenTaskCenter?: (jobId: string) => void
   onClose: () => void
   onChanged: () => void
 }) {
@@ -29,22 +32,34 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, onClo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [readAttempt, setReadAttempt] = useState(0)
+  const latestRead = useRef(0)
+  const opened = useRef(onOpenedRevision)
+  useEffect(() => { opened.current = onOpenedRevision }, [onOpenedRevision])
+  useEffect(() => () => { latestRead.current++ }, [])
 
-  async function openArtifact(id: string, revisionId?: string) {
+  const openArtifact = useCallback(async (id: string, revisionId?: string) => {
+    const ticket = ++latestRead.current
     const path = revisionId
       ? `/api/artifacts/${id}/revisions/${revisionId}`
       : `/api/artifacts/${id}`
-    const data = await request<ArtifactDetail>('GET', path)
-    setDetail(data)
-    return data
-  }
+    try {
+      const data = await request<ArtifactDetail & { revision: { artifact_id?: string } }>('GET', path)
+      if (ticket !== latestRead.current) return
+      if (data.artifact.id !== id || data.artifact.notebook_id !== notebookId || !data.revision.id ||
+          (data.revision.artifact_id != null && data.revision.artifact_id !== id) ||
+          data.revision.id !== (revisionId ?? data.artifact.current_revision_id)) throw new Error('作品或修订与所选记录不符，请重新读取。')
+      setDetail(data); setEditing(null)
+      opened.current?.(id, data.revision.id)
+    } catch (cause) {
+      if (ticket === latestRead.current) setError(errorMessage(cause))
+    }
+  }, [notebookId])
 
   async function generate() {
     setBusy(true); setError(''); setNotice('')
     try {
-      const created = await request<ArtifactDetail>('POST', `/api/notebooks/${notebookId}/artifacts`, {
-        kind, provider_id: providerId || undefined,
-      })
+      const created = await request<ArtifactDetail>('POST', `/api/notebooks/${notebookId}/artifacts`, artifactRequest(kind, providerId))
       setDetail(created)
       setNotice(`已生成第 ${created.revision.revision_number} 版，共 ${created.sections.length} 节。`)
       onChanged()
@@ -60,6 +75,7 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, onClo
 
   async function saveEdit(sectionId: string) {
     if (!detail) return
+    latestRead.current++
     setBusy(true); setError(''); setNotice('')
     try {
       const updated = await request<ArtifactDetail>(
@@ -85,6 +101,7 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, onClo
 
   async function restore(revisionId: string) {
     if (!detail) return
+    latestRead.current++
     setBusy(true); setError(''); setNotice('')
     try {
       const updated = await request<ArtifactDetail>('POST', `/api/artifacts/${detail.artifact.id}/restore`, {
@@ -128,14 +145,14 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, onClo
   const isCurrent = detail ? detail.revision.id === detail.artifact.current_revision_id : true
 
   useEffect(() => {
-    if (!initialArtifactId) return
+    setDetail(null); setEditing(null); setError(''); setNotice('')
+    if (!initialArtifactId) { setBusy(false); return }
     let cancelled = false
     setBusy(true)
-    void openArtifact(initialArtifactId)
-      .catch(e => { if (!cancelled) setError(errorMessage(e)) })
+    void openArtifact(initialArtifactId, initialRevisionId)
       .finally(() => { if (!cancelled) setBusy(false) })
-    return () => { cancelled = true }
-  }, [initialArtifactId])
+    return () => { cancelled = true; latestRead.current++ }
+  }, [initialArtifactId, initialRevisionId, openArtifact, readAttempt])
 
   return <div className="artifact-editor">
     {!detail && !initialArtifactId && <div className="artifact-create">
@@ -151,6 +168,8 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, onClo
         <button className="button primary" disabled={busy || !providerId} onClick={() => void generate()}>{busy ? <Loader2 size={14} className="spin" /> : null}生成{kindLabel[kind]}</button>
         <button className="button secondary" disabled={busy} onClick={() => setShowImport(v => !v)}><Upload size={13} />导入 Markdown</button>
       </div>
+      <ArtifactSchedule key={notebookId} notebookId={notebookId} kind={kind} providerId={providerId} disabled={busy}
+        onPending={setBusy} onChanged={onChanged} onOpenTaskCenter={onOpenTaskCenter} />
       {showImport && <div className="artifact-import">
         <textarea aria-label="导入的 Markdown" value={importText} onChange={e => setImportText(e.target.value)} rows={8} placeholder={'# 标题\n\n## 第一节\n\n正文 [1]。\n\n---\n来源：\n- [1] 资料标题，第 1 页'} />
         <button className="button secondary" disabled={busy || !importText.trim()} onClick={() => void importMarkdown()}>导入为作品</button>
@@ -158,6 +177,9 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, onClo
     </div>}
 
     {error && <p className="task-center-error" role="alert"><AlertTriangle size={13} />{error}</p>}
+    {initialArtifactId && !detail && busy && <p role="status">正在读取所选作品版本…</p>}
+    {initialArtifactId && !detail && error && <button type="button" className="text-button" disabled={busy}
+      onClick={() => setReadAttempt(value => value + 1)}>重新读取此版本</button>}
     {notice && <p className="artifact-notice" role="status"><CheckCircle2 size={13} />{notice}</p>}
 
     {detail && <>
@@ -203,7 +225,8 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, onClo
           <h4><History size={13} />版本历史</h4>
           <ul>
             {detail.revisions.map(rev => <li key={rev.id}>
-              <button className={rev.id === detail.revision.id ? 'active' : ''} onClick={() => void openArtifact(detail.artifact.id, rev.id)}>
+              <button disabled={busy} className={rev.id === detail.revision.id ? 'active' : ''}
+                aria-current={rev.id === detail.revision.id ? 'true' : undefined} onClick={() => { setError(''); void openArtifact(detail.artifact.id, rev.id) }}>
                 第 {rev.revision_number} 版<small>{originLabel[rev.origin] ?? rev.origin}</small>
               </button>
             </li>)}

@@ -9,7 +9,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright'
-import { root, binary, startCore } from './fixtures.mjs'
+import { root, binary, startCore, electronEnv } from './fixtures.mjs'
 
 const require = createRequire(import.meta.url)
 const exec = promisify(execFile)
@@ -23,7 +23,7 @@ async function launch() {
   const args = [path.join(root, 'tests/electron-harness.cjs')]
   if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
   if (process.getuid?.() === 0) args.unshift('--no-sandbox')
-  const env = { ...process.env, ON_DATA_DIR: dataDir, ON_CORE_BIN: binary }
+  const env = electronEnv({ ON_DATA_DIR: dataDir, ON_CORE_BIN: binary })
   delete env.ON_DEV_URL
   app = await electron.launch({ executablePath: require('electron'), args, env, timeout: 30_000 })
   const page = await app.firstWindow({ timeout: 30_000 })
@@ -94,6 +94,21 @@ try {
     ['open/briefing.odp', '[Slide 1]\nOrchard slide\n\n[Slide 2]\n结果幻灯片\nApples\t5'],
     ['open/chapters.epub', 'Orchard first chapter\n\n最后一章：仓库'],
   ]) cases.push({ name: path.basename(relative), bytes: await readFile(path.join(fixtureRoot, relative)), text })
+  const csv = 'Code,Measurement,Missing\r\n005,42 mM,'
+  const tsv = '物料\t数量\r\n蔗糖\t007'
+  cases.push({
+    name: '现场读数.CSV', bytes: Buffer.from(`\uFEFF${csv}`), text: `[CSV]\n${csv}`,
+    sheet: 'CSV',
+    cells: [
+      { sheet: 'CSV', coordinate: 'A2', raw: '005', unit: null, missing: false },
+      { sheet: 'CSV', coordinate: 'B2', raw: '42 mM', unit: 'mM', missing: false },
+      { sheet: 'CSV', coordinate: 'C2', raw: '', unit: null, missing: true },
+    ],
+  }, {
+    name: '测量.tsv', bytes: Buffer.from(`\uFEFF${tsv}`, 'utf16le'), text: `[TSV]\n${tsv}`,
+    sheet: 'TSV',
+    cells: [{ sheet: 'TSV', coordinate: 'B2', raw: '007', unit: null, missing: false }],
+  })
   const failures = [
     { name: 'empty-paper.docx', bytes: await readFile(path.join(fixtureRoot, 'office/empty-paper.docx')), reason: /没有可提取的正文/ },
     { name: 'empty.htm', bytes: await readFile(path.join(fixtureRoot, 'open/empty.htm')), reason: /没有可提取的正文/ },
@@ -133,6 +148,11 @@ try {
       const detail = await request(page, 'GET', `/api/sources/${source.id}`)
       assert.equal(detail.content, file.text)
       assert(detail.chunks.length > 0 && detail.chunks.every(chunk => chunk.page === null))
+      if (file.cells) {
+        assert.deepEqual(source.table_sheets, [file.sheet])
+        const { cells } = await request(page, 'GET', `/api/sources/${source.id}/cells`)
+        for (const cell of file.cells) assert.deepEqual(cells.find(item => item.coordinate === cell.coordinate), cell)
+      }
       assert.deepEqual(await readFile(path.join(assetDir, `${source.id}${path.extname(file.name).toLowerCase()}`)), file.bytes)
     }
     assert.equal((await readdir(assetDir)).length, cases.length)

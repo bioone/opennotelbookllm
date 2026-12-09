@@ -21,7 +21,8 @@ const phases: Record<string, string> = {
 
 export function LivePreview({ turn }: { turn: Preview }) {
   return <><p className="form-hint" role="status">{phases[turn.phase] ?? '正在准备问答…'}</p>
-    {turn.text && <p className="live-answer" aria-label="尚未保存的回答">{turn.text}</p>}</>
+    {turn.text && <><small className="form-hint">生成预览 · 引用待核验</small>
+      <p className="live-answer" aria-label="尚未保存的回答">{turn.text}</p></>}</>
 }
 
 export function useLiveTurn(scope: string | null) {

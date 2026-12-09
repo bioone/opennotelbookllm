@@ -98,6 +98,30 @@ test('T24-A fails with a nonzero exit code when the bundled notice file is delet
   })
 })
 
+test('T24-A fails when the package carries an encoder the app is supposed to leave on the machine', async () => {
+  await withFixture(async (area, fixture) => {
+    // T15 shells out to the machine's ffmpeg and bundles none; that is what keeps
+    // the codec licence out of the distributable, so a package containing one
+    // must not be able to pass this check.
+    const smuggled = path.join(area, 'resources', 'core', 'ffmpeg.exe')
+    await mkdir(path.dirname(smuggled), { recursive: true })
+    await writeFile(smuggled, Buffer.from('not really an encoder'))
+
+    const refused = runChecker('--package-dir', area)
+    assert.equal(refused.status, 1, refused.output)
+    assert.match(refused.output, /FAIL no-bundled-encoder: .*resources\/core\/ffmpeg\.exe/)
+    assert.match(refused.output, /^result: failed$/m)
+
+    // And the same directory without the encoder passes, so the failure above is
+    // caused by the file and not by the fixture.
+    await rm(smuggled)
+    const accepted = runChecker('--package-dir', area)
+    assert.equal(accepted.status, 0, accepted.output)
+    assert.match(accepted.output, /^PASS no-bundled-encoder: /m)
+    assert.ok(existsSync(fixture.notice))
+  })
+})
+
 test('T24-A fails when the bundled notice bytes no longer match the shipped source file', async () => {
   await withFixture(async (area, fixture) => {
     const original = await readFile(fixture.notice)

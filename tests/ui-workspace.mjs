@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
-import { binary, mockProvider, root, startCore, waitForJob } from './fixtures.mjs'
+import { binary, mockProvider, root, startCore, waitForJob, electronEnv } from './fixtures.mjs'
 import { scanFixtures } from './ocr-fixture.mjs'
 
 const require = createRequire(import.meta.url)
@@ -28,16 +28,21 @@ const provider = await mockProvider({
 let app
 try {
   const seed = await startCore(dataDir)
-  let notebook, podcast
+  let notebook, podcastAudio, podcastFile
   try {
     const request = seed.core.request.bind(seed.core)
     await request('POST', '/api/providers', { name: '工作区测试模型', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture', embedding_model: 'fixture-embedding', is_default: true })
     notebook = await request('POST', '/api/notebooks', { name: '工作区快照' })
-    podcast = await request('POST', `/api/notebooks/${notebook.id}/podcasts`, { title: '已生成播客', briefing: '播客简报', speaker_ids: ['speaker-host'] })
+    const podcast = await request('POST', `/api/notebooks/${notebook.id}/podcasts`, { title: '已生成播客', briefing: '播客简报', speaker_ids: ['speaker-host'] })
     const speech = await request('POST', `/api/notebooks/${notebook.id}/podcasts/${podcast.id}/speak`, {})
     assert.equal((await waitForJob(request, speech)).status, 'completed')
     const voice = await request('POST', `/api/notebooks/${notebook.id}/podcasts/${podcast.id}/voice`, {})
     assert.equal((await waitForJob(request, voice)).status, 'completed')
+    const [voiced] = await request('GET', `/api/notebooks/${notebook.id}/podcasts`)
+    assert.equal(voiced.audio_format, 'wav')
+    podcastFile = path.join(dataDir, 'assets', 'podcasts', `${voiced.timeline_id}.wav`)
+    podcastAudio = await readFile(podcastFile)
+    assert.equal(podcastAudio.toString('ascii', 8, 12), 'WAVE')
   } finally { await seed.cleanup() }
   await writeFile(invalidArchive, 'invalid archive')
   const inputPdf = path.join(area, 'PDF 原件.pdf')
@@ -49,7 +54,7 @@ try {
   if (process.getuid?.() === 0) args.unshift('--no-sandbox')
   app = await electron.launch({
     executablePath: require('electron'), args,
-    env: { ...process.env, ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: binary },
+    env: electronEnv({ ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: binary }),
     timeout: 30_000,
   })
   let page = await app.firstWindow()
@@ -120,7 +125,7 @@ try {
   assert.equal(await page.evaluate(() => window.notebook.request('GET', '/api/notebooks').then(items => items.length)), 1)
   assert.deepEqual(await readFile(changedOffice), office)
   assert.deepEqual(await readFile(path.join(dataDir, 'assets', `${pdfSource.id}.pdf`)), pdf)
-  assert.deepEqual(await readFile(path.join(dataDir, 'assets', 'podcasts', `${podcast.id}.mp3`)), mp3)
+  assert.deepEqual(await readFile(podcastFile), podcastAudio)
   const preserve = await app.evaluate(() => globalThis.restoreResult.split('\n').at(-1))
   assert.equal(await readFile(path.join(preserve, 'assets', `${officeSource.id}.docx`), 'utf8'), 'modified after backup')
   console.log('PASS workspace backup and replacement restore preserve PDF, Office and playable podcast bytes')

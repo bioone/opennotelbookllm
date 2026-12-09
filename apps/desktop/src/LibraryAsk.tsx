@@ -26,7 +26,13 @@ type Details = {
   answers: { term: string; blocks: Block[] }[]
   evidence: Evidence[]
 }
-type Result = Details & { outcome: 'answered' | 'no_evidence'; blocks: Block[]; citations: Evidence[] }
+type Outcome = 'answered' | 'partial_evidence' | 'conflicting_evidence' | 'no_evidence'
+type Scope = { kind: 'library' | 'notebooks'; notebooks: { id: string; name: string }[] }
+type Result = Details & {
+  outcome: Outcome; blocks: Block[]; citations: Evidence[]; scope?: Scope; refusal?: string
+  gaps?: { kind: 'unsupported' | 'excluded'; text: string }[]
+  conflicts?: { condition: string; positions: [Block, Block] }[]
+}
 type Receipt = {
   id: string; status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed'; phase: string
   progress: { done: number; total: number }; request: Research; details?: Details; result: Result | null; error: string | null
@@ -35,6 +41,15 @@ type Targets = { onOpenNote: (target: SearchNoteTarget) => void; onOpenSource: (
 
 const newQuestion = (): Research => ({ question: '', notebook_ids: [] })
 const labels = { source: '资料', note: '笔记', insight: '洞见' } as const
+const verdicts: Record<Outcome, string> = {
+  answered: '已引用证据', partial_evidence: '部分有据', conflicting_evidence: '资料有分歧', no_evidence: '依据不足',
+}
+
+function scopeName(scope: Scope | undefined, requestedIds: string[], books: Notebook[]) {
+  if (scope?.kind === 'library' || (!scope && !requestedIds.length)) return '全库（含未关联资料）'
+  if (scope?.notebooks.length) return scope.notebooks.map(book => book.name || book.id).join('、')
+  return requestedIds.map(id => books.find(book => book.id === id)?.name ?? id).join('、')
+}
 
 export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, onOpenSource }: Targets & {
   notebooks: Notebook[]; providers: Provider[]; action: ReactNode; onSaved: () => void
@@ -96,12 +111,12 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
     } catch (error) { setError(errorMessage(error)) }
     finally { setStopping(false) }
   }
-  const result = receipt?.result
-  const details = result ?? receipt?.details
+  const result = receipt?.status === 'completed' ? receipt.result : null
+  const details = running ? receipt?.details : result
   const targets = { onOpenNote, onOpenSource }
   return <section className="source-library library-search library-ask" aria-labelledby="library-ask-heading">
     <header className="library-header"><div><p className="eyebrow">我的研究空间</p><h1 id="library-ask-heading">全库 Ask</h1>
-      <p>先规划检索，再逐项查证，最后汇总。仅使用当前向量模型已索引的资料、洞见和笔记。</p></div>{action}</header>
+      <p>从选定范围的资料、洞见与笔记中查找证据，逐项核对后汇总。</p></div>{action}</header>
     <form className="ask-form" onSubmit={submit}>
       <label className="ask-question">研究问题<textarea value={form.question} maxLength={4000} disabled={busy} placeholder="你想从资料中查证什么？"
         onChange={event => setForm({ ...form, question: event.target.value })}
@@ -137,12 +152,14 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
       {observationError && <p role="status">{observationError}</p>}
       {receipt && <article className="ask-receipt" aria-label="最近一次研究">
         <h2>{receipt.request.question}</h2>
+        <p className="ask-scope"><strong>本次研究范围</strong> {scopeName(result?.scope, receipt.request.notebook_ids, notebooks)}</p>
         {running && <p role="status">{phases[receipt.phase] ?? '正在研究'}{receipt.progress.total > 0 && ` · ${receipt.progress.done}/${receipt.progress.total} 项`}</p>}
         {running && <button type="button" className="button secondary" disabled={stopping} onClick={() => void stop()}>{stopping ? '正在停止研究…' : '停止研究'}</button>}
         {receipt.status === 'failed' && <p className="error-box" role="alert">{receipt.error} 未保存结果；可修改问题或模型后再次开始。</p>}
         {receipt.status === 'failed' && <EgressBlockedNotice error={receipt.error} />}
         {receipt.status === 'cancelled' && <p role="status">研究已取消，未保存结果。</p>}
-        {details && <div className="ask-details">
+        {details && <section className="ask-details" aria-label={running ? '研究实时预览' : '已保存的研究过程'}>
+          {running && <p className="ask-preview-status">实时预览 · 研究完成后可查看并保存最终结果。</p>}
           <h3>检索计划</h3><p>{details.strategy.reasoning}</p>
           <ol>{details.strategy.searches.map(item => <li key={item.term}><strong>{item.term}</strong><p>{item.instructions}</p></li>)}</ol>
           {details.answers.length > 0 && <details open><summary>逐项回答（{details.answers.length}）</summary>
@@ -150,12 +167,26 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
               {item.blocks.length ? <Blocks blocks={item.blocks} evidence={details.evidence} {...targets} /> : <p>{item.term}：没有找到支持回答的证据。</p>}
             </div>)}
           </details>}
-        </div>}
-        {result?.outcome === 'no_evidence' && <p role="status">选定范围内没有足够证据，未生成汇总。可尝试调整范围、重建索引或改写问题。</p>}
-        {result?.outcome === 'answered' && <div className="ask-details">
-          <h3>最终回答</h3><Blocks blocks={result.blocks} evidence={result.citations} {...targets} />
-          <SaveAnswer key={receipt.id} id={receipt.id} notebooks={notebooks} onSaved={onSaved} onOpenNote={onOpenNote} />
-        </div>}
+        </section>}
+        {result && Object.hasOwn(verdicts, result.outcome) && <section className="ask-details ask-final" aria-label="已完成研究结果">
+          <h3>最终回答</h3><p className="ask-verdict" data-outcome={result.outcome}>{verdicts[result.outcome]}</p>
+          {result.outcome === 'partial_evidence' && <h4>已有依据的结论</h4>}
+          {result.outcome === 'conflicting_evidence' && <p className="ask-explanation">模型标出了相同条件下不同的结论。可分别展开引文，核对各自的出处。</p>}
+          {result.outcome === 'no_evidence'
+            ? <p className="ask-refusal">{result.refusal || '该次研究未记录可支持回答的证据。'}</p>
+            : <Blocks blocks={result.blocks} evidence={result.citations} {...targets} />}
+          {!!result.gaps?.length && <section className="ask-gaps" aria-label="证据缺口"><h4>证据缺口</h4>
+            <ul>{result.gaps.map((gap, i) => <li key={i}><strong>{gap.kind === 'excluded' ? '范围之外' : '资料不足'}</strong> {gap.text}</li>)}</ul>
+          </section>}
+          {!!result.conflicts?.length && <section className="ask-conflicts" aria-label="冲突证据"><h4>冲突证据</h4>
+            {result.conflicts.map((conflict, i) => <div key={i}>
+              <p><strong>比较条件</strong> {conflict.condition}</p>
+              <Blocks blocks={conflict.positions} evidence={result.citations} {...targets} />
+            </div>)}
+          </section>}
+          <SaveAnswer key={receipt.id} id={receipt.id} notebooks={notebooks} refusal={result.outcome === 'no_evidence'}
+            onSaved={onSaved} onOpenNote={onOpenNote} />
+        </section>}
       </article>}
     </div>
   </section>
@@ -188,7 +219,7 @@ function Blocks({ blocks, evidence, onOpenNote, onOpenSource }: Targets & { bloc
   </div>)}</>
 }
 
-function SaveAnswer({ id, notebooks, onSaved, onOpenNote }: { id: string; notebooks: Notebook[]; onSaved: () => void; onOpenNote: Targets['onOpenNote'] }) {
+function SaveAnswer({ id, notebooks, refusal, onSaved, onOpenNote }: { id: string; notebooks: Notebook[]; refusal: boolean; onSaved: () => void; onOpenNote: Targets['onOpenNote'] }) {
   const [ids, select] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<Note[]>([])
@@ -201,7 +232,7 @@ function SaveAnswer({ id, notebooks, onSaved, onOpenNote }: { id: string; notebo
     finally { setBusy(false) }
   }
   return <fieldset className="library-search-scope ask-save" disabled={busy}><legend>保存到笔记本</legend>
-    <p className="form-hint">将最终回答和证据快照保存为可编辑笔记。不会改变任何资料的关联。</p>
+    <p className="form-hint">{refusal ? '将这次研究的依据不足说明保存为笔记。' : '将最终回答和引用快照保存为可编辑笔记。'}</p>
     <BookChoices notebooks={notebooks} ids={ids} onChange={select} />
     <button type="button" className="button primary" disabled={!ids.length} onClick={() => void save()}>保存结果</button>
     {error && <p className="error-box" role="alert">{error}</p>}

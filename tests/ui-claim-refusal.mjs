@@ -1,7 +1,7 @@
 // T08, desktop side. Two things the reader has to get right:
 //   1. an answer with nothing behind it is marked as such, and the two zero
 //      citation states are drawn differently;
-//   2. opening a citation from a saved note lands on the exact place in the
+//   2. opening a citation from the chat or a saved note lands on the exact place in the
 //      page — the reader asks the anchor endpoint for the phrase and occurrence
 //      the server resolved, and draws that box.
 import assert from 'node:assert/strict'
@@ -13,7 +13,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { _electron as electron } from 'playwright'
-import { root, binary, startCore, mockProvider } from './fixtures.mjs'
+import { root, binary, startCore, mockProvider, electronEnv } from './fixtures.mjs'
 
 const require = createRequire(import.meta.url)
 const exec = promisify(execFile)
@@ -33,7 +33,7 @@ async function launch() {
   const args = [path.join(root, 'tests/electron-harness.cjs')]
   if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
   if (process.getuid?.() === 0) args.unshift('--no-sandbox')
-  const env = { ...process.env, ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: binary }
+  const env = electronEnv({ ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: binary })
   delete env.ON_DEV_URL
   app = await electron.launch({ executablePath: require('electron'), args, env, timeout: 30_000 })
   const page = await app.firstWindow({ timeout: 30_000 })
@@ -101,6 +101,28 @@ async function ask(page, question, marker) {
   await region.getByRole('button', { name: '发送问题', exact: true }).click()
   await page.getByText(marker).first().waitFor({ timeout: 20_000 })
   await page.waitForFunction(() => !document.querySelector('.composer textarea')?.disabled, null, { timeout: 20_000 })
+}
+
+async function assertSignalAnchor(reader, expected, otherOccurrence) {
+  const canvas = reader.locator('.pdf-page-canvas')
+  const highlight = reader.getByTestId('pdf-anchor')
+  await highlight.waitFor({ timeout: 20_000 })
+  assert.equal(await reader.getByLabel('跳转页码').inputValue(), '1')
+  assert.equal(await reader.getByLabel('页内定位短语').inputValue(), 'signal')
+  assert.equal(await reader.getByLabel('第几次出现').inputValue(), '0')
+  const [pageBox, drawnBox] = await Promise.all([canvas.boundingBox(), highlight.boundingBox()])
+  const actual = {
+    x: (drawnBox.x - pageBox.x) / pageBox.width,
+    y: (drawnBox.y - pageBox.y) / pageBox.height,
+    width: drawnBox.width / pageBox.width,
+    height: drawnBox.height / pageBox.height,
+  }
+  for (const dimension of Object.keys(actual)) {
+    assert.ok(Math.abs(actual[dimension] - expected[dimension]) < 0.02,
+      `highlight ${dimension}: ${actual[dimension]} vs ${expected[dimension]}`)
+  }
+  assert.ok(Math.abs(actual.x - otherOccurrence.x) > 0.02, 'the box must exclude the other occurrence of the same word')
+  return actual
 }
 
 async function main() {
@@ -177,9 +199,32 @@ async function main() {
     assert.ok(last.content.includes('依据不足'), last.content)
     assert.deepEqual(last.citations, [])
 
-    // 3. A cited answer, saved as a note, then opened from that note. The reader
-    //    has to land on the phrase and occurrence the server resolved.
+    // Open the inline citation while the answer exists only in this chat.
     await ask(page, 'signal 出现在哪里？', '同一基准点')
+    const anchor = await request(page, 'GET', `/api/sources/${source.id}/anchors?page=1&phrase=signal&occurrence=0`)
+    const second = await request(page, 'GET', `/api/sources/${source.id}/anchors?page=1&phrase=signal&occurrence=1`)
+    const article = region.locator('article.message.assistant').filter({ hasText: '同一基准点' })
+    const messageId = await article.getAttribute('data-message-id')
+    assert.ok(messageId)
+    const composer = region.getByRole('textbox', { name: '向资料提问' })
+    const draft = '第二处标记是否指向同一测点？'
+    await composer.fill(draft)
+    const inlineCitation = article.getByRole('button', { name: /^查看引用 1：/ })
+    await inlineCitation.click()
+    const directReader = page.getByRole('dialog').last()
+    const measured = await assertSignalAnchor(directReader, anchor, second)
+    await directReader.getByRole('button', { name: '返回原消息', exact: true }).click()
+    await directReader.waitFor({ state: 'detached' })
+    assert.equal(await article.getAttribute('data-message-id'), messageId)
+    assert.ok(await inlineCitation.evaluate(element => {
+      const button = element.getBoundingClientRect()
+      const thread = element.closest('.chat-thread').getBoundingClientRect()
+      return button.top >= thread.top && button.bottom <= thread.bottom
+    }), 'the originating citation must be back in the conversation viewport')
+    assert.equal(await composer.inputValue(), draft)
+    assert.ok(await composer.evaluate(element => element === document.activeElement), 'returning restores the draft caret')
+
+    // Independently open the saved-note copy through its own resolver after reload.
     const resolved = await page.evaluate(async bookId => {
       const workspace = await window.notebook.request('GET', `/api/notebooks/${bookId}/workspace`)
       const session = await window.notebook.request('GET', `/api/sessions/${workspace.sessions[0].id}`)
@@ -206,39 +251,13 @@ async function main() {
     await note.waitFor({ timeout: 20_000 })
     assert.match(await note.innerText(), /signal/, 'the reader must name the phrase the server located')
     await inspector.getByRole('button', { name: /去当前段落|打开已核实原件/ }).click()
-    // A citation the server could pin opens straight on the page, not on the
-    // chunk list, because that is what the button promised.
     const reader = page.getByRole('dialog').last()
-    try {
-      await reader.locator('.pdf-page-canvas').waitFor({ timeout: 20_000 })
-    } catch (error) {
-      console.log('READER_DIALOG', await reader.innerText({ timeout: 2_000 }).catch(() => '(unavailable)'))
-      throw error
-    }
-    // The reader asked the anchor endpoint for that phrase and occurrence.
-    assert.equal(await reader.getByLabel('页内定位短语').inputValue(), 'signal')
-    assert.equal(await reader.getByLabel('第几次出现').inputValue(), '0')
-    const box = reader.getByTestId('pdf-anchor')
-    await box.waitFor({ timeout: 20_000 })
-    const measured = await (async () => {
-      const pageBox = await reader.locator('.pdf-page-canvas').boundingBox()
-      const anchorBox = await box.boundingBox()
-      return { ratioX: (anchorBox.x - pageBox.x) / pageBox.width, ratioY: (anchorBox.y - pageBox.y) / pageBox.height }
-    })()
-    // Independent check: the drawn box is where the server says that phrase is,
-    // not wherever the client felt like drawing it.
-    const anchor = await request(page, 'GET', `/api/sources/${source.id}/anchors?page=1&phrase=signal&occurrence=0`)
-    assert.ok(Math.abs(measured.ratioX - anchor.x) < 0.02, `box x: ${measured.ratioX} vs ${anchor.x}`)
-    assert.ok(Math.abs(measured.ratioY - anchor.y) < 0.02, `box y: ${measured.ratioY} vs ${anchor.y}`)
-    // And the second occurrence of the same word is somewhere else: the box is
-    // not just the first match on the page.
-    const second = await request(page, 'GET', `/api/sources/${source.id}/anchors?page=1&phrase=signal&occurrence=1`)
-    assert.ok(Math.abs(measured.ratioX - second.x) > 0.02, `the box did not move to the resolved occurrence: ${measured.ratioX} vs ${second.x}`)
+    await assertSignalAnchor(reader, anchor, second)
     await reader.getByRole('button', { name: '关闭窗口', exact: true }).click()
     await reader.waitFor({ state: 'detached' })
 
     assert.deepEqual(errors, [], 'the application must render without runtime errors')
-    console.log(`PASS T08 the reader marks an uncited answer, marks the system's own refusal differently, and lands the citation box on ${measured.ratioX.toFixed(3)}/${measured.ratioY.toFixed(3)} (server ${anchor.x.toFixed(3)}/${anchor.y.toFixed(3)})`)
+    console.log(`PASS T08/G29 distinguishes uncited answers from refusals, opens the same PDF box from chat and saved notes at ${measured.x.toFixed(3)}/${measured.y.toFixed(3)}, and restores the original answer and draft`)
   } finally {
     await close().catch(() => app?.close().catch(() => {}))
     await mock?.close()

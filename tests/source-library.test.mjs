@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { mockProvider, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, removeV15MediaKind, removeV16PageGeometry, removeV17JobSteps, removeV18Artifacts, removeV19Research, removeV20SourceCells, removeV21PodcastLines, removeV22Slides, removeV23Videos, removeV24Learning, removeV25Playback, startCore } from './fixtures.mjs'
+import { mockProvider, removeV39Chapters, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, removeV15MediaKind, removeV16PageGeometry, removeV17JobSteps, removeV18Artifacts, removeV19Research, removeV20SourceCells, removeV21PodcastLines, removeV22Slides, removeV23Videos, removeV24Learning, removeV25Playback, startCore } from './fixtures.mjs'
 
 const endpoint = (source) => `/api/sources/${source.id}`
 const workspace = (book) => `/api/notebooks/${book.id}/workspace`
@@ -146,7 +146,7 @@ test('global deletion preserves historical evidence and removes only owned local
   assert.equal(saved.content, 'Distinct historical research evidence.')
   assert.equal(saved.source_title, 'Original title')
   const backup = await request('GET', `/api/notebooks/${b.id}/export`)
-  assert.equal(backup.version, 6)
+  assert.equal(backup.version, 17)
   assert(!backup.sources.some(item => item.source.id === source.id))
   const restored = await request('POST', '/api/import', { bundle: backup })
   const imported = (await request('GET', workspace(restored))).sessions[0]
@@ -236,7 +236,7 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
   // Reconstruct the exact v6 table shape with SQLite's DDL, not a mocked migration call.
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.exec(`BEGIN; ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} ${removeV15MediaKind} ${removeV16PageGeometry} ${removeV17JobSteps} ${removeV18Artifacts} ${removeV19Research} ${removeV20SourceCells} ${removeV21PodcastLines} ${removeV25Playback} ${removeV24Learning} ${removeV23Videos} ${removeV22Slides} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
+    db.exec(`BEGIN; ${removeV39Chapters} ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} ${removeV15MediaKind} ${removeV16PageGeometry} ${removeV17JobSteps} ${removeV18Artifacts} ${removeV19Research} ${removeV20SourceCells} ${removeV21PodcastLines} ${removeV25Playback} ${removeV24Learning} ${removeV23Videos} ${removeV22Slides} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
       DROP INDEX idx_notebook_sources_reverse; ALTER TABLE sources DROP COLUMN updated_at;
       ALTER TABLE sources DROP COLUMN topics; ALTER TABLE sources DROP COLUMN evidence_revision;
       DROP TABLE source_imports; DROP TABLE source_import_settings;
@@ -245,11 +245,17 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
   } finally { db.close() }
   const opened = await startCore(app.dataDir)
   try {
-    assert.deepEqual(await opened.core.request('GET', endpoint(source)), before)
+    const after = await opened.core.request('GET', endpoint(source))
+    // A v6 workspace kept no parse records, so its upgraded source names no current
+    // parse. Everything it did keep has to come back unchanged.
+    const { version_id: beforeParse, ...beforeSource } = before.source
+    const { version_id: afterParse, ...afterSource } = after.source
+    assert.equal(afterParse, null)
+    assert.deepEqual({ ...after, source: afterSource }, { ...before, source: beforeSource })
     assert.equal(await readFile(file, 'utf8'), before.content)
   } finally { await opened.cleanup() }
   const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
-  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 26) }
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 40) }
   finally { check.close() }
 })
 

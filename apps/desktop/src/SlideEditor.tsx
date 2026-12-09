@@ -3,12 +3,12 @@ import { errorMessage, request } from './api'
 import type { Source } from './types'
 
 type SlideObject = { id: string; kind: string; text: string; value: string | null; citation: string | null }
-type Deck = { id: string; title: string; pages: { id: string; position: number; objects: SlideObject[] }[] }
+type Deck = { id: string; source_id: string; title: string; pages: { id: string; position: number; objects: SlideObject[] }[] }
 type Line = { narration: string; subtitle: string }
 type NarratedVideo = { id: string; final_sha256: string; scenes: { position: number; narration: string; subtitle: string; segment_sha256: string; built_at: string; rebuilt: boolean }[] }
 const kindLabel: Record<string, string> = { title: '标题', chart: '数值', unit: '单位', citation: '引文', note: '备注' }
 
-export function SlideEditor({ sources, notebookId }: { sources: Source[]; notebookId: string }) {
+export function SlideEditor({ sources, notebookId, onCreateShort }: { sources: Source[]; notebookId: string; onCreateShort?: (deck: Deck) => void }) {
   const [sourceId, setSourceId] = useState(sources[0]?.id ?? '')
   const [deck, setDeck] = useState<Deck | null>(null)
   const [unit, setUnit] = useState('')
@@ -78,6 +78,7 @@ export function SlideEditor({ sources, notebookId }: { sources: Source[]; notebo
       <button className="button primary" type="button" disabled={busy || !sourceId} onClick={() => void generate()}>生成幻灯片</button>
       {deck && <button className="button secondary" type="button" disabled={busy} onClick={() => void download()}>导出 PPTX</button>}
       {deck && <button className="button secondary" type="button" disabled={busy} onClick={() => void renderVideo()}>生成叙述视频</button>}
+      {deck && onCreateShort && <button className="button secondary" type="button" disabled={busy} onClick={() => onCreateShort(deck)}>从幻灯片制作短视频</button>}
     </div>
     {error && <p className="task-center-error" role="alert">{error}</p>}
     {deck && deck.pages.map(page => <section key={page.id}>

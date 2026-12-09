@@ -1,0 +1,12 @@
+.infographic-create { display: grid; gap: 13px; min-width: 0; }
+.infographic-create-settings, .infographic-look { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.infographic-create > label, .infographic-create-settings > label, .infographic-look > label {
+  display: grid; gap: 5px; min-width: 0; color: var(--ink); font-size: 12px;
+}
+.infographic-create > label :is(input,textarea,select), .infographic-create-settings :is(input,select), .infographic-look select {
+  width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit;
+}
+.infographic-create textarea { resize: vertical; }
+.infographic-create footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.infographic-create footer > span { color: var(--muted); font-size: 12px; }

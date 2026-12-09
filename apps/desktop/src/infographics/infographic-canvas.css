@@ -1,0 +1,28 @@
+.infographic-viewport {
+  max-width: 100%;
+  max-height: 64vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border: 1px solid var(--border, #d9e1d8);
+  border-radius: 10px;
+  background: var(--paper, #ecefe7);
+}
+
+.infographic-viewport:focus-visible {
+  outline: 2px solid var(--accent, #315b46);
+  outline-offset: 3px;
+}
+
+.infographic-page {
+  margin-inline: auto;
+}
+
+.infographic-page img {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  box-shadow: 0 4px 18px #142d241a;
+  user-select: none;
+}

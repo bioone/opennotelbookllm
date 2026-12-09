@@ -1,0 +1,7 @@
+.visual-image-original {
+  display: block; width: auto; height: auto; max-width: 100%; max-height: 60vh;
+  margin-inline: auto; object-fit: contain;
+}
+.visual-image-status, .visual-image-error { margin: 0; font-size: 12px; line-height: 1.6; }
+.visual-image-status { color: var(--muted); }
+.visual-image-error { color: var(--danger, #9c4539); }
