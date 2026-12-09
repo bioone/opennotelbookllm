@@ -5,7 +5,7 @@ const { randomBytes } = require('node:crypto')
 const { existsSync } = require('node:fs')
 
 class CoreProcess {
-  constructor(binary, dataDir) {
+  constructor(binary, dataDir, { deferScheduler = false } = {}) {
     this.binary = binary
     this.dataDir = dataDir
     this.token = randomBytes(32).toString('hex')
@@ -14,6 +14,7 @@ class CoreProcess {
     this.state = 'starting'
     this.error = undefined
     this.stopping = false
+    this.deferScheduler = deferScheduler
   }
 
   async start() {
@@ -30,7 +31,7 @@ class CoreProcess {
         if (!settled) { settled = true; clearTimeout(timer); reject(new Error(message)) }
       }
       const child = spawn(this.binary, ['--data-dir', this.dataDir], {
-        env: { ...process.env, ON_SESSION_TOKEN: this.token },
+        env: { ...process.env, ON_SESSION_TOKEN: this.token, ...(this.deferScheduler && { ON_DEFER_SCHEDULER: '1' }) },
         stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
       })
       this.child = child

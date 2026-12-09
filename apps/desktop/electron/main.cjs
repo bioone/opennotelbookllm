@@ -1,6 +1,6 @@
 'use strict'
 
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, protocol, session, Menu, utilityProcess, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, protocol, session, Menu, Notification, utilityProcess, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { CoreProcess } = require('./core-process.cjs')
@@ -9,6 +9,8 @@ const { createFileImports, FILE_EXTENSIONS } = require('./file-imports.cjs')
 const { DOCUMENT_EXTENSIONS, extractDocument } = require('./document-imports.cjs')
 const { createLiveStreams } = require('./live-streams.cjs')
 const { validateRequest, trustedRenderer } = require('./policy.cjs')
+const { createPodcastMicrophone } = require('./podcast-microphone.cjs')
+const { createDesktopJobNotifications } = require('./desktop-job-notifications.cjs')
 const { runWorkspaceWorker, recoverInterruptedRestore, installWorkspace, assertBackupIdle } = require('./workspace-backup.cjs')
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'notebook', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
@@ -29,6 +31,22 @@ const extractors = new Set()
 let documentStop = new AbortController()
 const streams = createLiveStreams((...args) => core.fetchResponse(...args))
 const dataDir = path.resolve(process.env.ON_DATA_DIR || path.join(app.getPath('userData'), 'native'))
+const podcastMicrophone = createPodcastMicrophone(() => workspaceTask || quitting ? undefined : window)
+const desktopNotifications = createDesktopJobNotifications({
+  Notification,
+  preferenceFile: path.join(app.getPath('userData'), 'desktop-job-notifications.enabled'),
+  claim: () => core.request('POST', '/api/jobs/notifications/desktop-claim', {}),
+  canPoll: () => !workspaceTask && !quitting && core?.state === 'ready' && core.port
+    && window && !window.isDestroyed() && !window.webContents.isLoadingMainFrame(),
+  openJob: jobId => {
+    if (workspaceTask || quitting || !window || window.isDestroyed()) return
+    if (window.isMinimized()) window.restore()
+    window.show()
+    window.focus()
+    window.webContents.send('notebook:desktop-notification-open', jobId)
+  },
+})
+const PODCAST_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
 
 
 function register(channel, callback, workspace = false) {
@@ -36,8 +54,10 @@ function register(channel, callback, workspace = false) {
     if (!trustedRenderer(event, window, developmentUrl)) return { ok: false, error: '请求来自未授权页面。' }
     if (workspaceTask || quitting) return { ok: false, error: '工作区正在备份、恢复或关闭。' }
     const task = Promise.resolve().then(() => callback(...args))
-    if (workspace) workspaceTask = task
-    else {
+    if (workspace) {
+      workspaceTask = task
+      podcastMicrophone.revoke()
+    } else {
       activeRequests.add(task)
       if (channel === 'notebook:import-files' || channel === 'notebook:import'
           || (channel === 'notebook:request' && args[0] !== 'GET')) activeWrites.add(task)
@@ -103,10 +123,25 @@ function registerBridge() {
     documentStop = new AbortController()
     imports.resume()
   }
-  async function reopenWorkspace(nextVault) {
-    core = new CoreProcess(core.binary, dataDir)
+  async function reopenWorkspace(nextVault, resumeScheduler = true) {
+    core = new CoreProcess(core.binary, dataDir, { deferScheduler: true })
     await startWorkspaceCore(nextVault)
     vault = nextVault
+    if (resumeScheduler) await core.request('POST', '/api/jobs/scheduler/resume', {})
+  }
+  async function withPausedScheduler(action) {
+    const runningCore = core
+    try {
+      await runningCore.request('POST', '/api/jobs/scheduler/pause', {})
+      return await action()
+    }
+    finally {
+      if (core === runningCore && runningCore.port) {
+        await runningCore.request('POST', '/api/jobs/scheduler/resume', {}).catch(() => {
+          console.error('无法恢复任务调度，请重新打开应用。')
+        })
+      }
+    }
   }
   const workspaceFilter = [{ name: 'Open Notebook 工作区备份', extensions: ['onworkspace'] }]
   const checkBackupIdle = () => assertBackupIdle(
@@ -119,13 +154,15 @@ function registerBridge() {
     await checkBackupIdle()
     const result = await dialog.showSaveDialog(window, { title: '备份整个工作区', defaultPath: 'Open Notebook.onworkspace', filters: workspaceFilter })
     if (result.canceled || !result.filePath) return false
-    await checkBackupIdle()
-    try {
-      await pauseWorkspace()
-      try { await runWorkspaceWorker(core.binary, '--workspace-backup', dataDir, result.filePath) }
-      finally { await reopenWorkspace(vault) }
-      return true
-    } finally { resumeWorkspace() }
+    return withPausedScheduler(async () => {
+      await checkBackupIdle()
+      try {
+        await pauseWorkspace()
+        try { await runWorkspaceWorker(core.binary, '--workspace-backup', dataDir, result.filePath) }
+        finally { await reopenWorkspace(vault) }
+        return true
+      } finally { resumeWorkspace() }
+    })
   }, true)
   register('notebook:workspace-restore', async () => {
     const result = await dialog.showOpenDialog(window, { title: '选择工作区备份', properties: ['openFile'], filters: workspaceFilter })
@@ -138,17 +175,21 @@ function registerBridge() {
     const staging = await fs.mkdtemp(`${dataDir}.incoming-`)
     try {
       await runWorkspaceWorker(core.binary, '--workspace-unpack', result.filePaths[0], staging)
-      await pauseWorkspace()
-      const oldVault = vault
-      const previousPath = await installWorkspace(dataDir, staging, {
-        reopenRestored: async () => {
-          const restoredVault = new KeyVault(path.join(dataDir, 'providers.secrets.json'), safeStorage)
-          await restoredVault.init()
-          await reopenWorkspace(restoredVault)
-        },
-        stopRestored: () => core.stop(),
-        reopenPrevious: () => reopenWorkspace(oldVault),
+      const previousPath = await withPausedScheduler(async () => {
+        await pauseWorkspace()
+        desktopNotifications.clear()
+        const oldVault = vault
+        return installWorkspace(dataDir, staging, {
+          reopenRestored: async () => {
+            const restoredVault = new KeyVault(path.join(dataDir, 'providers.secrets.json'), safeStorage)
+            await restoredVault.init()
+            await reopenWorkspace(restoredVault, false)
+          },
+          stopRestored: () => core.stop(),
+          reopenPrevious: () => reopenWorkspace(oldVault),
+        })
       })
+      await core.request('POST', '/api/jobs/scheduler/resume', {})
       if (window && !window.isDestroyed()) {
         await dialog.showMessageBox(window, { type: 'info', message: '工作区已恢复', detail: `恢复前的工作区保存在\n${previousPath}` })
       }
@@ -159,6 +200,8 @@ function registerBridge() {
     setImmediate(() => { if (window && !window.isDestroyed()) window.webContents.reload() })
     return true
   }, true)
+  register('notebook:desktop-notifications-get', desktopNotifications.getEnabled)
+  register('notebook:desktop-notifications-set', desktopNotifications.setEnabled)
   register('notebook:runtime', () => ({ state: core.state, version: app.getVersion(), error: core.error, key_storage: vault.available ? 'encrypted' : 'memory' }))
   let providerChanges = Promise.resolve()
   function updateProvider(method, requestPath, body) {
@@ -196,11 +239,23 @@ function registerBridge() {
   register('notebook:stream-read', streams.read)
   register('notebook:stream-close', id => streams.close(id))
   register('notebook:import-files', imports.importFiles)
-  register('notebook:podcast-audio', async episodeId => {
-    if (typeof episodeId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(episodeId)) return null
+  register('notebook:arm-podcast-microphone', podcastMicrophone.arm)
+  register('notebook:podcast-audio', async (episodeId, notebookId, timelineId) => {
+    if (typeof episodeId !== 'string' || !PODCAST_ID.test(episodeId)) return null
     try {
-      const directory = await fs.realpath(path.join(dataDir, 'assets', 'podcasts'))
-      const candidate = path.join(directory, `${episodeId}.mp3`)
+      let filename = `${episodeId}.mp3`
+      if (notebookId !== undefined || timelineId !== undefined) {
+        requireId(notebookId)
+        if (timelineId !== null && (typeof timelineId !== 'string' || !PODCAST_ID.test(timelineId))) return null
+        const episodes = await core.request('GET', `/api/notebooks/${notebookId}/podcasts`)
+        const episode = episodes.find(item => item.notebook_id === notebookId && item.id === episodeId)
+        if (!episode?.has_audio || episode.timeline_id !== timelineId) return null
+        if (timelineId !== null && episode.audio_format === 'wav') filename = `${timelineId}.wav`
+        else if (timelineId !== null || episode.audio_format !== 'mp3') return null
+      }
+      const directory = path.join(await fs.realpath(dataDir), 'assets', 'podcasts')
+      if (await fs.realpath(directory) !== directory) return null
+      const candidate = path.join(directory, filename)
       const stat = await fs.lstat(candidate)
       if (!stat.isFile() || stat.size > 24 * 1024 * 1024) return null
       const real = await fs.realpath(candidate)
@@ -208,7 +263,7 @@ function registerBridge() {
       return new Uint8Array(await fs.readFile(real))
     } catch { return null }
   })
-  register('notebook:source-pdf', async sourceId => {
+  register('notebook:source-pdf', async (sourceId, notebookId) => {
     if (typeof sourceId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(sourceId)) return null
     try {
       const assetsDir = await fs.realpath(path.join(dataDir, 'assets'))
@@ -217,7 +272,13 @@ function registerBridge() {
       if (!stat.isFile() || stat.size > 50 * 1024 * 1024) return null
       const real = await fs.realpath(candidate)
       if (path.dirname(real) !== assetsDir) return null
-      return new Uint8Array(await fs.readFile(real))
+      const bytes = await fs.readFile(real)
+      if (notebookId !== undefined) {
+        requireId(notebookId)
+        const { source } = await core.request('GET', `/api/sources/${sourceId}`)
+        if (source?.kind !== 'pdf' || !source.notebook_ids.includes(notebookId)) return null
+      }
+      return new Uint8Array(bytes)
     } catch { return null }
   })
   register('notebook:export', async notebookId => {
@@ -283,12 +344,16 @@ async function createWindow() {
     return { action: 'deny' }
   })
   window.webContents.on('will-navigate', event => event.preventDefault())
+  const releasePageResources = () => {
+    streams.closeAll()
+    podcastMicrophone.revoke()
+  }
   window.webContents.on('did-start-navigation', details => {
-    if (details.isMainFrame && !details.isSameDocument) streams.closeAll()
+    if (details.isMainFrame && !details.isSameDocument) releasePageResources()
   })
-  window.webContents.on('did-navigate', streams.closeAll)
-  window.webContents.on('render-process-gone', streams.closeAll)
-  window.webContents.once('destroyed', streams.closeAll)
+  window.webContents.on('did-navigate', releasePageResources)
+  window.webContents.on('render-process-gone', releasePageResources)
+  window.webContents.once('destroyed', releasePageResources)
   window.once('ready-to-show', () => window.show())
   window.on('closed', () => { window = null })
   if (developmentUrl) await window.loadURL(developmentUrl)
@@ -300,16 +365,20 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus() } })
   app.whenReady().then(async () => {
-    session.defaultSession.setPermissionRequestHandler((_, __, callback) => callback(false))
+    if (process.platform === 'win32') app.setAppUserModelId('org.opennotebook.rust.desktop')
+    session.defaultSession.setPermissionRequestHandler(podcastMicrophone.handleRequest)
+    // Send media permission through the one-time request handler.
     session.defaultSession.setPermissionCheckHandler(() => false)
+    session.defaultSession.setDisplayMediaRequestHandler((_, callback) => callback({}))
     await recoverInterruptedRestore(dataDir)
     await fs.mkdir(dataDir, {recursive:true,mode:0o700})
     vault = new KeyVault(path.join(dataDir, 'providers.secrets.json'), safeStorage)
     await vault.init()
     const binary = app.isPackaged ? path.join(process.resourcesPath, 'core', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`) : (process.env.ON_CORE_BIN || path.join(root, 'target/release', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`))
-    core = new CoreProcess(binary, dataDir)
+    core = new CoreProcess(binary, dataDir, { deferScheduler: true })
     try {
       await startWorkspaceCore(vault)
+      await core.request('POST', '/api/jobs/scheduler/resume', {})
     } catch (error) {
       core.error = error.message
       if (!core.port) core.state = 'error'
@@ -321,7 +390,9 @@ else {
       { label: '编辑', submenu: [{role:'undo'}, {role:'redo'}, {type:'separator'}, {role:'cut'}, {role:'copy'}, {role:'paste'}, {role:'selectAll'}] },
       { label: '查看', submenu: [{role:'resetZoom'}, {role:'zoomIn'}, {role:'zoomOut'}, {type:'separator'}, {role:'togglefullscreen'}, ...(!app.isPackaged ? [{role:'toggleDevTools'}] : [])] },
     ]))
+    await desktopNotifications.refreshPreference().catch(() => {})
     await createWindow()
+    desktopNotifications.start()
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
   }).catch(async () => { await dialog.showMessageBox({type:'error',message:'应用初始化失败，请检查数据目录和安装文件。'}); app.quit() })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
@@ -329,6 +400,8 @@ else {
     if (quitting) return
     event.preventDefault()
     quitting = true
+    desktopNotifications.stop()
+    podcastMicrophone.revoke()
     Promise.resolve(workspaceTask).catch(() => {}).then(() => {
       documentStop.abort()
       for (const child of extractors) child.kill()

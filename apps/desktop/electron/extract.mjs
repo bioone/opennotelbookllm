@@ -1,6 +1,8 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { createHash } from 'node:crypto'
+import { loadImage } from '@napi-rs/canvas'
 import { LocalCanvasFactory, checkScanImage, createRecognizer, ocrError, renderScan } from './ocr.mjs'
 
 const require = createRequire(import.meta.url)
@@ -106,12 +108,24 @@ export async function extractFile(filename) {
   const title = path.basename(filename)
   if (image) {
     checkScanImage(bytes)
+    const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+    if ((extension === '.png' && !png) || (extension !== '.png' && !jpeg)) {
+      throw ocrError('图片原件格式与扩展名不一致。')
+    }
+    // Check that the image decoder can actually open the picture. Header
+    // dimensions alone cannot distinguish a valid no-word image from damage.
+    try {
+      const decoded = await loadImage(bytes)
+      if (!(decoded.width > 0 && decoded.height > 0)) throw new Error('empty image')
+    } catch {
+      throw ocrError('图片原件无法解码，请重新保存为 PNG 或 JPEG。')
+    }
     const ocr = createRecognizer()
     try {
       const content = await ocr.text(bytes)
-      if (!content) throw ocrError('扫描件没有识别到正文。', 'ocr_empty')
       if (content.length > MAX_CHARS) throw new Error('扫描件识别文本超过 500 万字符，请拆分后导入。')
-      return { title, kind: 'document', content }
+      return { title, kind: 'document', content, image_digest: createHash('sha256').update(bytes).digest('hex') }
     } finally { await ocr.close() }
   }
   if (extension !== '.pdf') {

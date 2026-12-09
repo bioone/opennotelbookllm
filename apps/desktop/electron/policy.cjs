@@ -4,7 +4,17 @@ const ID = '[A-Za-z0-9:_-]{1,160}'
 const SOURCE_ID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
 const SOURCE_FILTERS = new Set(['q', 'kind', 'notebook_id', 'limit', 'offset'])
 const ANCHOR_FILTERS = new Set(['page', 'phrase', 'occurrence'])
+const APP_RENDERER_URL = 'notebook://app/index.html'
 const SOURCE_CHAT = `/api/notebooks/${ID}/sources/${ID}/chat/sessions`
+const DATA_TABLES = `/api/notebooks/${ID}/data-tables`
+const MIND_MAPS = `/api/notebooks/${ID}/mind-maps`
+const QUIZZES = `/api/notebooks/${ID}/quizzes`
+const LEARNING_OVERVIEWS = `/api/notebooks/${ID}/learning-overviews`
+const SHORT_VIDEOS = `/api/notebooks/${ID}/short-videos`
+const INFOGRAPHICS = `/api/notebooks/${ID}/infographics`
+const CINEMATIC_VIDEOS = `/api/notebooks/${ID}/cinematic-videos`
+const VISUAL_ANSWERS = `/api/notebooks/${ID}/visual-answers`
+const VISUAL_SOURCE = `/api/notebooks/${ID}/sources/${ID}`
 const rules = [
   ['GET', '^/api/(?:health|notebooks|providers|sources|transformations|source-imports|source-import-settings)$'],
   ['POST', '^/api/(?:notebooks|sources|search|notes|sessions|chat|providers|transformations|import|source-imports)$'],
@@ -24,6 +34,8 @@ const rules = [
   ['POST', `^/api/notebooks/${ID}/podcasts/${ID}/voice$`],
   ['GET', `^/api/notebooks/${ID}/podcasts/${ID}/playback$`],
   ['POST', `^/api/notebooks/${ID}/podcasts/${ID}/playback/interrupt$`],
+  ['POST', `^/api/notebooks/${ID}/podcasts/${ID}/playback/voice-pause$`],
+  ['POST', `^/api/notebooks/${ID}/podcasts/${ID}/playback/voice-interrupt$`],
   ['POST', `^/api/notebooks/${ID}/podcasts/${ID}/playback/resume$`],
   ['POST', '^/api/credentials/decrypt$'],
   ['GET', '^/api/podcasts/speakers$'],
@@ -44,8 +56,8 @@ const rules = [
   ['POST', `^/api/notebooks/${ID}/sources/${ID}/insights(?:/${ID}/save-as-note)?$`],
   // Exactly the one route that saves a committed answer as a note.
   ['POST', `^/api/notebooks/${ID}/messages/${ID}/save-as-note$`],
-  // Exactly the one GET that replays the identity check behind a citation.
-  ['GET', `^/api/notebooks/${ID}/notes/${ID}/citations/[0-9]{1,6}/resolve$`],
+  ['POST', `^${SOURCE_CHAT}/${ID}/messages/${ID}/save-as-note$`],
+  ['GET', `^/api/notebooks/${ID}/(?:messages|notes)/${ID}/citations/[0-9]{1,6}/resolve$`],
   // Reading one immutable parse of a source.
   ['GET', `^/api/source-versions/${ID}$`],
   // The in-page box of one occurrence of a phrase.
@@ -54,16 +66,17 @@ const rules = [
   // Where recorded audio may be sent.
   ['GET', '^/api/egress-policy$'],
   ['PATCH', '^/api/egress-policy$'],
-  // Exactly the one GET that replays the identity check behind a citation.
-  ['GET', `^/api/notebooks/${ID}/notes/${ID}/citations/[0-9]{1,6}/resolve$`],
   // Reading one immutable parse of a source.
   ['GET', `^/api/source-versions/${ID}$`],
   // Where recorded audio may be sent.
   ['GET', '^/api/egress-policy$'],
   ['PATCH', '^/api/egress-policy$'],
   ['GET', '^/api/jobs/center$'],
+  ['GET', '^/api/jobs/notifications$'],
   ['GET', `^/api/jobs/${ID}/(?:steps|events)$`],
-  ['POST', `^/api/jobs/${ID}/resume$`],
+  ['POST', `^/api/jobs/${SOURCE_ID}/notification/read$`],
+  // The static scheduler control route is private to the main process.
+  ['POST', `^/api/jobs/(?!scheduler/resume$)${ID}/resume$`],
   ['POST', `^/api/notebooks/${ID}/digest-job$`],
   ['POST', `^/api/notebooks/${ID}/research-runs$`],
   ['GET', `^/api/research-runs/${ID}$`],
@@ -71,11 +84,37 @@ const rules = [
   ['POST', `^/api/research-runs/${ID}/decide$`],
   ['GET', `^/api/notebooks/${ID}/artifacts$`],
   ['POST', `^/api/notebooks/${ID}/artifacts$`],
+  ['POST', `^/api/notebooks/${ID}/artifacts/schedule$`],
   ['POST', `^/api/notebooks/${ID}/artifacts/import-markdown$`],
   ['GET', `^/api/artifacts/${ID}$`],
   ['DELETE', `^/api/artifacts/${ID}$`],
   ['GET', `^/api/artifacts/${ID}/export-markdown$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}$`],
+  ['GET', `^${DATA_TABLES}(?:/${ID})?$`],
+  ['POST', `^${DATA_TABLES}(?:/${ID}/restore)?$`],
+  ['PATCH', `^${DATA_TABLES}/${ID}/cells$`],
+  ['GET', `^${DATA_TABLES}/${ID}/revisions/${ID}(?:/xlsx|/cells/[0-9]{1,4}/[0-9]{1,4}/resolve)?$`],
+  ['GET', `^${MIND_MAPS}(?:/${ID}(?:/nodes/${ID}/citations/[0-9]{1,6}/resolve)?)?$`],
+  ['POST', `^${MIND_MAPS}$`],
+  ['PATCH', `^${MIND_MAPS}/${ID}/nodes/${ID}$`],
+  ['GET', `^${QUIZZES}(?:/${ID}(?:/attempts/${ID}(?:/questions/${ID}/citations/[0-9]{1,6}/resolve)?)?)?$`],
+  ['POST', `^${QUIZZES}(?:/${ID}/(?:regenerate|attempts(?:/${ID}/submit)?))?$`],
+  ['PATCH', `^${QUIZZES}/${ID}/attempts/${ID}$`],
+  ['GET', `^${LEARNING_OVERVIEWS}(?:/${ID}(?:/chapters/${ID}/citations/[0-9]{1,6}/resolve)?)?$`],
+  ['POST', `^${LEARNING_OVERVIEWS}$`],
+  ['PATCH', `^${LEARNING_OVERVIEWS}/${ID}/progress$`],
+  ['GET', `^${SHORT_VIDEOS}(?:/${ID}(?:/media|/scenes/${ID}/citations/[0-9]{1,6}/resolve)?)?$`],
+  ['POST', `^${SHORT_VIDEOS}(?:/${ID}/render)?$`],
+  ['PATCH', `^${SHORT_VIDEOS}/${ID}$`],
+  ['GET', `^${INFOGRAPHICS}(?:/${ID}(?:/cards/${ID}/citations/[0-9]{1,6}/resolve)?)?$`],
+  ['POST', `^${INFOGRAPHICS}$`],
+  ['PATCH', `^${INFOGRAPHICS}/${ID}$`],
+  ['GET', `^${CINEMATIC_VIDEOS}(?:/${ID}(?:/media|/scenes/${ID}/(?:media|citations/[0-9]{1,6}/resolve))?)?$`],
+  ['POST', `^${CINEMATIC_VIDEOS}(?:/${ID}/(?:render|cancel|scenes/${ID}/(?:generate|upload|approve)))?$`],
+  ['PATCH', `^${CINEMATIC_VIDEOS}/${ID}$`],
+  ['GET', `^${VISUAL_ANSWERS}(?:/${ID}(?:/evidence)?)?$`],
+  ['GET', `^${VISUAL_SOURCE}/(?:visual-answers|visual-original)$`],
+  ['POST', `^${VISUAL_SOURCE}/visual-answers$`],
   ['PATCH', `^/api/artifacts/${ID}/sections/${ID}$`],
   // Restoring a revision is reachable from the artifact editor, so it needs its
   // own entry; without it the restore button was rejected before leaving the app.
@@ -133,13 +172,17 @@ function validateRequest(method, path, body) {
   return json
 }
 
-function trustedRenderer(event, window, developmentUrl) {
-  if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return false
-  const actual = event.senderFrame.url
+function trustedRendererUrl(actual, developmentUrl) {
+  if (typeof actual !== 'string') return false
   if (developmentUrl) {
     try { return new URL(actual).origin === new URL(developmentUrl).origin } catch { return false }
   }
-  return actual === 'notebook://app/index.html' || actual.startsWith('notebook://app/index.html#')
+  return actual === APP_RENDERER_URL || actual.startsWith(APP_RENDERER_URL + '#')
+}
+
+function trustedRenderer(event, window, developmentUrl) {
+  if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) return false
+  return trustedRendererUrl(event.senderFrame?.url, developmentUrl)
 }
 
 const sourceStream = new RegExp(`^${SOURCE_CHAT}/${ID}/messages/stream$`)
@@ -154,4 +197,4 @@ function validateStream(method, path, body) {
   return json
 }
 
-module.exports = { validateRequest, validateStream, trustedRenderer }
+module.exports = { validateRequest, validateStream, trustedRenderer, trustedRendererUrl }

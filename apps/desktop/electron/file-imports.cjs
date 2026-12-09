@@ -130,7 +130,8 @@ function createFileImports({ dataDir, pick, extract, request }) {
       if (!assetKey.test(input.asset)) throw new Error('invalid staged key')
       filename = path.join(await staging(), input.asset)
       if (!(await fs.lstat(filename)).isFile()) throw new Error('invalid staged file')
-      if (AUDIO_EXT_SET.has(path.extname(filename).toLowerCase())) {
+      const extension = path.extname(filename).toLowerCase()
+      if (AUDIO_EXT_SET.has(extension)) {
         payload = { transcribe: true }
       } else {
         const extracted = await extract(filename)
@@ -143,6 +144,11 @@ function createFileImports({ dataDir, pick, extract, request }) {
         }
         payload = { pages: pages.map(page => ({ page: page.page, text: page.text })), geometry }
         if (Array.isArray(extracted.cells) && extracted.cells.length) payload.cells = extracted.cells
+        if (typeof extracted.image_digest === 'string') payload.image_digest = extracted.image_digest
+        if (extension === '.epub') {
+          payload.chapters = extracted.chapters
+          payload.epub_digest = extracted.epub_digest
+        }
         if (Buffer.byteLength(JSON.stringify(payload)) > 32 * 1024 * 1024) payload = { error: 'too_large' }
       }
     } catch (error) { payload = { error: extractionError(error, filename) } }

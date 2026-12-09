@@ -24,11 +24,23 @@ contextBridge.exposeInMainWorld('notebook', Object.freeze({
     return invoke('notebook:drop-import-files', paths)
   },
   importFiles: (selection, options) => invoke('notebook:import-files', selection, options),
-  readSourcePdf: sourceId => invoke('notebook:source-pdf', sourceId),
-  readPodcastAudio: episodeId => invoke('notebook:podcast-audio', episodeId),
+  readSourcePdf: (sourceId, notebookId) => invoke('notebook:source-pdf', sourceId, notebookId),
+  readPodcastAudio: (episodeId, notebookId, timelineId) => invoke('notebook:podcast-audio', episodeId, notebookId, timelineId),
+  armPodcastMicrophone: async () => {
+    if (!navigator.userActivation?.isActive) throw new Error('请点击录音按钮以启用麦克风。')
+    await invoke('notebook:arm-podcast-microphone')
+  },
   exportNotebook: (notebookId) => invoke('notebook:export', notebookId),
   importNotebook: () => invoke('notebook:import'),
   backupWorkspace: () => invoke('notebook:workspace-backup'),
   restoreWorkspace: () => invoke('notebook:workspace-restore'),
+  getDesktopNotificationPreference: () => invoke('notebook:desktop-notifications-get'),
+  setDesktopNotificationPreference: enabled => invoke('notebook:desktop-notifications-set', enabled),
+  onDesktopNotificationOpen: callback => {
+    if (typeof callback !== 'function') throw new TypeError('无效的通知回调。')
+    const listener = (_event, jobId) => callback(jobId)
+    ipcRenderer.on('notebook:desktop-notification-open', listener)
+    return () => ipcRenderer.removeListener('notebook:desktop-notification-open', listener)
+  },
   runtime: () => invoke('notebook:runtime'),
 }))
