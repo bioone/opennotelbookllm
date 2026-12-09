@@ -1,5 +1,7 @@
 //! Three-card study decks. Progress lives beside the card definition, so marking
 //! a card for review or closing the deck never rewrites the source version.
+mod backup;
+pub(crate) use backup::{export_for_bundle, import_from_bundle};
 use crate::{ApiError, AppState, Result, id, now, required};
 use axum::{Json, Router, extract::{Path, State}, routing::{get, post}};
 use rusqlite::{Connection, OptionalExtension, params};

@@ -210,6 +210,109 @@ fn duplicate_refresh_and_late_replies_leave_the_database_unchanged() {
     );
 }
 
+#[test]
+fn returning_to_a_web_version_keeps_both_citations_openable() {
+    let mut db = Connection::open_in_memory().unwrap();
+    store::initialize(&db).unwrap();
+    let assets = tempfile::tempdir().unwrap();
+    let book = store::create_notebook(&db, "Book", "").unwrap();
+    let book = book["id"].as_str().unwrap();
+    let source = store::insert_source(
+        &mut db,
+        book,
+        "Original title",
+        "web",
+        vec![store::Page {
+            page: None,
+            text: "Seed version.".into(),
+        }],
+        Some("https://example.org/cycle".into()),
+    )
+    .unwrap();
+    let source_id = source["id"].as_str().unwrap();
+    let version = |db: &Connection| store::current_versions(db).unwrap()[source_id].clone();
+    let refresh = |db: &mut Connection, text: &str| {
+        let expected = web_revision(db, source_id).unwrap();
+        let result = replace_web_text(db, source_id, &expected, text.into()).unwrap();
+        assert_eq!(result["changed"], true);
+    };
+    let save = |db: &Connection, title: &str, chunk: &retrieval::Chunk, version_id: &str| {
+        let answer = "Cited result [1]";
+        let note = store::create_note(db, book, title, answer, "answer").unwrap();
+        let note_id = note["id"].as_str().unwrap();
+        let citation = retrieval::source_citation_in_version(1, chunk, Some(version_id));
+        crate::note_origins::insert(db, note_id, None, answer, &[citation], &id(), None).unwrap();
+        note_id.to_owned()
+    };
+
+    let body_a = format!("{}第一次记录的读数为 37 mV。", "前文🧪".repeat(520));
+    assert_eq!(
+        store::source_version(&db, &version(&db)).unwrap().unwrap()["kind"],
+        "parse"
+    );
+    refresh(&mut db, &body_a);
+    let first_version = version(&db);
+    let frozen = store::source_version(&db, &first_version).unwrap().unwrap();
+    assert_eq!(frozen["kind"], "web");
+    let first_chunks = store::source_chunks(&db, source_id).unwrap();
+    let first_chunk = first_chunks.last().unwrap();
+    assert!(first_chunk.start_char > 0);
+    let first_note = save(&db, "First A", first_chunk, &first_version);
+
+    refresh(&mut db, "Version B.");
+    db.execute(
+        "UPDATE sources SET title='Renamed title',evidence_revision=?1 WHERE id=?2",
+        params![id(), source_id],
+    )
+    .unwrap();
+    refresh(&mut db, &body_a);
+    assert_eq!(version(&db), first_version);
+    let second_chunks = store::source_chunks(&db, source_id).unwrap();
+    let second_chunk = second_chunks.last().unwrap();
+    let second_note = save(&db, "Second A", second_chunk, &first_version);
+    assert_eq!(
+        second_chunks
+            .iter()
+            .map(|chunk| &chunk.id)
+            .collect::<Vec<_>>(),
+        first_chunks
+            .iter()
+            .map(|chunk| &chunk.id)
+            .collect::<Vec<_>>(),
+        "the second refresh of A must republish the archived IDs"
+    );
+    let mut expected_chunks = first_chunks;
+    for chunk in &mut expected_chunks {
+        chunk.source_title = "Renamed title".into();
+    }
+    assert_eq!(
+        serde_json::to_value(&second_chunks).unwrap(),
+        serde_json::to_value(&expected_chunks).unwrap(),
+        "the active parse must republish the archived IDs and structure while retaining its live title"
+    );
+    assert_eq!(
+        store::source_version(&db, &first_version).unwrap().unwrap(),
+        frozen
+    );
+
+    refresh(&mut db, "Version C.");
+    store::reclaim_versions(&db, 10).unwrap();
+    let archived_chunk = frozen["chunks"].as_array().unwrap().last().unwrap();
+    for note in [&first_note, &second_note] {
+        let resolved = crate::citation_resolve::resolve(
+            &db,
+            assets.path(),
+            book,
+            crate::citation_resolve::Owner::Note(note.to_owned()),
+            1,
+        )
+        .unwrap();
+        assert_eq!(resolved["open_current"], false);
+        assert_eq!(resolved["open_version"], true);
+        assert_eq!(&resolved["version_chunk"], archived_chunk);
+    }
+}
+
 // T03-B. The fetch adapter decides what a refresh may publish; a failure must
 // leave the stored version exactly as it was.
 #[tokio::test]

@@ -1,6 +1,7 @@
 //! One-shot, stdin-only worker. No SQLite, workspace paths, HTTP or model secrets.
-use notebook_doc_import::{Error, Format, extract};
+use notebook_doc_import::{Error, Format, extract, extract_epub, extract_table};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::io::{self, Read};
 
 const MAX_BYTES: u64 = 50 * 1024 * 1024;
@@ -45,6 +46,34 @@ fn read_subtitle(bytes: &[u8]) -> Value {
     }
 }
 
+fn read_epub(bytes: &[u8]) -> Value {
+    match extract_epub(bytes) {
+        Ok((content, chapters)) if !content.contains('\0') => json!({
+            "content": content,
+            "chapters": chapters.into_iter().map(|chapter| json!({
+                "ordinal": chapter.ordinal,
+                "title": chapter.title,
+                "start_char": chapter.start_char,
+                "end_char": chapter.end_char,
+            })).collect::<Vec<_>>(),
+            "epub_digest": format!("{:x}", Sha256::digest(bytes)),
+        }),
+        Err(error) => failure(error),
+        Ok(_) => json!({"error":"document"}),
+    }
+}
+
+fn failure(error: Error) -> Value {
+    let code = match error {
+        Error::NoText => "empty_document",
+        Error::LimitExceeded => "too_large",
+        Error::InvalidEncoding => "encoding",
+        Error::ProtectedDocument => "protected_document",
+        _ => "document",
+    };
+    json!({"error":code})
+}
+
 fn read_document(extension: &str) -> Value {
     let is_subtitle = matches!(extension, "vtt" | "srt");
     let format = Format::from_extension(extension);
@@ -66,30 +95,29 @@ fn read_document(extension: &str) -> Value {
     if is_subtitle {
         return read_subtitle(&bytes);
     }
-    match extract(format.expect("checked above"), &bytes) {
-        Ok(content) if !content.contains('\0') => {
-            if extension == "xlsx" {
-                match notebook_doc_import::extract_spreadsheet(&bytes) {
-                    Ok(cells) => json!({
-                        "content": content,
-                        "cells": cells.into_iter().map(|cell| json!({
-                            "sheet": cell.sheet,
-                            "coordinate": cell.coordinate,
-                            "raw": cell.raw,
-                            "unit": cell.unit,
-                            "missing": cell.missing,
-                        })).collect::<Vec<_>>()
-                    }),
-                    Err(notebook_doc_import::Error::NoText) => json!({"content": content, "cells": []}),
-                    Err(_) => json!({"error": "document"}),
-                }
-            } else {
-                json!({"content": content})
-            }
+    let format = format.expect("checked above");
+    if format == Format::Epub {
+        return read_epub(&bytes);
+    }
+    let extracted = match format {
+        Format::Csv | Format::Tsv | Format::Xlsx => {
+            extract_table(format, &bytes).map(|(text, cells)| (text, Some(cells)))
         }
-        Err(Error::NoText) => json!({"error":"empty_document"}),
-        Err(Error::LimitExceeded) => json!({"error":"too_large"}),
-        Err(Error::InvalidEncoding) => json!({"error":"encoding"}),
-        _ => json!({"error":"document"}),
+        _ => extract(format, &bytes).map(|text| (text, None)),
+    };
+    match extracted {
+        Ok((content, Some(cells))) if !content.contains('\0') => json!({
+            "content": content,
+            "cells": cells.into_iter().map(|cell| json!({
+                "sheet": cell.sheet,
+                "coordinate": cell.coordinate,
+                "raw": cell.raw,
+                "unit": cell.unit,
+                "missing": cell.missing,
+            })).collect::<Vec<_>>()
+        }),
+        Ok((content, None)) if !content.contains('\0') => json!({"content": content}),
+        Err(error) => failure(error),
+        Ok(_) => json!({"error":"document"}),
     }
 }

@@ -360,7 +360,9 @@ pub(super) async fn read(
     response: reqwest::Response,
     protocol: Protocol,
     feed: Option<&live_chat::Feed>,
+    grounded: bool,
 ) -> Result<(String, Value)> {
+    let mut gate = grounded.then(crate::grounded_reply::StreamGate::default);
     let ndjson = matches!(protocol, Protocol::Ollama);
     let mut frames = Frames::default();
     let mut visible = Visible::default();
@@ -393,11 +395,7 @@ pub(super) async fn read(
             if let Some(raw) = frame {
                 let text = decoder.record(&raw)?;
                 let delta = visible.push(&text)?;
-                if !delta.is_empty()
-                    && let Some(feed) = feed
-                {
-                    live_chat::emit(Some(feed), json!({"type":"delta","content":delta})).await?;
-                }
+                emit_delta(feed, &mut gate, delta, decoder.done).await?;
                 if decoder.done {
                     return Ok((visible.finish()?, decoder.usage));
                 }
@@ -412,14 +410,27 @@ pub(super) async fn read(
     {
         let text = decoder.record(&raw)?;
         let delta = visible.push(&text)?;
-        if !delta.is_empty()
-            && let Some(feed) = feed
-        {
-            live_chat::emit(Some(feed), json!({"type":"delta","content":delta})).await?;
-        }
+        emit_delta(feed, &mut gate, delta, decoder.done).await?;
         if decoder.done {
             return Ok((visible.finish()?, decoder.usage));
         }
     }
     Err(incomplete())
+}
+
+async fn emit_delta(
+    feed: Option<&live_chat::Feed>,
+    gate: &mut Option<crate::grounded_reply::StreamGate>,
+    delta: &str,
+    done: bool,
+) -> Result<()> {
+    let Some(feed) = feed else { return Ok(()); };
+    if let Some(gate) = gate {
+        if let Some(text) = gate.push(delta).or_else(|| if done { gate.finish() } else { None }) {
+            live_chat::emit(Some(feed), json!({"type":"delta","content":text})).await?;
+        }
+    } else if !delta.is_empty() {
+        live_chat::emit(Some(feed), json!({"type":"delta","content":delta})).await?;
+    }
+    Ok(())
 }

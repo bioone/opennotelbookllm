@@ -91,12 +91,17 @@ pub(crate) fn apply_web_text(
         }
         return Ok(false);
     }
-    let source = store::source(tx, source_id)?;
-    let chunks = retrieval::chunk_pages(
-        source_id,
-        source["title"].as_str().unwrap_or_default(),
-        &pages,
-    );
+    let chunks = match archived_web_chunks(tx, source_id, &hash, &encoded, &pages[0].text)? {
+        Some(chunks) => chunks,
+        None => {
+            let source = store::source(tx, source_id)?;
+            retrieval::chunk_pages(
+                source_id,
+                source["title"].as_str().unwrap_or_default(),
+                &pages,
+            )
+        }
+    };
     tx.execute("UPDATE jobs SET status='cancelled',error='网页内容已重新处理',updated_at=?1 WHERE source_id=?2 AND kind!='refresh' AND status IN ('queued','running')", params![now(),source_id])?;
     tx.execute("DELETE FROM chunks WHERE source_id=?1", [source_id])?;
     tx.execute(
@@ -111,6 +116,61 @@ pub(crate) fn apply_web_text(
     store::record_version(tx, source_id, "web", &hash, &encoded, &chunks)?;
     store::insert_chunks(tx, chunks)?;
     Ok(true)
+}
+
+fn archived_web_chunks(
+    tx: &Connection,
+    source_id: &str,
+    hash: &str,
+    pages: &str,
+    body: &str,
+) -> Result<Option<Vec<retrieval::Chunk>>> {
+    let archived: Option<(String, String)> = tx
+        .query_row(
+            "SELECT pages,chunks FROM source_versions WHERE source_id=?1 AND kind='web' AND content_hash=?2",
+            params![source_id, hash],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let Some((archived_pages, raw_chunks)) = archived else {
+        return Ok(None);
+    };
+    let invalid = || ApiError::internal("网页的历史版本与原文不一致，刷新未写入资料");
+    if archived_pages != pages {
+        return Err(invalid());
+    }
+    let chunks: Vec<retrieval::Chunk> = serde_json::from_str(&raw_chunks).map_err(|_| invalid())?;
+    if chunks.is_empty() {
+        return Err(invalid());
+    }
+    // A repeated body must use the archived IDs and slice boundaries. Walk
+    // the original text once to resolve the archived scalar offsets to bytes.
+    let mut offsets = body.char_indices();
+    let mut next_start = 0;
+    let mut covered_end = 0;
+    for (ordinal, chunk) in chunks.iter().enumerate() {
+        let start = usize::try_from(chunk.start_char).map_err(|_| invalid())?;
+        let distance = start.checked_sub(next_start).ok_or_else(invalid)?;
+        let (byte, _) = offsets.nth(distance).ok_or_else(invalid)?;
+        if chunk.id.is_empty()
+            || chunk.source_id != source_id
+            || chunk.page.is_some()
+            || chunk.ordinal != ordinal as i64
+            || chunk.content.trim().is_empty()
+            || chunk.end_char != chunk.start_char + chunk.content.chars().count() as i64
+            || !body[byte..].starts_with(&chunk.content)
+            || chunk.content_hash != retrieval::hash(&chunk.content)
+            || (byte > covered_end && !body[covered_end..byte].trim().is_empty())
+        {
+            return Err(invalid());
+        }
+        next_start = start + 1;
+        covered_end = covered_end.max(byte + chunk.content.len());
+    }
+    if !body[covered_end..].trim().is_empty() {
+        return Err(invalid());
+    }
+    Ok(Some(chunks))
 }
 
 /// These are fixed, workspace-owned filenames, not paths from a request or backup.

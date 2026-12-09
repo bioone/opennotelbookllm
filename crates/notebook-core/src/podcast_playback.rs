@@ -1,9 +1,16 @@
-//! Local podcast interrupt experiment (T18-A). Each saved line maps to a fixed
-//! two-second segment so a test can interrupt at an exact millisecond, answer
-//! from that line's evidence, and resume without drifting the timeline.
-use crate::{ApiError, AppState, Result, id, now, providers, required};
-use axum::{Json, Router, extract::{Path, State}, routing::{get, post}};
-use rusqlite::{Connection, OptionalExtension, params};
+//! Podcast playback checkpoints and the legacy text and measured voice entry points.
+mod operations;
+mod state;
+mod voice;
+
+use crate::{ApiError, AppState, Result, providers, required};
+use axum::{
+    Json, Router,
+    body::Bytes,
+    extract::{Path, State},
+    routing::{get, post},
+};
+use rusqlite::{Connection, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -11,9 +18,26 @@ pub const LINE_MS: i64 = 2_000;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/notebooks/{notebook_id}/podcasts/{episode_id}/playback", get(playback_detail))
-        .route("/api/notebooks/{notebook_id}/podcasts/{episode_id}/playback/interrupt", post(interrupt))
-        .route("/api/notebooks/{notebook_id}/podcasts/{episode_id}/playback/resume", post(resume))
+        .route(
+            "/api/notebooks/{notebook_id}/podcasts/{episode_id}/playback",
+            get(playback_detail),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/podcasts/{episode_id}/playback/interrupt",
+            post(interrupt),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/podcasts/{episode_id}/playback/resume",
+            post(resume),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/podcasts/{episode_id}/playback/voice-pause",
+            post(voice::pause),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/podcasts/{episode_id}/playback/voice-interrupt",
+            post(voice::interrupt),
+        )
 }
 
 pub(crate) fn migrate(tx: &Connection) -> Result<()> {
@@ -42,152 +66,58 @@ pub(crate) fn migrate(tx: &Connection) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn migrate_voice(db: &Connection) -> Result<()> {
+    operations::migrate(db)
+}
+
+pub(crate) fn reconcile_voice_on_startup(db: &Connection) -> Result<()> {
+    operations::reconcile(db)
+}
+
 #[derive(Deserialize)]
 struct InterruptBody {
     position_ms: i64,
     question: String,
 }
 
-#[derive(Clone)]
-struct Line {
-    position: i64,
-    text: String,
-    evidence_id: String,
-    evidence: String,
-}
-
-fn load_lines(db: &Connection, episode_id: &str) -> Result<Vec<Line>> {
-    let mut stmt = db.prepare(
-        "SELECT position, text, evidence_id, evidence FROM podcast_lines WHERE episode_id=?1 ORDER BY position",
-    )?;
-    Ok(stmt.query_map([episode_id], |row| {
-        Ok(Line {
-            position: row.get(0)?,
-            text: row.get(1)?,
-            evidence_id: row.get(2)?,
-            evidence: row.get(3)?,
-        })
-    })?.collect::<std::result::Result<Vec<_>, _>>()?)
-}
-
-fn ensure_voiced(db: &Connection, notebook_id: &str, episode_id: &str) -> Result<(String, Vec<Line>)> {
-    crate::podcast::verify_episode(db, notebook_id, episode_id)?;
-    let (status, briefing): (String, String) = db.query_row(
-        "SELECT status, briefing FROM podcast_episodes WHERE id=?1",
-        [episode_id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    if status != "voiced" {
-        return Err(ApiError::validation("只有已合成音频的播客可以插话"));
-    }
-    let lines = load_lines(db, episode_id)?;
-    if lines.is_empty() {
-        return Err(ApiError::validation("播客还没有可定位的台词"));
-    }
-    Ok((briefing, lines))
-}
-
-fn line_at(position_ms: i64, lines: &[Line]) -> Result<&Line> {
-    if position_ms < 0 || position_ms >= lines.len() as i64 * LINE_MS {
-        return Err(ApiError::validation("插话时间超出节目时长"));
-    }
-    let index = (position_ms / LINE_MS).min(lines.len() as i64 - 1) as usize;
-    Ok(&lines[index])
-}
-
-fn next_seq(db: &Connection, episode_id: &str) -> Result<i64> {
-    let seq: Option<i64> = db.query_row(
-        "SELECT MAX(seq) FROM podcast_playback_events WHERE episode_id=?1",
-        [episode_id],
-        |row| row.get(0),
-    ).optional()?.flatten();
-    Ok(seq.unwrap_or(-1) + 1)
-}
-
-fn insert_event(
-    db: &Connection,
-    episode_id: &str,
-    seq: i64,
-    kind: &str,
-    position_ms: i64,
-    question: Option<&str>,
-    answer: Option<&str>,
-    evidence_excerpt: Option<&str>,
-    evidence_id: Option<&str>,
-) -> Result<()> {
-    db.execute(
-        "INSERT INTO podcast_playback_events(id, episode_id, seq, kind, position_ms, question, answer, evidence_excerpt, evidence_id, created_at)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-        params![id(), episode_id, seq, kind, position_ms, question, answer, evidence_excerpt, evidence_id, now()],
-    )?;
-    Ok(())
-}
-
-fn upsert_playback(db: &Connection, episode_id: &str, position_ms: i64, status: &str) -> Result<()> {
-    db.execute(
-        "INSERT INTO podcast_playback(episode_id, position_ms, status, updated_at) VALUES(?1,?2,?3,?4)
-         ON CONFLICT(episode_id) DO UPDATE SET position_ms=excluded.position_ms, status=excluded.status, updated_at=excluded.updated_at",
-        params![episode_id, position_ms, status, now()],
-    )?;
-    Ok(())
-}
-
-fn load_playback(db: &Connection, episode_id: &str, lines: &[Line]) -> Result<Value> {
-    let (position_ms, status): (i64, String) = db.query_row(
-        "SELECT position_ms, status FROM podcast_playback WHERE episode_id=?1",
-        [episode_id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    ).optional()?.unwrap_or((0, "playing".into()));
-    let mut stmt = db.prepare(
-        "SELECT kind, position_ms, question, answer, evidence_excerpt, evidence_id, created_at, seq FROM podcast_playback_events WHERE episode_id=?1 ORDER BY seq",
-    )?;
-    let events = stmt.query_map([episode_id], |row| {
-        Ok(json!({
-            "kind": row.get::<_, String>(0)?,
-            "position_ms": row.get::<_, i64>(1)?,
-            "question": row.get::<_, Option<String>>(2)?,
-            "answer": row.get::<_, Option<String>>(3)?,
-            "evidence_excerpt": row.get::<_, Option<String>>(4)?,
-            "evidence_id": row.get::<_, Option<String>>(5)?,
-            "created_at": row.get::<_, String>(6)?,
-            "seq": row.get::<_, i64>(7)?,
-        }))
-    })?.collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(json!({
-        "position_ms": position_ms,
-        "status": status,
-        "line_duration_ms": LINE_MS,
-        "duration_ms": lines.len() as i64 * LINE_MS,
-        "events": events,
-    }))
-}
-
 async fn playback_detail(
     State(state): State<AppState>,
-    Path((notebook_id, episode_id)): Path<(String, String)>,
+    Path((notebook, episode)): Path<(String, String)>,
 ) -> Result<Json<Value>> {
-    Ok(Json(state.db_read(move |db| {
-        let (_, lines) = ensure_voiced(db, &notebook_id, &episode_id)?;
-        load_playback(db, &episode_id, &lines)
-    }).await?))
+    let assets = state.assets.clone();
+    Ok(Json(
+        state
+            .db_read(move |db| {
+                let tx = db.unchecked_transaction()?;
+                let context = state::load_episode(&tx, &assets, &notebook, &episode)?;
+                state::detail(&tx, &episode, &context)
+            })
+            .await?,
+    ))
 }
 
 async fn interrupt(
     State(state): State<AppState>,
-    Path((notebook_id, episode_id)): Path<(String, String)>,
+    Path((notebook, episode)): Path<(String, String)>,
     Json(body): Json<InterruptBody>,
 ) -> Result<Json<Value>> {
-    let question = required(&json!({"question": body.question}), "question", 1_000)?;
+    let question = required(&json!({"question":body.question}), "question", 1_000)?;
+    let position = body.position_ms;
+    let assets = state.assets.clone();
+    let (notebook_key, episode_key) = (notebook.clone(), episode.clone());
+    let (briefing, line, proof, timeline, bookmark, anchor) = state
+        .db_read(move |db| {
+            let tx = db.unchecked_transaction()?;
+            let context = state::load_episode(&tx, &assets, &notebook_key, &episode_key)?;
+            let line = context.line_at(position)?.clone();
+            let proof = state::verify_evidence(&tx, &notebook_key, &context, &line)?;
+            let timeline = context.timeline_id().map(str::to_owned);
+            let bookmark = state::raw_bookmark(&tx, &episode_key)?;
+            let anchor = state::anchor(&tx, &episode_key)?;
+            Ok((context.briefing, line, proof, timeline, bookmark, anchor))
+        })
+        .await?;
     let provider = providers::snapshot(&state, None).await?;
-    let position_ms = body.position_ms;
-    let episode_key = episode_id.clone();
-    let notebook_key = notebook_id.clone();
-    let result = state.db(move |db| {
-        let (briefing, lines) = ensure_voiced(db, &notebook_key, &episode_key)?;
-        let line = line_at(position_ms, &lines)?;
-        Ok((briefing, line.clone(), lines))
-    }).await?;
-    let (briefing, line, lines) = result;
     let system = "你是播客互动主持人。听众在收听时插话提问。只能依据给出的简报和当前台词绑定的证据摘录作答，回答里必须包含该摘录的一个连续片段，不要编造。";
     let user = format!(
         "节目简报：{briefing}\n当前台词：{}\n证据摘录：{}\n听众问题：{question}",
@@ -198,54 +128,106 @@ async fn interrupt(
         &provider,
         system,
         &[json!({"role":"user","content":user})],
-    ).await?;
+    )
+    .await?;
     if !answer.contains(&line.evidence) {
         return Err(ApiError::validation("插话回答没有绑定当前台词的证据摘录"));
     }
-    let evidence_excerpt = line.evidence.clone();
-    let evidence_id_value = line.evidence_id.clone();
-    let line_position = line.position;
-    let episode_key = episode_id.clone();
-    let answer_response = answer.clone();
-    let answer_text = answer;
-    let evidence = evidence_excerpt.clone();
-    let evidence_id = evidence_id_value.clone();
-    let detail = state.db(move |db| {
-        let tx = db.transaction()?;
-        let seq = next_seq(&tx, &episode_key)?;
-        insert_event(&tx, &episode_key, seq, "interrupt", position_ms, Some(&question), None, None, None)?;
-        insert_event(&tx, &episode_key, seq + 1, "answer", position_ms, None, Some(&answer_text), Some(&evidence), Some(&evidence_id))?;
-        upsert_playback(&tx, &episode_key, position_ms, "paused")?;
-        tx.commit()?;
-        load_playback(db, &episode_key, &lines)
-    }).await?;
-    Ok(Json(json!({
-        "resume_position_ms": position_ms,
-        "answer": answer_response,
-        "evidence_excerpt": evidence_excerpt,
-        "evidence_id": evidence_id_value,
-        "line_position": line_position,
-        "playback": detail,
-    })))
+    let assets = state.assets.clone();
+    let response = state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let current = state::load_episode(&tx, &assets, &notebook, &episode)?;
+            let selected = current.line_at(position)?;
+            if current.timeline_id() != timeline.as_deref()
+                || state::raw_bookmark(&tx, &episode)? != bookmark
+                || state::anchor(&tx, &episode)? != anchor
+                || selected != &line
+                || state::verify_evidence(&tx, &notebook, &current, selected)? != proof
+            {
+                return Err(operations::changed());
+            }
+            operations::cancel(&tx, &episode)?;
+            let seq = state::next_seq(&tx, &episode)?;
+            state::insert_event(
+                &tx,
+                &episode,
+                seq,
+                "interrupt",
+                position,
+                Some(&question),
+                None,
+                None,
+                None,
+            )?;
+            state::insert_event(
+                &tx,
+                &episode,
+                seq + 1,
+                "answer",
+                position,
+                None,
+                Some(&answer),
+                Some(&line.evidence),
+                Some(&line.evidence_id),
+            )?;
+            state::upsert_playback(&tx, &episode, position, "paused")?;
+            state::save_anchor(&tx, &episode, timeline.as_deref(), position, None)?;
+            let playback = state::detail(&tx, &episode, &current)?;
+            tx.commit()?;
+            Ok(json!({
+                "resume_position_ms":position,"answer":answer,
+                "evidence_excerpt":line.evidence,"evidence_id":line.evidence_id,
+                "line_position":line.position,"playback":playback,
+            }))
+        })
+        .await?;
+    state.job_cancellations.send_modify(|_| {});
+    Ok(Json(response))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResumeBody {
+    timeline_id: Option<String>,
 }
 
 async fn resume(
     State(state): State<AppState>,
-    Path((notebook_id, episode_id)): Path<(String, String)>,
+    Path((notebook, episode)): Path<(String, String)>,
+    body: Bytes,
 ) -> Result<Json<Value>> {
-    let detail = state.db(move |db| {
-        let tx = db.transaction()?;
-        let (_, lines) = ensure_voiced(&tx, &notebook_id, &episode_id)?;
-        let position_ms: i64 = tx.query_row(
-            "SELECT position_ms FROM podcast_playback WHERE episode_id=?1",
-            [&episode_id],
-            |row| row.get(0),
-        ).optional()?.unwrap_or(0);
-        let seq = next_seq(&tx, &episode_id)?;
-        insert_event(&tx, &episode_id, seq, "resume", position_ms, None, None, None, None)?;
-        upsert_playback(&tx, &episode_id, position_ms, "playing")?;
-        tx.commit()?;
-        load_playback(db, &episode_id, &lines)
-    }).await?;
-    Ok(Json(json!({ "position_ms": detail["position_ms"], "playback": detail })))
+    let requested = if body.is_empty() {
+        None
+    } else {
+        serde_json::from_slice::<ResumeBody>(&body)?.timeline_id
+    };
+    let assets = state.assets.clone();
+    let detail = state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let context = state::load_episode(&tx, &assets, &notebook, &episode)?;
+            if requested
+                .as_deref()
+                .is_some_and(|value| context.timeline_id() != Some(value))
+            {
+                return Err(operations::changed());
+            }
+            let position = state::bookmark(&tx, &episode, &context)?.position_ms;
+            operations::cancel(&tx, &episode)?;
+            let seq = state::next_seq(&tx, &episode)?;
+            state::insert_event(
+                &tx, &episode, seq, "resume", position, None, None, None, None,
+            )?;
+            state::upsert_playback(&tx, &episode, position, "playing")?;
+            state::save_anchor(&tx, &episode, context.timeline_id(), position, None)?;
+            let result = state::detail(&tx, &episode, &context)?;
+            tx.commit()?;
+            Ok(result)
+        })
+        .await?;
+    state.job_cancellations.send_modify(|_| {});
+    Ok(Json(
+        json!({"position_ms":detail["position_ms"],"playback":detail}),
+    ))
 }

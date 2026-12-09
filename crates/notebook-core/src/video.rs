@@ -45,6 +45,10 @@
 //! starts distributing, this call site has to be re-decided *before* the next
 //! release, not after.
 
+pub(crate) mod shorts;
+pub(crate) mod cinematic;
+mod quantities;
+
 use crate::{ApiError, AppState, Result, id, now};
 use axum::{Json, Router, extract::{Path, State}, routing::{get, post}};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
@@ -61,6 +65,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/videos/{id}", get(video_detail))
         .route("/api/videos/{id}/package", get(video_package))
         .route("/api/videos/{id}/scenes/{position}", axum::routing::patch(replace_scene))
+        .merge(shorts::routes())
+        .merge(cinematic::routes())
 }
 
 pub(crate) fn migrate(tx: &rusqlite::Connection) -> Result<()> {
@@ -886,6 +892,13 @@ fn probe_video(probe: &std::ffi::OsStr, file: &FsPath) -> Probed {
 fn encode_video(directory: &FsPath, planned: &[Planned], recorded: Option<&Value>) -> EncoderState {
     let state = encode_attempt(directory, planned, recorded);
     if !matches!(state, EncoderState::Produced(_)) {
+        // Demote the record *before* the film goes. The other order has a window
+        // that a killed process steps into: file gone, record still claiming a
+        // film. That state cannot be exported at all (workspace_backup requires
+        // the film whenever the record claims one) and the claim is false by then.
+        if let Ok(bytes) = serde_json::to_vec(&encoder_record(directory, &state)) {
+            let _ = write_file(&directory.join("encode.json"), &bytes);
+        }
         let _ = std::fs::remove_file(directory.join("final.mp4"));
     }
     state
@@ -1325,8 +1338,8 @@ fn verification_json(verification: &Verification) -> Value {
     })
 }
 
-fn encoder_record(state: &EncoderState) -> Value {
-    match state {
+fn encoder_record(directory: &FsPath, state: &EncoderState) -> Value {
+    let mut record = match state {
         EncoderState::Produced(encoded) => json!({
             "produced": true,
             "reason": Value::Null,
@@ -1356,7 +1369,18 @@ fn encoder_record(state: &EncoderState) -> Value {
             "probe": Value::Null,
             "encoded_at": now(),
         }),
+    };
+    // A verdict belongs to the bytes that were there when it was written, so the
+    // record has to name them. Without this, a film truncated by an encoder that
+    // was killed mid-write inherits the previous run's "ready": the record is the
+    // old one, the file merely exists, and nothing compares the two.
+    if matches!(state, EncoderState::Produced(_)) {
+        if let Ok(bytes) = std::fs::read(directory.join("final.mp4")) {
+            record["video_sha256"] = json!(digest(&bytes));
+            record["video_bytes"] = json!(bytes.len());
+        }
     }
+    record
 }
 
 /// What the record says each clip is, checked against what is on disk. `bytes`,
@@ -1399,18 +1423,46 @@ fn encoder_view(directory: &FsPath) -> Value {
     let decoded = recorded_object("verification").map_or(true, |verification| verification["decoded_frames"].as_u64().unwrap_or(0) > 0);
     let verified = streams_seen && decoded;
     let bytes = std::fs::read(directory.join("final.mp4")).ok();
-    let (state, reason, detail, playable) = match bytes.is_some() {
-        false => (
+    // Everything the record says is about the bytes that were there when it was
+    // written. Compare before believing any of it: a half-written film left by a
+    // killed encoder would otherwise inherit the previous run's "ready", and the
+    // whole point of the decoder cross-check is that it describes *this* file.
+    let digest_recorded = recorded_str("video_sha256");
+    let digest_on_disk = bytes.as_ref().map(|bytes| digest(bytes));
+    let identified = match (digest_on_disk.as_deref(), digest_recorded.as_deref()) {
+        (Some(actual), Some(recorded_digest)) => actual == recorded_digest,
+        _ => false,
+    };
+    let claims_production = recorded.as_ref().is_some_and(|value| value["produced"] == true);
+    let (state, reason, detail, playable) = match bytes.as_deref() {
+        None => (
             "degraded",
-            json!(match recorded.as_ref().is_some_and(|value| value["produced"] == true) {
-                true => "artifact_missing".to_owned(),
-                false => recorded_str("reason").unwrap_or_else(|| "not_attempted".to_owned()),
+            json!(if claims_production {
+                "artifact_missing".to_owned()
+            } else {
+                recorded_str("reason").unwrap_or_else(|| "not_attempted".to_owned())
             }),
             recorded.as_ref().and_then(|value| value["detail"].as_str()).map(str::to_owned),
             false,
         ),
-        true if verified => ("ready", Value::Null, None, true),
-        true => (
+        // The record names a film and the bytes are not it: truncated, replaced,
+        // or left over from something else. Nothing in the record applies.
+        Some(_) if claims_production && digest_recorded.is_some() && !identified => (
+            "degraded",
+            json!("artifact_mismatch"),
+            Some("目录里的影片与记录描述的字节不一致（摘要不同）：编码可能被中断或文件被替换，因此不声称可播放".to_owned()),
+            false,
+        ),
+        // A record written before digests were recorded cannot tie its verdict to
+        // this file. Reported as what it is rather than upgraded to "ready".
+        Some(_) if claims_production && digest_recorded.is_none() => (
+            "unverified",
+            json!("artifact_unrecorded"),
+            Some("记录早于摘要记录，无法确认这份文件就是被独立解码器核验过的那一份；因此不声称可播放".to_owned()),
+            false,
+        ),
+        Some(_) if verified => ("ready", Value::Null, None, true),
+        Some(_) => (
             "unverified",
             json!("decoder_missing"),
             Some("文件已写出，但没有独立解码器确认过它；因此不声称可播放".to_owned()),
@@ -1437,6 +1489,58 @@ fn encoder_view(directory: &FsPath) -> Value {
         "verification": if bytes.is_some() { recorded_object("verification").unwrap_or(Value::Null) } else { Value::Null },
         "clips": clips_view(directory, recorded.as_ref()),
     })
+}
+
+/// Repairs a render whose record claims a film the directory does not have.
+///
+/// The write order in `encode_video` makes this state unreachable from now on,
+/// but a workspace written before that could be in it, and the state is
+/// self-defeating: the record claims a film that is gone, the view reports
+/// `artifact_missing`, and `workspace_backup` refuses to export the whole
+/// workspace because no file can answer the claim. Rewriting the record as the
+/// degradation it already is keeps the reason visible and makes the workspace
+/// exportable again.
+///
+/// Only the record is touched, only when the film is really missing, and only
+/// when the record claims production; the clip list is carried over because those
+/// files are still there and every reuse is re-verified against their bytes.
+/// Running it twice changes nothing the second time.
+pub fn reconcile_records(assets: &FsPath) -> usize {
+    let Ok(entries) = std::fs::read_dir(assets.join(RENDER_DIR)) else { return 0 };
+    let mut repaired = 0usize;
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let directory = entry.path();
+        if directory.join("final.mp4").exists() {
+            continue;
+        }
+        let record_path = directory.join("encode.json");
+        let Ok(text) = std::fs::read_to_string(&record_path) else { continue };
+        let Ok(record) = serde_json::from_str::<Value>(&text) else { continue };
+        if record["produced"] != true {
+            continue;
+        }
+        let repaired_record = json!({
+            "produced": false,
+            "reason": "artifact_missing",
+            "detail": "记录声称产出过影片，但目录里没有这部影片：启动核对把记录降级为「缺失」，工作区因此可以再次备份，重新生成即可恢复",
+            "tool": record["tool"].clone(),
+            "picture": Value::Null,
+            "strategy": Value::Null,
+            "fallback": Value::Null,
+            "clips": record["clips"].clone(),
+            "verification": Value::Null,
+            "probe": Value::Null,
+            "encoded_at": record["encoded_at"].clone(),
+            "repaired_at": now(),
+        });
+        if serde_json::to_vec(&repaired_record).is_ok_and(|bytes| std::fs::write(&record_path, bytes).is_ok()) {
+            repaired += 1;
+        }
+    }
+    repaired
 }
 
 /// The shared shape of a scene row as it is stored.
@@ -1624,7 +1728,7 @@ fn publish(state: &AppState, db: &rusqlite::Connection, render_id: &str, deck_id
     // its name are still the bytes it was recorded with.
     let recorded = std::fs::read_to_string(directory.join("encode.json")).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
     let encoded = encode_video(&directory, &planned, recorded.as_ref());
-    write_file(&directory.join("encode.json"), &serde_json::to_vec(&encoder_record(&encoded))?)?;
+    write_file(&directory.join("encode.json"), &serde_json::to_vec(&encoder_record(&directory, &encoded))?)?;
     db.execute("UPDATE video_renders SET final_sha256=?2, updated_at=?3 WHERE id=?1", params![render_id, final_sha, now()])?;
     load_video(state, db, render_id, &rebuilt)
 }
@@ -1975,6 +2079,87 @@ mod tests {
         assert_eq!(unverified["playable"], false);
         assert_eq!(unverified["decoder_verified"], false);
         assert_eq!(unverified["video_bytes"], 18);
+    }
+
+    #[test]
+    fn a_verdict_is_only_believed_for_the_bytes_it_was_recorded_about() {
+        let directory = tempfile::tempdir().unwrap();
+        let film = directory.path().join("final.mp4");
+        let verified_record = |digest_of: Option<&[u8]>| {
+            let digest_field = match digest_of {
+                Some(bytes) => format!("\"video_sha256\":{},", serde_json::json!(digest(bytes))),
+                None => String::new(),
+            };
+            format!(
+                r#"{{"produced":true,"reason":null,"tool":"ffmpeg","picture":"solid_color",{digest_field}
+                   "probe":{{"video_streams":1,"audio_streams":1}},"verification":{{"decoded_frames":3}}}}"#,
+            )
+        };
+
+        // The honest case still reads as playable: the record names these bytes
+        // and an independent decoder saw both tracks in them.
+        std::fs::write(&film, b"whole film").unwrap();
+        std::fs::write(directory.path().join("encode.json"), verified_record(Some(b"whole film"))).unwrap();
+        let ready = encoder_view(directory.path());
+        assert_eq!(ready["state"], "ready");
+        assert_eq!(ready["playable"], true);
+
+        // A half-written film inherits nothing: the record describes other bytes,
+        // so "ready" here would be a claim about a file nobody verified.
+        std::fs::write(&film, b"half").unwrap();
+        let truncated = encoder_view(directory.path());
+        assert_eq!(truncated["state"], "degraded");
+        assert_eq!(truncated["reason"], "artifact_mismatch");
+        assert_eq!(truncated["playable"], false);
+        assert_eq!(truncated["decoder_verified"], false);
+
+        // A record written before digests were recorded cannot tie its verdict to
+        // any file, and is reported as unverified rather than upgraded.
+        std::fs::write(&film, b"whole film").unwrap();
+        std::fs::write(directory.path().join("encode.json"), verified_record(None)).unwrap();
+        let untied = encoder_view(directory.path());
+        assert_eq!(untied["state"], "unverified");
+        assert_eq!(untied["reason"], "artifact_unrecorded");
+        assert_eq!(untied["playable"], false);
+    }
+
+    #[test]
+    fn a_render_whose_record_claims_a_missing_film_is_repaired_once() {
+        let assets = tempfile::tempdir().unwrap();
+        let render = |name: &str| {
+            let directory = assets.path().join(RENDER_DIR).join(name);
+            std::fs::create_dir_all(&directory).unwrap();
+            directory
+        };
+        let healthy = render("healthy");
+        std::fs::write(healthy.join("final.mp4"), b"a film").unwrap();
+        std::fs::write(healthy.join("encode.json"), r#"{"produced":true,"clips":[{"position":1}]}"#).unwrap();
+        let degraded = render("degraded");
+        std::fs::write(degraded.join("encode.json"), r#"{"produced":false,"reason":"encoder_missing"}"#).unwrap();
+        let torn = render("torn");
+        std::fs::write(torn.join("encode.json"),
+            r#"{"produced":true,"tool":"ffmpeg","encoded_at":"2026-01-01T00:00:00Z","clips":[{"position":1}]}"#).unwrap();
+
+        assert_eq!(reconcile_records(assets.path()), 1, "only the torn record is repaired");
+
+        let repaired: Value = serde_json::from_str(&std::fs::read_to_string(torn.join("encode.json")).unwrap()).unwrap();
+        assert_eq!(repaired["produced"], false);
+        assert_eq!(repaired["reason"], "artifact_missing");
+        assert_eq!(repaired["clips"][0]["position"], 1, "the clips are still on disk and are kept");
+        assert_eq!(repaired["encoded_at"], "2026-01-01T00:00:00Z", "what the last encode did is preserved");
+
+        // The healthy render keeps its claim, the degraded one is left alone, and
+        // a second pass has nothing to do.
+        let untouched: Value = serde_json::from_str(&std::fs::read_to_string(healthy.join("encode.json")).unwrap()).unwrap();
+        assert_eq!(untouched["produced"], true);
+        assert_eq!(reconcile_records(assets.path()), 0, "the repair is idempotent");
+
+        // And the repaired render is now exportable: the backup asks for the film
+        // only when the record claims one.
+        let view = encoder_view(&torn);
+        assert_eq!(view["state"], "degraded");
+        assert_eq!(view["reason"], "artifact_missing");
+        assert_eq!(view["playable"], false);
     }
 
     #[test]

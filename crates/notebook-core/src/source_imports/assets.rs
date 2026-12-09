@@ -1,10 +1,10 @@
 //! Only the desktop file picker can stage files for imports. Stored references
 //! are workspace-relative UUID + extension keys, never user file paths.
-use crate::{ApiError, Result};
+use crate::{ApiError, Result, store::{ImageFormat, parse_image_identity}};
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::{
-    fs, io,
+    fs, io::{self, Read},
     path::{Path, PathBuf},
 };
 
@@ -69,6 +69,14 @@ impl Asset {
             source_id: id.to_owned(),
             kind,
         })
+    }
+
+    pub(super) fn image_format(&self) -> Option<ImageFormat> {
+        self.filename.rsplit_once('.').and_then(|(_, extension)| ImageFormat::from_extension(extension))
+    }
+
+    pub(super) fn is_epub(&self) -> bool {
+        self.filename.ends_with(".epub")
     }
 
     pub(super) fn staged(&self, assets: &Path) -> Result<PathBuf> {
@@ -181,6 +189,188 @@ pub(super) struct Snapshot {
 impl Drop for Snapshot {
     fn drop(&mut self) {
         remove_owned_file(&self.path);
+    }
+}
+
+impl Snapshot {
+    /// The isolated desktop decoder reports the digest of the bytes it
+    /// actually opened. An intervening file change cannot attach the previous
+    /// OCR result to a different image.
+    pub(super) fn verify_image(&self, format: ImageFormat, decoded_digest: &str) -> Result<()> {
+        if self.digest != decoded_digest {
+            return Err(ApiError::validation("图片副本在解析后已改变，请重新选择"));
+        }
+        let bytes = read_bounded(&self.path, MAX_FILE_BYTES)?;
+        if format!("{:x}", Sha256::digest(&bytes)) != self.digest {
+            return Err(ApiError::validation("图片副本在校验时已改变，请重新选择"));
+        }
+        validate_image(format, &bytes)
+    }
+}
+
+pub(crate) struct VerifiedImage {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) mime_type: &'static str,
+    pub(crate) source_id: String,
+    pub(crate) title: String,
+    pub(crate) digest: String,
+    pub(crate) version_id: Option<String>,
+}
+
+fn bad_image() -> ApiError {
+    ApiError::validation("图片原件缺失、损坏或格式与记录不一致，请重新导入")
+}
+
+/// Resolves the one regular file owned by a verified image row. Its caller
+/// checks the digest of the actual bytes it will use or put into a backup.
+pub(crate) fn image_original_path(
+    assets: &Path,
+    source_id: &str,
+    format: ImageFormat,
+) -> Result<PathBuf> {
+    if !uuid::Uuid::parse_str(source_id).is_ok_and(|uuid| uuid.to_string() == source_id) {
+        return Err(bad_image());
+    }
+    let directory = managed_dir(assets).map_err(|_| bad_image())?;
+    let mut original = None;
+    for extension in format.extensions() {
+        let file = directory.join(format!("{source_id}.{extension}"));
+        match fs::symlink_metadata(&file) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Ok(metadata) if metadata.file_type().is_file()
+                && (1..=MAX_FILE_BYTES).contains(&metadata.len())
+                && file.canonicalize().ok().as_ref() == Some(&file)
+                && original.is_none() => { original = Some(file); }
+            _ => return Err(bad_image()),
+        }
+    }
+    original.ok_or_else(bad_image)
+}
+
+pub(crate) fn verified_image(
+    db: &Connection,
+    assets: &Path,
+    notebook_id: &str,
+    source_id: &str,
+    max_bytes: u64,
+) -> Result<Option<VerifiedImage>> {
+    let row: Option<(String, String, Option<String>)> = db.query_row(
+        "SELECT s.title,s.identity_key,s.version_id FROM sources s
+         JOIN notebook_sources ns ON ns.source_id=s.id
+         WHERE ns.notebook_id=?1 AND s.id=?2 AND s.kind='document' AND s.status='ready'",
+        [notebook_id, source_id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    ).optional()?;
+    let Some((title, key, version_id)) = row else { return Ok(None); };
+    let Some((format, digest)) = parse_image_identity(&key) else { return Ok(None); };
+    let file = image_original_path(assets, source_id, format)?;
+    let bytes = read_bounded(&file, max_bytes.min(MAX_FILE_BYTES))?;
+    if format!("{:x}", Sha256::digest(&bytes)) != digest {
+        return Err(bad_image());
+    }
+    validate_image(format, &bytes)?;
+    Ok(Some(VerifiedImage {
+        bytes,
+        mime_type: format.mime_type(),
+        source_id: source_id.to_owned(),
+        title,
+        digest: digest.to_owned(),
+        version_id,
+    }))
+}
+
+fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
+    let metadata = fs::symlink_metadata(path).map_err(|_| bad_image())?;
+    if !metadata.file_type().is_file() || metadata.len() == 0 {
+        return Err(bad_image());
+    }
+    if metadata.len() > limit {
+        return Err(ApiError::validation("图片原件超过允许大小，请缩小后重试"));
+    }
+    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    fs::File::open(path).map_err(|_| bad_image())?.take(limit + 1)
+        .read_to_end(&mut bytes).map_err(|_| bad_image())?;
+    if bytes.len() as u64 != metadata.len() {
+        return Err(bad_image());
+    }
+    Ok(bytes)
+}
+
+fn validate_image(format: ImageFormat, bytes: &[u8]) -> Result<()> {
+    // The utility process is responsible for decoding pixels. The core also
+    // checks the container and its declared dimensions before binding bytes.
+    let (width, height) = match format {
+        ImageFormat::Png => png_dimensions(bytes),
+        ImageFormat::Jpeg => jpeg_dimensions(bytes),
+    }.ok_or_else(bad_image)?;
+    if width == 0 || height == 0 || width.max(height) > 12_000
+        || u64::from(width) * u64::from(height) > 20_000_000
+    {
+        return Err(ApiError::validation("图片尺寸无效或超过允许上限"));
+    }
+    Ok(())
+}
+
+fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut chunks = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n")?;
+    let mut dimensions = None;
+    let mut has_data = false;
+    loop {
+        let length = u32::from_be_bytes(chunks.get(..4)?.try_into().ok()?) as usize;
+        let name = chunks.get(4..8)?;
+        let data_end = length.checked_add(8)?;
+        let chunk_end = data_end.checked_add(4)?;
+        let data = chunks.get(8..data_end)?;
+        let rest = chunks.get(chunk_end..)?;
+        match name {
+            b"IHDR" if dimensions.is_none() && length == 13 => {
+                let width = u32::from_be_bytes(data[..4].try_into().ok()?);
+                let height = u32::from_be_bytes(data[4..8].try_into().ok()?);
+                let valid_depth = match data[9] {
+                    0 => matches!(data[8], 1 | 2 | 4 | 8 | 16),
+                    3 => matches!(data[8], 1 | 2 | 4 | 8),
+                    2 | 4 | 6 => matches!(data[8], 8 | 16),
+                    _ => false,
+                };
+                if !valid_depth || data[10] != 0 || data[11] != 0 || data[12] > 1 {
+                    return None;
+                }
+                dimensions = Some((width, height));
+            }
+            b"IHDR" => return None,
+            b"IDAT" if dimensions.is_some() => has_data |= !data.is_empty(),
+            b"IEND" if length == 0 && has_data && rest.is_empty() => return dimensions,
+            b"IEND" => return None,
+            _ if dimensions.is_none() => return None,
+            _ => {}
+        }
+        chunks = rest;
+    }
+}
+
+fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut segments = bytes.strip_prefix(b"\xff\xd8")?;
+    let mut dimensions = None;
+    loop {
+        segments = segments.strip_prefix(b"\xff")?;
+        while let Some(rest) = segments.strip_prefix(b"\xff") { segments = rest; }
+        let (&marker, body) = segments.split_first()?;
+        if matches!(marker, 0 | 0xd0..=0xd9) { return None; }
+        let length = u16::from_be_bytes(body.get(..2)?.try_into().ok()?) as usize;
+        let data = body.get(2..length)?;
+        segments = body.get(length..)?;
+        match marker {
+            0xc0..=0xcf if !matches!(marker, 0xc4 | 0xc8 | 0xcc) => {
+                let height = u16::from_be_bytes(data.get(1..3)?.try_into().ok()?) as u32;
+                let width = u16::from_be_bytes(data.get(3..5)?.try_into().ok()?) as u32;
+                if dimensions.is_some() { return None; }
+                dimensions = Some((width, height));
+            }
+            0xda => {
+                return if segments.windows(2).any(|pair| pair == b"\xff\xd9") { dimensions } else { None };
+            }
+            _ => {}
+        }
     }
 }
 

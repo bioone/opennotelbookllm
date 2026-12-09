@@ -1,6 +1,9 @@
 //! Main-process-only extraction handoff. The renderer never sees an asset key.
-use super::{KIND, Recipe, assets::Asset, launch};
-use crate::{ApiError, AppState, Result, api, now, store};
+use super::{
+    EpubExtraction, ExtractedInput, KIND, Models, Recipe, assets::Asset, launch,
+    validate_image_pages,
+};
+use crate::{ApiError, AppState, Result, api, epub_chapters, now, store};
 use axum::{
     Json,
     extract::{Path, State},
@@ -8,6 +11,7 @@ use axum::{
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use tokio::sync::oneshot;
 
 fn waiting_file(db: &Connection, job: &str) -> Result<Option<(String, String)>> {
@@ -39,6 +43,7 @@ enum Failure {
     Pdf,
     Document,
     EmptyDocument,
+    ProtectedDocument,
     Ocr,
     OcrEmpty,
 }
@@ -56,6 +61,9 @@ impl Failure {
                 "文档无法解析；请确认格式和扩展名一致，解密或另存为标准格式后重新选择"
             }
             Self::EmptyDocument => "文档没有可提取的正文；如果只有图片，请先转为文字后重新选择",
+            Self::ProtectedDocument => {
+                "这份 EPUB 的正文受保护，无法作为本地来源导入。请选择有权使用且可直接读取的 EPUB。"
+            }
             Self::Ocr => "扫描件 OCR 失败，请检查文件或重新安装桌面应用",
             Self::OcrEmpty => "扫描件没有识别到正文，请尝试更清晰的扫描件",
         }
@@ -75,6 +83,11 @@ pub(super) struct FilePayload {
     geometry: Option<std::collections::BTreeMap<i64, Value>>,
     #[serde(default)]
     cells: Vec<IncomingCell>,
+    /// Digest reported by the isolated image decoder, for the exact bytes it opened.
+    #[serde(default)]
+    image_digest: Option<String>,
+    chapters: Option<Value>,
+    epub_digest: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -96,23 +109,9 @@ pub(super) async fn finish_file(
     Path(job): Path<String>,
     Json(input): Json<FilePayload>,
 ) -> Result<Json<Value>> {
-    let geometry = input.geometry.clone().unwrap_or_default();
-    let cells = input.cells.iter().map(|cell| store::ImportedCell {
-        sheet: cell.sheet.clone(),
-        coordinate: cell.coordinate.clone(),
-        raw: cell.raw.clone(),
-        unit: cell.unit.clone(),
-        missing: cell.missing,
-    }).collect();
-    let payload = match (input.pages, input.error, input.transcribe) {
-        (Some(pages), None, false) => HandoffInput::Pages(Ok(pages)),
-        (None, Some(error), false) => HandoffInput::Pages(Err(ApiError::validation(error.message()))),
-        (None, None, true) => HandoffInput::TranscribeAudio,
-        _ => return Err(ApiError::validation("文件解析必须提交页面、音频转录指令或错误")),
-    };
     let (sender, receiver) = oneshot::channel();
     tokio::spawn(async move {
-        let _ = sender.send(handoff(&state, job, payload, geometry, cells).await);
+        let _ = sender.send(handoff(&state, job, input).await);
     });
     Ok(Json(
         receiver
@@ -121,13 +120,19 @@ pub(super) async fn finish_file(
     ))
 }
 
-async fn handoff(
-    state: &AppState,
-    job: String,
-    input: HandoffInput,
-    geometry: std::collections::BTreeMap<i64, Value>,
-    cells: Vec<store::ImportedCell>,
-) -> Result<Value> {
+fn valid_digest(value: &str) -> bool {
+    value.len() == 64
+        && value.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+async fn handoff(state: &AppState, job: String, payload: FilePayload) -> Result<Value> {
+    let FilePayload { pages, error, transcribe, geometry, cells, image_digest, chapters, epub_digest } = payload;
+    let input = match (pages, error, transcribe) {
+        (Some(pages), None, false) => HandoffInput::Pages(Ok(pages)),
+        (None, Some(error), false) => HandoffInput::Pages(Err(ApiError::validation(error.message()))),
+        (None, None, true) => HandoffInput::TranscribeAudio,
+        _ => return Err(ApiError::validation("文件解析必须提交页面、音频转录指令或错误")),
+    };
     let pending = job.clone();
     let directory = state.assets.clone();
     let (waiting, original) = state
@@ -143,6 +148,7 @@ async fn handoff(
     let prepared = async {
         let asset = Asset::parse(&name)?;
         let staged_path = asset.staged(&directory)?;
+        let geometry = geometry.unwrap_or_default();
         let pages = match input {
             HandoffInput::Pages(res) => res?,
             HandoffInput::TranscribeAudio => {
@@ -173,15 +179,59 @@ async fn handoff(
                 }]
             }
         };
-        api::validate_pages(&pages)?;
+        let image = asset.image_format().is_some();
+        if image {
+            validate_image_pages(&pages)?;
+            if !geometry.is_empty() || !cells.is_empty()
+                || !image_digest.as_deref().is_some_and(valid_digest)
+            {
+                return Err(ApiError::validation("独立图片缺少有效的原件解码记录"));
+            }
+        } else {
+            api::validate_pages(&pages)?;
+            if image_digest.is_some() {
+                return Err(ApiError::validation("只有独立 PNG 或 JPEG 图片可提交原件解码记录"));
+            }
+        }
         if asset.kind == "pdf" && pages.iter().any(|p| p.page.is_none()) {
             return Err(ApiError::validation("PDF 页面必须包含真实页码"));
         }
         if asset.kind != "pdf" && (pages.len() != 1 || pages[0].page.is_some()) {
             return Err(ApiError::validation("非 PDF 文件不能提交虚构的页码"));
         }
-        let models = recipe.resume(state).await?;
-        Ok::<_, ApiError>((models, pages))
+        let epub = match (asset.is_epub(), chapters, epub_digest) {
+            (true, Some(chapters), Some(digest)) => {
+                if !valid_digest(&digest) || !geometry.is_empty() || !cells.is_empty() {
+                    return Err(ApiError::validation("EPUB 章节或原件摘要无效"));
+                }
+                Some(EpubExtraction {
+                    chapters: epub_chapters::decode(&chapters, &pages[0].text)?,
+                    digest,
+                })
+            }
+            (true, _, _) => {
+                return Err(ApiError::validation("EPUB 缺少章节或原件摘要，请在桌面应用重试导入"));
+            }
+            (false, None, None) => None,
+            (false, _, _) => {
+                return Err(ApiError::validation("只有 EPUB 文件可提交章节和原件摘要"));
+            }
+        };
+        let models = if image && pages[0].text.is_empty() {
+            Arc::new(Models { runs: Vec::new(), embedding: None })
+        } else {
+            recipe.resume(state).await?
+        };
+        let cells = cells.into_iter().map(|cell| store::ImportedCell {
+            sheet: cell.sheet,
+            coordinate: cell.coordinate,
+            raw: cell.raw,
+            unit: cell.unit,
+            missing: cell.missing,
+        }).collect();
+        Ok::<_, ApiError>((models, ExtractedInput {
+            pages: Some(pages), geometry, cells, image_digest, epub,
+        }))
     }
     .await;
     let error = prepared.as_ref().err().map(|cause| cause.message.clone());
@@ -205,8 +255,8 @@ async fn handoff(
             Ok((receipt, accepted))
         })
         .await?;
-    if accepted && let Ok((models, pages)) = prepared {
-        launch(state, &receipt, &recipe.notebooks, &models, Some(pages), geometry, cells);
+    if accepted && let Ok((models, extracted)) = prepared {
+        launch(state, &receipt, &recipe.notebooks, &models, extracted);
     }
     Ok(receipt)
 }

@@ -1,4 +1,8 @@
 //! Versioned structured artifacts and grounded reports (T09): Report, Study Guide, FAQ.
+mod schedule;
+
+pub(crate) use schedule::run_scheduled_generation;
+
 use crate::{
     ApiError, AppState, Result, id, job_steps, jobs, now, optional_text, providers, required,
     retrieval, source_selection, store, transformations,
@@ -14,6 +18,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(crate) const ARTIFACT_JOB: &str = "artifact_generate";
+const GENERATION_CLOSED: &str = "作品生成任务已取消或结束，未发布新版本";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct ArtifactSection {
@@ -48,6 +53,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/api/notebooks/{notebook_id}/artifacts",
             get(list_artifacts).post(generate_artifact),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/artifacts/schedule",
+            post(schedule::submit),
         )
         .route(
             "/api/notebooks/{notebook_id}/artifacts/import-markdown",
@@ -562,105 +571,118 @@ async fn revision_detail(
     ))
 }
 
-async fn generate_artifact(
-    State(state): State<AppState>,
-    Path(notebook_id): Path<String>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>> {
-    let kind = validate_kind(optional_text(&body, "kind", 40)?)?;
-    let custom_title = optional_text(&body, "title", 200)?
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-    let transformation_id = optional_text(&body, "transformation_id", 100)?
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-    let provider_id = optional_text(&body, "provider_id", 100)?
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-    let existing_artifact_id = optional_text(&body, "artifact_id", 100)?
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
-    let selection = source_selection(&body)?;
+#[derive(Clone, Serialize, Deserialize)]
+struct GenerateOptions {
+    kind: String,
+    title: Option<String>,
+    transformation_id: Option<String>,
+    provider_id: Option<String>,
+    artifact_id: Option<String>,
+    source_ids: Option<Vec<String>>,
+}
 
-    // Resolve template, scoped chunks, current versions, and verify existing artifact if appending.
-    let nb = notebook_id.clone();
-    let sel = selection.clone();
-    let tid = transformation_id.clone();
-    let existing_id_check = existing_artifact_id.clone();
-    let kind_clone = kind.clone();
-    let (template_opt, chunks, versions, default_prompt, base_rev_id, effective_title) = state
-        .db_read(move |db| {
-            store::notebook(db, &nb)?;
-            let base_rev = if let Some(aid) = &existing_id_check {
-                let (owner_nb, cur_rev): (String, Option<String>) = db
-                    .query_row(
-                        "SELECT notebook_id, current_revision_id FROM artifacts WHERE id=?1",
-                        [aid],
-                        |r| Ok((r.get(0)?, r.get(1)?)),
-                    )
-                    .optional()?
-                    .ok_or_else(|| ApiError::missing("作品"))?;
-                if owner_nb != nb {
-                    return Err(ApiError::validation("作品不属于当前笔记本"));
-                }
-                cur_rev
-            } else {
-                None
-            };
-            let chunks = store::scoped_chunks(db, &nb, sel.as_deref())?;
-            if chunks.is_empty() {
-                return Err(ApiError::validation("当前范围没有可用资料片段，请先添加或勾选资料"));
-            }
-            let template = if let Some(tid) = &tid {
-                Some(transformations::load(db, tid)?)
-            } else if kind_clone == "study_guide" {
-                db.query_row(
-                    "SELECT id FROM transformations WHERE name='学习指南' LIMIT 1",
-                    [],
-                    |r| r.get::<_, String>(0),
-                )
-                .optional()?
-                .map(|id| transformations::load(db, &id))
-                .transpose()?
-            } else if kind_clone == "report" {
-                db.query_row(
-                    "SELECT id FROM transformations WHERE name='摘要' LIMIT 1",
-                    [],
-                    |r| r.get::<_, String>(0),
-                )
-                .optional()?
-                .map(|id| transformations::load(db, &id))
-                .transpose()?
-            } else {
-                None
-            };
-            let title = custom_title
-                .or_else(|| template.as_ref().map(|t| t.title.clone()))
-                .unwrap_or_else(|| default_title_for(&kind_clone).to_owned());
-            let default_prompt =
-                store::get_setting(db, transformations::DEFAULT_PROMPT_KEY)?.unwrap_or_default();
-            let versions = store::current_versions(db)?;
-            Ok((template, chunks, versions, default_prompt, base_rev, title))
+impl GenerateOptions {
+    fn parse(body: &Value) -> Result<Self> {
+        let text = |key, max| {
+            Ok::<_, ApiError>(
+                optional_text(body, key, max)?
+                    .map(|text| text.trim().to_owned())
+                    .filter(|text| !text.is_empty()),
+            )
+        };
+        Ok(Self {
+            kind: validate_kind(optional_text(body, "kind", 40)?)?,
+            title: text("title", 200)?,
+            transformation_id: text("transformation_id", 100)?,
+            provider_id: text("provider_id", 100)?,
+            artifact_id: text("artifact_id", 100)?,
+            source_ids: source_selection(body)?,
         })
-        .await?;
+    }
+}
 
-    let provider = if let Some(template) = &template_opt {
-        template.model(&state, provider_id).await?
+struct PreparedGeneration {
+    notebook_id: String,
+    options: GenerateOptions,
+    template: Option<transformations::Transformation>,
+    effective_title: String,
+    base_revision_id: Option<String>,
+    prompt: String,
+    template_prompt_hash: String,
+    chunks: Vec<retrieval::Chunk>,
+    versions: HashMap<String, String>,
+    scope_snapshot: Value,
+}
+
+fn read_generation(
+    db: &Connection,
+    notebook_id: String,
+    options: GenerateOptions,
+    use_default_template: bool,
+) -> Result<PreparedGeneration> {
+    store::notebook(db, &notebook_id)?;
+    let base_revision_id = if let Some(aid) = &options.artifact_id {
+        let (owner, revision): (String, Option<String>) = db
+            .query_row(
+                "SELECT notebook_id, current_revision_id FROM artifacts WHERE id=?1",
+                [aid],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| ApiError::missing("作品"))?;
+        if owner != notebook_id {
+            return Err(ApiError::validation("作品不属于当前笔记本"));
+        }
+        revision
     } else {
-        providers::snapshot(&state, provider_id).await?
+        None
     };
-
-    let context = retrieval::context(&chunks)?;
-    let template_prompt = template_opt
+    let chunks = store::scoped_chunks(db, &notebook_id, options.source_ids.as_deref())?;
+    if chunks.is_empty() {
+        return Err(ApiError::validation(
+            "当前范围没有可用资料片段，请先添加或勾选资料",
+        ));
+    }
+    let default_template = match options.kind.as_str() {
+        "study_guide" => Some("学习指南"),
+        "report" => Some("摘要"),
+        _ => None,
+    };
+    let template = match (
+        options.transformation_id.as_deref(),
+        use_default_template,
+        default_template,
+    ) {
+        (Some(id), _, _) => Some(transformations::load(db, id)?),
+        (None, true, Some(name)) => db
+            .query_row(
+                "SELECT id FROM transformations WHERE name=?1 LIMIT 1",
+                [name],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .map(|id| transformations::load(db, &id))
+            .transpose()?,
+        _ => None,
+    };
+    let effective_title = options
+        .title
+        .clone()
+        .or_else(|| template.as_ref().map(|template| template.title.clone()))
+        .unwrap_or_else(|| default_title_for(&options.kind).to_owned());
+    let default_prompt =
+        store::get_setting(db, transformations::DEFAULT_PROMPT_KEY)?.unwrap_or_default();
+    let template_prompt = template
         .as_ref()
-        .map(|t| t.prompt.as_str())
-        .unwrap_or_else(|| default_prompt_for(&kind));
+        .map(|template| template.prompt.as_str())
+        .unwrap_or_else(|| default_prompt_for(&options.kind));
     let effective_prompt = transformations::compose_prompt(&default_prompt, template_prompt);
     let template_prompt_hash = retrieval::hash(&effective_prompt);
+    let context = retrieval::context(&chunks)?;
     let prompt = format!(
         "{effective_prompt}\n\n请用二级标题（## 小节标题）组织内容，每个关键事实后使用 [n] 标明对应证据编号，不要编造未提供的编号。\n\n本次证据：\n{context}"
     );
-
+    let versions = store::current_versions(db)?;
     let scope_snapshot = json!({
         "notebook_id": notebook_id,
         "source_ids": chunks.iter().map(|c| c.source_id.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(),
@@ -669,148 +691,188 @@ async fn generate_artifact(
             .filter_map(|c| versions.get(&c.source_id).map(|v| (c.source_id.clone(), v.clone())))
             .collect::<BTreeMap<_, _>>(),
     });
-    let scope_digest = retrieval::hash(&scope_snapshot.to_string());
+    Ok(PreparedGeneration {
+        notebook_id,
+        options,
+        template,
+        effective_title,
+        base_revision_id,
+        prompt,
+        template_prompt_hash,
+        chunks,
+        versions,
+        scope_snapshot,
+    })
+}
 
-    // Record durable job + steps so failures and provenance are visible in Task Center.
+async fn generation_provider(
+    state: &AppState,
+    prepared: &PreparedGeneration,
+) -> Result<providers::ProviderSnapshot> {
+    let provider_id = prepared.options.provider_id.clone();
+    if let Some(template) = &prepared.template {
+        template.model(state, provider_id).await
+    } else {
+        providers::snapshot(state, provider_id).await
+    }
+}
+
+fn journal_generation(db: &Connection, job_id: &str, input_digest: &str) -> Result<String> {
+    if let Some(step) = job_steps::begin_step(
+        db,
+        job_id,
+        "collect_scope",
+        job_steps::StepKind::LocalDeterministic,
+        input_digest,
+        None,
+    )? {
+        job_steps::complete_step(
+            db,
+            &step,
+            job_id,
+            "collect_scope",
+            &json!({ "scope_digest": input_digest }),
+        )?;
+    }
+    job_steps::begin_step(
+        db,
+        job_id,
+        "generate_sections",
+        job_steps::StepKind::RemoteUnknown,
+        input_digest,
+        None,
+    )?
+    .ok_or_else(|| ApiError::internal("未能登记作品生成步骤"))
+}
+
+async fn generate_artifact(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let options = GenerateOptions::parse(&body)?;
+    let prepared = state
+        .db_read(move |db| read_generation(db, notebook_id, options, true))
+        .await?;
+    let provider = generation_provider(&state, &prepared).await?;
     let job_id = id();
     let jid = job_id.clone();
-    let nb_for_job = notebook_id.clone();
-    let sd_for_job = scope_digest.clone();
-    let remote_step_id = state
-        .db(move |db| {
-            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let ts = now();
-            tx.execute(
-                "INSERT INTO jobs(id, kind, status, phase, source_id, notebook_id, created_at, updated_at, progress_done, progress_total, resumable, remote_state)
-                 VALUES(?1, ?2, 'running', 'provider', NULL, ?3, ?4, ?4, 1, 2, 0, 'none')",
-                params![jid, ARTIFACT_JOB, nb_for_job, ts],
-            )?;
-            let s1 = job_steps::begin_step(
-                &tx,
-                &jid,
-                "collect_scope",
-                job_steps::StepKind::LocalDeterministic,
-                &sd_for_job,
-                None,
-            )?;
-            if let Some(sid) = s1 {
-                job_steps::complete_step(
-                    &tx,
-                    &sid,
-                    &jid,
-                    "collect_scope",
-                    &json!({ "scope_digest": sd_for_job }),
-                )?;
-            }
-            let s2 = job_steps::begin_step(
-                &tx,
-                &jid,
-                "generate_sections",
-                job_steps::StepKind::RemoteUnknown,
-                &sd_for_job,
-                None,
-            )?;
-            tx.commit()?;
-            Ok(s2)
-        })
-        .await?;
+    let nb_for_job = prepared.notebook_id.clone();
+    let input_digest = retrieval::hash(&prepared.scope_snapshot.to_string());
+    let step_id = state.db(move |db| {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let ts = now();
+        tx.execute(
+            "INSERT INTO jobs(id, kind, status, phase, source_id, notebook_id, created_at, updated_at, progress_done, progress_total, resumable, remote_state)
+             VALUES(?1, ?2, 'running', 'provider', NULL, ?3, ?4, ?4, 1, 2, 0, 'none')",
+            params![jid, ARTIFACT_JOB, nb_for_job, ts],
+        )?;
+        let step = journal_generation(&tx, &jid, &input_digest)?;
+        tx.commit()?;
+        Ok(step)
+    }).await?;
+    generate_and_publish(&state, prepared, provider, job_id, step_id, None)
+        .await
+        .map(Json)
+}
 
-    let llm_result = providers::chat(
-        &state,
-        &provider,
-        crate::notebook_chat::SYSTEM,
-        &[json!({"role": "user", "content": prompt})],
-    )
-    .await;
-
-    let answer = match llm_result {
-        Ok((text, _)) => {
-            if let Err(err) = retrieval::parse_citation_labels(&text, chunks.len()) {
-                fail_artifact_job(&state, &job_id, remote_step_id.as_deref(), &err.message).await;
-                return Err(err);
+async fn generate_and_publish(
+    state: &AppState,
+    prepared: PreparedGeneration,
+    provider: providers::ProviderSnapshot,
+    job_id: String,
+    remote_step_id: String,
+    scheduled_pin: Option<schedule::Pin>,
+) -> Result<Value> {
+    let scheduled = scheduled_pin.is_some();
+    let messages = [json!({"role": "user", "content": prepared.prompt})];
+    let request = providers::chat(state, &provider, crate::notebook_chat::SYSTEM, &messages);
+    let response = if scheduled {
+        tokio::select! {
+            biased;
+            stopped = schedule::wait_until_stopped(state, &job_id) => {
+                return match stopped {
+                    Ok(()) => Err(jobs::conflict(GENERATION_CLOSED)),
+                    Err(error) => Err(fail_artifact_job(state, &job_id, &remote_step_id,
+                        error, GenerationFailure::UnknownRemote).await),
+                };
             }
-            if text.trim().is_empty() {
-                let err = ApiError::provider("模型未返回有效作品内容");
-                fail_artifact_job(&state, &job_id, remote_step_id.as_deref(), &err.message).await;
-                return Err(err);
-            }
-            text
+            result = request => result,
         }
-        Err(err) => {
-            fail_artifact_job(&state, &job_id, remote_step_id.as_deref(), &err.message).await;
-            return Err(err);
+    } else {
+        request.await
+    };
+    drop(messages);
+    let answer = match response {
+        Ok((answer, _usage)) => answer,
+        Err(error) => {
+            let stage = if scheduled && schedule::uncertain_provider_result(&error) {
+                GenerationFailure::UnknownRemote
+            } else {
+                GenerationFailure::Provider
+            };
+            return Err(fail_artifact_job(state, &job_id, &remote_step_id, error, stage).await);
+        }
+    };
+    let (sections, evidence_rows) = match parse_generated(&answer, &prepared) {
+        Ok(content) => content,
+        Err(error) => {
+            return Err(fail_artifact_job(
+                state,
+                &job_id,
+                &remote_step_id,
+                error,
+                GenerationFailure::Provider,
+            )
+            .await);
         }
     };
 
-    let raw_sections = parse_sections_from_markdown(&answer, &effective_title);
-    if raw_sections.is_empty() {
-        let err = ApiError::provider("模型输出无法解析为有效章节");
-        fail_artifact_job(&state, &job_id, remote_step_id.as_deref(), &err.message).await;
-        return Err(err);
-    }
-
-    let mut sections = Vec::with_capacity(raw_sections.len());
-    let mut evidence_rows = Vec::new();
-    for (_maybe_id, heading, body_text) in raw_sections {
-        let sec_id = format!("sec-{}", id());
-        let labels = retrieval::parse_citation_labels(&body_text, chunks.len())?;
-        let mut sec_evidence_ids = Vec::with_capacity(labels.len());
-        for label in labels {
-            let chunk = &chunks[label - 1];
-            let ev_id = format!("ev-{}", id());
-            sec_evidence_ids.push(ev_id.clone());
-            evidence_rows.push(EvidenceRow {
-                evidence_id: ev_id,
-                section_id: sec_id.clone(),
-                label,
-                kind: "source".into(),
-                source_id: Some(chunk.source_id.clone()),
-                source_version_id: versions.get(&chunk.source_id).cloned(),
-                chunk_id: Some(chunk.id.clone()),
-                source_title: chunk.source_title.clone(),
-                page: chunk.page,
-                content: chunk.content.clone(),
-                content_hash: chunk.content_hash.clone(),
-            });
-        }
-        let status = if sec_evidence_ids.is_empty() {
-            "needs_review".into()
-        } else {
-            "supported".into()
-        };
-        sections.push(ArtifactSection {
-            id: sec_id,
-            heading,
-            body: body_text,
-            edited_by_user: false,
-            status,
-            evidence_ids: sec_evidence_ids,
-        });
-    }
-
-    // Atomic publish: verify scope unchanged, never overwrite existing revisions on error.
+    // Serialize cancellation against publishing the revision and completing the job.
+    let PreparedGeneration {
+        notebook_id,
+        options,
+        template,
+        effective_title,
+        base_revision_id,
+        template_prompt_hash,
+        chunks,
+        scope_snapshot,
+        ..
+    } = prepared;
+    let GenerateOptions {
+        kind,
+        artifact_id: existing_artifact_id,
+        source_ids: selection,
+        ..
+    } = options;
     let resolved_provider_id = provider["id"].as_str().map(str::to_owned);
     let resolved_model_name = provider["chat_model"].as_str().map(str::to_owned);
-    let template_id_owned = template_opt.as_ref().map(|t| t.id.clone());
+    let template_id_owned = template.map(|template| template.id);
     let jid_publish = job_id.clone();
+    let sid_publish = remote_step_id.clone();
     let detail = state
         .db(move |db| {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let current = store::scoped_chunks(&tx, &notebook_id, selection.as_deref())?;
-            let current_ids = current.iter().map(|c| c.id.as_str()).collect::<HashSet<_>>();
-            if chunks.iter().any(|c| !current_ids.contains(c.id.as_str())) {
-                return Err(ApiError::validation(
-                    "生成期间资料范围改变，未发布新版本，已有作品保持不变",
-                ));
+            if !job_steps::complete_step(
+                &tx,
+                &sid_publish,
+                &jid_publish,
+                "generate_sections",
+                &json!({ "sections": sections.len(), "evidence": evidence_rows.len() }),
+            )? {
+                return Err(jobs::conflict(GENERATION_CLOSED));
             }
-            if let Some(sid) = remote_step_id {
-                let _ = job_steps::complete_step(
-                    &tx,
-                    &sid,
-                    &jid_publish,
-                    "generate_sections",
-                    &json!({ "sections": sections.len(), "evidence": evidence_rows.len() }),
-                );
+            if let Some(pin) = scheduled_pin {
+                pin.verify_inputs(&tx, &notebook_id)?;
+            } else {
+                let current = store::scoped_chunks(&tx, &notebook_id, selection.as_deref())?;
+                let current_ids = current.iter().map(|chunk| chunk.id.as_str()).collect::<HashSet<_>>();
+                if chunks.iter().any(|chunk| !current_ids.contains(chunk.id.as_str())) {
+                    return Err(ApiError::validation(
+                        "生成期间资料范围改变，未发布新版本，已有作品保持不变",
+                    ));
+                }
             }
             let ts = now();
             let (artifact_id, next_rev_number, parent_rev) = if let Some(aid) = existing_artifact_id
@@ -821,7 +883,7 @@ async fn generate_artifact(
                     params![aid, notebook_id],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
-                if cur_rev != base_rev_id {
+                if cur_rev != base_revision_id {
                     return Err(jobs::conflict("生成期间作品已有新修订，未覆盖当前版本，请刷新后重试"));
                 }
                 (aid, max_num + 1, cur_rev)
@@ -861,11 +923,14 @@ async fn generate_artifact(
                 params![effective_title, rev_id, ts, artifact_id],
             )?;
             let pub_result = json!({ "artifact_id": artifact_id, "revision_id": rev_id, "revision_number": next_rev_number });
-            tx.execute(
-                "UPDATE jobs SET status='completed', phase='done', progress_done=2, progress_total=2, result=?1, updated_at=?2 WHERE id=?3",
+            if tx.execute(
+                "UPDATE jobs SET status='completed', phase='done', progress_done=2, progress_total=2, result=?1, updated_at=?2
+                 WHERE id=?3 AND status='running' AND result IS NULL",
                 params![pub_result.to_string(), ts, jid_publish],
-            )?;
-            let _ = job_steps::emit_event(&tx, &jid_publish, None, "job_completed", &pub_result);
+            )? != 1 {
+                return Err(jobs::conflict(GENERATION_CLOSED));
+            }
+            job_steps::emit_event(&tx, &jid_publish, None, "job_completed", &pub_result)?;
             let detail = load_artifact_detail(&tx, &artifact_id, Some(&rev_id))?;
             tx.commit()?;
             Ok(detail)
@@ -873,27 +938,133 @@ async fn generate_artifact(
         .await;
 
     match detail {
-        Ok(val) => Ok(Json(val)),
-        Err(err) => {
-            fail_artifact_job(&state, &job_id, None, &err.message).await;
-            Err(err)
+        Ok(value) => Ok(value),
+        Err(error) => {
+            let stage = if scheduled {
+                GenerationFailure::Publish
+            } else {
+                GenerationFailure::Provider
+            };
+            Err(fail_artifact_job(state, &job_id, &remote_step_id, error, stage).await)
         }
     }
 }
 
-async fn fail_artifact_job(state: &AppState, job_id: &str, step_id: Option<&str>, message: &str) {
+fn parse_generated(
+    answer: &str,
+    prepared: &PreparedGeneration,
+) -> Result<(Vec<ArtifactSection>, Vec<EvidenceRow>)> {
+    retrieval::parse_citation_labels(answer, prepared.chunks.len())?;
+    if answer.trim().is_empty() {
+        return Err(ApiError::provider("模型未返回有效作品内容"));
+    }
+    let raw_sections = parse_sections_from_markdown(answer, &prepared.effective_title);
+    if raw_sections.is_empty() {
+        return Err(ApiError::provider("模型输出无法解析为有效章节"));
+    }
+    let mut sections = Vec::with_capacity(raw_sections.len());
+    let mut evidence_rows = Vec::new();
+    for (_maybe_id, heading, body_text) in raw_sections {
+        let section_id = format!("sec-{}", id());
+        let labels = retrieval::parse_citation_labels(&body_text, prepared.chunks.len())?;
+        let mut evidence_ids = Vec::with_capacity(labels.len());
+        for label in labels {
+            let chunk = &prepared.chunks[label - 1];
+            let evidence_id = format!("ev-{}", id());
+            evidence_ids.push(evidence_id.clone());
+            evidence_rows.push(EvidenceRow {
+                evidence_id,
+                section_id: section_id.clone(),
+                label,
+                kind: "source".into(),
+                source_id: Some(chunk.source_id.clone()),
+                source_version_id: prepared.versions.get(&chunk.source_id).cloned(),
+                chunk_id: Some(chunk.id.clone()),
+                source_title: chunk.source_title.clone(),
+                page: chunk.page,
+                content: chunk.content.clone(),
+                content_hash: chunk.content_hash.clone(),
+            });
+        }
+        let status = if evidence_ids.is_empty() {
+            "needs_review"
+        } else {
+            "supported"
+        };
+        sections.push(ArtifactSection {
+            id: section_id,
+            heading,
+            body: body_text,
+            edited_by_user: false,
+            status: status.into(),
+            evidence_ids,
+        });
+    }
+    Ok((sections, evidence_rows))
+}
+
+enum GenerationFailure {
+    Provider,
+    UnknownRemote,
+    Publish,
+}
+
+async fn fail_artifact_job(
+    state: &AppState,
+    job_id: &str,
+    step_id: &str,
+    error: ApiError,
+    stage: GenerationFailure,
+) -> ApiError {
     let jid = job_id.to_owned();
-    let sid = step_id.map(str::to_owned);
-    let msg = message.to_owned();
-    let _ = state
+    let sid = step_id.to_owned();
+    let msg = if matches!(stage, GenerationFailure::UnknownRemote) {
+        format!("模型请求结果未知，未自动重试。{}", error.message)
+    } else {
+        error.message.clone()
+    };
+    let recorded = state
         .db(move |db| {
-            if let Some(s) = sid {
-                let _ = job_steps::fail_step(db, &s, &jid, "generate_sections", &msg);
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if store::job(&tx, &jid)?["status"] != "running" {
+                return Ok(false);
             }
-            let _ = job_steps::emit_event(db, &jid, None, "job_failed", &json!({ "error": msg }));
-            store::set_job(db, &jid, "failed", Some(&msg))
+            let (phase, remote_state) = match stage {
+                GenerationFailure::Provider => {
+                    job_steps::fail_step(&tx, &sid, &jid, "generate_sections", &msg)?;
+                    ("provider", "none")
+                }
+                GenerationFailure::UnknownRemote => {
+                    tx.execute(
+                        "UPDATE workflow_steps SET state='unknown_remote',error=?1,updated_at=?2
+                         WHERE id=?3 AND job_id=?4 AND state='running'",
+                        params![msg, now(), sid, jid],
+                    )?;
+                    job_steps::emit_event(&tx, &jid, Some("generate_sections"), "step_unknown_remote", &json!({"step_id":sid}))?;
+                    ("provider", "unknown")
+                }
+                GenerationFailure::Publish => {
+                    job_steps::complete_step(&tx, &sid, &jid, "generate_sections", &json!({"validated":true}))?;
+                    ("publish", "none")
+                }
+            };
+            tx.execute(
+                "UPDATE jobs SET status='failed',phase=?1,remote_state=?2,error=?3,updated_at=?4 WHERE id=?5 AND status='running'",
+                params![phase, remote_state, msg, now(), jid],
+            )?;
+            job_steps::emit_event(&tx, &jid, None, "job_failed", &json!({ "phase":phase, "error": msg }))?;
+            tx.commit()?;
+            Ok(true)
         })
         .await;
+    match recorded {
+        Ok(false) => jobs::conflict(GENERATION_CLOSED),
+        Ok(true) => error,
+        Err(write_error) => {
+            eprintln!("could not record artifact job failure: {write_error}");
+            error
+        }
+    }
 }
 
 async fn edit_section(

@@ -65,7 +65,7 @@
 //! for that statement. It is a row count, not a page or byte count.
 
 use crate::{
-    ApiError, Result, context_plan, evidence, now, retrieval,
+    ApiError, Result, context_plan, evidence, notebook_chat::settings::ChatSettings, now, retrieval,
     retrieval::Chunk,
     store::{self, Page, SourceIdentity},
 };
@@ -566,11 +566,11 @@ impl Fixture {
         let rank_us = micros(started);
 
         let started = Instant::now();
+        let window = context_plan::window(None, PROVIDER_KIND);
+        let prompt = ChatSettings::default().prompt(window, PERF_QUERY)?;
         let plan = context_plan::plan(&context_plan::PlanRequest {
-            configured_window: None,
-            provider_kind: PROVIDER_KIND,
+            budget: prompt.budget,
             full_text: false,
-            question: PERF_QUERY,
             chunks: &ranked,
             history: &[],
         })?;

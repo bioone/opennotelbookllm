@@ -2,15 +2,20 @@
 mod assets;
 mod files;
 pub(crate) use assets::{original_extensions, raw_digest, reconcile, verify_legacy_identities};
+pub(crate) use assets::{image_original_path, verified_image};
 
 use crate::{
-    ApiError, AppState, Result, api, egress, id, insights, jobs, now, providers, retrieval, store,
+    ApiError, AppState, Result, api, egress, epub_chapters, id, insights, jobs, now, providers,
+    retrieval, store,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::Arc,
+};
 use tokio::sync::oneshot;
 
 const MAX_ITEMS: usize = 50;
@@ -406,7 +411,7 @@ async fn admit(state: &AppState, body: Submission) -> Result<Vec<Value>> {
     }).await?;
     for receipt in &receipts {
         if receipt["status"] == "queued" && receipt["phase"] == "queued" {
-            launch(state, receipt, &notebooks, &models, None, Default::default(), Vec::new());
+            launch(state, receipt, &notebooks, &models, ExtractedInput::default());
         }
     }
     Ok(receipts)
@@ -482,7 +487,7 @@ async fn readmit(state: &AppState, parent: String) -> Result<Value> {
         Ok((receipt, true))
     }).await?;
     if inserted && let Some(models) = models {
-        launch(state, &receipt, &notebooks, &models, None, Default::default(), Vec::new());
+        launch(state, &receipt, &notebooks, &models, ExtractedInput::default());
     }
     Ok(receipt)
 }
@@ -508,14 +513,26 @@ pub(crate) fn forget_asset(directory: &std::path::Path, name: &str) {
     }
 }
 
+#[derive(Default)]
+struct ExtractedInput {
+    pages: Option<Vec<store::Page>>,
+    geometry: BTreeMap<i64, Value>,
+    cells: Vec<store::ImportedCell>,
+    image_digest: Option<String>,
+    epub: Option<EpubExtraction>,
+}
+
+struct EpubExtraction {
+    chapters: Vec<epub_chapters::Chapter>,
+    digest: String,
+}
+
 fn launch(
     state: &AppState,
     receipt: &Value,
     notebooks: &[String],
     models: &Arc<Models>,
-    extracted: Option<Vec<store::Page>>,
-    geometry: std::collections::BTreeMap<i64, Value>,
-    cells: Vec<store::ImportedCell>,
+    extracted: ExtractedInput,
 ) {
     let state = state.clone();
     let job = receipt["id"].as_str().expect("receipt has id").to_owned();
@@ -523,7 +540,7 @@ fn launch(
     let notebooks = notebooks.to_vec();
     let models = Arc::clone(models);
     tokio::spawn(async move {
-        if let Err(error) = run(&state, &ticket, notebooks, models, extracted, geometry, cells).await {
+        if let Err(error) = run(&state, &ticket, notebooks, models, extracted).await {
             let job = ticket.id;
             if let Err(write_error) = state
                 .db(move |db| store::set_job(db, &job, "failed", Some(&error.message)))
@@ -540,9 +557,7 @@ async fn run(
     ticket: &jobs::Ticket,
     notebooks: Vec<String>,
     models: Arc<Models>,
-    extracted: Option<Vec<store::Page>>,
-    geometry: std::collections::BTreeMap<i64, Value>,
-    cells: Vec<store::ImportedCell>,
+    extracted: ExtractedInput,
 ) -> Result<()> {
     let _slot = state
         .job_slots
@@ -567,6 +582,7 @@ async fn run(
         })
         .await?;
     let Some(input) = input else { return Ok(()) };
+    let ExtractedInput { pages: file_pages, geometry, cells, image_digest, epub } = extracted;
     let (title, pages, kind, url, asset) = match input {
         Input::Text { title, content } => (title, one_page(content), "text", None, None),
         Input::Web { url, title } => {
@@ -608,16 +624,55 @@ async fn run(
         }
         Input::File { name, asset, title } => {
             let asset = assets::Asset::parse(&asset)?;
-            let pages = extracted.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?;
+            let pages = file_pages.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?;
             (title.unwrap_or(name), pages, asset.kind, None, Some(asset))
         }
         Input::UnreadableFile { .. } => return Err(ApiError::internal("无可处理的文件")),
     };
-    api::validate_pages(&pages)?;
+    let directory = state.assets.clone();
+    let image = asset.as_ref().and_then(|asset| asset.image_format().map(|format| (asset, format)));
+    let prepared_epub = if let Some(book) = &epub {
+        let asset = asset.as_ref().filter(|asset| asset.is_epub())
+            .ok_or_else(|| ApiError::validation("只有 EPUB 文件可提交章节和原件摘要"))?
+            .clone();
+        let digest = book.digest.clone();
+        let directory = directory.clone();
+        Some(tokio::task::spawn_blocking(move || -> Result<_> {
+            let snapshot = asset.snapshot(&directory)?;
+            if snapshot.digest != digest {
+                return Err(ApiError::validation("EPUB 原件在解析后已改变，请重新导入"));
+            }
+            let identity = store::SourceIdentity::verified_epub(snapshot.digest.clone())?;
+            Ok((identity, snapshot))
+        }).await.map_err(|_| ApiError::internal("EPUB 原件校验任务意外中断"))??)
+    } else {
+        None
+    };
+    let prepared_image = if let Some((asset, format)) = image {
+        validate_image_pages(&pages)?;
+        let asset = asset.clone();
+        let directory = directory.clone();
+        let digest = image_digest.ok_or_else(|| ApiError::validation("缺少图片原件解码记录"))?;
+        Some(tokio::task::spawn_blocking(move || -> Result<_> {
+            let snapshot = asset.snapshot(&directory)?;
+            snapshot.verify_image(format, &digest)?;
+            let identity = store::SourceIdentity::verified_image(format, snapshot.digest.clone())?;
+            Ok((identity, snapshot))
+        }).await.map_err(|_| ApiError::internal("图片校验任务意外中断"))??)
+    } else {
+        api::validate_pages(&pages)?;
+        None
+    };
+    let verified_text_hash = prepared_image.as_ref().or(prepared_epub.as_ref()).map(|_| {
+        serde_json::to_string(&pages).map(|encoded| retrieval::hash(&format!("document\n{encoded}")))
+    }).transpose()?;
     let chunks = models
         .embedding
         .as_ref()
-        .map(|_| retrieval::chunk_pages("", &title, &pages));
+        .map(|_| match &epub {
+            Some(book) => epub_chapters::chunk_book("", &title, &pages[0].text, &book.chapters),
+            None => Ok(retrieval::chunk_pages("", &title, &pages)),
+        }).transpose()?;
     let transform_steps = models.runs.len();
     let total = transform_steps
         + chunks
@@ -654,11 +709,11 @@ async fn run(
         return Ok(());
     }
     let ticket = ticket.clone();
-    let directory = state.assets.clone();
-    // Hash the bytes this import will actually publish. For a physical PDF that
-    // is what makes two files with identical extracted text two distinct sources.
-    // Other kinds still get a hashed snapshot, but keep deduping on parsed text.
-    let (identity, snapshot) = match asset.as_ref() {
+    // PDF, image and EPUB originals are identified by bytes. For EPUBs the
+    // digest above also binds the chapter spans to the bytes read by the worker.
+    let (identity, snapshot) = if let Some((identity, snapshot)) = prepared_image.or(prepared_epub) {
+        (identity, Some(snapshot))
+    } else { match asset.as_ref() {
         Some(asset) => {
             let snapshot = asset.snapshot(&directory)?;
             let identity = if asset.kind == "pdf" {
@@ -669,14 +724,17 @@ async fn run(
             (identity, Some(snapshot))
         }
         None => (store::SourceIdentity::LegacyContent, None),
-    };
+    } };
     state.db(move |db| {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             if !ticket.check(&tx, "running")? { return Ok(()); }
             let job = ticket.id;
             let db = &tx;
-            let (source, created) =
-                store::insert_library_source_with_id(db, None, &title, kind, pages, url, asset.as_ref().map(|asset| asset.source_id.clone()), identity)?;
+            let new_id = asset.as_ref().map(|asset| asset.source_id.clone());
+            let (source, created) = match epub.as_ref() {
+                Some(book) => store::insert_epub_source_with_id(db, None, &title, pages, new_id, identity, &book.chapters)?,
+                None => store::insert_library_source_with_id(db, None, &title, kind, pages, url, new_id, identity)?,
+            };
             let source_id = source["id"]
                 .as_str()
                 .ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))?;
@@ -690,7 +748,12 @@ async fn run(
             if !cells.is_empty() {
                 store::replace_source_cells(db, source_id, &cells)?;
             }
-            if let Some((fingerprint, staged, vectors)) = embeddings {
+            // A later extraction of the same original can produce new text.
+            // Enrich the canonical source only with data for its saved text.
+            let enrich = verified_text_hash.as_deref().is_none_or(|hash| {
+                source["content_hash"].as_str() == Some(hash)
+            });
+            if enrich && let Some((fingerprint, staged, vectors)) = embeddings {
                 let published = store::source_chunks(db, source_id)?;
                 if !staged
                     .iter()
@@ -703,7 +766,9 @@ async fn run(
                 }
                 jobs::insert_embeddings(db, &fingerprint, &published, vectors)?;
             }
-            insights::insert_generated(db, &job, source_id, generated)?;
+            if enrich {
+                insights::insert_generated(db, &job, source_id, generated)?;
+            }
             discard_input(db, &job)?;
             // Only a newly created source owns an original. A deduplicated import
             // must never overwrite or delete the bytes already committed for the
@@ -725,4 +790,17 @@ async fn run(
 
 fn one_page(text: String) -> Vec<store::Page> {
     vec![store::Page { page: None, text }]
+}
+
+pub(crate) fn validate_image_pages(pages: &[store::Page]) -> Result<()> {
+    let [page] = pages else {
+        return Err(ApiError::validation("独立图片只能带一个无页码的文字快照"));
+    };
+    if page.page.is_some() {
+        return Err(ApiError::validation("独立图片的文字快照不能带虚构的页码"));
+    }
+    if page.text.is_empty() {
+        return Ok(());
+    }
+    api::validate_pages(pages)
 }

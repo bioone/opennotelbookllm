@@ -1,6 +1,6 @@
 //! Notebook chat scope and typed views over the existing ranking candidates.
 use crate::{
-    ApiError, Result, insights, retrieval, source_selection,
+    ApiError, Result, grounded_reply, insights, retrieval, source_selection,
     store::{self, Page},
 };
 use rusqlite::{Connection, OptionalExtension};
@@ -340,51 +340,114 @@ pub(crate) fn search_hit(chunk: &retrieval::Chunk) -> Value {
     }
 }
 
-/// The three states a committed turn can be in. They are deliberately different
-/// claims: a reply the model left uncited is not the same fact as a turn whose
-/// own retrieval matched nothing to cite.
-pub(crate) const CITED: &str = "cited";
-pub(crate) const MODEL_OMITTED_CITATIONS: &str = "model_omitted_citations";
-pub(crate) const INSUFFICIENT_EVIDENCE: &str = "insufficient_evidence";
-
-/// Appended to a reply the system could not ground, so the saved answer says
-/// what is missing instead of standing on nothing. The desktop reader keys on
-/// `INSUFFICIENT_MARKER`, so that line is a contract between the two sides.
+/// Older clients used this prefix to identify a retrieval refusal.
 pub(crate) const INSUFFICIENT_MARKER: &str = "> 依据不足：";
 
 pub(crate) fn insufficient_note() -> String {
     format!(
-        "\n\n{INSUFFICIENT_MARKER}本次检索没有找到与问题匹配的证据（词检索与向量检索都没有命中），以上回答没有可核查的依据。请换一种问法、勾选更相关的资料，或改用全文上下文模式。"
+        "{INSUFFICIENT_MARKER}本轮检索和送达的资料没有提供可核查的回答依据。请换一种问法、勾选更相关的资料，或改用全文上下文模式。"
     )
 }
 
-/// What one turn can say about its own grounding.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum AnswerKind {
+    Cited,
+    ModelOmittedCitations,
+    InsufficientEvidence,
+    PartialEvidence,
+    ConflictingEvidence,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum AnswerReason {
+    CitationsPresent,
+    ReplyHadNoLabels,
+    NoEvidenceSent,
+    RetrievalMatchedNothing,
+    VerifiedExcerpts,
+    ModelReportedInsufficient,
+    PartialEvidence,
+    ConflictingEvidence,
+}
+
+/// The persisted grounding status and counts for the evidence a turn actually sent.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct AnswerOutcome {
-    kind: &'static str,
-    reason: &'static str,
-    citations: usize,
+    kind: AnswerKind,
+    reason: AnswerReason,
+    citation_count: usize,
     evidence_items: usize,
     matched_items: usize,
     relevance_measured: bool,
 }
 
 impl AnswerOutcome {
-    /// Whether the system itself found nothing to stand on. Only this state
-    /// changes the saved answer.
-    pub(crate) fn refuses(&self) -> bool {
-        self.kind == INSUFFICIENT_EVIDENCE
+    fn refuses(&self) -> bool {
+        self.kind == AnswerKind::InsufficientEvidence
     }
 
     pub(crate) fn json(&self) -> Value {
-        json!({
-            "kind": self.kind,
-            "reason": self.reason,
-            "citation_count": self.citations,
-            "evidence_items": self.evidence_items,
-            "matched_items": self.matched_items,
-            "relevance_measured": self.relevance_measured,
+        json!(self)
+    }
+}
+
+pub(crate) fn validate_saved_outcome(outcome: &AnswerOutcome, citations: &Value) -> Result<()> {
+    use AnswerKind::*;
+    use AnswerReason as Reason;
+    let invalid = || ApiError::validation("回答的证据状态或引用数量无效");
+    let citations = citations.as_array().ok_or_else(invalid)?;
+    let mut seen = HashSet::new();
+    if outcome.citation_count != citations.len()
+        || outcome.matched_items > outcome.evidence_items
+        || outcome.evidence_items > retrieval::MAX_CITATIONS_PER_TURN
+        || citations.iter().any(|record| {
+            record["label"].as_u64().is_none_or(|label|
+                label == 0 || label > outcome.evidence_items as u64 || !seen.insert(label))
         })
+    {
+        return Err(invalid());
+    }
+    let count = outcome.citation_count;
+    let consistent = match (outcome.kind, outcome.reason) {
+        (Cited, Reason::CitationsPresent | Reason::VerifiedExcerpts) => count > 0,
+        (ModelOmittedCitations, Reason::ReplyHadNoLabels) => count == 0 && outcome.evidence_items > 0,
+        (InsufficientEvidence, Reason::ModelReportedInsufficient) => count == 0,
+        (InsufficientEvidence, Reason::NoEvidenceSent) => count == 0 && outcome.evidence_items == 0,
+        (InsufficientEvidence, Reason::RetrievalMatchedNothing) =>
+            count == 0 && outcome.relevance_measured && outcome.matched_items == 0,
+        (PartialEvidence, Reason::PartialEvidence) => count > 0,
+        (ConflictingEvidence, Reason::ConflictingEvidence) => count >= 2,
+        _ => false,
+    };
+    if !consistent {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+fn matched_items(evidence: &[retrieval::Chunk]) -> usize {
+    evidence.iter().filter(|chunk| chunk.score.is_some_and(|score| score > 0.0)).count()
+}
+
+pub(crate) fn grounded_outcome(
+    outcome: grounded_reply::Outcome,
+    citation_count: usize,
+    evidence: &[retrieval::Chunk],
+    relevance_measured: bool,
+) -> AnswerOutcome {
+    use grounded_reply::Outcome::*;
+    let (kind, reason) = match outcome {
+        Answered => (AnswerKind::Cited, AnswerReason::VerifiedExcerpts),
+        Insufficient => (AnswerKind::InsufficientEvidence, AnswerReason::ModelReportedInsufficient),
+        Partial => (AnswerKind::PartialEvidence, AnswerReason::PartialEvidence),
+        Conflict => (AnswerKind::ConflictingEvidence, AnswerReason::ConflictingEvidence),
+    };
+    AnswerOutcome {
+        kind, reason, citation_count, evidence_items:evidence.len(),
+        matched_items:matched_items(evidence), relevance_measured,
     }
 }
 
@@ -403,34 +466,30 @@ pub(crate) fn answer_outcome(
     relevance_measured: bool,
 ) -> Result<AnswerOutcome> {
     let labels = retrieval::parse_citation_labels(answer, evidence.len())?;
-    let matched = evidence
-        .iter()
-        .filter(|chunk| chunk.score.is_some_and(|score| score > 0.0))
-        .count();
+    let matched = matched_items(evidence);
     let (kind, reason) = if !labels.is_empty() {
-        (CITED, "citations_present")
+        (AnswerKind::Cited, AnswerReason::CitationsPresent)
     } else if evidence.is_empty() {
-        (INSUFFICIENT_EVIDENCE, "no_evidence_sent")
+        (AnswerKind::InsufficientEvidence, AnswerReason::NoEvidenceSent)
     } else if relevance_measured && matched == 0 {
-        (INSUFFICIENT_EVIDENCE, "retrieval_matched_nothing")
+        (AnswerKind::InsufficientEvidence, AnswerReason::RetrievalMatchedNothing)
     } else {
-        (MODEL_OMITTED_CITATIONS, "reply_had_no_labels")
+        (AnswerKind::ModelOmittedCitations, AnswerReason::ReplyHadNoLabels)
     };
     Ok(AnswerOutcome {
         kind,
         reason,
-        citations: labels.len(),
+        citation_count: labels.len(),
         evidence_items: evidence.len(),
         matched_items: matched,
         relevance_measured,
     })
 }
 
-/// What gets saved as the answer: the reply itself, plus the system's own
-/// statement when the turn had no matched evidence to stand on.
+/// A legacy response with a measured absence of evidence saves a refusal only.
 pub(crate) fn saved_answer(answer: &str, outcome: &AnswerOutcome) -> String {
     if outcome.refuses() {
-        format!("{answer}{}", insufficient_note())
+        insufficient_note()
     } else {
         answer.to_owned()
     }
@@ -460,13 +519,13 @@ mod outcome_tests {
         // What separates the two states is not the wording of the reply but
         // whether the turn's own ranking matched anything to cite.
         let matched = answer_outcome("资料没有回答这一点。", &[evidence(Some(1.0))], true).unwrap();
-        assert_eq!(matched.kind, MODEL_OMITTED_CITATIONS);
+        assert_eq!(matched.kind, AnswerKind::ModelOmittedCitations);
         assert!(!matched.refuses());
         assert_eq!(matched.matched_items, 1);
         assert!(!saved_answer("资料没有回答这一点。", &matched).contains(INSUFFICIENT_MARKER));
 
         let unmatched = answer_outcome("资料没有回答这一点。", &[evidence(None)], true).unwrap();
-        assert_eq!(unmatched.kind, INSUFFICIENT_EVIDENCE);
+        assert_eq!(unmatched.kind, AnswerKind::InsufficientEvidence);
         assert!(unmatched.refuses());
         assert_eq!(unmatched.matched_items, 0);
         assert!(saved_answer("资料没有回答这一点。", &unmatched).contains(INSUFFICIENT_MARKER));
@@ -475,7 +534,7 @@ mod outcome_tests {
     #[test]
     fn a_full_text_turn_never_claims_the_ranking_found_nothing() {
         let outcome = answer_outcome("资料没有回答这一点。", &[evidence(None)], false).unwrap();
-        assert_eq!(outcome.kind, MODEL_OMITTED_CITATIONS);
+        assert_eq!(outcome.kind, AnswerKind::ModelOmittedCitations);
         assert!(!outcome.relevance_measured);
         assert!(!outcome.refuses());
     }
@@ -483,8 +542,8 @@ mod outcome_tests {
     #[test]
     fn a_cited_answer_is_not_a_refusal_and_a_foreign_label_is_an_error() {
         let cited = answer_outcome("读数见资料。[1]", &[evidence(Some(2.0))], true).unwrap();
-        assert_eq!(cited.kind, CITED);
-        assert_eq!(cited.citations, 1);
+        assert_eq!(cited.kind, AnswerKind::Cited);
+        assert_eq!(cited.citation_count, 1);
         assert!(answer_outcome("读数见资料。[2]", &[evidence(Some(2.0))], true).is_err());
     }
 }
@@ -496,25 +555,59 @@ pub(crate) fn citations(
     insight_origins: &HashMap<String, InsightOrigin>,
     versions: &HashMap<String, String>,
 ) -> Result<Value> {
-    let records = retrieval::parse_citation_labels(answer, chunks.len())?.into_iter().map(|label| {
-        let chunk = &chunks[label - 1];
-        if is_insight(chunk) {
-            let origin = insight_origins.get(&chunk.id).ok_or_else(|| ApiError::internal("洞见引用缺少来源"))?;
-            return Ok(json!({"label":label,"kind":"insight","source_id":chunk.source_id,"source_title":origin.source_title,
-                "insight_id":origin.id,"insight_title":origin.title,"page":null,"content":chunk.content,"content_hash":chunk.content_hash}));
-        }
+    let records = retrieval::parse_citation_labels(answer, chunks.len())?
+        .into_iter()
+        .map(|label| citation(label, &chunks[label - 1], scope, insight_origins, versions))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(json!(records))
+}
+
+fn citation(
+    label: usize,
+    chunk: &retrieval::Chunk,
+    scope: &ScopeStamp,
+    insight_origins: &HashMap<String, InsightOrigin>,
+    versions: &HashMap<String, String>,
+) -> Result<Value> {
+    if is_insight(chunk) {
+        let origin = insight_origins.get(&chunk.id).ok_or_else(|| ApiError::internal("洞见引用缺少来源"))?;
+        return Ok(json!({"label":label,"kind":"insight","source_id":chunk.source_id,"source_title":origin.source_title,
+            "insight_id":origin.id,"insight_title":origin.title,"page":null,"content":chunk.content,"content_hash":chunk.content_hash}));
+    }
+    if !is_note(chunk) {
+        return Ok(retrieval::source_citation_in_version(
+            label, chunk, versions.get(&chunk.source_id).map(String::as_str),
+        ));
+    }
+    let revision = scope.notes.get(&chunk.source_id)
+        .ok_or_else(|| ApiError::internal("笔记引用缺少上下文版本"))?;
+    Ok(json!({"label":label,"kind":"note","note_id":chunk.source_id,"note_title":chunk.source_title,
+        "note_revision":revision,"page":null,"content":chunk.content,"content_hash":chunk.content_hash}))
+}
+
+pub(crate) fn grounded_citations(
+    quotes: &[grounded_reply::VerifiedQuote],
+    chunks: &[retrieval::Chunk],
+    scope: &ScopeStamp,
+    insight_origins: &HashMap<String, InsightOrigin>,
+    versions: &HashMap<String, String>,
+) -> Result<Value> {
+    let records = quotes.iter().map(|quote| {
+        let chunk = quote.reference.checked_sub(1).and_then(|index| chunks.get(index))
+            .ok_or_else(|| ApiError::internal("已校验的引用编号超出实际发送的证据"))?;
+        let mut record = citation(quote.reference, chunk, scope, insight_origins, versions)?;
+        record["content"] = json!(quote.quote);
+        record["content_hash"] = json!(retrieval::hash(&quote.quote));
+        // A note chunk is a window into a note. Its existing note revision
+        // authorizes opening the whole note, without mislabelling this chunk's
+        // hash as the entire note's hash.
         if !is_note(chunk) {
-            // Name the version this turn was answered against.
-            return Ok(retrieval::source_citation_in_version(
-                label,
-                chunk,
-                versions.get(&chunk.source_id).map(String::as_str),
-            ));
+            record["excerpt_anchor"] = json!({
+                "start_char":quote.start_char,
+                "record_hash":chunk.content_hash,
+            });
         }
-        let revision = scope.notes.get(&chunk.source_id)
-            .ok_or_else(|| ApiError::internal("笔记引用缺少上下文版本"))?;
-        Ok(json!({"label":label,"kind":"note","note_id":chunk.source_id,"note_title":chunk.source_title,
-            "note_revision":revision,"page":null,"content":chunk.content,"content_hash":chunk.content_hash}))
+        Ok(record)
     }).collect::<Result<Vec<_>>>()?;
     Ok(json!(records))
 }

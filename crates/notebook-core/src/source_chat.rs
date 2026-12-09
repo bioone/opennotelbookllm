@@ -1,4 +1,5 @@
 //! Source-owned conversations, deliberately separate from notebook chat and retrieval.
+use crate::grounded_reply::Outcome;
 use crate::{ApiError, AppState, Result, id, now, optional_text, required, store};
 use axum::{
     Json, Router,
@@ -14,10 +15,11 @@ const MAX_TITLE: usize = 500;
 const MAX_TURNS: i64 = 10_000;
 const MAX_QUESTION: usize = 20_000;
 const MAX_ANSWER: usize = 100_000;
-const INPUT_CEILING: usize = 50_000;
+pub(crate) const INPUT_CEILING: usize = 50_000;
 const MAX_CITATIONS: usize = 200;
 mod answer;
 pub(crate) mod backup;
+mod save;
 
 pub(crate) fn migrate(db: &Connection) -> Result<()> {
     db.execute_batch(
@@ -57,6 +59,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/api/notebooks/{notebook_id}/sources/{source_id}/chat/sessions/{session_id}/messages/stream",
             axum::routing::post(answer::stream),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/sources/{source_id}/chat/sessions/{session_id}/messages/{message_id}/save-as-note",
+            axum::routing::post(save::save),
         )
 }
 
@@ -242,10 +248,37 @@ struct Turn {
     citations: Vec<Value>,
     context_truncated: bool,
     created_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answer_outcome: Option<Outcome>,
+    /// The chapter a chapter question read. A question about the whole source
+    /// has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    epub_chapter: Option<Value>,
+}
+
+fn stored_outcome(raw: Option<&str>) -> Result<Option<Outcome>> {
+    Ok(match raw {
+        None => None,
+        Some("answered") => Some(Outcome::Answered),
+        Some("insufficient") => Some(Outcome::Insufficient),
+        Some("partial") => Some(Outcome::Partial),
+        Some("conflict") => Some(Outcome::Conflict),
+        Some(_) => return Err(ApiError::internal("资料对话的已保存回答类型无效")),
+    })
+}
+
+/// A saved chapter is read back in its stored shape. Anything stored that is
+/// not a chapter cannot be shown as one.
+fn stored_chapter(raw: Option<&str>) -> Result<Option<Value>> {
+    raw.map(|raw| {
+        let value = serde_json::from_str::<Value>(raw)?;
+        Ok(crate::epub_chapters::decode_one(&value)?.json())
+    })
+    .transpose()
 }
 
 fn turns(db: &Connection, sid: &str) -> Result<Vec<Turn>> {
-    let mut stmt = db.prepare("SELECT id,question,answer,citations,context_truncated,created_at FROM source_chat_turns WHERE session_id=?1 ORDER BY seq")?;
+    let mut stmt = db.prepare("SELECT id,question,answer,citations,context_truncated,created_at,answer_outcome,epub_chapter FROM source_chat_turns WHERE session_id=?1 ORDER BY seq")?;
     let mut rows = stmt.query([sid])?;
     let mut turns = Vec::new();
     while let Some(row) = rows.next()? {
@@ -257,13 +290,20 @@ fn turns(db: &Connection, sid: &str) -> Result<Vec<Turn>> {
             citations: serde_json::from_str(&citations)?,
             context_truncated: row.get(4)?,
             created_at: row.get(5)?,
+            answer_outcome: stored_outcome(row.get::<_, Option<String>>(6)?.as_deref())?,
+            epub_chapter: stored_chapter(row.get::<_, Option<String>>(7)?.as_deref())?,
         });
     }
     Ok(turns)
 }
 
 fn insert_turn(db: &Connection, sid: &str, turn: &Turn, scope: Option<&str>) -> Result<()> {
-    db.execute("INSERT INTO source_chat_turns(id,session_id,question,answer,citations,context_truncated,created_at,evidence_scope) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
-        params![turn.id,sid,turn.question,turn.answer,serde_json::to_string(&turn.citations)?,turn.context_truncated,turn.created_at,scope])?;
+    let chapter = turn
+        .epub_chapter
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
+    db.execute("INSERT INTO source_chat_turns(id,session_id,question,answer,citations,context_truncated,created_at,evidence_scope,answer_outcome,epub_chapter) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        params![turn.id,sid,turn.question,turn.answer,serde_json::to_string(&turn.citations)?,turn.context_truncated,turn.created_at,scope,turn.answer_outcome.as_ref().map(|outcome| outcome.as_str()),chapter])?;
     Ok(())
 }

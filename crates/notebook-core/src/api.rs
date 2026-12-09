@@ -23,12 +23,19 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::source_chat::routes())
         .merge(crate::source_library::routes())
         .merge(crate::jobs::routes())
+        .merge(crate::job_notifications::routes())
         .merge(crate::job_steps::routes())
         .merge(crate::artifacts::routes())
+        .merge(crate::data_tables::routes())
         .merge(crate::research_candidates::routes())
         .merge(crate::slides::routes())
         .merge(crate::video::routes())
         .merge(crate::learning::routes())
+        .merge(crate::mind_maps::routes())
+        .merge(crate::quizzes::routes())
+        .merge(crate::learning_overviews::routes())
+        .merge(crate::infographics::routes())
+        .merge(crate::visual_answers::routes())
         .merge(crate::podcast_playback::routes())
         .merge(crate::index_rebuild::routes())
         .merge(crate::source_imports::routes())
@@ -81,6 +88,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/notebooks/{notebook_id}/notes/{note_id}/citations/{label}/resolve",
             get(resolve_note_citation),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/messages/{message_id}/citations/{label}/resolve",
+            get(resolve_message_citation),
         )
         .route("/api/source-versions/{version_id}", get(source_version_detail))
         .route("/api/sources/{id}/anchors", get(source_anchor))
@@ -179,7 +190,27 @@ async fn update_notebook(
                 .ok_or_else(|| ApiError::validation("archived 必须是布尔值"))
         })
         .transpose()?;
-    Ok(Json(state.db(move|db|{store::notebook(db,&id)?;db.execute("UPDATE notebooks SET name=COALESCE(?1,name),description=COALESCE(?2,description),archived=COALESCE(?3,archived),updated_at=?4 WHERE id=?5",params![name,description,archived,now(),id])?;store::notebook(db,&id)}).await?))
+    let change_settings = body.get("chat_settings").is_some();
+    let chat_settings = body
+        .get("chat_settings")
+        .filter(|value| !value.is_null())
+        .map(|value| -> Result<String> {
+            let settings = crate::notebook_chat::settings::ChatSettings::parse(value)?;
+            Ok(serde_json::to_string(&settings)?)
+        })
+        .transpose()?;
+    Ok(Json(state.db(move |db| {
+        store::notebook(db, &id)?;
+        db.execute(
+            "UPDATE notebooks
+             SET name=COALESCE(?1,name),description=COALESCE(?2,description),
+                 archived=COALESCE(?3,archived),updated_at=?4,
+                 chat_settings=CASE WHEN ?5 THEN ?6 ELSE chat_settings END
+             WHERE id=?7",
+            params![name, description, archived, now(), change_settings, chat_settings, id],
+        )?;
+        store::notebook(db, &id)
+    }).await?))
 }
 async fn delete_notebook(
     State(state): State<AppState>,
@@ -239,7 +270,44 @@ async fn notebook_delete_preview(
     ))
 }
 async fn workspace(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    Ok(Json(state.db_read(move|db|Ok(json!({"notebook":store::notebook(db,&id)?,"sources":store::list_sources(db,&id)?,"notes":store::list_notes(db,&id)?,"sessions":store::list_sessions(db,&id)?,"jobs":store::list_jobs(db,&id)?,"artifacts":crate::artifacts::list_for_notebook(db,&id)?,"decks":crate::learning::list_for_notebook(db,&id)?}))).await?))
+    Ok(Json(state.db_read(move |db| {
+        let notebook = store::notebook(db, &id)?;
+        let mut sources = store::list_sources(db, &id)?;
+        let mut sheets = db.prepare(
+            "SELECT c.source_id,c.sheet FROM notebook_sources ns
+             JOIN sources s ON s.id=ns.source_id AND s.status='ready'
+             JOIN source_cells c ON c.source_id=s.id
+             WHERE ns.notebook_id=?1
+             GROUP BY c.source_id,c.sheet ORDER BY c.source_id,MIN(c.ordinal)",
+        )?;
+        let mut by_source = HashMap::<String, Vec<String>>::new();
+        for row in sheets.query_map([&id], |row| Ok((row.get(0)?, row.get(1)?)))? {
+            let (source_id, sheet) = row?;
+            by_source.entry(source_id).or_default().push(sheet);
+        }
+        for source in &mut sources {
+            if let Some(sheets) = source["id"].as_str().and_then(|id| by_source.remove(id)) {
+                source["table_sheets"] = json!(sheets);
+            }
+        }
+        Ok(json!({
+            "notebook": notebook,
+            "sources": sources,
+            "notes": store::list_notes(db, &id)?,
+            "sessions": store::list_sessions(db, &id)?,
+            "jobs": store::list_jobs(db, &id)?,
+            "artifacts": crate::artifacts::list_for_notebook(db, &id)?,
+            "decks": crate::learning::list_for_notebook(db, &id)?,
+            "data_tables": crate::data_tables::list_for_notebook(db, &id)?,
+            "mind_maps": crate::mind_maps::list_for_notebook(db, &id)?,
+            "quizzes": crate::quizzes::list_for_notebook(db, &id)?,
+            "learning_overviews": crate::learning_overviews::list_for_notebook(db, &id)?,
+            "short_videos": crate::video::shorts::list_for_notebook(db, &id)?,
+            "infographics": crate::infographics::list_for_notebook(db, &id)?,
+            "cinematic_videos": crate::video::cinematic::list_for_notebook(db, &id)?,
+            "visual_answers": crate::visual_answers::list_for_notebook(db, &id)?,
+        }))
+    }).await?))
 }
 
 pub fn validate_pages(pages: &[store::Page]) -> Result<()> {
@@ -284,7 +352,9 @@ async fn create_source(
         .transpose()?;
     let title = required(&body, "title", 500)?;
     let kind = optional_text(&body, "kind", 20)?.unwrap_or_else(|| "text".into());
-    if !matches!(kind.as_str(), "text" | "pdf" | "markdown" | "web") {
+    // A flat document is text with no page numbers and no chapter outline. It
+    // is what a source without a parse structure looks like.
+    if !matches!(kind.as_str(), "text" | "pdf" | "markdown" | "web" | "document") {
         return Err(ApiError::validation("不支持的资料类型"));
     }
     if kind == "pdf" && body.get("pages").is_none() {
@@ -292,7 +362,7 @@ async fn create_source(
             "PDF 资料必须通过文件提取提供真实页面，不能仅标记一段文本为 PDF",
         ));
     }
-    let mut url = optional_text(&body, "url", 8192)?;
+    let url = optional_text(&body, "url", 8192)?;
     let mut final_url: Option<String> = None;
     let mut media: Option<(Option<providers::MediaKind>, Vec<notebook_subtitles::Cue>)> = None;
     let pages = if body.get("pages").is_some() {
@@ -327,6 +397,9 @@ async fn create_source(
     } else {
         return Err(ApiError::validation("请提供资料正文或 PDF 页面文本"));
     };
+    if kind == "document" && pages.iter().any(|page| page.page.is_some()) {
+        return Err(ApiError::validation("文档资料不能包含页码"));
+    }
     validate_pages(&pages)?;
     Ok(Json(
         state
@@ -405,11 +478,22 @@ async fn source_detail(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>> {
+    let assets = state.assets.clone();
     Ok(Json(
         state
             .db_read(move |db| {
                 let mut detail = store::source_detail(db, &id)?;
                 detail["blocks"] = json!(store::doc_blocks(db, &id)?);
+                if uuid::Uuid::parse_str(&id).is_ok_and(|uuid| uuid.to_string() == id) {
+                    let kind = &detail["source"]["kind"];
+                    let present = |extension: &str| {
+                        assets.join(format!("{id}.{extension}")).symlink_metadata()
+                            .is_ok_and(|stat| stat.file_type().is_file())
+                    };
+                    if kind == "pdf" && present("pdf") {
+                        detail["visual_kind"] = json!("pdf");
+                    }
+                }
                 Ok(detail)
             })
             .await?,
@@ -831,6 +915,22 @@ async fn resolve_note_citation(
     State(state): State<AppState>,
     Path((notebook_id, note_id, label)): Path<(String, String, String)>,
 ) -> Result<Json<Value>> {
+    resolve_citation(state, notebook_id, citation_resolve::Owner::Note(note_id), &label).await
+}
+
+async fn resolve_message_citation(
+    State(state): State<AppState>,
+    Path((notebook_id, message_id, label)): Path<(String, String, String)>,
+) -> Result<Json<Value>> {
+    resolve_citation(state, notebook_id, citation_resolve::Owner::Message(message_id), &label).await
+}
+
+async fn resolve_citation(
+    state: AppState,
+    notebook_id: String,
+    owner: citation_resolve::Owner,
+    label: &str,
+) -> Result<Json<Value>> {
     let label: u64 = label
         .parse()
         .ok()
@@ -840,7 +940,7 @@ async fn resolve_note_citation(
     Ok(Json(
         state
             .db_read(move |db| {
-                citation_resolve::resolve(db, &assets, &notebook_id, &note_id, label)
+                citation_resolve::resolve(db, &assets, &notebook_id, owner, label)
             })
             .await?,
     ))

@@ -1,5 +1,5 @@
 use crate::{
-    ApiError, Result, evidence::ScopeStamp, id, now, record_index::Kind, retrieval,
+    ApiError, Result, epub_chapters::{self, Chapter}, evidence::ScopeStamp, id, notebook_chat::settings::ChatSettings, now, record_index::Kind, retrieval,
     transformations,
 };
 use rusqlite::{Connection, OptionalExtension, Row, StatementStatus, params};
@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=26 => {}
+        2..=40 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -130,6 +130,86 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     if version < 26 {
         migrate_doc_blocks(&tx)?;
     }
+    if version < 27 {
+        tx.execute_batch(
+            "ALTER TABLE note_origins ADD COLUMN saved_body_hash TEXT;
+             UPDATE schema_meta SET version=27;",
+        )?;
+    }
+    if version < 28 {
+        crate::data_tables::migrate(&tx)?;
+    }
+    if version < 29 {
+        crate::mind_maps::migrate(&tx)?;
+    }
+    if version < 30 {
+        crate::quizzes::migrate(&tx)?;
+    }
+    if version < 31 {
+        crate::learning_overviews::migrate(&tx)?;
+    }
+    if version < 32 {
+        crate::podcast::timeline::migrate(&tx)?;
+        crate::podcast_playback::migrate_voice(&tx)?;
+        tx.execute("UPDATE schema_meta SET version=32", [])?;
+    }
+    if version < 33 {
+        crate::video::shorts::migrate(&tx)?;
+    }
+    if version < 34 {
+        crate::infographics::migrate(&tx)?;
+    }
+    if version < 35 {
+        crate::video::cinematic::migrate(&tx)?;
+    }
+    if version < 36 {
+        crate::visual_answers::migrate(&tx)?;
+    }
+    if version < 37 {
+        for (table, alter) in [
+            ("messages", "ALTER TABLE messages ADD COLUMN answer_outcome TEXT"),
+            ("source_chat_turns", "ALTER TABLE source_chat_turns ADD COLUMN answer_outcome TEXT"),
+        ] {
+            let present: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name='answer_outcome')",
+                [table],
+                |row| row.get(0),
+            )?;
+            if !present {
+                tx.execute(alter, [])?;
+            }
+        }
+        tx.execute("UPDATE schema_meta SET version=37", [])?;
+    }
+    if version < 38 {
+        for (table, alter) in [
+            ("notebooks", "ALTER TABLE notebooks ADD COLUMN chat_settings TEXT"),
+            (
+                "messages",
+                "ALTER TABLE messages ADD COLUMN chat_settings TEXT
+                 CHECK(chat_settings IS NULL OR role='assistant')",
+            ),
+        ] {
+            let present: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name='chat_settings')",
+                [table],
+                |row| row.get(0),
+            )?;
+            if !present {
+                tx.execute(alter, [])?;
+            }
+        }
+        tx.execute("UPDATE schema_meta SET version=38", [])?;
+    }
+    if version < 39 {
+        crate::job_notifications::migrate(&tx)?;
+    }
+    if version < 40 {
+        epub_chapters::migrate(&tx)?;
+    }
+    crate::video::cinematic::reconcile(&tx)?;
+    crate::video::shorts::reconcile(&tx)?;
+    crate::podcast_playback::reconcile_voice_on_startup(&tx)?;
     crate::job_steps::reconcile_on_startup(&tx)?;
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running') AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL)", [now()])?;
     crate::podcast::seed(&tx)?;
@@ -177,9 +257,17 @@ pub enum SourceIdentity {
     /// A PDF whose managed bytes were hashed by this core. Only core code can
     /// build one, because only core code can read the staged copy.
     VerifiedPdf { digest: String },
+    /// A PNG or JPEG bound to the validated bytes of its managed original.
+    VerifiedImage { format: ImageFormat, digest: String },
+    /// A locally imported EPUB with confirmed whole-file bytes and chapter offsets.
+    VerifiedEpub { digest: String },
     /// A PDF snapshot restored from a single-notebook JSON bundle, which carries
     /// no bytes. Each restored old ID gets its own key.
     PortablePdf { snapshot_key: String },
+    /// A portable notebook entry keeps the OCR snapshot without original pixels.
+    PortableImage { snapshot_key: String },
+    /// A portable EPUB keeps its chapters and text independently of the original.
+    PortableEpub { snapshot_key: String },
     /// A web source identified by its provenance, not its text. Two addresses
     /// that happen to serve the same words stay two sources, and refreshing one
     /// address keeps that source's ID.
@@ -188,7 +276,57 @@ pub enum SourceIdentity {
 
 pub const PDF_BYTES_PREFIX: &str = "pdf-bytes-v1:";
 pub const PORTABLE_PDF_PREFIX: &str = "portable-pdf-v1:";
+pub const IMAGE_BYTES_PREFIX: &str = "image-bytes-v1:";
+pub const PORTABLE_IMAGE_PREFIX: &str = "portable-image-v1:";
+pub const EPUB_BYTES_PREFIX: &str = "epub-bytes-v1:";
+pub const PORTABLE_EPUB_PREFIX: &str = "portable-epub-v1:";
 pub const WEB_URL_PREFIX: &str = "web-url-v1:";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageFormat {
+    Png,
+    Jpeg,
+}
+
+impl ImageFormat {
+    pub(crate) fn from_extension(extension: &str) -> Option<Self> {
+        match extension {
+            "png" => Some(Self::Png),
+            "jpg" | "jpeg" => Some(Self::Jpeg),
+            _ => None,
+        }
+    }
+
+    fn tag(self) -> &'static str {
+        match self {
+            Self::Png => "png",
+            Self::Jpeg => "jpeg",
+        }
+    }
+
+    pub(crate) fn mime_type(self) -> &'static str {
+        match self {
+            Self::Png => "image/png",
+            Self::Jpeg => "image/jpeg",
+        }
+    }
+
+    pub(crate) fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Png => &["png"],
+            Self::Jpeg => &["jpg", "jpeg"],
+        }
+    }
+}
+
+pub(crate) fn parse_image_identity(key: &str) -> Option<(ImageFormat, &str)> {
+    let (tag, digest) = key.strip_prefix(IMAGE_BYTES_PREFIX)?.split_once(':')?;
+    let format = ImageFormat::from_extension(tag)?;
+    (tag == format.tag()
+        && digest.len() == 64
+        && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+        .then_some((format, digest))
+}
 
 /// The canonical form used to decide whether two web addresses are the same
 /// provenance. Only the parts that cannot change what a fetch returns are
@@ -241,6 +379,33 @@ impl SourceIdentity {
         }
     }
 
+    pub(crate) fn verified_image(format: ImageFormat, digest: String) -> Result<Self> {
+        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(ApiError::internal("图片原件字节摘要无效"));
+        }
+        Ok(Self::VerifiedImage {
+            format,
+            digest: digest.to_ascii_lowercase(),
+        })
+    }
+
+    pub(crate) fn portable_image() -> Self {
+        Self::PortableImage {
+            snapshot_key: crate::id(),
+        }
+    }
+
+    pub(crate) fn verified_epub(digest: String) -> Result<Self> {
+        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(ApiError::internal("EPUB 原件字节摘要无效"));
+        }
+        Ok(Self::VerifiedEpub { digest: digest.to_ascii_lowercase() })
+    }
+
+    pub(crate) fn portable_epub() -> Self {
+        Self::PortableEpub { snapshot_key: crate::id() }
+    }
+
     /// Identity for a web source. The digest covers the normalized address, so
     /// the same provenance resolves to the same key across refreshes.
     pub fn web_url(raw: &str) -> Result<Self> {
@@ -253,7 +418,13 @@ impl SourceIdentity {
         match self {
             Self::LegacyContent => content_hash.to_owned(),
             Self::VerifiedPdf { digest } => format!("{PDF_BYTES_PREFIX}{digest}"),
+            Self::VerifiedImage { format, digest } => {
+                format!("{IMAGE_BYTES_PREFIX}{}:{digest}", format.tag())
+            }
             Self::PortablePdf { snapshot_key } => format!("{PORTABLE_PDF_PREFIX}{snapshot_key}"),
+            Self::PortableImage { snapshot_key } => format!("{PORTABLE_IMAGE_PREFIX}{snapshot_key}"),
+            Self::VerifiedEpub { digest } => format!("{EPUB_BYTES_PREFIX}{digest}"),
+            Self::PortableEpub { snapshot_key } => format!("{PORTABLE_EPUB_PREFIX}{snapshot_key}"),
             Self::WebUrl { digest } => format!("{WEB_URL_PREFIX}{digest}"),
         }
     }
@@ -441,6 +612,7 @@ pub fn source_version(db: &Connection, version_id: &str) -> Result<Option<Value>
 /// still keeps its own excerpt, so reclaiming can never lose readable evidence.
 /// Artifact evidence counts as a naming: the excerpt it keeps is a snapshot, but
 /// its `source_version_id` is the pointer a reader would follow back to the parse.
+/// Completed Ask receipts can keep a citation until the result is saved as a note.
 pub fn reclaim_versions(db: &Connection, limit: usize) -> Result<usize> {
     let mut statement = db.prepare(
         "SELECT id FROM source_versions
@@ -457,9 +629,16 @@ pub fn reclaim_versions(db: &Connection, limit: usize) -> Result<usize> {
             "SELECT EXISTS(SELECT 1 FROM messages WHERE citations LIKE ?1)
                  OR EXISTS(SELECT 1 FROM note_origins WHERE snapshots LIKE ?1)
                  OR EXISTS(SELECT 1 FROM source_chat_turns WHERE citations LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM jobs WHERE kind='ask' AND status='completed' AND result LIKE ?1)
                  OR EXISTS(SELECT 1 FROM learning_cards WHERE source_version_id=?2)
                  OR EXISTS(SELECT 1 FROM learning_card_revisions WHERE source_version_id=?2)
-                 OR EXISTS(SELECT 1 FROM artifact_evidence WHERE source_version_id=?2)",
+                 OR EXISTS(SELECT 1 FROM artifact_evidence WHERE source_version_id=?2)
+                 OR EXISTS(SELECT 1 FROM mind_maps WHERE tree_json LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM quiz_revisions WHERE questions_json LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM learning_overviews WHERE chapters_json LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM short_videos WHERE scenes_json LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM infographic_revisions WHERE cards_json LIKE ?1)
+                 OR EXISTS(SELECT 1 FROM cinematic_videos WHERE scenes_json LIKE ?1)",
             [&pattern, &version_id],
             |r| r.get(0),
         )?;
@@ -537,12 +716,36 @@ pub fn set_setting(db: &Connection, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-fn notebook_row(row: &Row<'_>) -> rusqlite::Result<Value> {
-    Ok(
-        json!({"id": row.get::<_,String>(0)?, "name":row.get::<_,String>(1)?, "description":row.get::<_,String>(2)?, "archived":row.get::<_,bool>(3)?, "created_at":row.get::<_,String>(4)?, "updated_at":row.get::<_,String>(5)?,"source_count":row.get::<_,i64>(6)?,"note_count":row.get::<_,i64>(7)?}),
-    )
+fn chat_settings_from_row(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<ChatSettings>> {
+    row.get::<_, Option<String>>(column)?
+        .map(|encoded| {
+            let decode = || -> Result<ChatSettings> {
+                ChatSettings::parse(&serde_json::from_str(&encoded)?)
+            };
+            decode().map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    column, rusqlite::types::Type::Text, Box::new(error),
+                )
+            })
+        })
+        .transpose()
 }
-const NOTEBOOK_SELECT: &str = "SELECT n.id,n.name,n.description,n.archived,n.created_at,n.updated_at,(SELECT COUNT(*) FROM notebook_sources WHERE notebook_id=n.id),(SELECT COUNT(*) FROM notes WHERE notebook_id=n.id) FROM notebooks n";
+
+fn notebook_row(row: &Row<'_>) -> rusqlite::Result<Value> {
+    let mut notebook = json!({
+        "id": row.get::<_, String>(0)?, "name": row.get::<_, String>(1)?,
+        "description": row.get::<_, String>(2)?, "archived": row.get::<_, bool>(3)?,
+        "created_at": row.get::<_, String>(4)?, "updated_at": row.get::<_, String>(5)?,
+        "source_count": row.get::<_, i64>(6)?, "note_count": row.get::<_, i64>(7)?,
+    });
+    if let Some(settings) = chat_settings_from_row(row, 8)? {
+        notebook["chat_settings"] = json!(settings);
+    }
+    Ok(notebook)
+}
+const NOTEBOOK_SELECT: &str = "SELECT n.id,n.name,n.description,n.archived,n.created_at,n.updated_at,
+    (SELECT COUNT(*) FROM notebook_sources WHERE notebook_id=n.id),
+    (SELECT COUNT(*) FROM notes WHERE notebook_id=n.id),n.chat_settings FROM notebooks n";
 pub fn list_notebooks(db: &Connection) -> Result<Vec<Value>> {
     let mut statement = db.prepare(&format!(
         "{NOTEBOOK_SELECT} ORDER BY n.updated_at DESC,n.id"
@@ -556,6 +759,18 @@ pub fn notebook(db: &Connection, notebook_id: &str) -> Result<Value> {
         &format!("{NOTEBOOK_SELECT} WHERE n.id=?1"),
         [notebook_id],
         notebook_row,
+    )
+    .optional()?
+    .ok_or_else(|| ApiError::missing("笔记本"))
+}
+pub(crate) fn notebook_chat_settings(
+    db: &Connection,
+    notebook_id: &str,
+) -> Result<Option<ChatSettings>> {
+    db.query_row(
+        "SELECT chat_settings FROM notebooks WHERE id=?1",
+        [notebook_id],
+        |row| chat_settings_from_row(row, 0),
     )
     .optional()?
     .ok_or_else(|| ApiError::missing("笔记本"))
@@ -577,10 +792,15 @@ pub fn touch(db: &Connection, notebook_id: &str) -> Result<()> {
     Ok(())
 }
 pub(crate) fn source_row(row: &Row<'_>) -> rusqlite::Result<Value> {
-    Ok(
-        json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?,"updated_at":row.get::<_,String>(9)?,"topics":source_json(row,10)?,"notebook_ids":source_json(row,11)?,"final_url":row.get::<_,Option<String>>(12)?,
-            "media_kind":row.get::<_,Option<String>>(13)?,"media_cues":source_json_or_null(row,14)?}),
-    )
+    let identity: String = row.get(15)?;
+    let mut source = json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?,"updated_at":row.get::<_,String>(9)?,"topics":source_json(row,10)?,"notebook_ids":source_json(row,11)?,"final_url":row.get::<_,Option<String>>(12)?,
+        "media_kind":row.get::<_,Option<String>>(13)?,"media_cues":source_json_or_null(row,14)?});
+    if let Some((format, _)) = parse_image_identity(&identity) {
+        source["image_mime"] = json!(format.mime_type());
+    } else if identity.starts_with(PORTABLE_IMAGE_PREFIX) {
+        source["image_snapshot_only"] = json!(true);
+    }
+    Ok(source)
 }
 fn source_json_or_null(row: &Row<'_>, column: usize) -> rusqlite::Result<Value> {
     let raw: Option<String> = row.get(column)?;
@@ -602,7 +822,7 @@ pub(crate) const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.statu
     (SELECT COUNT(*) FROM source_insights WHERE source_id=s.id),
     s.updated_at,s.topics,
     (SELECT json_group_array(notebook_id) FROM (SELECT notebook_id FROM notebook_sources WHERE source_id=s.id ORDER BY notebook_id)),
-    s.final_url,s.media_kind,s.media_cues
+    s.final_url,s.media_kind,s.media_cues,s.identity_key
     FROM sources s";
 pub fn source(db: &Connection, source_id: &str) -> Result<Value> {
     db.query_row(
@@ -623,14 +843,26 @@ pub fn list_sources(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
     ids.iter().map(|id| source(db, id)).collect()
 }
 pub fn source_detail(db: &Connection, source_id: &str) -> Result<Value> {
-    let item = source(db, source_id)?;
+    let mut item = source(db, source_id)?;
     let content: String = db.query_row(
         "SELECT content FROM sources WHERE id=?1",
         [source_id],
         |r| r.get(0),
     )?;
     let chunks = source_chunks(db, source_id)?;
-    Ok(json!({"source":item,"content":content,"chunks":chunks}))
+    let version_id: Option<String> = db.query_row(
+        "SELECT version_id FROM sources WHERE id=?1",
+        [source_id],
+        |r| r.get(0),
+    )?;
+    item["version_id"] = json!(version_id);
+    // Chapters belong to one parse, so a reader is always shown the outline
+    // of the text it is reading.
+    let chapters = match &version_id {
+        Some(version_id) => epub_chapters::list(db, version_id)?,
+        None => Vec::new(),
+    };
+    Ok(json!({"source":item,"content":content,"chunks":chunks,"chapters":chapters}))
 }
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Page {
@@ -682,6 +914,13 @@ pub(crate) fn insert_library_source_with_id(
     if let Some(notebook_id) = notebook_id {
         notebook(db, notebook_id)?;
     }
+    let image = matches!(&identity, SourceIdentity::VerifiedImage {..} | SourceIdentity::PortableImage {..});
+    if image {
+        if kind != "document" {
+            return Err(ApiError::validation("图片资料必须使用文档类型"));
+        }
+        crate::source_imports::validate_image_pages(&pages)?;
+    }
     let encoded = serde_json::to_string(&pages)?;
     let hash = retrieval::hash(&format!("{kind}\n{encoded}"));
     let identity_key = identity.key(&hash);
@@ -706,7 +945,7 @@ pub(crate) fn insert_library_source_with_id(
     let source_id = new_id.unwrap_or_else(id);
     let timestamp = now();
     let chunks = retrieval::chunk_pages(&source_id, title, &pages);
-    if chunks.is_empty() {
+    if chunks.is_empty() && !image {
         return Err(ApiError::validation(
             "资料中没有可检索的文字；扫描版 PDF 需要先进行 OCR",
         ));
@@ -715,6 +954,68 @@ pub(crate) fn insert_library_source_with_id(
     // The parse becomes an immutable version before its chunks are published, so
     // a citation can always be read back against the parse it was written for.
     record_version(db, &source_id, "parse", &hash, &encoded, &chunks)?;
+    insert_chunks(db, chunks)?;
+    if let Some(notebook_id) = notebook_id {
+        attach_source(db, notebook_id, &source_id)?;
+    }
+    Ok((source(db, &source_id)?, true))
+}
+
+/// An EPUB is one document whose text is split into the chapters its directory
+/// names. The chapters are stored with the parse, so every later read of the
+/// text can place a position in a chapter of that same parse.
+pub(crate) fn insert_epub_source_with_id(
+    db: &Connection,
+    notebook_id: Option<&str>,
+    title: &str,
+    pages: Vec<Page>,
+    new_id: Option<String>,
+    identity: SourceIdentity,
+    chapters: &[Chapter],
+) -> Result<(Value, bool)> {
+    if let Some(notebook_id) = notebook_id {
+        notebook(db, notebook_id)?;
+    }
+    if !matches!(
+        &identity,
+        SourceIdentity::VerifiedEpub { .. } | SourceIdentity::PortableEpub { .. }
+    ) {
+        return Err(ApiError::internal("EPUB 资料的原件身份无效"));
+    }
+    let [page] = pages.as_slice() else {
+        return Err(ApiError::validation("EPUB 只能带一个无页码的文字快照"));
+    };
+    if page.page.is_some() {
+        return Err(ApiError::validation("EPUB 的文字快照不能带虚构的页码"));
+    }
+    epub_chapters::validate(&page.text, chapters)?;
+    let encoded = serde_json::to_string(&pages)?;
+    let hash = retrieval::hash(&format!("document\n{encoded}"));
+    let identity_key = identity.key(&hash);
+    let existing = db
+        .query_row(
+            "SELECT id FROM sources WHERE identity_key=?1",
+            [&identity_key],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    if let Some(source_id) = existing {
+        if let Some(notebook_id) = notebook_id {
+            attach_source(db, notebook_id, &source_id)?;
+        }
+        return Ok((source(db, &source_id)?, false));
+    }
+    let source_id = new_id.unwrap_or_else(id);
+    let timestamp = now();
+    let chunks = epub_chapters::chunk_book(&source_id, title, &page.text, chapters)?;
+    if chunks.is_empty() {
+        return Err(ApiError::validation("EPUB 中没有可检索的文字"));
+    }
+    db.execute("INSERT INTO sources(id,title,kind,url,content,pages,identity_key,content_hash,created_at,updated_at) VALUES(?1,?2,'document',NULL,?3,?4,?5,?6,?7,?7)",params![source_id,title,page.text,encoded,identity_key,hash,timestamp])?;
+    // The parse becomes an immutable version before its chunks are published, so
+    // a citation can always be read back against the parse it was written for.
+    let version_id = record_version(db, &source_id, "parse", &hash, &encoded, &chunks)?;
+    epub_chapters::save(db, &version_id, chapters)?;
     insert_chunks(db, chunks)?;
     if let Some(notebook_id) = notebook_id {
         attach_source(db, notebook_id, &source_id)?;
@@ -1198,16 +1499,26 @@ pub fn list_notes(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
 /// `origin_message_id` is reported as `null` when that message no longer
 /// exists, which is the normal case after the user deletes the original chat.
 pub fn note_origin(db: &Connection, note_id: &str) -> Result<Option<Value>> {
-    let row: Option<(Option<String>, String, String, String, String)> = db
+    let row = db
         .query_row(
-            "SELECT o.origin_message_id,o.original_answer,o.original_answer_hash,o.snapshots,o.save_request_id
+            "SELECT o.origin_message_id,o.original_answer,o.original_answer_hash,o.snapshots,
+                    o.save_request_id,o.saved_body_hash,n.content
              FROM note_origins o JOIN notes n ON n.id=o.note_id WHERE o.note_id=?1",
             [note_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            |r| {
+                Ok((
+                    r.get::<_, Option<String>>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, Option<String>>(5)?,
+                    r.get::<_, String>(6)?,
+                ))
+            },
         )
         .optional()?;
-    let Some((message_id, original_answer, original_answer_hash, snapshots, save_request_id)) =
-        row
+    let Some((message_id, original_answer, original_answer_hash, snapshots, save_request_id, saved_body_hash, body)) = row
     else {
         return Ok(None);
     };
@@ -1219,20 +1530,23 @@ pub fn note_origin(db: &Connection, note_id: &str) -> Result<Option<Value>> {
         )
         .unwrap_or(false)
     });
-    let body: String = db.query_row("SELECT content FROM notes WHERE id=?1", [note_id], |r| {
-        r.get(0)
-    })?;
-    Ok(Some(json!({
+    let body_hash = retrieval::hash(&body);
+    let mut origin = json!({
         "origin_message_id": if live { message_id } else { None },
         "original_answer": original_answer,
         "original_answer_hash": original_answer_hash,
         // True only while the note body still is the committed answer. Once the
         // user edits it, the original answer and its citations stay readable as
         // their own record instead of being hung under rewritten facts.
-        "body_matches_original": original_answer_hash == retrieval::hash(&body),
+        "body_matches_original": original_answer_hash == body_hash,
         "save_request_id": save_request_id,
         "snapshots": serde_json::from_str::<Value>(&snapshots)?,
-    })))
+    });
+    if let Some(saved) = saved_body_hash {
+        origin["body_matches_saved"] = json!(saved == body_hash);
+        origin["saved_body_hash"] = json!(saved);
+    }
+    Ok(Some(origin))
 }
 
 /// Note detail plus its provenance. `GET /api/notes/{id}` returns this.
@@ -1287,8 +1601,36 @@ pub fn create_session(db: &Connection, notebook_id: &str, title: &str) -> Result
     session(db, &session_id)
 }
 pub fn messages(db: &Connection, session_id: &str) -> Result<Vec<Value>> {
-    let mut stmt=db.prepare("SELECT id,session_id,role,content,citations,created_at FROM messages WHERE session_id=?1 ORDER BY seq")?;
-    Ok(stmt.query_map([session_id],|r|{let citations:String=r.get(4)?;Ok(json!({"id":r.get::<_,String>(0)?,"session_id":r.get::<_,String>(1)?,"role":r.get::<_,String>(2)?,"content":r.get::<_,String>(3)?,"citations":serde_json::from_str::<Value>(&citations).unwrap_or(json!([])),"created_at":r.get::<_,String>(5)?}))})?.collect::<std::result::Result<_,_>>()?)
+    let mut stmt = db.prepare(
+        "SELECT id,session_id,role,content,citations,created_at,answer_outcome,chat_settings
+         FROM messages WHERE session_id=?1 ORDER BY seq",
+    )?;
+    Ok(stmt.query_map([session_id], |r| {
+        let citations: String = r.get(4)?;
+        let mut message = json!({
+            "id":r.get::<_,String>(0)?,"session_id":r.get::<_,String>(1)?,
+            "role":r.get::<_,String>(2)?,"content":r.get::<_,String>(3)?,
+            "citations":serde_json::from_str::<Value>(&citations).unwrap_or(json!([])),
+            "created_at":r.get::<_,String>(5)?,
+        });
+        if let Some(encoded) = r.get::<_, Option<String>>(6)? {
+            let outcome: crate::evidence::AnswerOutcome = serde_json::from_str(&encoded)
+                .map_err(|error| rusqlite::Error::FromSqlConversionFailure(
+                    6, rusqlite::types::Type::Text, Box::new(error),
+                ))?;
+            message["answer_outcome"] = outcome.json();
+        }
+        if let Some(settings) = chat_settings_from_row(r, 7)? {
+            if message["role"] != "assistant" {
+                return Err(rusqlite::Error::FromSqlConversionFailure(
+                    7, rusqlite::types::Type::Text,
+                    Box::new(ApiError::internal("聊天设置快照必须属于助手回答")),
+                ));
+            }
+            message["chat_settings"] = json!(settings);
+        }
+        Ok(message)
+    })?.collect::<std::result::Result<_,_>>()?)
 }
 #[derive(Clone)]
 pub(crate) struct PromptMessage {
@@ -1323,7 +1665,7 @@ pub fn save_turn(
     answer: &str,
     citations: &Value,
 ) -> Result<Value> {
-    save_scoped_turn(db, session_id, question, answer, citations, None, id())
+    save_scoped_turn(db, session_id, question, answer, citations, None, id(), None, None)
 }
 
 pub(crate) fn save_scoped_turn(
@@ -1334,14 +1676,25 @@ pub(crate) fn save_scoped_turn(
     citations: &Value,
     scope: Option<&ScopeStamp>,
     answer_id: String,
+    answer_outcome: Option<&crate::evidence::AnswerOutcome>,
+    chat_settings: Option<&ChatSettings>,
 ) -> Result<Value> {
+    if let Some(outcome) = answer_outcome {
+        crate::evidence::validate_saved_outcome(outcome, citations)?;
+    }
     let chat = session(db, session_id)?;
     let timestamp = now();
     let question_id = id();
     let tx = db.transaction()?;
     tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?1,?2,'user',?3,'[]',?4)",params![question_id,session_id,question,timestamp])?;
     let scope = scope.map(serde_json::to_string).transpose()?;
-    tx.execute("INSERT INTO messages(id,session_id,role,content,citations,created_at,evidence_scope) VALUES(?1,?2,'assistant',?3,?4,?5,?6)",params![answer_id,session_id,answer,serde_json::to_string(citations)?,timestamp,scope])?;
+    let encoded_outcome = answer_outcome.map(serde_json::to_string).transpose()?;
+    let encoded_settings = chat_settings.map(serde_json::to_string).transpose()?;
+    tx.execute(
+        "INSERT INTO messages(id,session_id,role,content,citations,created_at,evidence_scope,answer_outcome,chat_settings)
+         VALUES(?1,?2,'assistant',?3,?4,?5,?6,?7,?8)",
+        params![answer_id,session_id,answer,serde_json::to_string(citations)?,timestamp,scope,encoded_outcome,encoded_settings],
+    )?;
     let new_title = if chat["title"] == "新对话" {
         question.chars().take(40).collect::<String>()
     } else {
@@ -1353,9 +1706,15 @@ pub(crate) fn save_scoped_turn(
     )?;
     touch(&tx, chat["notebook_id"].as_str().unwrap_or_default())?;
     tx.commit()?;
-    Ok(
-        json!({"id":answer_id,"session_id":session_id,"role":"assistant","content":answer,"citations":citations,"created_at":timestamp}),
-    )
+    let mut message =
+        json!({"id":answer_id,"session_id":session_id,"role":"assistant","content":answer,"citations":citations,"created_at":timestamp});
+    if let Some(outcome) = answer_outcome {
+        message["answer_outcome"] = outcome.json();
+    }
+    if let Some(settings) = chat_settings {
+        message["chat_settings"] = json!(settings);
+    }
+    Ok(message)
 }
 fn provider_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
@@ -1464,7 +1823,9 @@ fn migrate_source_cells(tx: &Connection) -> Result<()> {
     Ok(())
 }
 
-#[derive(Clone, Debug)]
+pub(crate) const MAX_SOURCE_CELLS: usize = 2_000;
+
+#[derive(Clone, Debug, serde::Deserialize)]
 pub struct ImportedCell {
     pub sheet: String,
     pub coordinate: String,
@@ -1473,8 +1834,8 @@ pub struct ImportedCell {
     pub missing: bool,
 }
 
-pub fn replace_source_cells(db: &Connection, source_id: &str, cells: &[ImportedCell]) -> Result<()> {
-    if cells.len() > 2_000 {
+pub(crate) fn validate_source_cells(cells: &[ImportedCell]) -> Result<()> {
+    if cells.len() > MAX_SOURCE_CELLS {
         return Err(ApiError::validation("表格超过 2000 个单元格，请拆分后导入"));
     }
     let mut seen = HashSet::new();
@@ -1495,6 +1856,11 @@ pub fn replace_source_cells(db: &Connection, source_id: &str, cells: &[ImportedC
             return Err(ApiError::validation("表格里有重复的单元格坐标"));
         }
     }
+    Ok(())
+}
+
+pub fn replace_source_cells(db: &Connection, source_id: &str, cells: &[ImportedCell]) -> Result<()> {
+    validate_source_cells(cells)?;
     db.execute("DELETE FROM source_cells WHERE source_id=?1", [source_id])?;
     let mut insert = db.prepare("INSERT INTO source_cells(source_id, sheet, coordinate, raw_value, unit, missing, ordinal) VALUES(?1,?2,?3,?4,?5,?6,?7)")?;
     for (ordinal, cell) in cells.iter().enumerate() {

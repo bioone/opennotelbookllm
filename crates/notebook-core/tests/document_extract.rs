@@ -53,6 +53,37 @@ fn html_with_no_body_text_fails_without_including_document_bytes() {
     );
 }
 
+#[test]
+fn delimited_worker_returns_cells_and_reports_malformed_input() {
+    let csv = b"Code,Measurement,Empty\r\n005,42 mM,";
+    let output = extract("csv", csv);
+    assert_eq!(
+        output["content"],
+        "[CSV]\nCode,Measurement,Empty\r\n005,42 mM,"
+    );
+    assert_eq!(
+        output["cells"][3],
+        serde_json::json!({
+            "sheet":"CSV","coordinate":"A2","raw":"005","unit":null,"missing":false
+        })
+    );
+    assert_eq!(output["cells"][4]["unit"], "mM");
+    assert_eq!(
+        output["cells"][5],
+        serde_json::json!({
+            "sheet":"CSV","coordinate":"C2","raw":"","unit":null,"missing":true
+        })
+    );
+    assert_eq!(
+        extract("tsv", b"first\tsecond")["cells"][1]["coordinate"],
+        "B1"
+    );
+    assert_eq!(
+        extract("csv", b"\"never closed"),
+        serde_json::json!({"error":"document"})
+    );
+}
+
 const DOC: &[u8] =
     include_bytes!("../../../tests/fixtures/document-import/office/legacy-paper.doc");
 const PPT: &[u8] =

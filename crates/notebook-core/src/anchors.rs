@@ -208,9 +208,10 @@ impl PageGeometry {
             // repeated word could be missed.
             search_from = at + needle.chars().next().map_or(1, char::len_utf8);
         };
-        let end = start + needle.len();
-        let first = owner.get(start).copied();
-        let last = owner.get(end.saturating_sub(1)).copied();
+        let first_char = text[..start].chars().count();
+        let last_char = first_char + needle.chars().count() - 1;
+        let first = owner.get(first_char).copied();
+        let last = owner.get(last_char).copied();
         let (Some(first), Some(last)) = (first, last) else {
             return Err(ApiError::missing("该页没有这个短语的指定出现位置"));
         };
@@ -730,6 +731,26 @@ mod tests {
     fn a_third_occurrence_does_not_exist() {
         assert!(rotated_page().locate("signal", 2).is_err());
         assert!(rotated_page().locate("absent", 0).is_err());
+    }
+
+    #[test]
+    fn unicode_occurrence_uses_the_boxes_of_its_own_glyphs() {
+        let page = PageGeometry::from_json(
+            1,
+            &json!({"rotate": 0, "width": 200.0, "height": 100.0, "items": [
+                item("引言🧪", 12.0, 80.0, 40.0, 8.0),
+                item("测值", 12.0, 60.0, 16.0, 8.0),
+                item("测", 80.0, 40.0, 8.0, 8.0),
+                item("值", 88.0, 40.0, 8.0, 8.0),
+            ]}),
+        )
+        .unwrap();
+        let first = page.locate("测值", 0).unwrap();
+        let second = page.locate("测值", 1).unwrap();
+        assert!((first.x - 0.06).abs() < 1e-9);
+        assert!((second.x - 0.40).abs() < 1e-9);
+        assert!((second.y - 0.52).abs() < 1e-9);
+        assert!((second.width - 0.08).abs() < 1e-9);
     }
 
     #[test]

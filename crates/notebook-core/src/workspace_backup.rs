@@ -1,5 +1,6 @@
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
@@ -10,7 +11,10 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 // The one place these names are written down. A render's directory holds them,
 // so `video::` owns them and this module asks rather than keeping a second copy
 // that could drift.
-use crate::video::{CLIP_DIR, CLIP_LIST, MAX_NARRATION_BYTES, NARRATION_EXTENSIONS};
+use crate::{
+    podcast::timeline::{self, Timeline},
+    video::{CLIP_DIR, CLIP_LIST, MAX_NARRATION_BYTES, NARRATION_EXTENSIONS, cinematic, shorts},
+};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const DATABASE: &str = "notebook.sqlite3";
@@ -20,6 +24,11 @@ const MIB: u64 = 1024 * 1024;
 const MAX_TOTAL: u64 = 128 * 1024 * MIB;
 const MAX_ENTRIES: usize = 100_000;
 const MAX_MANIFEST: u64 = 16 * MIB;
+const PODCAST_AUDIO_LIMIT: u64 = timeline::MAX_AUDIO_BYTES as u64;
+const SHORT_VIDEO_ROOT: &str = "assets/short-videos";
+const SHORT_VIDEO_LIMIT: u64 = shorts::MAX_MEDIA_BYTES;
+const CINEMATIC_ROOT: &str = "assets/cinematic-videos";
+const CINEMATIC_LIMIT: u64 = cinematic::MAX_MEDIA_BYTES;
 /// Render products, one directory per render the database knows about. Like
 /// `assets/podcasts` this is a container inside `assets`, so the flat scan never
 /// walks into it: what a backup carries from it is decided by the render's own
@@ -219,6 +228,12 @@ fn disposition(name: &str) -> Option<Disposition> {
     if name == "providers.secrets.json" {
         return Some(Disposition::Carried(8 * MIB));
     }
+    if short_video_media_id(name).is_some() {
+        return Some(Disposition::Carried(SHORT_VIDEO_LIMIT));
+    }
+    if cinematic_media_id(name).is_some() {
+        return Some(Disposition::Carried(CINEMATIC_LIMIT));
+    }
     // Both are containers one level below the flat `assets/<uuid>.<ext>` shape,
     // so their own rules are matched before it.
     if let Some(limit) = narration_staging_limit(name).or_else(|| render_limit(name)) {
@@ -243,8 +258,8 @@ fn disposition(name: &str) -> Option<Disposition> {
         return None;
     }
     if podcast {
-        (extension == "mp3")
-            .then_some(24 * MIB)
+        matches!(extension, "mp3" | "wav")
+            .then_some(PODCAST_AUDIO_LIMIT)
             .map(Disposition::Carried)
     } else {
         crate::source_imports::original_extensions()
@@ -261,6 +276,22 @@ fn file_limit(name: &str) -> Option<u64> {
         Some(Disposition::Carried(limit)) => Some(limit),
         _ => None,
     }
+}
+
+fn short_video_media_id(name: &str) -> Option<&str> {
+    let id = mp4_media_id(name, SHORT_VIDEO_ROOT)?;
+    shorts::valid_media_id(id).then_some(id)
+}
+
+fn cinematic_media_id(name: &str) -> Option<&str> {
+    let id = mp4_media_id(name, CINEMATIC_ROOT)?;
+    cinematic::valid_media_id(id).then_some(id)
+}
+
+fn mp4_media_id<'a>(name: &'a str, root: &str) -> Option<&'a str> {
+    name.strip_prefix(root)?
+        .strip_prefix('/')?
+        .strip_suffix(".mp4")
 }
 
 fn regular_file(path: &Path) -> Result<fs::Metadata> {
@@ -294,7 +325,10 @@ fn collect(
         let name = format!("{directory}/{leaf}");
         // Containers inside `assets`: their contents are selected by database
         // reference instead of by this flat scan.
-        if matches!(name.as_str(), "assets/podcasts" | RENDER_ROOT) {
+        if matches!(
+            name.as_str(),
+            "assets/podcasts" | RENDER_ROOT | SHORT_VIDEO_ROOT | CINEMATIC_ROOT
+        ) {
             continue;
         }
         match disposition(&name) {
@@ -441,6 +475,226 @@ fn collect_narration_staging(root: &Path, files: &mut BTreeSet<String>) -> Resul
     Ok(())
 }
 
+struct VerifiedOriginal {
+    title: String,
+    digest: String,
+    label: &'static str,
+}
+
+impl VerifiedOriginal {
+    fn unreadable(&self, name: &str) -> String {
+        format!(
+            "工作区备份缺少或无法读取已核验的 {}“{}”（{name}）。",
+            self.label, self.title
+        )
+    }
+
+    fn verify_digest(&self, name: &str, actual: &str) -> Result<()> {
+        if actual != self.digest {
+            return Err(format!(
+                "{}“{}”（{name}）的 SHA-256 与资料记录不一致。",
+                self.label, self.title
+            )
+            .into());
+        }
+        Ok(())
+    }
+}
+
+/// The byte identity belongs to the source. Its immutable parsed versions
+/// carry text snapshots rather than independent PDF files.
+fn verified_pdf_originals(db: &Connection) -> Result<BTreeMap<String, VerifiedOriginal>> {
+    let mut originals = BTreeMap::new();
+    let predates_byte_identity: bool =
+        db.query_row("SELECT version < 11 FROM schema_meta", [], |row| row.get(0))?;
+    if predates_byte_identity {
+        return Ok(originals);
+    }
+    let mut statement = db.prepare(
+        "SELECT s.id, s.title, s.identity_key, canonical.identity_key
+         FROM sources AS s
+         LEFT JOIN source_identity_backfill AS backfill
+           ON backfill.source_id=s.id AND backfill.state='alias'
+         LEFT JOIN sources AS canonical
+           ON canonical.id=backfill.canonical_id AND canonical.kind='pdf'
+         WHERE s.kind='pdf'",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let identity: String = row.get(2)?;
+        let canonical: Option<String> = row.get(3)?;
+        // A legacy duplicate has its own managed file. Its expected digest
+        // remains available while its canonical source still exists.
+        let Some(digest) = identity.strip_prefix(crate::store::PDF_BYTES_PREFIX).or_else(|| {
+            canonical
+                .as_deref()?
+                .strip_prefix(crate::store::PDF_BYTES_PREFIX)
+        })
+        else {
+            continue;
+        };
+        let id: String = row.get(0)?;
+        let title: String = row.get(1)?;
+        if !canonical_uuid(&id) {
+            return Err(format!("PDF 原件“{title}”的资料编号无效。").into());
+        }
+        originals.insert(
+            format!("assets/{id}.pdf"),
+            VerifiedOriginal {
+                title,
+                digest: digest.to_owned(),
+                label: "PDF 原件",
+            },
+        );
+    }
+    Ok(originals)
+}
+
+fn verified_managed_originals(
+    db: &Connection,
+    root: &Path,
+) -> Result<BTreeMap<String, VerifiedOriginal>> {
+    let mut originals = verified_pdf_originals(db)?;
+    let supports_images: bool =
+        db.query_row("SELECT version >= 36 FROM schema_meta", [], |row| row.get(0))?;
+    if !supports_images {
+        return Ok(originals);
+    }
+
+    let prefix = crate::store::IMAGE_BYTES_PREFIX;
+    let mut statement = db.prepare(
+        "SELECT id,title,kind,identity_key FROM sources WHERE substr(identity_key,1,?1)=?2",
+    )?;
+    let mut rows = statement.query((prefix.len() as i64, prefix))?;
+    let assets = root.join("assets");
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let title: String = row.get(1)?;
+        let kind: String = row.get(2)?;
+        let identity: String = row.get(3)?;
+        let (format, digest) = crate::store::parse_image_identity(&identity)
+            .filter(|_| kind == "document")
+            .ok_or_else(|| format!("图片原件“{title}”的资料身份无效。"))?;
+        let original = VerifiedOriginal { title, digest: digest.to_owned(), label: "图片原件" };
+        // For JPEG the publisher retains the first importer's .jpg or .jpeg
+        // suffix. The source's own resolver requires exactly one candidate.
+        let path = crate::source_imports::image_original_path(&assets, &id, format)
+            .map_err(|_| original.unreadable(&format!("assets/{id}")))?;
+        let leaf = path.file_name().and_then(|name| name.to_str())
+            .ok_or_else(|| original.unreadable(&format!("assets/{id}")))?;
+        originals.insert(format!("assets/{leaf}"), original);
+    }
+    Ok(originals)
+}
+
+/// Hash the bytes actually copied. A separate read for validation could miss
+/// a same-length replacement during export.
+fn copy_hashed(mut input: impl Read, mut output: impl Write) -> io::Result<(u64, String)> {
+    let mut hasher = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    let mut written = 0;
+    loop {
+        let size = match input.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(size) => size,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        let bytes = &buffer[..size];
+        output.write_all(bytes)?;
+        hasher.update(bytes);
+        written += size as u64;
+    }
+    Ok((written, format!("{:x}", hasher.finalize())))
+}
+
+struct VerifiedVideoFile {
+    bytes: u64,
+    sha256: String,
+}
+
+impl VerifiedVideoFile {
+    fn verify(&self, name: &str, bytes: u64, digest: &str) -> Result<()> {
+        if bytes != self.bytes || digest != self.sha256 {
+            return Err(format!("视频文件大小或 SHA-256 与入库记录不一致：{name}").into());
+        }
+        Ok(())
+    }
+}
+
+fn table_exists(db: &Connection, name: &str) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
+        [name],
+        |row| row.get(0),
+    )?)
+}
+
+fn validated_short_video_assets(
+    db: &Connection,
+    root: &Path,
+) -> Result<BTreeMap<String, VerifiedVideoFile>> {
+    let mut files = BTreeMap::new();
+    if !table_exists(db, "short_videos")? {
+        return Ok(files);
+    }
+    let mut statement = db.prepare(
+        "SELECT id,revision,render_media_id,render_json FROM short_videos
+         WHERE render_media_id IS NOT NULL OR render_json IS NOT NULL",
+    )?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let revision: i64 = row.get(1)?;
+        let media_id: Option<String> = row.get(2)?;
+        let render: Option<String> = row.get(3)?;
+        let invalid = || format!("短片 {id} 的渲染记录无效。");
+        let (media_id, bytes, sha256) = shorts::backup_media(media_id, render, revision)
+            .map_err(|_| invalid())?
+            .ok_or_else(invalid)?;
+        let name = format!("{SHORT_VIDEO_ROOT}/{media_id}.mp4");
+        if short_video_media_id(&name).is_none() {
+            return Err(invalid().into());
+        }
+        let length = regular_file(&root.join(&name))
+            .map_err(|_| format!("工作区备份缺少已渲染的短片：{name}"))?
+            .len();
+        if length != bytes {
+            return Err(format!("短片的文件大小与渲染记录不一致：{name}").into());
+        }
+        if files.insert(name, VerifiedVideoFile { bytes, sha256 }).is_some() {
+            return Err(invalid().into());
+        }
+    }
+    Ok(files)
+}
+
+fn validated_cinematic_assets(
+    db: &Connection,
+    root: &Path,
+) -> Result<BTreeMap<String, VerifiedVideoFile>> {
+    let mut files = BTreeMap::new();
+    if !table_exists(db, "cinematic_videos")? {
+        return Ok(files);
+    }
+    for (media_id, bytes, sha256) in cinematic::backup_media(db)? {
+        let name = format!("{CINEMATIC_ROOT}/{media_id}.mp4");
+        if cinematic_media_id(&name).is_none() || !(1..=CINEMATIC_LIMIT).contains(&bytes) {
+            return Err(format!("电影式视频的媒体验收记录无效：{name}").into());
+        }
+        let length = regular_file(&root.join(&name))
+            .map_err(|_| format!("工作区备份缺少电影式视频媒体：{name}"))?
+            .len();
+        if length != bytes {
+            return Err(format!("电影式视频的文件大小与入库记录不一致：{name}").into());
+        }
+        if files.insert(name, VerifiedVideoFile { bytes, sha256 }).is_some() {
+            return Err("同一电影式视频媒体不能有多个归属。".into());
+        }
+    }
+    Ok(files)
+}
+
 pub fn export(directory: &Path, archive: &Path) -> Result<()> {
     if !directory.is_absolute() || !archive.is_absolute() {
         return Err("工作区和备份必须使用绝对路径。".into());
@@ -465,8 +719,13 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
     let mut files = BTreeSet::from([DATABASE.to_owned()]);
     let mut left_behind = BTreeMap::new();
     let snapshot_db = Connection::open_with_flags(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    files.extend(validated_podcast_assets(&snapshot_db, &root)?);
+    let podcasts = validated_podcast_assets(&snapshot_db, &root)?;
+    files.extend(podcasts.keys().cloned());
+    let mut verified_videos = validated_short_video_assets(&snapshot_db, &root)?;
+    verified_videos.extend(validated_cinematic_assets(&snapshot_db, &root)?);
+    files.extend(verified_videos.keys().cloned());
     files.extend(validated_render_assets(&snapshot_db, &root)?);
+    let originals = verified_managed_originals(&snapshot_db, &root)?;
     let source_ids = snapshot_db
         .prepare("SELECT id FROM sources")?
         .query_map([], |row| row.get::<_, String>(0))?
@@ -480,6 +739,9 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
         files.insert("providers.secrets.json".into());
     }
     collect(&root, "assets", Some(&source_ids), &mut files, &mut left_behind)?;
+    if let Some((name, original)) = originals.iter().find(|(name, _)| !files.contains(*name)) {
+        return Err(original.unreadable(name).into());
+    }
     collect_narration_staging(&root, &mut files)?;
     collect(
         &root,
@@ -512,7 +774,10 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
         } else {
             root.join(name)
         };
-        let length = regular_file(&source)?.len();
+        let original = originals.get(name);
+        let length = regular_file(&source)
+            .map_err(|error| original.map_or(error, |original| original.unreadable(name).into()))?
+            .len();
         total = total
             .checked_add(length)
             .ok_or("工作区备份超过大小上限。")?;
@@ -520,7 +785,27 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
             return Err("工作区备份超过大小上限。".into());
         }
         writer.start_file(name, options.large_file(length >= u32::MAX as u64))?;
-        let written = io::copy(&mut File::open(&source)?.take(length + 1), &mut writer)?;
+        let mut input = File::open(&source)
+            .map_err(|error| -> Box<dyn std::error::Error> {
+                original.map_or_else(|| error.into(), |original| original.unreadable(name).into())
+            })?
+            .take(length + 1);
+        let written = if let Some(original) = original {
+            let (written, digest) = copy_hashed(input, &mut writer)?;
+            original.verify_digest(name, &digest)?;
+            written
+        } else if let Some(media) = verified_videos.get(name) {
+            let (written, digest) = copy_hashed(input, &mut writer)?;
+            media.verify(name, written, &digest)?;
+            written
+        } else if let Some(measurement) = podcasts.get(name).and_then(Option::as_ref) {
+            // Hash and inspect the same bounded buffer the ZIP receives.
+            let audio = read_verified_podcast_wave(name, measurement, input)?;
+            writer.write_all(&audio)?;
+            audio.len() as u64
+        } else {
+            io::copy(&mut input, &mut writer)?
+        };
         if written != length {
             return Err("备份期间工作区文件发生变化，请重试。".into());
         }
@@ -609,10 +894,10 @@ pub fn unpack(archive: &Path, stage: &Path) -> Result<()> {
     if restored != manifest.files {
         return Err("工作区备份有文件缺失。".into());
     }
-    validate_staged_database(&canonical)
+    validate_staged_database(&canonical, &restored)
 }
 
-fn validate_staged_database(stage: &Path) -> Result<()> {
+fn validate_staged_database(stage: &Path, restored: &BTreeSet<String>) -> Result<()> {
     let path: PathBuf = stage.join(DATABASE);
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     db.execute_batch("PRAGMA trusted_schema=OFF;")?;
@@ -622,27 +907,108 @@ fn validate_staged_database(stage: &Path) -> Result<()> {
         return Err("工作区数据库校验失败。".into());
     }
     crate::store::initialize(&db)?;
-    validated_podcast_assets(&db, stage)?;
+    let podcasts = validated_podcast_assets(&db, stage)?;
+    if restored.iter().any(|name| {
+        name.starts_with("assets/podcasts/") && name.ends_with(".wav") && !podcasts.contains_key(name)
+    }) {
+        return Err("工作区备份包含未关联时间线的播客 WAV。".into());
+    }
+    for (name, measurement) in &podcasts {
+        if let Some(measurement) = measurement {
+            if !restored.contains(name) {
+                return Err(format!("工作区备份缺少已保存的播客音频：{name}").into());
+            }
+            read_verified_podcast_wave(name, measurement, File::open(stage.join(name))?)?;
+        }
+    }
+    let short_videos = validated_short_video_assets(&db, stage)?;
+    if restored
+        .iter()
+        .any(|name| short_video_media_id(name).is_some() && !short_videos.contains_key(name))
+    {
+        return Err("工作区备份包含未关联渲染记录的短片。".into());
+    }
+    let cinematic_media = validated_cinematic_assets(&db, stage)?;
+    if restored
+        .iter()
+        .any(|name| cinematic_media_id(name).is_some() && !cinematic_media.contains_key(name))
+    {
+        return Err("工作区备份包含未关联电影项目的媒体。".into());
+    }
+    for (name, media) in short_videos.into_iter().chain(cinematic_media) {
+        if !restored.contains(&name) {
+            return Err(format!("工作区备份缺少已入库的视频文件：{name}").into());
+        }
+        let input = File::open(stage.join(&name))?.take(media.bytes + 1);
+        let (bytes, digest) = copy_hashed(input, io::sink())?;
+        media.verify(&name, bytes, &digest)?;
+    }
     validated_render_assets(&db, stage)?;
+    for (name, original) in verified_managed_originals(&db, stage)? {
+        if !restored.contains(&name) {
+            return Err(original.unreadable(&name).into());
+        }
+        let path = stage.join(&name);
+        regular_file(&path).map_err(|_| original.unreadable(&name))?;
+        let digest =
+            crate::source_imports::raw_digest(&path).map_err(|_| original.unreadable(&name))?;
+        original.verify_digest(&name, &digest)?;
+    }
     Ok(())
 }
 
-fn validated_podcast_assets(db: &Connection, stage: &Path) -> Result<BTreeSet<String>> {
-    let mut episodes =
-        db.prepare("SELECT id, audio_name FROM podcast_episodes WHERE audio_name <> ''")?;
-    let mut files = BTreeSet::new();
+fn validated_podcast_assets(
+    db: &Connection,
+    root: &Path,
+) -> Result<BTreeMap<String, Option<Timeline>>> {
+    let has_timeline = table_exists(db, "podcast_audio_timeline")?;
+    let mut episodes = db.prepare(if has_timeline {
+        "SELECT p.id, p.audio_name FROM podcast_episodes AS p
+         LEFT JOIN podcast_audio_timeline AS t ON t.episode_id=p.id
+         WHERE p.audio_name <> '' OR t.episode_id IS NOT NULL"
+    } else {
+        "SELECT id, audio_name FROM podcast_episodes WHERE audio_name <> ''"
+    })?;
+    let mut files = BTreeMap::new();
     for entry in episodes.query_map([], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
     })? {
         let (id, file) = entry?;
+        let measurement = if has_timeline {
+            timeline::load(db, &id)?
+        } else {
+            None
+        };
+        let expected = match &measurement {
+            Some(measurement) => measurement.audio_name(),
+            None => format!("{id}.mp3"),
+        };
         let path = format!("assets/podcasts/{file}");
-        if file != format!("{id}.mp3") || file_limit(&path).is_none() || !stage.join(&path).is_file()
-        {
-            return Err("工作区备份缺少已保存的播客音频。".into());
+        if file != expected || file_limit(&path).is_none() {
+            return Err(format!("播客 {id} 的音频文件名与数据库记录不一致。").into());
         }
-        files.insert(path);
+        if regular_file(&root.join(&path)).is_err() {
+            return Err(format!("工作区备份缺少已保存的播客音频：{path}").into());
+        }
+        files.insert(path, measurement);
     }
     Ok(files)
+}
+
+fn read_verified_podcast_wave(
+    name: &str,
+    measurement: &Timeline,
+    input: impl Read,
+) -> Result<Vec<u8>> {
+    let mut audio = Vec::new();
+    input.take(PODCAST_AUDIO_LIMIT + 1).read_to_end(&mut audio)?;
+    if audio.len() as u64 > PODCAST_AUDIO_LIMIT {
+        return Err(format!("播客音频超过工作区备份大小上限：{name}").into());
+    }
+    measurement
+        .validate_audio(&audio)
+        .map_err(|_| format!("播客音频与时间线的摘要或时长不一致：{name}"))?;
+    Ok(audio)
 }
 
 /// One kind of file a module that writes into the workspace can create, as that
@@ -901,7 +1267,39 @@ mod tests {
         );
     }
 
-    /// The rules that were already there keep their meaning.
+    #[test]
+    fn short_render_layout_admits_only_the_owners_canonical_media_name() {
+        let id = "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7";
+        assert_eq!(SHORT_VIDEO_ROOT, format!("assets/{}", shorts::MEDIA_ROOT));
+        assert_eq!(file_limit(&format!("{SHORT_VIDEO_ROOT}/{id}.mp4")), Some(24 * MIB));
+        for path in [
+            SHORT_VIDEO_ROOT.to_owned(),
+            format!("{SHORT_VIDEO_ROOT}/{id}.MP4"),
+            format!("{SHORT_VIDEO_ROOT}/old/{id}.mp4"),
+            format!("{SHORT_VIDEO_ROOT}/{}.mp4", id.to_uppercase()),
+            format!("{SHORT_VIDEO_ROOT}/{}.mp4", uuid::Uuid::nil()),
+        ] {
+            assert_eq!(file_limit(&path), None, "{path}");
+        }
+    }
+
+    #[test]
+    fn cinematic_layout_admits_only_the_owners_canonical_media_name() {
+        let id = "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7";
+        assert_eq!(CINEMATIC_ROOT, format!("assets/{}", cinematic::MEDIA_ROOT));
+        assert_eq!(file_limit(&format!("{CINEMATIC_ROOT}/{id}.mp4")), Some(24 * MIB));
+        for path in [
+            CINEMATIC_ROOT.to_owned(),
+            format!("{CINEMATIC_ROOT}/{id}.MP4"),
+            format!("{CINEMATIC_ROOT}/staging/{id}.mp4"),
+            format!("{CINEMATIC_ROOT}/{id}.wav"),
+            format!("{CINEMATIC_ROOT}/{}.mp4", id.to_uppercase()),
+        ] {
+            assert_eq!(file_limit(&path), None, "{path}");
+        }
+    }
+
+    /// Flat source and podcast files are still capped and containers are never entries.
     #[test]
     fn the_rules_that_came_before_are_unchanged() {
         let id = "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7";
@@ -910,7 +1308,7 @@ mod tests {
         assert_eq!(file_limit(&format!("assets/{id}.pdf")), Some(50 * MIB));
         assert_eq!(file_limit(&format!("import-staging/{id}.docx")), Some(50 * MIB));
         assert_eq!(file_limit(&format!("assets/podcasts/{id}.mp3")), Some(24 * MIB));
-        assert_eq!(file_limit(&format!("assets/podcasts/{id}.wav")), None);
+        assert_eq!(file_limit(&format!("assets/podcasts/{id}.wav")), Some(24 * MIB));
         // The containers themselves are never files in a backup: their contents
         // are selected by database reference.
         assert_eq!(file_limit("assets/videos"), None);

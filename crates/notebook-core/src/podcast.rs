@@ -1,4 +1,6 @@
 //! Draft a grounded podcast outline from a user briefing and saved speaker roles.
+pub(crate) mod timeline;
+
 use crate::{ApiError, AppState, Result, id, jobs, now, providers, required, store};
 use axum::{
     Json, Router,
@@ -105,9 +107,16 @@ pub(crate) fn routes() -> Router<AppState> {
         )
 }
 
-fn audio_filename(episode_id: &str) -> Option<String> {
-    let id = uuid::Uuid::parse_str(episode_id).ok()?;
-    (id.to_string() == episode_id).then(|| format!("{id}.mp3"))
+fn audio_format(name: &str) -> Option<&'static str> {
+    let (key, extension) = name.rsplit_once('.')?;
+    if !uuid::Uuid::parse_str(key).is_ok_and(|id| id.to_string() == key) {
+        return None;
+    }
+    match extension {
+        "mp3" => Some("mp3"),
+        "wav" => Some("wav"),
+        _ => None,
+    }
 }
 
 fn podcasts_directory(assets: &FsPath, create: bool) -> io::Result<Option<PathBuf>> {
@@ -128,6 +137,16 @@ fn podcasts_directory(assets: &FsPath, create: bool) -> io::Result<Option<PathBu
     Ok(Some(directory))
 }
 
+pub(crate) fn has_audio_file(assets: &FsPath, name: &str) -> bool {
+    audio_format(name).is_some()
+        && podcasts_directory(assets, false).ok().flatten().is_some_and(|directory| {
+            fs::symlink_metadata(directory.join(name)).is_ok_and(|entry| {
+                entry.file_type().is_file()
+                    && (1..=timeline::MAX_AUDIO_BYTES as u64).contains(&entry.len())
+            })
+        })
+}
+
 /// Only reclaim our own UUID-named files. If a file cannot be removed now,
 /// its absent database reference lets the next startup retry the cleanup.
 pub(crate) fn cleanup_orphan_audio(db: &Connection, assets: &FsPath) -> Result<()> {
@@ -143,7 +162,7 @@ pub(crate) fn cleanup_orphan_audio(db: &Connection, assets: &FsPath) -> Result<(
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
             if !live.contains(name)
-                && name.strip_suffix(".mp3").and_then(audio_filename).as_deref() == Some(name)
+                && audio_format(name).is_some()
                 && entry.file_type().is_ok_and(|kind| kind.is_file())
             {
                 let _ = fs::remove_file(entry.path());
@@ -175,6 +194,7 @@ async fn speakers(State(state): State<AppState>) -> Result<Json<Vec<Value>>> {
 }
 
 fn episode_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+    let audio_name: String = row.get(7)?;
     Ok(json!({
         "id": row.get::<_, String>(0)?,
         "notebook_id": row.get::<_, String>(1)?,
@@ -183,26 +203,11 @@ fn episode_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "speaker_ids": serde_json::from_str::<Vec<String>>(&row.get::<_, String>(4)?).unwrap_or_default(),
         "outline": row.get::<_, String>(5)?,
         "status": row.get::<_, String>(6)?,
-        "has_audio": !row.get::<_, String>(7)?.is_empty(),
+        "has_audio": !audio_name.is_empty(),
+        "audio_format": audio_format(&audio_name),
         "created_at": row.get::<_, String>(8)?,
         "updated_at": row.get::<_, String>(9)?,
     }))
-}
-
-fn line_rows(db: &Connection, episode_id: &str) -> Result<Value> {
-    let mut stmt = db.prepare(
-        "SELECT position, speaker_id, text, evidence_id, evidence FROM podcast_lines WHERE episode_id=?1 ORDER BY position",
-    )?;
-    let rows = stmt.query_map([episode_id], |row| {
-        Ok(json!({
-            "position": row.get::<_, i64>(0)?,
-            "speaker_id": row.get::<_, String>(1)?,
-            "text": row.get::<_, String>(2)?,
-            "evidence_id": row.get::<_, String>(3)?,
-            "evidence": row.get::<_, String>(4)?,
-        }))
-    })?.collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(json!(rows))
 }
 
 async fn list_episodes(
@@ -214,13 +219,15 @@ async fn list_episodes(
         let mut stmt = db.prepare(
             "SELECT p.id,p.notebook_id,p.title,p.briefing,p.speaker_ids,p.outline,p.status,p.audio_name,p.created_at,p.updated_at,
                 (SELECT j.id FROM jobs j WHERE j.kind='podcast_speech' AND j.scope=p.id
-                    AND j.notebook_id=p.notebook_id ORDER BY j.rowid DESC LIMIT 1)
+                    AND j.notebook_id=p.notebook_id ORDER BY j.rowid DESC LIMIT 1),
+                (SELECT timeline_id FROM podcast_audio_timeline WHERE episode_id=p.id)
              FROM podcast_episodes p WHERE p.notebook_id=?1 ORDER BY p.created_at DESC,p.id",
         )?;
-        stmt.query_map([notebook_id], |row| Ok((episode_row(row)?, row.get::<_, Option<String>>(10)?)))?
+        stmt.query_map([notebook_id], |row| Ok((episode_row(row)?, row.get::<_, Option<String>>(10)?, row.get::<_, Option<String>>(11)?)))?
             .map(|row| {
-                let (mut episode, job_id) = row?;
-                episode["lines"] = line_rows(db, episode["id"].as_str().unwrap_or_default())?;
+                let (mut episode, job_id, timeline_id) = row?;
+                episode["lines"] = json!(timeline::read_lines(db, episode["id"].as_str().unwrap_or_default())?);
+                episode["timeline_id"] = json!(timeline_id);
                 episode["speech_job"] = match job_id {
                     Some(id) => store::job(db, &id)?,
                     None => Value::Null,
@@ -310,6 +317,8 @@ async fn create_episode(
                     "outline": outline,
                     "status": "outlined",
                     "has_audio": false,
+                    "audio_format": null,
+                    "timeline_id": null,
                     "created_at": timestamp,
                     "updated_at": timestamp,
                 }))
@@ -562,61 +571,85 @@ async fn generate_speech(state: &AppState, work: &SpeechWork) -> Result<()> {
 
 async fn synthesize_saved_lines(state: &AppState, work: &SpeechWork) -> Result<()> {
     let SpeechWork { ticket, notebook, episode, provider, .. } = work;
-    let (lines, speakers) = state.db_read({
+    let (expected, lines, speakers) = state.db_read({
         let notebook_id = notebook.clone();
         let episode_id = episode.clone();
         move |db| {
-            let status: String = db.query_row(
-                "SELECT status FROM podcast_episodes WHERE id=?1 AND notebook_id=?2",
-                params![episode_id, notebook_id],
-                |row| row.get(0),
-            ).optional()?.ok_or_else(|| ApiError::missing("播客提纲"))?;
-            if status != "needs_review" {
+            let tx = db.unchecked_transaction()?;
+            let expected = audio_state(&tx, &notebook_id, &episode_id)?;
+            if !matches!(expected.0.as_str(), "needs_review" | "voiced") {
                 return Err(ApiError::validation("请先确认已通过审阅的台词，再合成语音"));
             }
-            let mut stmt = db.prepare("SELECT speaker_id, text FROM podcast_lines WHERE episode_id=?1 ORDER BY position")?;
-            let lines = stmt.query_map([&episode_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            if lines.is_empty() {
-                return Err(ApiError::validation("没有可合成的台词"));
+            let lines = timeline::read_lines(&tx, &episode_id)?;
+            if !timeline::valid_script(&lines) {
+                return Err(ApiError::validation("请先确认已通过审阅的台词，再合成语音"));
             }
-            Ok((lines, speaker_rows(db)?))
+            let speakers = speaker_rows(&tx)?;
+            tx.commit()?;
+            Ok((expected, lines, speakers))
         }
     }).await?;
-    let mut audio = Vec::new();
-    for (index, (speaker_id, text)) in lines.iter().enumerate() {
+    let script_hash = timeline::script_hash(&lines)?;
+    let mut audio = timeline::AudioBuilder::default();
+    for (index, line) in lines.iter().enumerate() {
         if !ticket.phase(state, "provider", index, lines.len()).await? {
             return Ok(());
         }
-        let voice = speakers.iter().find(|speaker| speaker["id"].as_str() == Some(speaker_id.as_str()))
+        let voice = speakers.iter().find(|speaker| speaker["id"].as_str() == Some(line.speaker_id.as_str()))
             .and_then(|speaker| speaker["voice"].as_str()).unwrap_or("alloy");
-        audio.extend(providers::synthesize_speech(state, provider, text, voice).await?);
-        if audio.len() > 24 * 1024 * 1024 {
-            return Err(ApiError::validation("合成音频超过 24 MB，请缩短提纲"));
-        }
+        let bytes = providers::synthesize_speech(state, provider, &line.text, voice).await?;
+        let clip = tokio::task::spawn_blocking(move || timeline::prepare_clip(&bytes)).await
+            .map_err(|_| ApiError::internal("台词音频处理意外中断"))??;
+        audio.append(line.position, clip)?;
     }
     if !ticket.phase(state, "publish", lines.len(), lines.len()).await? {
         return Ok(());
     }
-    let audio_name = audio_filename(episode).ok_or_else(|| ApiError::validation("播客 ID 无效"))?;
+
     let assets = state.assets.clone();
+    let (timeline, staged) = tokio::task::spawn_blocking(move || -> Result<_> {
+        let (timeline, bytes) = audio.finish(script_hash)?;
+        let directory = podcasts_directory(&assets, true).ok().flatten()
+            .ok_or_else(|| ApiError::internal("无法创建播客音频目录"))?;
+        let file_error = |_| ApiError::internal("无法保存播客音频");
+        let mut staged = tempfile::NamedTempFile::new_in(directory).map_err(file_error)?;
+        staged.write_all(&bytes).and_then(|_| staged.as_file().sync_all()).map_err(file_error)?;
+        Ok((timeline, staged))
+    }).await.map_err(|_| ApiError::internal("播客音频保存意外中断"))??;
     let (notebook_id, episode_id) = (notebook.clone(), episode.clone());
+    let line_count = lines.len();
     ticket.publish(state, move |db| {
-            let updated = db.execute(
-                "UPDATE podcast_episodes SET audio_name=?1,status='voiced',updated_at=?2 WHERE id=?3 AND notebook_id=?4",
-                params![audio_name, now(), episode_id, notebook_id],
-            )?;
-            if updated == 0 {
-                return Err(ApiError::missing("播客提纲"));
-            }
-            let directory = podcasts_directory(&assets, true).ok().flatten().ok_or_else(|| ApiError::internal("无法创建播客音频目录"))?;
-            let file_error = |_| ApiError::internal("无法保存播客音频");
-            let mut staged = tempfile::NamedTempFile::new_in(&directory).map_err(file_error)?;
-            staged.write_all(&audio).and_then(|_| staged.as_file().sync_all()).map_err(file_error)?;
-            staged.persist(directory.join(&audio_name)).map_err(|_| ApiError::internal("无法保存播客音频"))?;
-            Ok(Some(json!({"tts_requests": lines.len()})))
-        })
-        .await
+        if audio_state(db, &notebook_id, &episode_id)? != expected
+            || !timeline.matches_lines(db, &episode_id)?
+        {
+            return Err(jobs::conflict("台词或节目音频在合成期间已更改，请重新审阅"));
+        }
+        let name = timeline.audio_name();
+        let destination = staged.path().with_file_name(&name);
+        // The name belongs to this timeline only. If the DB commit fails, the
+        // previous episode still points to its prior audio; startup can reclaim
+        // the unreferenced new file without touching the active recording.
+        staged.persist_noclobber(destination).map_err(|_| ApiError::internal("无法发布播客音频"))?;
+        db.execute(
+            "UPDATE podcast_episodes SET audio_name=?1,status='voiced',updated_at=?2 WHERE id=?3 AND notebook_id=?4",
+            params![name, now(), episode_id, notebook_id],
+        )?;
+        timeline::save(db, &episode_id, &timeline)?;
+        Ok(Some(json!({
+            "tts_requests": line_count,
+            "timeline_id": timeline.id,
+            "audio_hash": timeline.audio_hash,
+            "duration_ms": timeline.duration_ms,
+        })))
+    }).await
+}
+
+fn audio_state(db: &Connection, notebook_id: &str, episode_id: &str) -> Result<(String, String)> {
+    db.query_row(
+        "SELECT status,audio_name FROM podcast_episodes WHERE id=?1 AND notebook_id=?2",
+        params![episode_id, notebook_id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    ).optional()?.ok_or_else(|| ApiError::missing("播客提纲"))
 }
 
 #[derive(Clone)]

@@ -23,7 +23,7 @@ pub fn validate_base_url(value: &str) -> Result<String> {
     }
     Ok(value.trim_end_matches('/').to_owned())
 }
-fn endpoint(provider: &Value, suffix: &str) -> String {
+pub(crate) fn endpoint(provider: &Value, suffix: &str) -> String {
     let base = provider["base_url"]
         .as_str()
         .unwrap_or_default()
@@ -82,6 +82,22 @@ pub struct ProviderSnapshot {
     info: Value,
     secret: String,
 }
+impl ProviderSnapshot {
+    pub(crate) fn gemini_key_header(&self) -> Result<reqwest::header::HeaderValue> {
+        gemini_api_key_header(&self.secret)
+    }
+
+    pub(crate) fn with_optional_bearer_auth(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> reqwest::RequestBuilder {
+        if self.secret.is_empty() {
+            request
+        } else {
+            request.bearer_auth(&self.secret)
+        }
+    }
+}
 impl std::ops::Deref for ProviderSnapshot {
     type Target = Value;
     fn deref(&self) -> &Value {
@@ -110,7 +126,7 @@ async fn json_response(response: reqwest::Response) -> Result<Value> {
         ApiError::provider("模型服务未返回有效 JSON，请检查 API 地址是否指向接口而不是网页")
     })
 }
-fn check_status(response: &reqwest::Response) -> Result<()> {
+pub(crate) fn check_status(response: &reqwest::Response) -> Result<()> {
     let status = response.status();
     if !status.is_success() {
         let explanation = match status.as_u16() {
@@ -128,7 +144,7 @@ fn check_status(response: &reqwest::Response) -> Result<()> {
     }
     Ok(())
 }
-async fn bounded_bytes(response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
+pub(crate) async fn bounded_bytes(response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
     if response.content_length().is_some_and(|n| n > limit as u64) {
         return Err(ApiError::provider("远端响应超过大小限制"));
     }
@@ -143,7 +159,7 @@ async fn bounded_bytes(response: reqwest::Response, limit: usize) -> Result<Vec<
     }
     Ok(body)
 }
-fn transport_error(error: reqwest::Error) -> ApiError {
+pub(crate) fn transport_error(error: reqwest::Error) -> ApiError {
     if error.is_timeout() {
         ApiError {
             status: axum::http::StatusCode::GATEWAY_TIMEOUT,
@@ -164,6 +180,16 @@ fn text_content(value: &Value) -> String {
             .join(""),
         _ => String::new(),
     }
+}
+
+pub(crate) fn buffered_answer_text(kind: &str, response: &Value) -> Result<String> {
+    streaming::check_buffered(kind, response)?;
+    Ok(match kind {
+        "anthropic" => text_content(&response["content"]),
+        "gemini" => gemini::response_text(response),
+        "ollama" => text_content(&response["message"]["content"]),
+        _ => text_content(&response["choices"][0]["message"]["content"]),
+    })
 }
 
 pub async fn chat(
@@ -303,14 +329,11 @@ async fn request_chat(
                     .is_ok_and(|url| url.host_str() == Some("api.openai.com"));
                 body[if official { "max_completion_tokens" } else { "max_tokens" }] = json!(limit);
             }
-            let mut request = state
+            let request = state
                 .client
                 .post(endpoint(provider, "chat/completions"))
                 .json(&body);
-            if !secret.is_empty() {
-                request = request.bearer_auth(secret);
-            }
-            request
+            provider.with_optional_bearer_auth(request)
         }
         _ => return Err(ApiError::validation("不支持此模型提供商类型")),
     };
@@ -318,18 +341,12 @@ async fn request_chat(
     if let ChatResponse::Stream(feed) = response_mode {
         check_status(&response)?;
         if let Some(protocol) = streaming::Protocol::from_response(kind, &response)? {
-            return streaming::read(response, protocol, feed).await;
+            return streaming::read(response, protocol, feed, system.ends_with(crate::grounded_reply::PROMPT_SUFFIX)).await;
         }
         // Allow a single explicit JSON response without replaying the request.
     }
     let response = json_response(response).await?;
-    streaming::check_buffered(kind, &response)?;
-    let content = match kind {
-        "anthropic" => text_content(&response["content"]),
-        "gemini" => gemini::response_text(&response),
-        "ollama" => text_content(&response["message"]["content"]),
-        _ => text_content(&response["choices"][0]["message"]["content"]),
-    };
+    let content = buffered_answer_text(kind, &response)?;
     if content.chars().count() > 100_000 {
         return Err(ApiError::provider(
             "模型输出超过安全处理上限，请要求更短的答案",

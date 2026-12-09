@@ -257,7 +257,7 @@ fn version_one_workspace_upgrades_without_rewriting_displayed_history() {
     let version: i64 = db
         .query_row("SELECT version FROM schema_meta", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 26);
+    assert_eq!(version, 40);
     let original = &store::messages(&db, "s").unwrap()[0];
     assert_eq!(original["content"], "既有回答 [1]");
     assert_eq!(original["citations"][0]["label"], 1);
@@ -269,6 +269,242 @@ fn version_one_workspace_upgrades_without_rewriting_displayed_history() {
         )
         .unwrap();
     assert!(scope.is_none(), "do not fabricate scope on older messages");
+}
+
+#[test]
+fn version_26_note_provenance_survives_the_saved_body_hash_upgrade() {
+    let db = db();
+    let notebook_id = notebook(&db, "原答快照");
+    let answer = "原始回答";
+    let note = store::create_note(&db, &notebook_id, "复核", "编辑过的正文", "answer").unwrap();
+    let note_id = note["id"].as_str().unwrap();
+    let answer_hash = retrieval::hash(answer);
+    db.execute_batch(
+        "ALTER TABLE note_origins DROP COLUMN saved_body_hash;
+         UPDATE schema_meta SET version=26;",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO note_origins(note_id,original_answer,original_answer_hash,save_request_id,created_at)
+         VALUES(?1,?2,?3,'legacy-save','2026-12-08T00:00:00Z')",
+        rusqlite::params![note_id, answer, answer_hash],
+    )
+    .unwrap();
+    store::initialize(&db).unwrap();
+    store::initialize(&db).unwrap();
+    let origin = store::note_origin(&db, note_id).unwrap().unwrap();
+    assert_eq!(origin["original_answer"], answer);
+    assert_eq!(origin["original_answer_hash"], answer_hash);
+    assert_eq!(origin["body_matches_original"], false);
+    assert!(origin.get("saved_body_hash").is_none());
+    assert!(origin.get("body_matches_saved").is_none());
+    assert_eq!(store::note(&db, note_id).unwrap()["content"], "编辑过的正文");
+}
+
+#[test]
+fn version_27_workspace_preserves_notes_when_studio_tables_are_added() {
+    let db = db();
+    let notebook_id = notebook(&db, "旧工作区");
+    let note = store::create_note(&db, &notebook_id, "实验记录", "原来的资料", "manual").unwrap();
+    db.execute_batch(
+        "DROP TABLE data_table_revisions;
+         DROP TABLE data_tables;
+         UPDATE schema_meta SET version=27;",
+    )
+    .unwrap();
+    store::initialize(&db).unwrap();
+    assert_eq!(
+        db.query_row("SELECT version FROM schema_meta", [], |r| r.get::<_, i64>(0)).unwrap(),
+        40
+    );
+    for table in ["data_tables", "data_table_revisions"] {
+        assert!(db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
+            [table],
+            |r| r.get::<_, bool>(0),
+        ).unwrap());
+    }
+    assert_eq!(
+        store::note(&db, note["id"].as_str().unwrap()).unwrap()["content"],
+        "原来的资料"
+    );
+}
+
+#[test]
+fn version_28_data_tables_survive_the_mind_map_upgrade() {
+    let db = db();
+    let notebook_id = notebook(&db, "旧数据表工作区");
+    db.execute(
+        "INSERT INTO data_tables(id,notebook_id,title,current_revision_id,row_count,column_count,updated_at)
+         VALUES('table-v28',?1,'已有数据表','revision-v28',1,1,'2026-12-09')",
+        [&notebook_id],
+    )
+    .unwrap();
+    let rows = r#"[[{"value":"007","unit":null,"origin":"manual","citation":null}]]"#;
+    db.execute(
+        "INSERT INTO data_table_revisions(id,table_id,revision_number,origin,rows_json,created_at)
+         VALUES('revision-v28','table-v28',1,'manual_edit',?1,'2026-12-09')",
+        [rows],
+    )
+    .unwrap();
+    db.execute_batch("DROP TABLE mind_maps; UPDATE schema_meta SET version=28;").unwrap();
+    store::initialize(&db).unwrap();
+    let version: i64 = db.query_row("SELECT version FROM schema_meta", [], |row| row.get(0)).unwrap();
+    assert_eq!(version, 40);
+    let preserved: String = db.query_row(
+        "SELECT rows_json FROM data_table_revisions WHERE id='revision-v28'",
+        [],
+        |row| row.get(0),
+    )
+    .unwrap();
+    assert_eq!(preserved, rows);
+    let maps: i64 = db.query_row("SELECT count(*) FROM mind_maps", [], |row| row.get(0)).unwrap();
+    assert_eq!(maps, 0);
+}
+
+#[test]
+fn version_29_mind_maps_survive_the_quiz_upgrade() {
+    let db = db();
+    let notebook_id = notebook(&db, "已有导图的笔记本");
+    let tree = r#"{"id":"11111111-1111-4111-8111-111111111111","title":"观察","summary":"","edited":false,"citations":[],"children":[{"id":"22222222-2222-4222-8222-222222222222","title":"手工主题","summary":"","edited":true,"citations":[],"children":[]}]}"#;
+    db.execute(
+        "INSERT INTO mind_maps(id,notebook_id,title,revision,node_count,tree_json,updated_at)
+         VALUES('map-v29',?1,'已有导图',2,2,?2,'2026-12-09')",
+        rusqlite::params![notebook_id, tree],
+    )
+    .unwrap();
+    db.execute_batch(
+        "DROP TABLE learning_overview_progress;
+         DROP TABLE learning_overviews;
+         DROP TABLE quiz_attempts;
+         DROP TABLE quiz_revisions;
+         DROP TABLE quizzes;
+         UPDATE schema_meta SET version=29;",
+    )
+    .unwrap();
+    store::initialize(&db).unwrap();
+    let version: i64 = db
+        .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 40);
+    let preserved: String = db
+        .query_row(
+            "SELECT tree_json FROM mind_maps WHERE id='map-v29'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(preserved, tree);
+    let quizzes: i64 = db
+        .query_row("SELECT count(*) FROM quizzes", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(quizzes, 0);
+}
+
+#[test]
+fn version_30_quiz_attempts_survive_the_learning_overview_upgrade() {
+    let db = db();
+    let notebook_id = notebook(&db, "已有答卷的笔记本");
+    db.execute_batch(
+        "DROP TABLE learning_overview_progress;
+         DROP TABLE learning_overviews;
+         UPDATE schema_meta SET version=30;",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO quizzes(id,notebook_id,title,current_revision,updated_at)
+         VALUES('quiz-v30',?1,'已有测验',1,'2026-12-09')",
+        [notebook_id],
+    )
+    .unwrap();
+    db.execute_batch(
+        "INSERT INTO quiz_revisions(quiz_id,revision,questions_json,question_count,created_at)
+         VALUES('quiz-v30',1,'[]',3,'2026-12-09');
+         INSERT INTO quiz_attempts(id,quiz_id,revision,version,status,answers_json,answered,updated_at)
+         VALUES('attempt-v30','quiz-v30',1,2,'answering','[]',0,'2026-12-09');",
+    )
+    .unwrap();
+
+    store::initialize(&db).unwrap();
+    let version: i64 = db
+        .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 40);
+    let attempt: (String, i64) = db
+        .query_row(
+            "SELECT status,version FROM quiz_attempts WHERE id='attempt-v30'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(attempt, ("answering".into(), 2));
+    let guides: i64 = db
+        .query_row("SELECT count(*) FROM learning_overviews", [], |row| row.get(0))
+        .unwrap();
+    let progress: i64 = db
+        .query_row("SELECT count(*) FROM learning_overview_progress", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!((guides, progress), (0, 0));
+}
+
+#[test]
+fn version_39_workspaces_gain_the_chapter_outline_without_inventing_chapters() {
+    let mut db = db();
+    let notebook_id = notebook(&db, "v39 工作区");
+    let source = store::insert_source(
+        &mut db,
+        &notebook_id,
+        "旧文档",
+        "text",
+        vec![store::Page { page: None, text: "旧正文".into() }],
+        None,
+    )
+    .unwrap();
+    db.execute_batch(
+        "DROP TABLE epub_chapters;
+         ALTER TABLE source_chat_turns DROP COLUMN epub_chapter;
+         UPDATE schema_meta SET version=39;",
+    )
+    .unwrap();
+    store::initialize(&db).unwrap();
+    store::initialize(&db).unwrap();
+    let version: i64 = db
+        .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 40);
+    // Text that was saved without an outline keeps having none: the upgrade
+    // adds a place for chapters, it does not guess chapters for old sources.
+    let detail = store::source_detail(&db, source["id"].as_str().unwrap()).unwrap();
+    assert_eq!(detail["chapters"], json!([]));
+    assert_eq!(detail["content"], "旧正文");
+}
+
+#[test]
+fn version_37_chat_history_acquires_nullable_settings_without_backfill() {
+    let mut db = db();
+    let notebook_id = notebook(&db, "已有聊天记录");
+    let session = store::create_session(&db, &notebook_id, "旧会话").unwrap();
+    let session_id = session["id"].as_str().unwrap();
+    let saved = store::save_turn(&mut db, session_id, "旧问题", "旧回答", &json!([])).unwrap();
+    db.execute_batch(
+        "ALTER TABLE notebooks DROP COLUMN chat_settings;
+         ALTER TABLE messages DROP COLUMN chat_settings;
+         UPDATE schema_meta SET version=37;",
+    )
+    .unwrap();
+    store::initialize(&db).unwrap();
+    store::initialize(&db).unwrap();
+    let version: i64 = db
+        .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 40);
+    let notebook = store::notebook(&db, &notebook_id).unwrap();
+    assert!(notebook.get("chat_settings").is_none());
+    let messages = store::messages(&db, session_id).unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[1]["id"], saved["id"]);
+    assert_eq!(messages[1]["content"], "旧回答");
+    assert!(messages.iter().all(|message| message.get("chat_settings").is_none()));
 }
 
 #[test]

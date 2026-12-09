@@ -63,6 +63,7 @@ fn fallback_reason(mode: &'static str) -> Option<&'static str> {
 const TEXT: &str = "text";
 const VECTOR: &str = "vector";
 const HYBRID: &str = "hybrid";
+pub(crate) const ASK_PASSAGE_POSITION: &str = "_ask_passage_position";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Requested {
@@ -86,6 +87,7 @@ struct Options {
     kinds: HashSet<Kind>,
     requested: Requested,
     explain: bool,
+    ask_positions: bool,
     offset: usize,
     limit: usize,
 }
@@ -163,6 +165,7 @@ impl Options {
             kinds,
             requested,
             explain,
+            ask_positions: false,
             limit: number(body, "limit", 20, 1..=50)?,
             offset: number(body, "offset", 0, 0..=u32::MAX)?,
         })
@@ -392,6 +395,13 @@ impl Candidates {
                     hit["source_id"] = json!(source_id);
                     hit["source_title"] = json!(source_title);
                 }
+            }
+            if options.ask_positions && kind != Kind::Source {
+                // Pure vector rows carry the ranked passage ordinal but no text offset.
+                hit[ASK_PASSAGE_POSITION] = json!({
+                    "ordinal": chunk.ordinal,
+                    "start_char": (mode != VECTOR).then_some(chunk.start_char),
+                });
             }
             hit
         }).collect::<Vec<_>>();
@@ -675,6 +685,7 @@ fn ask_options(requested: Requested) -> Options {
         kinds: HashSet::from(Kind::ALL),
         requested,
         explain: false,
+        ask_positions: true,
         limit: ASK_LIMIT,
         offset: 0,
     }

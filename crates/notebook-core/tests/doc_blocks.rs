@@ -60,7 +60,7 @@ fn insert_pdf(db: &mut Connection) -> String {
 #[test]
 fn blocks_land_with_the_glyph_boxes_they_come_from() {
     let mut db = database();
-    assert_eq!(version(&db), 26);
+    assert_eq!(version(&db), 40);
     let source = insert_pdf(&mut db);
     assert!(store::doc_blocks(&db, &source).unwrap().is_empty());
 
@@ -127,10 +127,14 @@ fn an_upgraded_workspace_rebuilds_blocks_from_its_stored_boxes() {
     assert_eq!(before.len(), 4);
 
     // A workspace written before v26 has the boxes but not the blocks.
-    db.execute_batch("DROP TABLE doc_blocks; UPDATE schema_meta SET version=25;")
+    db.execute_batch(
+        "DROP TABLE doc_blocks;
+         ALTER TABLE note_origins DROP COLUMN saved_body_hash;
+         UPDATE schema_meta SET version=25;",
+    )
         .unwrap();
     store::initialize(&db).unwrap();
-    assert_eq!(version(&db), 26);
+    assert_eq!(version(&db), 40);
     // Row ids are new, everything a reader can see has to match.
     let derived = store::doc_blocks(&db, &source).unwrap();
     assert_eq!(derived.len(), before.len());

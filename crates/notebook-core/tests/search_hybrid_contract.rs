@@ -707,23 +707,39 @@ async fn hybrid_reaches_a_note_passage_through_its_record_vector() {
 /// fusion implementation or drops the shared call, this fails.
 #[test]
 fn the_hybrid_definition_has_one_implementation() {
+    // These are top-level functions. Check each caller independently so a shared
+    // call in the library endpoint cannot mask a private fusion in Ask.
+    fn function<'a>(module: &'a str, signature: &str) -> &'a str {
+        module
+            .split_once(signature)
+            .and_then(|(_, body)| body.split_once("\n}"))
+            .map(|(body, _)| body)
+            .unwrap_or_else(|| panic!("missing hybrid retrieval path: {signature}"))
+    }
     let api = include_str!("../src/api.rs");
     let library = include_str!("../src/library_search.rs");
+    let ask = include_str!("../src/ask.rs");
     let retrieval = include_str!("../src/retrieval.rs");
+    let chat = function(api, "fn rank_chunks(");
+    let library_page = function(library, "fn answer(");
+    let ask_hits = function(library, "fn ask_hybrid_hits(");
+    let ask_workflow = function(ask, "fn run(");
+    for path in [chat, library_page, ask_hits] {
+        assert!(
+            path.contains("retrieval::fuse("),
+            "chat, library search and Ask must each use the shared fusion"
+        );
+    }
     assert!(
-        api.contains("retrieval::fuse("),
-        "the notebook chat must keep fusing with the shared function"
-    );
-    assert!(
-        library.contains("retrieval::fuse("),
-        "library hybrid must fuse with the same function"
+        ask_workflow.contains("library_search::ask_hybrid_hits("),
+        "Ask must dispatch a hybrid search to the shared ranking path"
     );
     assert_eq!(
         retrieval.matches("60.0").count(),
         1,
         "the RRF constant lives in retrieval.rs once"
     );
-    for source in [api, library] {
+    for source in [api, library, ask_workflow] {
         assert!(
             !source.contains("60.0"),
             "a second RRF weight would be a second definition"

@@ -37,10 +37,10 @@ pub(crate) const TOKENS_ASSUMED_PER_BYTE: u32 = 1;
 pub(crate) const ESTIMATE_NOTE: &str =
     "输入预算按 UTF-8 字节估算（1 字节按 1 token 计），不是供应商 tokenizer 的精确 token 数；该估算偏保守，真实可用 token 通常不少于报告值。";
 /// Role and message framing overhead, in the same unit.
-const MESSAGE_FRAMING: usize = 8;
+pub(crate) const MESSAGE_FRAMING: usize = 8;
 const MIN_WINDOW: u64 = 2048;
 const MAX_WINDOW: u64 = 1_048_576;
-const MAX_OUTPUT_RESERVE: usize = 8192;
+pub(crate) const MAX_OUTPUT_RESERVE: usize = 8192;
 /// At most this many items are added, or traded for, document-end coverage.
 const MAX_COVERAGE_ITEMS: usize = 2;
 /// Chunks kept as coverage candidates at the end of one source.
@@ -371,11 +371,9 @@ pub(crate) fn append_coverage_tail(chunks: &mut Vec<Chunk>, outline: &Outline) -
 }
 
 pub(crate) struct PlanRequest<'a> {
-    pub configured_window: Option<u64>,
-    pub provider_kind: &'a str,
+    pub budget: PromptBudget,
     /// The user explicitly asked for full-text context rather than retrieval.
     pub full_text: bool,
-    pub question: &'a str,
     /// Ranked candidates in retrieval mode, every candidate in full-text mode.
     /// A routed plan may hold coverage items after the ranked prefix.
     pub chunks: &'a [Chunk],
@@ -432,31 +430,50 @@ pub(crate) struct Plan {
     pub request_estimate: usize,
 }
 
-/// Fails before any ranking or outbound call when the question alone cannot fit
-/// the window. Truncating the user's question and answering anyway is never
-/// acceptable, so this is an error rather than a silent trim.
-pub(crate) fn precheck(
-    configured_window: Option<u64>,
-    provider_kind: &str,
-    question: &str,
-) -> Result<(usize, usize)> {
-    let window = window(configured_window, provider_kind);
-    let output = output_reserve(window);
-    let input = window.saturating_sub(output);
-    let fixed = crate::notebook_chat::SYSTEM.len()
-        + EVIDENCE_PREFIX.len()
-        + QUESTION_PREFIX.len()
-        + MESSAGE_FRAMING * 2;
-    let question_cost = question.len() + MESSAGE_FRAMING;
-    if fixed + question_cost > input {
-        return Err(ApiError::validation(format!(
-            "问题约 {} 字节，超出当前模型窗口 {} token 的输入预算 {}（按 UTF-8 字节估算，不是精确 token 计数）；请缩短问题，或在模型设置中调大上下文窗口",
-            question.len(),
+/// The model window and the bytes reserved before selecting evidence or history.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PromptBudget {
+    window: usize,
+    output_reserve: usize,
+    fixed_estimate: usize,
+}
+
+impl PromptBudget {
+    /// Use the same rendered strings the model will receive. An oversized fixed
+    /// prompt fails before evidence ranking or any outbound request.
+    pub(crate) fn precheck(
+        window: usize,
+        output_reserve: usize,
+        system: &str,
+        preference: &str,
+        question: &str,
+    ) -> Result<Self> {
+        let input = window.saturating_sub(output_reserve);
+        let fixed_without_question = system.len()
+            + preference.len()
+            + EVIDENCE_PREFIX.len()
+            + QUESTION_PREFIX.len()
+            // The system and current user message, plus the existing safety margin.
+            + MESSAGE_FRAMING * 3;
+        let fixed_estimate = fixed_without_question + question.len();
+        if fixed_estimate > input {
+            return Err(ApiError::validation(format!(
+                "问题约 {} 字节，超出当前模型窗口 {} token 的输入预算 {}（按 UTF-8 字节估算，不是精确 token 计数）；请缩短问题、定制角色或回答篇幅，或在模型设置中调大上下文窗口",
+                question.len(),
+                window,
+                input.saturating_sub(fixed_without_question)
+            )));
+        }
+        Ok(Self {
             window,
-            input.saturating_sub(fixed)
-        )));
+            output_reserve,
+            fixed_estimate,
+        })
     }
-    Ok((window, output))
+
+    fn evidence_capacity(self) -> usize {
+        self.window - self.output_reserve - self.fixed_estimate
+    }
 }
 
 /// What document-end coverage cost this turn.
@@ -473,23 +490,15 @@ pub(crate) fn plan(request: &PlanRequest<'_>) -> Result<Plan> {
     plan_with_outline(request, &Outline::default())
 }
 
-/// The planner, with document structure available. Without an outline this is
-/// the byte-budget prefix of the ranked evidence: whole chunks in rank order for
-/// as long as the evidence budget lasts.
+/// The planner, with document structure available. Without an outline it sends
+/// whole ranked chunks in order, skipping chunks that exceed the remaining budget.
 pub(crate) fn plan_with_outline(request: &PlanRequest<'_>, outline: &Outline) -> Result<Plan> {
-    let (window, output) = precheck(
-        request.configured_window,
-        request.provider_kind,
-        request.question,
-    )?;
-    let input = window.saturating_sub(output);
-    let fixed = crate::notebook_chat::SYSTEM.len()
-        + EVIDENCE_PREFIX.len()
-        + QUESTION_PREFIX.len()
-        + MESSAGE_FRAMING * 2;
-    let question_cost = request.question.len() + MESSAGE_FRAMING;
-    // The evidence budget, before the evidence that is chosen is charged to it.
-    let evidence_budget = input - fixed - question_cost;
+    let PromptBudget {
+        window,
+        output_reserve,
+        fixed_estimate,
+    } = request.budget;
+    let evidence_budget = request.budget.evidence_capacity();
 
     if request.chunks.is_empty() {
         // Selecting nothing is not a budget problem, and saying so would send the
@@ -520,14 +529,24 @@ pub(crate) fn plan_with_outline(request: &PlanRequest<'_>, outline: &Outline) ->
     } else {
         // Evidence is chosen before history. A long question must never push out the
         // evidence the answer has to cite.
+        // Only the coverage pass selects appended tails when ranking found a match.
+        let ranked_count = match outline.ranked_prefix {
+            0 => request.chunks.len(),
+            count => count,
+        };
+        // If ranking found nothing, preserve the existing context fallback.
+        let context_fallback = outline.ranked_prefix == 0 && !outline.is_empty();
         let mut used = 0usize;
-        for (index, chunk) in request.chunks.iter().enumerate() {
+        for (index, chunk) in request.chunks.iter().take(ranked_count).enumerate() {
             if selected.len() >= item_cap {
                 break;
             }
             let cost = retrieval::render_item(selected.len(), chunk).len();
             if used + cost > evidence_budget {
-                break;
+                if context_fallback {
+                    break;
+                }
+                continue;
             }
             used += cost;
             selected.push(index);
@@ -588,7 +607,7 @@ pub(crate) fn plan_with_outline(request: &PlanRequest<'_>, outline: &Outline) ->
     };
     Ok(Plan {
         window,
-        output_reserve: output,
+        output_reserve,
         selected,
         included_pairs,
         omitted_pairs,
@@ -604,16 +623,15 @@ pub(crate) fn plan_with_outline(request: &PlanRequest<'_>, outline: &Outline) ->
         coverage_swaps: routing.swaps,
         coverage_trades: routing.trades,
         evidence_estimate,
-        fixed_estimate: fixed + question_cost,
+        fixed_estimate,
         history_estimate: history_used,
-        request_estimate: fixed + question_cost + evidence_estimate + history_used,
+        request_estimate: fixed_estimate + evidence_estimate + history_used,
     })
 }
 
-/// Keeps the end of every source this turn cites. A ranked prefix already fills
-/// the budget for a long document, so this either spends what is left over or
-/// trades the lowest-ranked selected chunk for the document end — never more
-/// than `MAX_COVERAGE_ITEMS` items, and never at the cost of the last one.
+/// Adds document ends by spending the remaining budget or trading the
+/// lowest-ranked selected chunk. It adds at most `MAX_COVERAGE_ITEMS` items
+/// and only trades when another chunk remains.
 fn cover_document_ends(
     outline: &Outline,
     chunks: &[Chunk],
@@ -820,6 +838,7 @@ pub(crate) fn summary(plan: &Plan, chunks: &[Chunk]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::notebook_chat::settings::ChatSettings;
 
     const QUESTION: &str = "最后一页给出的校验值是多少？";
 
@@ -851,11 +870,12 @@ mod tests {
     }
 
     fn request<'a>(question: &'a str, chunks: &'a [Chunk]) -> PlanRequest<'a> {
+        let prompt = ChatSettings::default()
+            .prompt(8192, question)
+            .expect("the test question fits");
         PlanRequest {
-            configured_window: Some(8192),
-            provider_kind: "openai",
+            budget: prompt.budget,
             full_text: false,
-            question,
             chunks,
             history: &[],
         }
@@ -864,12 +884,10 @@ mod tests {
     /// The evidence budget exactly as the planner computes it.
     fn evidence_budget(configured: u64, question: &str) -> usize {
         let window = window(Some(configured), "openai");
-        let input = window - output_reserve(window);
-        let fixed = crate::notebook_chat::SYSTEM.len()
-            + EVIDENCE_PREFIX.len()
-            + QUESTION_PREFIX.len()
-            + MESSAGE_FRAMING * 2;
-        input - fixed - (question.len() + MESSAGE_FRAMING)
+        let prompt = ChatSettings::default()
+            .prompt(window, question)
+            .expect("the test question fits");
+        prompt.budget.evidence_capacity()
     }
 
     /// What the ranking returns for a head-first document: the first `kept`
@@ -937,7 +955,7 @@ mod tests {
     }
 
     /// Coverage is spent from what is left over before anything is traded. The
-    /// fifth ranked item is too large to fit, so the fill stops with room left,
+    /// fifth ranked item is too large to fit, so the fill leaves room,
     /// which the short last page then uses.
     #[test]
     fn spare_budget_covers_the_last_page_without_dropping_ranked_evidence() {
@@ -1062,7 +1080,9 @@ mod tests {
     #[test]
     fn an_over_long_question_is_refused_and_says_it_estimated() {
         let question = "很长的问题".repeat(400);
-        let error = precheck(Some(2048), "openai", &question).expect_err("an over-long question is refused");
+        let Err(error) = ChatSettings::default().prompt(2048, &question) else {
+            panic!("an over-long question must be refused");
+        };
         assert!(error.message.contains("超出当前模型窗口 2048 token"), "{}", error.message);
         assert!(error.message.contains("按 UTF-8 字节估算"), "{}", error.message);
     }

@@ -1,5 +1,9 @@
 //! Durable step checkpoints, event cursors, deferred scheduling, and crash-safe resume (T10).
-use crate::{ApiError, AppState, Result, id, jobs, now, optional_text, retrieval, source_selection, store};
+use crate::{
+    ApiError, AppState, Result,
+    artifacts::{ARTIFACT_JOB, run_scheduled_generation},
+    id, jobs, now, optional_text, retrieval, source_selection, store,
+};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -9,7 +13,8 @@ use axum::{
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use tokio::task::{Id as TaskId, JoinSet};
 
 type Accepted = (StatusCode, Json<Value>);
 
@@ -46,7 +51,26 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/jobs/{id}/steps", get(job_steps_detail))
         .route("/api/jobs/{id}/events", get(job_events_detail))
         .route("/api/jobs/{id}/resume", post(resume_job))
+        .route("/api/jobs/scheduler/pause", post(pause_scheduler))
+        .route("/api/jobs/scheduler/resume", post(resume_scheduler))
         .route("/api/notebooks/{id}/digest-job", post(submit_digest_job))
+}
+
+async fn pause_scheduler(State(state): State<AppState>) -> Result<Json<Value>> {
+    let mut paused = state
+        .scheduler_paused
+        .try_write()
+        .map_err(|_| jobs::conflict("到期任务正在执行，请等待任务结束后再试"))?;
+    *paused = true;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn resume_scheduler(State(state): State<AppState>) -> Json<Value> {
+    let paused = *state.scheduler_paused.read().await;
+    if paused {
+        *state.scheduler_paused.write().await = false;
+    }
+    Json(json!({ "ok": true }))
 }
 
 pub(crate) fn migrate(tx: &Connection) -> Result<()> {
@@ -140,13 +164,15 @@ pub(crate) fn reconcile_on_startup(tx: &Connection) -> Result<()> {
     tx.execute(
         "UPDATE jobs
          SET remote_state='unknown',
-             resumable=CASE WHEN kind IN ('embed','insight','notebook_digest','artifact_generate') THEN 1 ELSE resumable END
+             resumable=CASE WHEN kind=?1 THEN 0
+                            WHEN kind IN ('embed','insight','notebook_digest') THEN 1
+                            ELSE resumable END
          WHERE status IN ('queued','running')
            AND EXISTS(
              SELECT 1 FROM workflow_steps ws
              WHERE ws.job_id=jobs.id AND ws.state='unknown_remote'
            )",
-        [],
+        [ARTIFACT_JOB],
     )?;
     // Mark interrupted deterministic digest jobs resumable with a clear status.
     tx.execute(
@@ -162,6 +188,23 @@ pub(crate) fn reconcile_on_startup(tx: &Connection) -> Result<()> {
            AND status IN ('queued','running')
            AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL)",
         params![&ts, DIGEST_JOB],
+    )?;
+    // A due artifact still waiting for a runner remains scheduled. A committed
+    // remote step belongs to its original attempt, even if the reply was lost.
+    tx.execute(
+        "UPDATE jobs
+         SET status='failed', resumable=0,
+             error=CASE
+                WHEN remote_state='unknown' THEN '应用退出时模型请求的结果未知，未自动重试。请先核对模型服务的记录，再重新提交。'
+                ELSE '应用上次退出时作品尚未发布，请重新提交。'
+             END,
+             updated_at=?1
+         WHERE kind=?2
+           AND status IN ('queued','running')
+           AND (not_before IS NOT NULL OR remote_state='unknown')
+           AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL
+                    AND remote_state='none')",
+        params![&ts, ARTIFACT_JOB],
     )?;
     Ok(())
 }
@@ -405,19 +448,29 @@ pub(crate) fn last_event_id(db: &Connection, job_id: &str) -> Result<i64> {
 /// Pure due-job evaluation against an explicit timestamp so fake-clock tests
 /// can verify future, due, missed-sleep, and cancelled deferred jobs directly.
 pub fn evaluate_due_jobs(db: &Connection, current_iso: &str) -> Result<Vec<String>> {
+    Ok(due_jobs(db, current_iso)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect())
+}
+
+fn due_jobs(db: &Connection, current_iso: &str) -> Result<Vec<(String, String)>> {
     let mut stmt = db.prepare(
-        "SELECT id FROM jobs
+        "SELECT id, kind FROM jobs
          WHERE status='queued' AND phase='scheduled'
            AND not_before IS NOT NULL AND not_before <= ?1
+           AND kind IN (?2, ?3)
          ORDER BY not_before ASC, rowid ASC LIMIT 50",
     )?;
     let ids = stmt
-        .query_map([current_iso], |r| r.get::<_, String>(0))?
+        .query_map(params![current_iso, DIGEST_JOB, ARTIFACT_JOB], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     Ok(ids)
 }
 
-fn validate_not_before(raw: Option<String>) -> Result<Option<String>> {
+pub(crate) fn validate_not_before(raw: Option<String>) -> Result<Option<String>> {
     let Some(s) = raw.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()) else {
         return Ok(None);
     };
@@ -514,6 +567,9 @@ async fn submit_digest_job(
                         .optional()?;
                     if let Some(existing_id) = existing {
                         let receipt = store::job(&tx, &existing_id)?;
+                        if receipt["kind"] != DIGEST_JOB || receipt["notebook_id"] != notebook_id {
+                            return Err(jobs::conflict("这个幂等键已用于其他任务"));
+                        }
                         tx.commit()?;
                         return Ok((receipt, false));
                     }
@@ -560,26 +616,48 @@ async fn submit_digest_job(
 
 pub(crate) fn spawn_digest_runner(state: AppState, job_id: String) {
     tokio::spawn(async move {
-        if let Err(err) = execute_digest_job(&state, &job_id).await {
-            let jid = job_id.clone();
-            let msg = err.message.clone();
-            let _ = state
-                .db(move |db| {
-                    let _ = emit_event(db, &jid, None, "job_failed", &json!({ "error": msg }));
-                    store::set_job(db, &jid, "failed", Some(&msg))
-                })
-                .await;
+        let result = async {
+            let _permit = state
+                .job_slots
+                .acquire()
+                .await
+                .map_err(|_| ApiError::internal("后台任务队列不可用"))?;
+            execute_digest_job(&state, &job_id).await
         }
+        .await;
+        record_digest_failure(&state, job_id, result).await;
     });
 }
 
-async fn execute_digest_job(state: &AppState, job_id: &str) -> Result<()> {
-    let _slot = state
-        .job_slots
-        .acquire()
-        .await
-        .map_err(|_| ApiError::internal("后台任务队列不可用"))?;
+async fn record_digest_failure(state: &AppState, job_id: String, result: Result<()>) {
+    if let Err(error) = result {
+        let message = error.message;
+        let _ = state
+            .db(move |db| {
+                let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                if !matches!(
+                    store::job(&tx, &job_id)?["status"].as_str(),
+                    Some("queued" | "running")
+                ) {
+                    return Ok(());
+                }
+                store::set_job(&tx, &job_id, "failed", Some(&message))?;
+                emit_event(
+                    &tx,
+                    &job_id,
+                    None,
+                    "job_failed",
+                    &json!({ "error": message }),
+                )?;
+                tx.commit()?;
+                Ok(())
+            })
+            .await;
+    }
+}
 
+/// Runs with one shared job permit held by the caller.
+async fn execute_digest_job(state: &AppState, job_id: &str) -> Result<()> {
     // Claim job atomically.
     let jid = job_id.to_owned();
     let recipe_opt: Option<DigestRecipe> = state
@@ -587,26 +665,28 @@ async fn execute_digest_job(state: &AppState, job_id: &str) -> Result<()> {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let row: Option<(String, Option<String>)> = tx
                 .query_row(
-                    "SELECT status, recipe FROM jobs WHERE id=?1 AND kind=?2",
-                    params![jid, DIGEST_JOB],
+                    "SELECT phase, recipe FROM jobs WHERE id=?1 AND kind=?2 AND status='queued'
+                     AND (phase<>'scheduled' OR not_before<=?3)",
+                    params![jid, DIGEST_JOB, now()],
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()?;
-            let Some((status, recipe_str)) = row else {
+            let Some((phase, recipe_str)) = row else {
                 return Ok(None);
             };
-            if status != "queued" {
-                return Ok(None);
-            }
             let recipe: DigestRecipe = serde_json::from_str(
                 recipe_str
                     .as_deref()
                     .ok_or_else(|| ApiError::internal("任务参数缺失"))?,
             )?;
+            let claimed_at = now();
             tx.execute(
                 "UPDATE jobs SET status='running', phase='prepare', progress_done=0, progress_total=2, updated_at=?1 WHERE id=?2",
-                params![now(), jid],
+                params![claimed_at, jid],
             )?;
+            if phase == "scheduled" {
+                emit_event(&tx, &jid, None, "schedule_due", &json!({ "due_at": claimed_at }))?;
+            }
             emit_event(&tx, &jid, None, "job_claimed", &json!({}))?;
             tx.commit()?;
             Ok(Some(recipe))
@@ -963,31 +1043,70 @@ pub(crate) fn spawn_scheduler(state: AppState) {
     };
     handle.spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_millis(250));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut workers = JoinSet::new();
+        let mut in_flight = HashMap::<TaskId, String>::new();
         loop {
             interval.tick().await;
-            let current = now();
-            let due = state
-                .db(move |db| {
-                    let ids = evaluate_due_jobs(db, &current)?;
-                    let mut claimed = Vec::new();
-                    for jid in ids {
-                        let changed = db.execute(
-                            "UPDATE jobs SET phase='queued', updated_at=?1
-                             WHERE id=?2 AND status='queued' AND phase='scheduled'",
-                            params![current, jid],
-                        )?;
-                        if changed > 0 {
-                            emit_event(db, &jid, None, "schedule_due", &json!({ "due_at": current }))?;
-                            claimed.push(jid);
-                        }
+            while let Some(finished) = workers.try_join_next_with_id() {
+                match finished {
+                    Ok((task, ())) => {
+                        in_flight.remove(&task);
                     }
-                    Ok(claimed)
-                })
-                .await;
-            if let Ok(ids) = due {
-                for jid in ids {
-                    spawn_digest_runner(state.clone(), jid);
+                    Err(error) => {
+                        in_flight.remove(&error.id());
+                        eprintln!("scheduled job runner interrupted");
+                    }
                 }
+            }
+            if state.job_slots.available_permits() == 0
+                || state
+                    .scheduler_paused
+                    .try_read()
+                    .map_or(true, |paused| *paused)
+            {
+                continue;
+            }
+            let current = now();
+            let Ok(due) = state.db_read(move |db| due_jobs(db, &current)).await else {
+                continue;
+            };
+            for (job_id, kind) in due {
+                if in_flight.values().any(|id| id == &job_id) {
+                    continue;
+                }
+                let Ok(permit) = state.job_slots.clone().try_acquire_owned() else {
+                    break;
+                };
+                let Ok(scheduler) = state.scheduler_paused.clone().try_read_owned() else {
+                    break;
+                };
+                if *scheduler {
+                    break;
+                }
+                let state = state.clone();
+                let dispatched = job_id.clone();
+                let worker = workers.spawn(async move {
+                    // The main process can pause only when no scheduled worker
+                    // holds this guard, even before the worker has claimed its row.
+                    let (_permit, _scheduler) = (permit, scheduler);
+                    match kind.as_str() {
+                        DIGEST_JOB => {
+                            let result = execute_digest_job(&state, &dispatched).await;
+                            record_digest_failure(&state, dispatched, result).await;
+                        }
+                        ARTIFACT_JOB => {
+                            if let Err(error) = run_scheduled_generation(state, dispatched).await {
+                                eprintln!(
+                                    "scheduled artifact job could not finish ({})",
+                                    error.code
+                                );
+                            }
+                        }
+                        _ => {}
+                    }
+                });
+                in_flight.insert(worker.id(), job_id);
             }
         }
     });
@@ -1064,6 +1183,54 @@ mod tests {
         assert_eq!(
             evaluate_due_jobs(&db, "2026-12-08T18:30:00.000Z").unwrap(),
             vec!["sched-1".to_owned()]
+        );
+    }
+
+    #[test]
+    fn artifact_jobs_resume_only_if_no_runner_claimed_the_schedule() {
+        let (db, notebook_id) = setup_db();
+        let deadline = "2026-12-08T12:00:00.000Z";
+        for (id, kind, status, phase) in [
+            ("unclaimed", ARTIFACT_JOB, "queued", "scheduled"),
+            ("sent", ARTIFACT_JOB, "running", "provider"),
+            ("unsupported", "source_import", "queued", "scheduled"),
+        ] {
+            db.execute(
+                "INSERT INTO jobs(id,kind,status,phase,notebook_id,created_at,updated_at,recipe,not_before,resumable)
+                 VALUES(?1,?2,?3,?4,?5,?6,?6,'{}',?6,1)",
+                params![id, kind, status, phase, notebook_id, deadline],
+            )
+            .unwrap();
+        }
+        assert!(
+            begin_step(
+                &db,
+                "sent",
+                "generate_sections",
+                StepKind::RemoteUnknown,
+                "fixture",
+                None
+            )
+            .unwrap()
+            .is_some()
+        );
+
+        store::initialize(&db).unwrap();
+        let pending = store::job(&db, "unclaimed").unwrap();
+        assert_eq!(pending["status"], "queued");
+        assert_eq!(pending["phase"], "scheduled");
+        let sent = store::job(&db, "sent").unwrap();
+        assert_eq!(sent["status"], "failed");
+        assert_eq!(sent["remote_state"], "unknown");
+        assert_eq!(sent["resumable"], false);
+        assert!(sent["error"].as_str().unwrap().contains("未自动重试"));
+        assert_eq!(
+            list_steps(&db, "sent").unwrap()[0]["state"],
+            "unknown_remote"
+        );
+        assert_eq!(
+            evaluate_due_jobs(&db, deadline).unwrap(),
+            vec!["unclaimed".to_owned()]
         );
     }
 

@@ -92,6 +92,17 @@ fn upgrading_v5_templates_keeps_legacy_identity_and_does_not_enable_a_collision(
         INSERT INTO schema_meta VALUES(5);
         CREATE TABLE source_insights(id TEXT PRIMARY KEY,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,title TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL);
         CREATE INDEX idx_insights_source ON source_insights(source_id,created_at);
+        CREATE TABLE source_chat_sessions(
+            id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+            title TEXT NOT NULL, provider_id TEXT REFERENCES providers(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, instance TEXT NOT NULL
+        );
+        CREATE TABLE source_chat_turns(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+            session_id TEXT NOT NULL REFERENCES source_chat_sessions(id) ON DELETE CASCADE,
+            question TEXT NOT NULL, answer TEXT NOT NULL, citations TEXT NOT NULL,
+            context_truncated INTEGER NOT NULL, created_at TEXT NOT NULL, evidence_scope TEXT
+        );
         CREATE TABLE transformations(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,prompt TEXT NOT NULL);
         INSERT INTO transformations VALUES('legacy-id','Dense Summary','已有模板的原始指令');")
         .unwrap();
@@ -190,7 +201,7 @@ fn upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope() {
         db.query_row("SELECT version FROM schema_meta", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
-        26
+        40
     );
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM source_insights", [], |row| row

@@ -33,8 +33,12 @@ async fn activity(State(state): State<AppState>) -> Result<Json<Value>> {
     let active: bool = state
         .db_read(|db| {
             Ok(db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running'))",
-                [],
+                "SELECT EXISTS(
+                    SELECT 1 FROM jobs WHERE status IN ('queued','running')
+                    AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL
+                             AND kind IN (?1,?2))
+                 )",
+                params![crate::job_steps::DIGEST_JOB, crate::artifacts::ARTIFACT_JOB],
                 |row| row.get(0),
             )?)
         })

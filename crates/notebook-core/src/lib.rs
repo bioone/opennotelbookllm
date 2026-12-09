@@ -5,11 +5,14 @@ pub mod artifacts;
 mod ask;
 mod citation_resolve;
 mod context_plan;
+mod data_tables;
 pub mod egress;
+pub(crate) mod epub_chapters;
 mod evidence;
 mod index_rebuild;
 mod insights;
 pub mod job_steps;
+mod job_notifications;
 mod jobs;
 mod library_search;
 mod live_chat;
@@ -22,7 +25,13 @@ mod podcast_playback;
 pub mod providers;
 mod record_index;
 mod research_candidates;
+mod quizzes;
 mod learning;
+mod learning_overviews;
+mod mind_maps;
+mod infographics;
+mod visual_answers;
+mod grounded_reply;
 mod slides;
 mod video;
 pub mod retrieval;
@@ -32,6 +41,7 @@ mod source_imports;
 pub use source_imports::verify_legacy_pdf_identities;
 mod source_library;
 pub mod store;
+mod studio_evidence;
 pub mod transfer;
 mod transformations;
 pub mod workspace_backup;
@@ -126,6 +136,7 @@ pub struct AppState {
     pub(crate) provider_config_lock: Arc<RwLock<()>>,
     pub(crate) client: reqwest::Client,
     job_slots: Arc<tokio::sync::Semaphore>,
+    scheduler_paused: Arc<RwLock<bool>>,
     job_cancellations: tokio::sync::watch::Sender<()>,
     ask_live: Arc<Mutex<HashMap<String, Value>>>,
     ask_updates: tokio::sync::watch::Sender<()>,
@@ -144,8 +155,24 @@ impl AppState {
         let assets = path.with_file_name("assets");
         source_library::retry_file_cleanup(&connection, &assets)?;
         podcast::cleanup_orphan_audio(&connection, &assets)?;
+        video::shorts::cleanup_orphans(&connection, &assets)?;
+        video::cinematic::cleanup_orphans(&connection, &assets)?;
         source_imports::reconcile(&connection, &assets)?;
+        // A render whose record claims a film the directory lost (only reachable
+        // by a workspace written before the record/film write order was fixed)
+        // blocks the whole workspace from being exported; demote it to the
+        // degradation it already is.
+        video::reconcile_records(&assets);
+        // The policy's promise is that a user's material does not leave this
+        // machine, and "local" is decided by looking at the destination address.
+        // An HTTP proxy would make that decision meaningless: the client would
+        // connect to the proxy instead, and the material would leave through a
+        // destination the policy never inspected. The desktop passes its whole
+        // environment to this process, so HTTP_PROXY/ALL_PROXY are inherited and
+        // reqwest honours them by default. Refuse proxies outright; a user who
+        // needs one can still reach a remote model by explicitly allowing it.
         let client = reqwest::Client::builder()
+            .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
             .timeout(std::time::Duration::from_secs(120))
@@ -171,6 +198,10 @@ impl AppState {
                     .filter(|&n| (1..=16).contains(&n))
                     .unwrap_or(2),
             )),
+            scheduler_paused: Arc::new(RwLock::new(matches!(
+                std::env::var("ON_DEFER_SCHEDULER").as_deref(),
+                Ok("1")
+            ))),
             job_cancellations: tokio::sync::watch::channel(()).0,
             ask_live: Default::default(),
             ask_updates: tokio::sync::watch::channel(()).0,

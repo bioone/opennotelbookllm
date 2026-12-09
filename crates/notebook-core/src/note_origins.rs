@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 pub(crate) const MAX_SNAPSHOTS: usize = retrieval::MAX_CITATIONS_PER_TURN;
 const MAX_ANSWER: usize = 1_000_000;
-const MAX_EXCERPT: usize = 1400;
+pub(crate) const MAX_EXCERPT: usize = 1400;
 const MAX_TITLE: usize = 500;
 
 fn conflict(message: &str) -> ApiError {
@@ -44,8 +44,21 @@ fn validate_snapshot(citation: &Value, seen: &mut std::collections::HashSet<u64>
     }
     let text = citation["content"]
         .as_str()
-        .filter(|text| text.chars().count() <= MAX_EXCERPT)
         .ok_or_else(|| ApiError::validation("引用快照内容无效"))?;
+    // Source Chat previously cited the actual UTF-8 prefix it sent, which
+    // can be larger than a notebook-chat chunk. It has no page or chunk ID.
+    let valid = match citation["kind"].as_str() {
+        Some("source_excerpt") => !text.trim().is_empty()
+            && !text.contains('\0')
+            && text.len() <= crate::source_chat::INPUT_CEILING
+            && citation["page"].is_null()
+            && citation["chunk_id"].is_null(),
+        Some("insight") => text.chars().count() <= retrieval::CONTEXT_CHAR_BUDGET,
+        _ => text.chars().count() <= MAX_EXCERPT,
+    };
+    if !valid {
+        return Err(ApiError::validation("引用快照内容无效"));
+    }
     let digest = citation["content_hash"]
         .as_str()
         .ok_or_else(|| ApiError::validation("引用快照缺少内容摘要"))?;
@@ -202,10 +215,8 @@ pub(crate) fn unlink_session(db: &Connection, session_id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Restores a saved provenance during a bundle import. The stored hash always
-/// describes the original answer, so "body still matches" is recomputed from the
-/// note that was actually created rather than trusting a value the bundle
-/// asserted.
+/// Records provenance for an Ask note or restores it from a bundle. The
+/// original answer and the initially generated note body have separate hashes.
 pub(crate) fn insert(
     db: &Connection,
     note_id: &str,
@@ -213,16 +224,26 @@ pub(crate) fn insert(
     original_answer: &str,
     snapshots: &[Value],
     request_id: &str,
+    saved_body_hash: Option<&str>,
 ) -> Result<()> {
     if original_answer.chars().count() > MAX_ANSWER {
-        return Err(ApiError::validation("导入的原始回答过长"));
+        return Err(ApiError::validation("原始回答过长"));
     }
+    if saved_body_hash.is_some_and(|hash| {
+        hash.len() != 64
+            || !hash
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    }) {
+        return Err(ApiError::validation("初次保存笔记的摘要无效"));
+    }
+    validate_snapshots(snapshots)?;
     db.query_row("SELECT id FROM notes WHERE id=?1", [note_id], |r| {
         r.get::<_, String>(0)
     })?;
     db.execute(
-        "INSERT INTO note_origins(note_id,origin_message_id,original_answer,original_answer_hash,snapshots,save_request_id,created_at)
-         VALUES(?1,?2,?3,?4,?5,?6,?7)",
+        "INSERT INTO note_origins(note_id,origin_message_id,original_answer,original_answer_hash,snapshots,save_request_id,created_at,saved_body_hash)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
         params![
             note_id,
             message_id,
@@ -230,7 +251,8 @@ pub(crate) fn insert(
             retrieval::hash(original_answer),
             serde_json::to_string(snapshots)?,
             request_id,
-            now()
+            now(),
+            saved_body_hash
         ],
     )?;
     Ok(())
@@ -240,9 +262,37 @@ pub(crate) fn validate_snapshots(citations: &[Value]) -> Result<()> {
     if citations.len() > MAX_SNAPSHOTS {
         return Err(ApiError::validation("导入的引用快照数量超出本版上限"));
     }
+    let source_excerpts = citations.iter().filter(|item| item["kind"] == "source_excerpt").count();
+    if source_excerpts > 1 || (source_excerpts == 1
+        && citations.iter().filter_map(|item| item["content"].as_str())
+            .map(str::len).sum::<usize>() > crate::source_chat::INPUT_CEILING)
+    {
+        return Err(ApiError::validation("资料对话的引用快照超过原问答的证据范围"));
+    }
     let mut seen = std::collections::HashSet::new();
     for citation in citations {
         validate_snapshot(citation, &mut seen)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot(kind: &str, text: &str) -> Value {
+        json!({"kind":kind,"label":1,"page":null,"content":text,"content_hash":retrieval::hash(text)})
+    }
+
+    #[test]
+    fn a_source_chat_excerpt_obeys_the_original_utf8_bound() {
+        let limit = crate::source_chat::INPUT_CEILING;
+        let mut text = "潮".repeat(limit / 3);
+        text.push_str(&"x".repeat(limit % 3));
+        assert_eq!(text.len(), limit);
+        validate_snapshots(&[snapshot("source_excerpt", &text)]).unwrap();
+        text.push('x');
+        assert!(validate_snapshots(&[snapshot("source_excerpt", &text)]).is_err());
+        assert!(validate_snapshots(&[snapshot("source", &"x".repeat(MAX_EXCERPT + 1))]).is_err());
+    }
 }
