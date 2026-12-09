@@ -147,6 +147,65 @@ pub fn preprocess(input: &[u8], options: PreprocessOptions) -> Result<PreparedAu
     Err(AudioError::UnsupportedFormat)
 }
 
+/// Verifies the canonical mono PCM16 WAV format emitted by the normalizer.
+pub fn normalized_frame_count(input: &[u8], rate: u32) -> Result<u64, AudioError> {
+    let header = PCM_WAV_HEADER_BYTES as usize;
+    if !(8_000..=48_000).contains(&rate)
+        || input.len() < header
+        || input.len() > MAX_OUTPUT_BYTES
+        || input.get(..4) != Some(b"RIFF")
+        || input.get(8..16) != Some(b"WAVEfmt ")
+        || input.get(36..40) != Some(b"data")
+    {
+        return Err(AudioError::InvalidAudio);
+    }
+    let (fmt, data) = wav::wave_chunks(input)?;
+    if fmt.len() != 16
+        || fmt[0..4] != [1, 0, 1, 0]
+        || fmt[4..8] != rate.to_le_bytes()
+        || fmt[8..12] != (rate * 2).to_le_bytes()
+        || fmt[12..16] != [2, 0, 16, 0]
+        || input.len() - header != data.len()
+        || data.is_empty()
+        || !data.len().is_multiple_of(2)
+    {
+        return Err(AudioError::InvalidAudio);
+    }
+    Ok((data.len() / 2) as u64)
+}
+
+/// Joins normalized audio without inserting headers between its samples.
+pub fn concatenate_prepared(
+    clips: &[PreparedAudio],
+    max_output_bytes: usize,
+) -> Result<Vec<u8>, AudioError> {
+    let first = clips.first().ok_or(AudioError::EmptyAudio)?;
+    let rate = first.metadata.output_sample_rate_hz;
+    let header = PCM_WAV_HEADER_BYTES as usize;
+    let limit = max_output_bytes.min(MAX_OUTPUT_BYTES);
+    let mut length = header;
+    for clip in clips {
+        let frames = normalized_frame_count(&clip.wav, rate)?;
+        if clip.metadata.output_sample_rate_hz != rate || clip.metadata.output_frames != frames {
+            return Err(AudioError::InvalidAudio);
+        }
+        length = length
+            .checked_add(clip.wav.len() - header)
+            .filter(|length| *length <= limit)
+            .ok_or(AudioError::LimitExceeded(AudioLimit::OutputBytes))?;
+    }
+    let mut wav = Vec::new();
+    wav.try_reserve_exact(length)
+        .map_err(|_| AudioError::AllocationFailed)?;
+    wav.extend_from_slice(&first.wav[..header]);
+    for clip in clips {
+        wav.extend_from_slice(&clip.wav[header..]);
+    }
+    wav[4..8].copy_from_slice(&((length - 8) as u32).to_le_bytes());
+    wav[40..44].copy_from_slice(&((length - header) as u32).to_le_bytes());
+    Ok(wav)
+}
+
 fn normalize(
     source: Source,
     options: PreprocessOptions,

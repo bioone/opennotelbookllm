@@ -16,6 +16,32 @@ pub(crate) fn resolve_epub_href(base: &str, reference: &str) -> Result<String, E
     resolve_part(base, reference, false)
 }
 
+/// Navigation may address a fragment in an already selected local XHTML part.
+/// The fragment never participates in archive lookup.
+pub(crate) fn resolve_epub_toc_href(
+    base: &str,
+    reference: &str,
+) -> Result<(String, Option<String>), Error> {
+    let (path, fragment) = reference.split_once('#')
+        .map_or((reference, None), |(path, fragment)| (path, Some(fragment)));
+    let path = if path.is_empty() && fragment.is_some() && !base.is_empty() {
+        base.to_owned()
+    } else {
+        resolve_epub_href(base, path)?
+    };
+    let Some(fragment) = fragment.filter(|fragment| !fragment.is_empty()) else {
+        return Ok((path, None));
+    };
+    if fragment.len() > MAX_NAME_BYTES * 3 {
+        return Err(Error::UnsafePath);
+    }
+    let fragment = decode_reference(fragment)?;
+    if fragment.len() > MAX_NAME_BYTES || fragment.chars().any(char::is_control) {
+        return Err(Error::UnsafePath);
+    }
+    Ok((path, Some(fragment.into_owned())))
+}
+
 /// OPC uses the escaped part URI (without its leading slash) as the ZIP name.
 pub(crate) fn resolve_opc_target(reference: &str) -> Result<String, Error> {
     resolve_opc_relationship("", reference)
@@ -40,16 +66,7 @@ fn resolve_part(base: &str, reference: &str, keep_escapes: bool) -> Result<Strin
         dir.split('/').map(std::borrow::Cow::Borrowed).collect()
     });
     for component in reference.split('/') {
-        if !component.split('%').skip(1).all(|s| {
-            s.as_bytes()
-                .get(..2)
-                .is_some_and(|b| b.iter().all(u8::is_ascii_hexdigit))
-        }) {
-            return Err(Error::UnsafePath);
-        }
-        let decoded = percent_encoding::percent_decode_str(component)
-            .decode_utf8()
-            .map_err(|_| Error::UnsafePath)?;
+        let decoded = decode_reference(component)?;
         match decoded.as_ref() {
             "" => return Err(Error::UnsafePath),
             "." => (),
@@ -68,6 +85,15 @@ fn resolve_part(base: &str, reference: &str, keep_escapes: bool) -> Result<Strin
         return Err(Error::UnsafePath);
     }
     Ok(path)
+}
+
+fn decode_reference(reference: &str) -> Result<std::borrow::Cow<'_, str>, Error> {
+    if !reference.split('%').skip(1).all(|tail| {
+        tail.as_bytes().get(..2).is_some_and(|pair| pair.iter().all(u8::is_ascii_hexdigit))
+    }) {
+        return Err(Error::UnsafePath);
+    }
+    percent_encoding::percent_decode_str(reference).decode_utf8().map_err(|_| Error::UnsafePath)
 }
 
 struct Member {

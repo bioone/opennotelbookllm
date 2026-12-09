@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod delimited;
 mod epub;
 mod html;
 mod legacy;
@@ -16,6 +17,7 @@ use xml::parse_xml;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Format {
+    Csv,
     Docx,
     Epub,
     Xlsx,
@@ -26,20 +28,24 @@ pub enum Format {
     Doc,
     Ppt,
     Pptx,
+    Tsv,
     Xls,
 }
 
 impl Format {
     pub const EXTENSIONS: &[&str] = &[
-        "doc", "docx", "ppt", "pptx", "xls", "xlsx", "odt", "ods", "odp", "epub", "html", "htm",
+        "doc", "docx", "ppt", "pptx", "xls", "xlsx", "csv", "tsv", "odt", "ods", "odp", "epub",
+        "html", "htm",
     ];
 
     pub fn from_extension(extension: &str) -> Option<Self> {
         match extension {
+            "csv" => Some(Self::Csv),
             "doc" => Some(Self::Doc),
             "docx" => Some(Self::Docx),
             "ppt" => Some(Self::Ppt),
             "pptx" => Some(Self::Pptx),
+            "tsv" => Some(Self::Tsv),
             "xls" => Some(Self::Xls),
             "epub" => Some(Self::Epub),
             "xlsx" => Some(Self::Xlsx),
@@ -55,13 +61,14 @@ impl Format {
 /// Extract the document's text from its original bytes.
 pub fn extract(format: Format, bytes: &[u8]) -> Result<String, Error> {
     let text = match format {
+        Format::Csv | Format::Tsv => delimited::extract(format, bytes).map(|(content, _)| content),
         Format::Html => html::extract(bytes),
         Format::Doc => legacy::extract(office_oxide::DocumentFormat::Doc, bytes),
         Format::Ppt => legacy::extract(office_oxide::DocumentFormat::Ppt, bytes),
         Format::Pptx => pptx::extract(&mut package::Package::open(bytes)?),
         Format::Xls => legacy::extract(office_oxide::DocumentFormat::Xls, bytes),
         Format::Docx => extract_docx(&mut package::Package::open(bytes)?),
-        Format::Epub => epub::extract(&mut package::Package::open(bytes)?),
+        Format::Epub => extract_epub(bytes).map(|(content, _)| content),
         Format::Xlsx => xlsx::extract(&mut package::Package::open(bytes)?),
         Format::Odt | Format::Ods | Format::Odp => {
             opendocument::extract(format, &mut package::Package::open(bytes)?)
@@ -73,6 +80,13 @@ pub fn extract(format: Format, bytes: &[u8]) -> Result<String, Error> {
     Ok(text)
 }
 
+pub use epub::EpubChapter;
+
+/// Extract an EPUB's reading-order text and chapter spans from its original bytes.
+pub fn extract_epub(bytes: &[u8]) -> Result<(String, Vec<EpubChapter>), Error> {
+    epub::extract(&mut package::Package::open(bytes)?)
+}
+
 pub use xlsx::SpreadsheetCell;
 
 /// Cells from an XLSX package: sheet, coordinate, saved text, trailing unit, and
@@ -80,6 +94,26 @@ pub use xlsx::SpreadsheetCell;
 /// not treated as empty.
 pub fn extract_spreadsheet(bytes: &[u8]) -> Result<Vec<xlsx::SpreadsheetCell>, Error> {
     xlsx::cells(&mut package::Package::open(bytes)?)
+}
+
+/// Extract searchable text and cell values from a structured table format.
+pub fn extract_table(
+    format: Format,
+    bytes: &[u8],
+) -> Result<(String, Vec<SpreadsheetCell>), Error> {
+    match format {
+        Format::Csv | Format::Tsv => delimited::extract(format, bytes),
+        Format::Xlsx => {
+            let content = extract(format, bytes)?;
+            let cells = match extract_spreadsheet(bytes) {
+                Ok(cells) => cells,
+                Err(Error::NoText) => Vec::new(),
+                Err(error) => return Err(error),
+            };
+            Ok((content, cells))
+        }
+        _ => Err(Error::UnsupportedPart),
+    }
 }
 
 /// Stable error categories with messages that do not include document data.
@@ -92,6 +126,8 @@ pub enum Error {
     MissingPart,
     #[error("Unsupported document part (type, link, encryption, or compression)")]
     UnsupportedPart,
+    #[error("Protected document text cannot be extracted")]
+    ProtectedDocument,
     #[error("Document extraction limit exceeded")]
     LimitExceeded,
     #[error("Invalid or unsupported document XML")]
@@ -102,7 +138,7 @@ pub enum Error {
     UnsafePath,
     #[error("Document contains no extractable text")]
     NoText,
-    #[error("HTML uses an invalid or unrecognized text encoding")]
+    #[error("Document uses an invalid or unrecognized text encoding")]
     InvalidEncoding,
 }
 

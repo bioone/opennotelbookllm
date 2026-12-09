@@ -36,7 +36,7 @@ pub(super) fn decode(
 
 // Borrow the real fmt and data payloads. RIFF size, every chunk length and
 // the odd-length alignment byte must fit the supplied file, even after data.
-fn wave_chunks(input: &[u8]) -> Result<(&[u8], &[u8]), AudioError> {
+pub(super) fn wave_chunks(input: &[u8]) -> Result<(&[u8], &[u8]), AudioError> {
     if le_u32(input, 4) as usize != input.len() - 8 {
         return Err(AudioError::InvalidAudio);
     }

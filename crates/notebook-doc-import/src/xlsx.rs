@@ -251,7 +251,7 @@ fn worksheet_cells(
     Ok(())
 }
 
-fn column_name(mut column: usize) -> String {
+pub(crate) fn column_name(mut column: usize) -> String {
     let mut letters = Vec::new();
     while column > 0 {
         column -= 1;
@@ -262,7 +262,7 @@ fn column_name(mut column: usize) -> String {
     String::from_utf8(letters).unwrap_or_default()
 }
 
-fn measurement_unit(raw: &str) -> Option<String> {
+pub(crate) fn measurement_unit(raw: &str) -> Option<String> {
     let bytes = raw.as_bytes();
     let mut index = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
     let digits = index;
@@ -400,7 +400,7 @@ fn cell_value<'a>(
     // Only read the saved value. The formula element is not consulted.
     let saved = child(cell, ns, "v").and_then(|n| n.text()).unwrap_or("");
     if kind == "str" {
-        return Ok(Cow::Borrowed(saved));
+        return Ok(decode_xstring(saved));
     }
     let value = saved.trim();
     if value.is_empty() {
@@ -433,12 +433,67 @@ fn rich_text(node: Node<'_, '_>, ns: &str) -> String {
             None
         };
         if let Some(t) = t {
-            text.extend(
-                t.children()
-                    .filter(|n| n.is_text())
-                    .filter_map(|n| n.text()),
-            );
+            for value in t.children().filter(|n| n.is_text()).filter_map(|n| n.text()) {
+                text.push_str(&decode_xstring(value));
+            }
         }
     }
     text
+}
+
+// ST_Xstring represents UTF-16 units as _xHHHH_. Decode each text node once:
+// the underscore produced by _x005F_ must not start another escape.
+fn decode_xstring(text: &str) -> Cow<'_, str> {
+    if !text.contains("_x") {
+        return Cow::Borrowed(text);
+    }
+    let mut output = String::with_capacity(text.len());
+    let mut remaining = text;
+    while let Some(start) = remaining.find("_x") {
+        output.push_str(&remaining[..start]);
+        remaining = &remaining[start..];
+        if let Some((ch, length)) = escaped_character(remaining) {
+            output.push(ch);
+            remaining = &remaining[length..];
+        } else {
+            output.push_str("_x");
+            remaining = &remaining[2..];
+        }
+    }
+    output.push_str(remaining);
+    Cow::Owned(output)
+}
+
+fn escaped_character(text: &str) -> Option<(char, usize)> {
+    fn unit(text: &str) -> Option<u16> {
+        let digits = text.strip_prefix("_x")?.get(..5)?.strip_suffix('_')?;
+        if !digits.bytes().all(|ch| ch.is_ascii_hexdigit()) {
+            return None;
+        }
+        u16::from_str_radix(digits, 16).ok()
+    }
+    let first = u32::from(unit(text)?);
+    if let Some(ch) = char::from_u32(first) {
+        return Some((ch, 7));
+    }
+    let second = u32::from(unit(text.get(7..)?)?);
+    if !(0xD800..=0xDBFF).contains(&first) || !(0xDC00..=0xDFFF).contains(&second) {
+        return None;
+    }
+    let scalar = 0x10000 + ((first - 0xD800) << 10) + second - 0xDC00;
+    char::from_u32(scalar).map(|ch| (ch, 14))
+}
+
+#[cfg(test)]
+mod escape_tests {
+    use super::*;
+
+    #[test]
+    fn escaped_text_is_decoded_once_per_rich_text_node() {
+        let xml = format!(r#"<si xmlns="{SHEET_NS}"><r><t>_x00</t></r><r><t>0D_</t></r><r><t>_x000D__x005F_x000D__xD83E__xDDEA_</t></r></si>"#);
+        let doc = parse_xml(xml.as_bytes()).unwrap();
+        assert_eq!(rich_text(doc.root_element(), SHEET_NS), "_x000D_\r_x000D_🧪");
+        assert_eq!(decode_xstring("_x0000_"), "\0");
+        assert_eq!(decode_xstring("_xD800_/_xZZZZ_"), "_xD800_/_xZZZZ_");
+    }
 }

@@ -1,6 +1,6 @@
 use std::io::{Cursor, Write};
 
-use notebook_doc_import::{Error, Format, extract};
+use notebook_doc_import::{EpubChapter, Error, Format, extract, extract_epub};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -393,4 +393,191 @@ fn epub_rejects_even_internal_entity_declarations() {
         xhtml("<p>&custom;</p>").replace("?>", r#"?><!DOCTYPE html [<!ENTITY custom "自定义">]>"#);
     let doc = epub(OPF, Some(&first), &xhtml("<p>后续</p>"));
     assert_eq!(extract(Format::Epub, &doc), Err(Error::InvalidXml));
+}
+
+// ---- EPUB chapters ----
+
+const EPUB_OPF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book">
+  <manifest><item id="a" href="text/a.xhtml" media-type="application/xhtml+xml"/>
+    <item id="z" href="text/z.xhtml" media-type="application/xhtml+xml"/>{directory_item}</manifest>
+  <spine><itemref idref="z"/><itemref idref="a"/></spine>
+</package>"#;
+const EPUB_A: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Two trail entries</title></head>
+<body><section><h1 id="gate">Eastern gate</h1><p>Gate log. The gate was checked at noon.</p></section>
+<section><h1 id="ridge">Upper ridge</h1><p>Ridge log. The ridge marker measured 37 m.</p></section></body></html>"#;
+const EPUB_Z: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Harbor entry</title></head>
+<body><section><h1 id="harbor">Harbor approach</h1><p>Harbor log 🌊. The harbor gauge measured 12 m.</p></section></body></html>"#;
+const HARBOR: &str = "Harbor approach\n\nHarbor log 🌊. The harbor gauge measured 12 m.";
+const GATE: &str = "Eastern gate\n\nGate log. The gate was checked at noon.";
+const RIDGE: &str = "Upper ridge\n\nRidge log. The ridge marker measured 37 m.";
+const WHOLE: &str = "Harbor approach\n\nHarbor log 🌊. The harbor gauge measured 12 m.\n\nEastern gate\n\nGate log. The gate was checked at noon.\n\nUpper ridge\n\nRidge log. The ridge marker measured 37 m.";
+
+/// A publication whose spine places `z` before `a`. `directory_item` is the
+/// manifest entry for the directory, `directory` the directory itself.
+fn chapter_book(
+    directory_item: &str,
+    directory: Option<(&str, &str)>,
+    extra: &[(&str, &str)],
+) -> Vec<u8> {
+    let mut parts: Vec<(&str, &str)> = vec![
+        ("mimetype", "application/epub+zip"),
+        ("META-INF/container.xml", CONTAINER),
+        ("OPS/Package/text/a.xhtml", EPUB_A),
+        ("OPS/Package/text/z.xhtml", EPUB_Z),
+    ];
+    if let Some(directory) = directory {
+        parts.push(directory);
+    }
+    parts.extend_from_slice(extra);
+    let package = EPUB_OPF.replace("{directory_item}", directory_item);
+    parts.push(("OPS/Package/book.opf", package.as_str()));
+    archive(&parts)
+}
+
+fn nav_document(entries: &str) -> (&'static str, String) {
+    let document = format!(
+        r#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>目录</title></head><body><nav epub:type="toc"><ol>{entries}</ol></nav></body></html>"#
+    );
+    ("OPS/Package/nav.xhtml", document)
+}
+
+const NAV_ITEM: &str =
+    r#"<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>"#;
+
+fn chapter_texts(book: &(String, Vec<EpubChapter>)) -> Vec<String> {
+    let chars: Vec<char> = book.0.chars().collect();
+    book.1
+        .iter()
+        .map(|chapter| chars[chapter.start_char..chapter.end_char].iter().collect())
+        .collect()
+}
+
+fn assert_covers_the_text(book: &(String, Vec<EpubChapter>)) {
+    let length = book.0.chars().count();
+    assert!(!book.1.is_empty());
+    let mut end = 0;
+    for (ordinal, chapter) in book.1.iter().enumerate() {
+        assert_eq!(chapter.ordinal as usize, ordinal);
+        assert_eq!(chapter.start_char, end, "chapters must not gap or overlap");
+        assert!(chapter.end_char > chapter.start_char);
+        assert!(!chapter.title.trim().is_empty());
+        // A chapter opens on its first character, never on a line break.
+        assert!(!book.0.chars().nth(chapter.start_char).unwrap().is_whitespace());
+        end = chapter.end_char;
+    }
+    assert_eq!(end, length, "chapters must stop at the end of the text");
+}
+
+#[test]
+fn epub_chapters_follow_the_navigation_document_including_fragments_in_one_file() {
+    // The spine places z first; the last two entries address two places
+    // inside the same file.
+    let (name, document) = nav_document(
+        r#"<li><a href="text/z.xhtml#harbor">Harbour</a></li>
+        <li><a href="text/a.xhtml#gate">Gate</a></li>
+        <li><a href="text/a.xhtml#ridge">Ridge</a></li>"#,
+    );
+    let book = extract_epub(&chapter_book(NAV_ITEM, Some((name, &document)), &[])).unwrap();
+    assert_eq!(book.0, WHOLE);
+    assert_covers_the_text(&book);
+    assert_eq!(
+        book.1.iter().map(|chapter| chapter.title.as_str()).collect::<Vec<_>>(),
+        ["Harbour", "Gate", "Ridge"]
+    );
+    assert_eq!(
+        chapter_texts(&book).iter().map(|text| text.trim_end()).collect::<Vec<_>>(),
+        [HARBOR, GATE, RIDGE]
+    );
+}
+
+#[test]
+fn epub_text_in_front_of_the_first_directory_entry_is_a_chapter_of_its_own() {
+    let (name, document) = nav_document(r#"<li><a href="text/a.xhtml#ridge">Ridge</a></li>"#);
+    let book = extract_epub(&chapter_book(NAV_ITEM, Some((name, &document)), &[])).unwrap();
+    assert_covers_the_text(&book);
+    assert_eq!(
+        book.1.iter().map(|chapter| chapter.title.as_str()).collect::<Vec<_>>(),
+        ["正文之前", "Ridge"]
+    );
+    // What no entry names is not a chapter boundary: it continues the
+    // chapter that is open.
+    assert_eq!(chapter_texts(&book)[0].trim_end(), format!("{HARBOR}\n\n{GATE}"));
+    assert_eq!(chapter_texts(&book)[1].trim_end(), RIDGE);
+}
+
+#[test]
+fn epub_without_a_navigation_document_is_one_chapter_per_spine_document() {
+    let book = extract_epub(&chapter_book("", None, &[])).unwrap();
+    assert_covers_the_text(&book);
+    assert_eq!(
+        book.1.iter().map(|chapter| chapter.title.as_str()).collect::<Vec<_>>(),
+        // The document's first heading, then its title when it has no heading.
+        ["Harbor approach", "Eastern gate"]
+    );
+    assert_eq!(
+        chapter_texts(&book).iter().map(|text| text.trim_end()).collect::<Vec<_>>(),
+        [HARBOR.to_owned(), format!("{GATE}\n\n{RIDGE}")]
+    );
+}
+
+#[test]
+fn epub_chapters_read_an_older_navigation_control_file() {
+    let ncx = r#"<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head><meta name="dtb:uid" content="book"/></head>
+<docTitle><text>Survey log</text></docTitle>
+<navMap><navPoint id="n1" playOrder="1"><navLabel><text>Harbour</text></navLabel>
+<content src="text/z.xhtml"/></navPoint>
+<navPoint id="n2" playOrder="2"><navLabel><text>Trail</text></navLabel>
+<content src="text/a.xhtml#gate"/></navPoint></navMap></ncx>"#;
+    let book = extract_epub(&chapter_book(
+        r#"<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#,
+        None,
+        &[("OPS/Package/toc.ncx", ncx)],
+    ))
+    .unwrap();
+    assert_covers_the_text(&book);
+    assert_eq!(
+        book.1.iter().map(|chapter| chapter.title.as_str()).collect::<Vec<_>>(),
+        ["Harbour", "Trail"]
+    );
+    assert_eq!(
+        chapter_texts(&book).iter().map(|text| text.trim_end()).collect::<Vec<_>>(),
+        [HARBOR.to_owned(), format!("{GATE}\n\n{RIDGE}")]
+    );
+}
+
+#[test]
+fn an_epub_that_encrypts_its_content_is_reported_as_protected() {
+    let encrypt = |algorithm: &str| {
+        format!(
+            r#"<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#"><EncryptionMethod Algorithm="{algorithm}"/>
+<CipherData><CipherReference URI="OPS/Package/text/a.xhtml"/></CipherData></EncryptedData></encryption>"#
+        )
+    };
+    let protected = chapter_book(
+        "",
+        None,
+        &[(
+            "META-INF/encryption.xml",
+            &encrypt("http://www.w3.org/2001/04/xmlenc#aes128-cbc"),
+        )],
+    );
+    assert_eq!(extract(Format::Epub, &protected), Err(Error::ProtectedDocument));
+    // A list of encrypted parts that cannot be read is not reassuring.
+    let unreadable = chapter_book("", None, &[("META-INF/encryption.xml", "<encryption")]);
+    assert_eq!(extract(Format::Epub, &unreadable), Err(Error::ProtectedDocument));
+    // Font obfuscation is the one kind of encryption an EPUB may carry and
+    // still be readable; the font itself is not extracted.
+    let obfuscated = chapter_book(
+        "",
+        None,
+        &[(
+            "META-INF/encryption.xml",
+            &encrypt("http://www.idpf.org/2008/embedding"),
+        )],
+    );
+    assert_eq!(extract(Format::Epub, &obfuscated).unwrap(), WHOLE);
 }
