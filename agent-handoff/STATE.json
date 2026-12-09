@@ -2,8 +2,33 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-09",
-  "current_ticket": "T04-C / G19 电子书章节",
-  "next_action": "电子书章节主流程已接通。48 项已接通 35 项、部分实现 11 项、尚未实现 2 项。下一项按优先级为 G15 网页 URL（P1）。G38 与 G60 留最后。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
+  "current_ticket": "T04-C / G19 电子书章节（已验证）",
+  "next_action": "下一张票是 T11-D / G15 网页 URL。先按 Content-Type 分流：application/pdf 走已验证原件身份（流式落盘 → SHA-256 → pdf-bytes-v1:），HTML 走现有路径，其余给类型化 unsupported_content_type；抓取上限从 10 MiB 改成默认 64 MiB 且流式。先写会红的用例（tests/source-library.test.mjs + tests/ui-document-import.mjs），改 crates/notebook-core/src/providers.rs 的 fetch_web_source 与 fetch_public_bytes，再跑全量门禁。台账见 docs/validation.md 的「E 级回执台账」。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
+  "program": {
+    "name": "剩余 13 项功能补齐（2026-12-09 主事人批准）",
+    "decisions": [
+      "先补功能：把 48 项目标里剩下的 13 项接通后再谈验收。",
+      "范围限定 Windows x64 + 本机 mock 模型：本轮不跑真实付费模型、不做 macOS/Linux 验收、不做人工盲评。",
+      "因此本轮不新建 E 级回执、不改 agent-handoff/review/evaluation_plan.json 的 result，也不声称任何父任务已关闭；台账见 docs/validation.md 的「E 级回执台账」一节。"
+    ],
+    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209 / status_20261209 两列记录 2026-12-09 的真实分级：48 项在范围内，35 接通 / 11 部分 / 2 未实现 / 19 范围外。旧的 level 列保持不动以便对照。",
+    "queue_in_order": [
+      {"ticket": "T11-D", "feature": "G15 网页 URL", "priority": "P1"},
+      {"ticket": "T05-B", "feature": "G16 YouTube 字幕", "priority": "P1"},
+      {"ticket": "T20-B", "feature": "G21 Source Guide", "priority": "P1"},
+      {"ticket": "T20-C", "feature": "G22 来源标签及自动分类", "priority": "P1"},
+      {"ticket": "T11-E", "feature": "G36 深入外部研究", "priority": "P1"},
+      {"ticket": "T09-B", "feature": "G41 可编辑笔记和导出", "priority": "P1"},
+      {"ticket": "T14-C", "feature": "G57 大纲审核及单页修改", "priority": "P1"},
+      {"ticket": "T09-C", "feature": "G59 多格式文件/版本", "priority": "P1"},
+      {"ticket": "T15-E", "feature": "G52 讲解型视频", "priority": "P2"},
+      {"ticket": "T21-A", "feature": "G03 复制笔记本", "priority": "P3", "design": "agent-handoff/design/T21-A-portable-copy.md（暂缓已撤销，按该方案落地首切片）"},
+      {"ticket": "T22-B", "feature": "G39 连接应用与权限", "priority": "P3"},
+      {"ticket": "T22-A", "feature": "G38 代码执行与数据分析", "priority": "P3（最后阶段，先过决策检查点）", "design": "agent-handoff/design/T22-A-restricted-analysis.md"},
+      {"ticket": "T22-C", "feature": "G60 交互站点", "priority": "P3（最后阶段，先过决策检查点）"}
+    ],
+    "per_ticket_rule": "先写会红的用例并加进 package.json 的 suite；改 Rust 生产源码后先 cargo build --locked -p open-notebook-core 再跑 Node 测试；新迁移接链尾并同步 store.rs 的 2..=N 与历史夹具；桌面可见行为必须有 ui-*.mjs 断言；收尾跑完整门禁并把命令、退出码、断言原文写进 runs。"
+  },
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
   "tickets": [

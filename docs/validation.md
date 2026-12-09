@@ -54,3 +54,38 @@ Linux 环境没有图形显示器且禁止 Unix domain socket。为运行自动�
 ## 复验
 
 使用 README 指定的环境与依赖。`npm run test:integration`、`npm run test:ui` 默认启动 `target/debug/open-notebook-core`（Windows 为 `.exe`）；先 `cargo build -p open-notebook-core`，或用绝对路径 `ON_CORE_BIN` 指定 release 二进制。UI 验证前执行 `npm run build:web`。如需测试官方 CLI gate，按 `migration/text-utils/README.md` 复验。上游 REST 迁移 CLI 的转换范围与测试入口见 `import-from-open-notebook.md`。上表与 `agent-handoff/STATE.json` 的切片记录按各自写明的命令单独复验；本页不代表它们之间存在一次统一的端到端复跑。
+
+## E 级回执台账（2026-12-09 记录，本轮不动）
+
+**这一节只记录状态，不声称任何父任务已通过。** `agent-handoff/review/evaluation_plan.json` 的 24 条 E 项里，`result` 字段至今 **23 条是 `not_run_as_release_gate`**，E06 是 `passed_mock_only_not_a_release_gate`，**没有任何一条**是发布级通过。按 backlog 的写法，每个父任务的 DoD 都以「通过对应 EXX」结尾，所以**没有一个父任务可以被声称已关闭**。
+
+按当前决定（先补齐剩余能力，验收台账延后），本节不新增回执、不改 `result`。这里把它列成台账，是为了让接手验收的一轮不必重新判一遍「哪些能真跑」：
+
+| E | 归属 | 现有 runner | 本机能否真跑 | 阻塞或缺口 |
+| --- | --- | --- | --- | --- |
+| E01 | T01 可复验基线 | `scripts/review-baseline.mjs` | **否** | 协议要求固定 Windows x64 **和 Linux** 跑相同输入；CI 只有 `windows-x64` 一个作业，没有 Linux 环境。最接近的形式是 Windows 半张凭证 + 显式 `NOT_COVERED`，那不是通过。 |
+| E02 | T02 外发策略 | 无 | 是 | 五条内容通道已先判后发，地址类请求按构造豁免；缺的是按 E02 口径统一跑一次（脱网、LAN、回环、重定向、音频转写）并留回执。 |
+| E03 | T03 原件身份与不可变版本 | 无 | 是 | 三条 DoD 均有代码与用例；缺一条把「恢复归档 → 原件逐字节比对 + `PRAGMA foreign_key_check`」合在一起的用例与回执。`assets_v2`（跨来源共享物理原件）未落地，关闭前需一个合同决定。 |
+| E04 | T04 结构化解析与锚点 | 无 | 部分 | 自动那半（缩放后偏差 < 0.02）可跑；协议里的「人工核对 2 种缩放」与 `scanned` 金标不可跑——OCR 路径不产出任何几何框。 |
+| E05 | T05 媒体来源与 STT | 无 | 基本可以 | 需先造三类录制回放夹具（无字幕 / 有字幕 / 无对白）与一段合成标尺音频；这是素材制作成本，不是工程成本。另缺「重复手交后转写请求数仍为 1」的断言。 |
+| E06 | T06 上下文预算 | `scripts/e06-acceptance.mjs` | **已跑（mock-only）** | 24 条里唯一按整条协议跑完并留回执的一条，`real_provider.used` 实测 `false`，因此不是发布门禁。 |
+| E07 | T07 按范围检索 | 无 | 是 | 本机检索夹具可跑；10k / 50k 规模夹具与 Recall/MRR 基线还不存在。 |
+| E08 | T08 论断、拒答、引用与笔记 | 无 | 是 | mock provider 下可跑；claim 级证据边与数字/单位核对仍未做。 |
+| E09 | T09 作品版本与有据报告 | 无 | 是 | 协议五个场景基本已被 `tests/artifacts.test.mjs` 覆盖；缺一处 409 状态码断言。「复核」的判据（人读一遍标状态 vs 对当前来源重校验）需先定。 |
+| E10 | T10 持久任务 | 无 | 是 | 全部本机可跑（杀进程、重启、假时钟）。 |
+| E11 | T11 外部研究 | 无 | 是 | 录制回放与受控检索端点可跑；真实外网的耗时、域名与付费增量单列。 |
+| E12 | T12 科研表格 | 无 | 是 | 本机表格夹具可跑。 |
+| E13 | T13 有据播客 | 无 | 是 | 需一段可合法解码的开源测试音频。 |
+| E14 | T14 幻灯片与信息图 | 无 | 部分 | 渲染与导出可跑；协议里的「目标办公软件开档比对」是人工步骤。 |
+| E15 | T15 叙述视频 | 无 | 是 | 本机已有 ffmpeg/ffprobe 9.1，编码与解码校验可跑；协议里的 RTF 一项要外部软件。 |
+| E16 | T16 学习产物 | 无 | 是 | 全部本机可跑。 |
+| E17 | T17 论断盲评 | 无 | **否** | 要 ≥2 名**独立人工**标注员，加一次**真实模型**提交。金标自述 `independent_human_annotators: 0`、`blind: false`，`kappa` 0.967 是机器遍间一致率。人工盲评不能由代码替代。 |
+| E18 | T18 高级媒体可行性 | 无 | 部分 | 三条实验线里两条未做。 |
+| E19 | T19 可观测与性能 | 无 | 部分 | 检索与渲染两相位可跑；「真实模型期限另分层」要真实端点，10k/50k 夹具不存在（唯一规模夹具是 1000 chunks）。 |
+| E20 | T20 工作区 UX | 无 | 部分 | Windows 键盘路径可跑；协议含 Win/**mac** 快捷键，mac 不可用。 |
+| E21 | T21 数据携带 | 无 | 用户已决定暂缓 | 只有方案文档 `agent-handoff/design/T21-A-portable-copy.md`，`STATE.json` 里连 run 记录都没有。 |
+| E22 | T22 受限数据分析 | 无 | 用户已决定暂缓 | 只有方案文档 `agent-handoff/design/T22-A-restricted-analysis.md`。 |
+| E23 | T23 发行与升级 | `scripts/verify-windows-install.mjs` | 部分 | Windows 单平台安装/导入/重启/卸载回执已有（`release/t23a-acceptance/receipt.json`，`model_calls: 0`，自述不含模型对话与整库恢复）；DoD 第 1 句要求每个宣称支持的平台有独立验收，macOS/Linux 真机与代码签名身份都还没有。 |
+| E24 | T24 发行依赖清单 | `scripts/verify-bundled-licenses.mjs` | 是可以，关闭需外部确认 | Windows 解包产物可对账；缺 SBOM、修改信息与所需源码方式，`@tesseract.js-data` 的授权链要外部/法务回复。 |
+
+**关闭一个父任务需要四件东西同时存在**（缺一件就是自述通过）：DoD 每一句都能指到文件:行或测试用例名；一条 E 级回执（`snapshot` / `toolchain` / `fixture_hash` / `real_provider` / `report_hash` 五字段 + 逐项 PASS/FAIL + `NOT_COVERED`）；`STATE.json` 的 `runs` 与 `tickets` 各一条；以及 **`evaluation_plan.json` 里该 E 的 `result` 改成实际结论**。第四条是关键——那张表到今天没有任何一条被改过。
