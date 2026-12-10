@@ -23,7 +23,7 @@
     "test:packaged": "node --test tests/packaged-smoke.test.mjs",
     "test:release": "node --test tests/bundle-licenses.test.mjs tests/package-config.test.mjs tests/install-verification.test.mjs",
     "test:baseline": "node --test tests/receipt-contract.test.mjs tests/source-manifest.test.mjs",
-    "test:guards": "node --test tests/route-parity.test.mjs tests/core-freshness.test.mjs tests/gate-coverage.test.mjs",
+    "test:guards": "node --test tests/route-parity.test.mjs tests/core-freshness.test.mjs tests/gate-coverage.test.mjs tests/toolchain-pin.test.mjs",
     "import:upstream": "node scripts/import-upstream.mjs",
     "test:migration": "node --test tests/upstream-import.test.mjs"
   },

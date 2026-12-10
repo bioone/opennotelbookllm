@@ -1,0 +1,7 @@
+# The Rust compiler this repository is built with, locally and in CI.
+# The CI workflow pins the same version through RUSTUP_TOOLCHAIN, which overrides
+# this file, so tests/toolchain-pin.test.mjs fails when the two drift apart.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
