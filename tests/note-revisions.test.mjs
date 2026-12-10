@@ -393,7 +393,7 @@ test('T09-B: a workspace from before v42 gets one baseline revision per note', a
   try {
     const version = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
     try {
-      assert.equal(version.prepare('SELECT version FROM schema_meta').get().version, 43)
+      assert.equal(version.prepare('SELECT version FROM schema_meta').get().version, 45)
     } finally { version.close() }
     const reopened = (method, url, body) => upgraded.core.request(method, url, body)
     const list = await history(reopened, note.id)

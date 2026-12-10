@@ -134,6 +134,13 @@ export const removeV15MediaKind = `
   ALTER TABLE sources DROP COLUMN media_cues;
 `
 
+// v45 added the fallback explanation next to the media kind. A rewind that
+// targets an earlier schema drops it too, so the reconstructed shape is the
+// shape that version really had.
+export const removeV45MediaNote = `
+  ALTER TABLE sources DROP COLUMN media_note;
+`
+
 export const removeV14SourceVersions = `
   DROP TABLE IF EXISTS source_versions;
   ALTER TABLE sources DROP COLUMN version_id;

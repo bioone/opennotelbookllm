@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, readFile, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
-import { mockProvider, removeV39Chapters, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, removeV15MediaKind, removeV16PageGeometry, removeV17JobSteps, removeV18Artifacts, removeV19Research, removeV20SourceCells, removeV21PodcastLines, removeV22Slides, removeV23Videos, removeV24Learning, removeV25Playback, startCore } from './fixtures.mjs'
+import { mockProvider, removeV39Chapters, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, removeV15MediaKind, removeV45MediaNote, removeV16PageGeometry, removeV17JobSteps, removeV18Artifacts, removeV19Research, removeV20SourceCells, removeV21PodcastLines, removeV22Slides, removeV23Videos, removeV24Learning, removeV25Playback, startCore } from './fixtures.mjs'
 
 const endpoint = (source) => `/api/sources/${source.id}`
 const workspace = (book) => `/api/notebooks/${book.id}/workspace`
@@ -236,7 +236,7 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
   // Reconstruct the exact v6 table shape with SQLite's DDL, not a mocked migration call.
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.exec(`BEGIN; ${removeV39Chapters} ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} ${removeV15MediaKind} ${removeV16PageGeometry} ${removeV17JobSteps} ${removeV18Artifacts} ${removeV19Research} ${removeV20SourceCells} ${removeV21PodcastLines} ${removeV25Playback} ${removeV24Learning} ${removeV23Videos} ${removeV22Slides} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
+    db.exec(`BEGIN; ${removeV39Chapters} ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} ${removeV15MediaKind} ${removeV45MediaNote} ${removeV16PageGeometry} ${removeV17JobSteps} ${removeV18Artifacts} ${removeV19Research} ${removeV20SourceCells} ${removeV21PodcastLines} ${removeV25Playback} ${removeV24Learning} ${removeV23Videos} ${removeV22Slides} DROP TABLE pending_source_file_cleanup; DROP INDEX idx_sources_updated;
       DROP INDEX idx_notebook_sources_reverse; ALTER TABLE sources DROP COLUMN updated_at;
       ALTER TABLE sources DROP COLUMN topics; ALTER TABLE sources DROP COLUMN evidence_revision;
       DROP TABLE source_imports; DROP TABLE source_import_settings;
@@ -255,7 +255,7 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
     assert.equal(await readFile(file, 'utf8'), before.content)
   } finally { await opened.cleanup() }
   const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
-  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 43) }
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 45) }
   finally { check.close() }
 })
 
@@ -345,14 +345,14 @@ test('FIX: a web address carrying credentials is refused before anything is stor
 // T05-A. A public video can yield a timed caption track or only its description.
 // The two must stay distinguishable, and a description must never offer
 // per-sentence time jumping.
-async function mediaSource(app, request, book, mediaKind, cues) {
+async function mediaSource(app, request, book, mediaKind, cues, note = null) {
   const source = await request('POST', '/api/sources', {
     notebook_id: book.id, title: '公开视频', kind: 'web', url: `https://example.org/${mediaKind}`, content: '正文。',
   })
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.prepare('UPDATE sources SET media_kind=?, media_cues=? WHERE id=?').run(
-      mediaKind, cues ? JSON.stringify(cues) : null, source.id,
+    db.prepare('UPDATE sources SET media_kind=?, media_cues=?, media_note=? WHERE id=?').run(
+      mediaKind, cues ? JSON.stringify(cues) : null, note, source.id,
     )
   } finally { db.close() }
   return source
@@ -386,4 +386,30 @@ test('T05-A: a caption source keeps its timings and a description source has non
   const pageDetail = await request('GET', `/api/sources/${page.id}`)
   assert.equal(pageDetail.source.media_kind, null)
   assert.equal(pageDetail.source.media_cues, null)
+  assert.equal(pageDetail.source.media_note, null)
+})
+
+// T05-B. A failed caption expectation must leave an explanation of its own, so
+// the reader can say why the text is not a transcript instead of claiming there
+// never was a track.
+test('T05-B: a failed caption track leaves an explanation next to the media kind', { timeout: 15000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: '媒体说明' })
+
+  const failed = '字幕轨下载失败（地址可能已失效）；正文为视频简介，不是完整转写。'
+  const description = await mediaSource(app, request, book, 'description', null, failed)
+  const detail = await request('GET', `/api/sources/${description.id}`)
+  assert.equal(detail.source.media_kind, 'description')
+  assert.equal(detail.source.media_note, failed)
+  assert.equal(detail.source.media_cues, null)
+
+  const noTimings = '字幕没有时间点；可以查看全文，但不能逐句跳转。'
+  const transcript = await mediaSource(app, request, book, 'caption', null, noTimings)
+  assert.equal((await request('GET', `/api/sources/${transcript.id}`)).source.media_note, noTimings)
+
+  // A track that parsed with timings needs no fallback note.
+  const caption = await mediaSource(app, request, book, 'caption', [{ start_ms: 0, end_ms: 1000, text: '甲。' }])
+  assert.equal((await request('GET', `/api/sources/${caption.id}`)).source.media_note, null)
 })

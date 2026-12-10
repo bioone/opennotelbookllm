@@ -366,7 +366,7 @@ async fn create_source(
     }
     let url = optional_text(&body, "url", 8192)?;
     let mut final_url: Option<String> = None;
-    let mut media: Option<(Option<providers::MediaKind>, Vec<notebook_subtitles::Cue>)> = None;
+    let mut media: Option<(Option<providers::MediaKind>, Vec<notebook_subtitles::Cue>, Option<String>)> = None;
     let pages = if body.get("pages").is_some() {
         let pages: Vec<store::Page> = serde_json::from_value(body["pages"].clone())
             .map_err(|_| ApiError::validation("pages 必须是包含 page 与 text 的列表"))?;
@@ -391,7 +391,7 @@ async fn create_source(
         // provenance a refresh replays and the identity a second import matches.
         // Where the fetch actually landed is review information, not identity.
         final_url = Some(fetched.url.clone());
-        media = Some((fetched.media_kind, fetched.cues));
+        media = Some((fetched.media_kind, fetched.cues, fetched.media_note));
         vec![store::Page {
             page: None,
             text: fetched.text,
@@ -433,10 +433,11 @@ async fn create_source(
                 }
                 // A video's caption/description distinction must survive so the
                 // reader can say which one it is, and only a caption track may
-                // offer per-sentence time jumping.
-                if let Some((kind, cues)) = media.as_ref() {
+                // offer per-sentence time jumping. The note explains any fallback
+                // in the video's own words instead of reading as a transcript.
+                if let Some((kind, cues, note)) = media.as_ref() {
                     tx.execute(
-                        "UPDATE sources SET media_kind=?1,media_cues=?2 WHERE id=?3",
+                        "UPDATE sources SET media_kind=?1,media_cues=?2,media_note=?3 WHERE id=?4",
                         rusqlite::params![
                             kind.map(|value| value.as_str()),
                             if cues.is_empty() {
@@ -457,6 +458,7 @@ async fn create_source(
                                     )?,
                                 )
                             },
+                            note,
                             source_id
                         ],
                     )?;

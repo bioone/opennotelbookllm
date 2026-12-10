@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=43 => {}
+        2..=45 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -215,6 +215,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 43 {
         crate::slides::migrate_outline(&tx)?;
+    }
+    if version < 45 {
+        migrate_media_note(&tx)?;
     }
     crate::video::cinematic::reconcile(&tx)?;
     crate::video::shorts::reconcile(&tx)?;
@@ -505,6 +508,25 @@ fn migrate_media_kind(tx: &Connection) -> Result<()> {
          ALTER TABLE sources ADD COLUMN media_cues TEXT;
          UPDATE schema_meta SET version=15;",
     )?;
+    Ok(())
+}
+
+/// v44 → v45. A video's fallback needs an explanation of its own: a caption
+/// track that could not be downloaded or parsed, or a video whose page text
+/// stands in for a transcript. Stored next to the media kind it qualifies.
+fn migrate_media_note(tx: &Connection) -> Result<()> {
+    // Guarded: a workspace rewound to an older version by a test fixture that
+    // predates this column may still carry it, and adding it twice must not fail
+    // the whole migration.
+    let present: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sources') WHERE name='media_note')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !present {
+        tx.execute("ALTER TABLE sources ADD COLUMN media_note TEXT", [])?;
+    }
+    tx.execute("UPDATE schema_meta SET version=45", [])?;
     Ok(())
 }
 
@@ -803,7 +825,7 @@ pub fn touch(db: &Connection, notebook_id: &str) -> Result<()> {
 pub(crate) fn source_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     let identity: String = row.get(15)?;
     let mut source = json!({"id":row.get::<_,String>(0)?,"title":row.get::<_,String>(1)?,"kind":row.get::<_,String>(2)?,"url":row.get::<_,Option<String>>(3)?,"status":row.get::<_,String>(4)?,"content_hash":row.get::<_,String>(5)?,"created_at":row.get::<_,String>(6)?,"chunk_count":row.get::<_,i64>(7)?,"insight_count":row.get::<_,i64>(8)?,"updated_at":row.get::<_,String>(9)?,"topics":source_json(row,10)?,"notebook_ids":source_json(row,11)?,"final_url":row.get::<_,Option<String>>(12)?,
-        "media_kind":row.get::<_,Option<String>>(13)?,"media_cues":source_json_or_null(row,14)?});
+        "media_kind":row.get::<_,Option<String>>(13)?,"media_cues":source_json_or_null(row,14)?,"media_note":row.get::<_,Option<String>>(16)?});
     if let Some((format, _)) = parse_image_identity(&identity) {
         source["image_mime"] = json!(format.mime_type());
     } else if identity.starts_with(PORTABLE_IMAGE_PREFIX) {
@@ -831,7 +853,7 @@ pub(crate) const SOURCE_SELECT: &str = "SELECT s.id,s.title,s.kind,s.url,s.statu
     (SELECT COUNT(*) FROM source_insights WHERE source_id=s.id),
     s.updated_at,s.topics,
     (SELECT json_group_array(notebook_id) FROM (SELECT notebook_id FROM notebook_sources WHERE source_id=s.id ORDER BY notebook_id)),
-    s.final_url,s.media_kind,s.media_cues,s.identity_key
+    s.final_url,s.media_kind,s.media_cues,s.identity_key,s.media_note
     FROM sources s";
 pub fn source(db: &Connection, source_id: &str) -> Result<Value> {
     db.query_row(

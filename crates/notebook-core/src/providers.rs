@@ -841,6 +841,10 @@ pub(crate) struct WebContent {
     /// Per-sentence timings. Only a caption track has them, which is exactly why
     /// a description must never offer time jumping.
     pub cues: Vec<notebook_subtitles::Cue>,
+    /// Why the text is what it is when that is not obvious: a caption track that
+    /// failed or parsed empty, or a page-text fallback for a video. A clear
+    /// explanation is the difference between a fallback and a false transcript.
+    pub media_note: Option<String>,
 }
 
 /// A public video can yield a timed caption track or only its description. The
@@ -892,13 +896,26 @@ pub(crate) fn choose_caption_track(player: &Value) -> Option<String> {
     })
 }
 
+/// What one video actually yielded, and why when that is not obvious.
+pub(crate) struct VideoContent {
+    pub text: String,
+    pub title: Option<String>,
+    pub kind: MediaKind,
+    pub cues: Vec<notebook_subtitles::Cue>,
+    /// Set only when a caption expectation failed: a chosen track that could not
+    /// be downloaded or carried no usable captions, or a transcript without
+    /// timings. A plain description (no track at all) needs no extra note.
+    pub note: Option<String>,
+}
+
 /// Pure: decides what a video yields from its player response and, when a track
 /// was found and fetched, the caption bytes. Keeping this free of I/O is what
 /// lets a recorded response be replayed in a test.
 pub(crate) fn youtube_content(
     player: &Value,
     caption_bytes: Option<&[u8]>,
-) -> Option<(String, Option<String>, MediaKind, Vec<notebook_subtitles::Cue>)> {
+    caption_fetch_failed: bool,
+) -> Option<VideoContent> {
     let title = player["videoDetails"]["title"]
         .as_str()
         .map(str::trim)
@@ -916,7 +933,7 @@ pub(crate) fn youtube_content(
                 .collect::<Vec<_>>()
                 .join("\n");
             if !text.trim().is_empty() {
-                return Some((text, title, MediaKind::Caption, parsed.cues));
+                return Some(VideoContent { text, title, kind: MediaKind::Caption, cues: parsed.cues, note: None });
             }
         }
         // Some tracks are served as XML rather than WebVTT.
@@ -930,7 +947,13 @@ pub(crate) fn youtube_content(
             .join("\n");
         if !lines.trim().is_empty() {
             // No timings survive this path, so it is a transcript without jumps.
-            return Some((lines, title, MediaKind::Caption, Vec::new()));
+            return Some(VideoContent {
+                text: lines,
+                title,
+                kind: MediaKind::Caption,
+                cues: Vec::new(),
+                note: Some("字幕没有时间点；可以查看全文，但不能逐句跳转。".to_owned()),
+            });
         }
     }
     let description = player["videoDetails"]["shortDescription"]
@@ -940,12 +963,34 @@ pub(crate) fn youtube_content(
     if description.is_empty() {
         return None;
     }
-    Some((
-        description.to_owned(),
+    let note = if caption_bytes.is_some() {
+        Some("字幕轨无法解析；正文为视频简介，不是完整转写。".to_owned())
+    } else if caption_fetch_failed {
+        Some("字幕轨下载失败（地址可能已失效）；正文为视频简介，不是完整转写。".to_owned())
+    } else {
+        None
+    };
+    Some(VideoContent {
+        text: description.to_owned(),
         title,
-        MediaKind::Description,
-        Vec::new(),
-    ))
+        kind: MediaKind::Description,
+        cues: Vec::new(),
+        note,
+    })
+}
+
+/// Why a video page fell back to its own text. Each case is a different fact: a
+/// chosen track that could not be downloaded, one that downloaded but carried no
+/// usable captions, or a video that simply offers neither captions nor a
+/// description. None of them is a transcript.
+fn youtube_text_fallback_note(track_chosen: bool, caption_bytes: bool) -> &'static str {
+    if track_chosen && !caption_bytes {
+        "字幕轨下载失败（地址可能已失效），且视频没有简介；正文来自页面文本，不是转写。"
+    } else if caption_bytes {
+        "字幕轨无法解析，且视频没有简介；正文来自页面文本，不是转写。"
+    } else {
+        "未找到字幕或简介；正文来自页面文本，不是视频转写。"
+    }
 }
 
 pub(crate) fn validate_web_url(url: &Url) -> Result<()> {
@@ -1361,27 +1406,36 @@ pub(crate) async fn fetch_import_body(
 /// empty-body refusal cannot behave differently depending on the caller.
 async fn web_content_from(url: Url, bytes: Vec<u8>, content_type: &str) -> Result<WebContent> {
     let raw = decode_web_bytes(&bytes, content_type);
+    let mut video_note = None;
     if is_youtube_url(&url) && let Some(player) = extract_youtube_player_json(&raw) {
         // Fetch the caption track only when the response offers one, then let the
         // pure extraction decide what this video actually yields.
-        let caption_bytes = match choose_caption_track(&player) {
-            Some(track_url) => fetch_public_bytes(&track_url, 4 * 1024 * 1024)
+        let caption_track = choose_caption_track(&player);
+        let caption_bytes = match &caption_track {
+            Some(track_url) => fetch_public_bytes(track_url, 4 * 1024 * 1024)
                 .await
                 .ok()
                 .map(|(bytes, _, _)| bytes),
             None => None,
         };
-        if let Some((text, title, kind, cues)) =
-            youtube_content(&player, caption_bytes.as_deref())
+        let caption_fetch_failed = caption_track.is_some() && caption_bytes.is_none();
+        if let Some(content) =
+            youtube_content(&player, caption_bytes.as_deref(), caption_fetch_failed)
         {
             return Ok(WebContent {
-                text,
+                text: content.text,
                 url: url.to_string(),
-                title,
-                media_kind: Some(kind),
-                cues,
+                title: content.title,
+                media_kind: Some(content.kind),
+                cues: content.cues,
+                media_note: content.note,
             });
         }
+        // The player exists but yielded neither usable captions nor a description:
+        // this is page text, and the note says so instead of reading as a transcript.
+        video_note = Some(
+            youtube_text_fallback_note(caption_track.is_some(), caption_bytes.is_some()).to_owned(),
+        );
     }
     let mut title = None;
     let text = if content_type.contains("html") {
@@ -1413,6 +1467,7 @@ async fn web_content_from(url: Url, bytes: Vec<u8>, content_type: &str) -> Resul
         title,
         media_kind: None,
         cues: Vec::new(),
+        media_note: video_note,
     })
 }
 
@@ -1842,39 +1897,65 @@ mod media_tests {
 
     #[test]
     fn a_caption_track_yields_timed_cues() {
-        let (text, title, kind, cues) = youtube_content(&player(Some("https://example.org/c"), "ignored"), Some(VTT)).unwrap();
-        assert_eq!(kind, MediaKind::Caption);
-        assert_eq!(title.as_deref(), Some("公开视频"));
-        assert_eq!(cues.len(), 2);
-        assert_eq!(cues[0].start_ms, 1000);
-        assert_eq!(cues[1].text, "second sentence");
+        let content = youtube_content(&player(Some("https://example.org/c"), "ignored"), Some(VTT), false).unwrap();
+        assert_eq!(content.kind, MediaKind::Caption);
+        assert_eq!(content.title.as_deref(), Some("公开视频"));
+        assert_eq!(content.cues.len(), 2);
+        assert_eq!(content.cues[0].start_ms, 1000);
+        assert_eq!(content.cues[1].text, "second sentence");
         // The text keeps the timings so a reader can show them.
-        assert!(text.contains("[00:01] first sentence"));
-        assert!(text.contains("[00:04] second sentence"));
+        assert!(content.text.contains("[00:01] first sentence"));
+        assert!(content.text.contains("[00:04] second sentence"));
+        assert_eq!(content.note, None, "a parsed caption track needs no fallback note");
     }
 
     #[test]
     fn a_video_with_only_a_description_yields_no_cues() {
-        let (text, title, kind, cues) = youtube_content(&player(None, "只有简介，没有字幕。"), None).unwrap();
-        assert_eq!(kind, MediaKind::Description);
-        assert_eq!(title.as_deref(), Some("公开视频"));
-        assert_eq!(text, "只有简介，没有字幕。");
+        let content = youtube_content(&player(None, "只有简介，没有字幕。"), None, false).unwrap();
+        assert_eq!(content.kind, MediaKind::Description);
+        assert_eq!(content.title.as_deref(), Some("公开视频"));
+        assert_eq!(content.text, "只有简介，没有字幕。");
         // No timings, so nothing may offer per-sentence time jumping.
-        assert!(cues.is_empty());
+        assert!(content.cues.is_empty());
+        assert_eq!(content.note, None, "a video that simply has no track needs no extra note");
     }
 
     #[test]
     fn an_empty_caption_track_falls_back_to_the_description() {
         // A track that exists but carries no usable cues must not be reported as
         // a caption, because that would promise jumps that do not exist.
-        let (_, _, kind, cues) = youtube_content(&player(Some("https://example.org/c"), "简介正文。"), Some(b"WEBVTT\n\n")).unwrap();
-        assert_eq!(kind, MediaKind::Description);
-        assert!(cues.is_empty());
+        let content = youtube_content(&player(Some("https://example.org/c"), "简介正文。"), Some(b"WEBVTT\n\n"), false).unwrap();
+        assert_eq!(content.kind, MediaKind::Description);
+        assert!(content.cues.is_empty());
+        assert!(content.note.as_deref().unwrap_or_default().contains("无法解析"));
+    }
+
+    #[test]
+    fn a_failed_caption_download_says_so_when_the_description_stands_in() {
+        let content = youtube_content(&player(Some("https://example.org/c"), "简介正文。"), None, true).unwrap();
+        assert_eq!(content.kind, MediaKind::Description);
+        assert!(content.note.as_deref().unwrap_or_default().contains("字幕轨下载失败"));
+    }
+
+    #[test]
+    fn an_xml_transcript_without_timings_says_it_cannot_jump() {
+        let xml = "<transcript><text start=\"1\">甲</text><text start=\"2\">乙</text></transcript>".as_bytes();
+        let content = youtube_content(&player(Some("https://example.org/c"), "简介"), Some(xml), false).unwrap();
+        assert_eq!(content.kind, MediaKind::Caption);
+        assert!(content.cues.is_empty());
+        assert!(content.note.as_deref().unwrap_or_default().contains("不能逐句跳转"));
+    }
+
+    #[test]
+    fn the_page_text_fallback_names_why_no_track_was_used() {
+        assert!(youtube_text_fallback_note(true, false).contains("下载失败"));
+        assert!(youtube_text_fallback_note(true, true).contains("无法解析"));
+        assert!(youtube_text_fallback_note(false, false).contains("未找到字幕或简介"));
     }
 
     #[test]
     fn a_video_with_neither_yields_nothing() {
-        assert!(youtube_content(&player(None, "   "), None).is_none());
+        assert!(youtube_content(&player(None, "   "), None, false).is_none());
     }
 
     #[test]

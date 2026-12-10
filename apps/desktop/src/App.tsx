@@ -1597,7 +1597,8 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
           onClick={() => jumpToCue(index)}>{`${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`}</button>
       })}
     </div>}
-    {detail.source.media_kind === 'description' && <p className="form-hint" data-testid="media-no-jump">这条视频没有字幕轨，正文来自视频简介，因此不能逐句跳转。</p>}
+    {detail.source.media_kind === 'description' && !detail.source.media_note && <p className="form-hint" data-testid="media-no-jump">这条视频没有字幕轨，正文来自视频简介，因此不能逐句跳转。</p>}
+    {detail.source.media_note && <p className="form-hint" data-testid="media-note">{detail.source.media_note}</p>}
     {view === 'pdf' && <form className="anchor-locator" onSubmit={event => { event.preventDefault(); setPhrase(phraseInput) }}>
       <label className="sr-only" htmlFor="anchor-phrase">页内定位短语</label>
       <input id="anchor-phrase" aria-label="页内定位短语" placeholder="输入短语以在页内定位" value={phraseInput} onChange={event => setPhraseInput(event.target.value)} />
