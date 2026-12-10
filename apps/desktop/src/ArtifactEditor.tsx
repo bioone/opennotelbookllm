@@ -113,6 +113,21 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
     } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
 
+  async function exportHtml() {
+    if (!detail) return
+    setBusy(true); setError('')
+    try {
+      const exported = await request<{ html: string; title: string }>('GET', `/api/artifacts/${detail.artifact.id}/export-html`)
+      const blob = new Blob([exported.html], { type: 'text/html;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${exported.title || '作品'}.html`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+  }
+
   async function exportMarkdown() {
     if (!detail) return
     setBusy(true); setError('')
@@ -190,6 +205,7 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
         </div>
         <div className="artifact-actions">
           <button className="button secondary" disabled={busy} onClick={() => void exportMarkdown()}><Download size={13} />导出 Markdown</button>
+          <button className="button secondary" disabled={busy} onClick={() => void exportHtml()}><Download size={13} />导出 HTML</button>
           {!isCurrent && <button className="button secondary" disabled={busy} onClick={() => void restore(detail.revision.id)}><RotateCcw size={13} />恢复此版本</button>}
           <button className="text-button" onClick={onClose}>关闭</button>
         </div>
