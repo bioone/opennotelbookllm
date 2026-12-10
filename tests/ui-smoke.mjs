@@ -14,6 +14,7 @@ import { askEmbedding, askReply, exerciseAsk } from './ui-ask.mjs'
 import { exerciseLiveChat, uiLiveFixture } from './ui-streaming.mjs'
 import { citationReturnRespond, exerciseCitationReturn } from './ui-citation-return.mjs'
 import { egressPolicyFixture, exerciseEgressPolicy } from './ui-egress-policy.mjs'
+import { readElectronDownload } from './electron-download.mjs'
 
 const require=createRequire(import.meta.url)
 const output=path.join(root,'test-output')
@@ -1000,6 +1001,13 @@ try {
     await dialog.getByRole('button', { name: '第 2 版 人工修订', exact: true }).waitFor()
     await dialog.getByRole('heading', { name: '核心结论', exact: true }).waitFor()
     await dialog.getByText('这一节改为人工说明，不再引用原文。', { exact: true }).waitFor()
+    // T09-C: the same revision downloads as a standalone HTML document with
+    // its sources and the generation manifest.
+    const exported = await readElectronDownload(app, dialog.getByRole('button', { name: '导出 HTML', exact: true }), path.join(output, 'artifact-export.html'))
+    const exportedHtml = exported.bytes.toString('utf8')
+    assert.ok(exportedHtml.startsWith('<!DOCTYPE html>'))
+    assert.ok(exportedHtml.includes('这一节改为人工说明，不再引用原文。'))
+    assert.ok(exportedHtml.includes('生成清单') && exportedHtml.includes('引用来源'))
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await page.getByRole('button', { name: '任务中心', exact: true }).first().click()
     const tasks = page.getByRole('dialog')
