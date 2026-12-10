@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-10",
-  "current_ticket": "批次三完成（T11-E / T15-E / T21-A 已合并，v47 与 bundle v21，全量门禁通过）",
-  "next_action": "批次四：T22-B（G39 连接应用与权限，v48 connected_apps/connector_audit）。启动前按 program 的决定检查：先做只读注册的取舍确认。之后 G38/T22-A 与 G60/T22-C 作为最后阶段仍需主事人确认。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
+  "current_ticket": "批次四完成（T22-B 已合并，v48，全量门禁通过）；矩阵只剩 G38 与 G60",
+  "next_action": "最后阶段只剩两张需主事人拍板的票：G38/T22-A 受限代码与数据分析执行（只读注册操作与隔离执行的长期取舍），G60/T22-C 交互站点（无 preload、无业务凭据的隔离预览与发布）。在此之前可做的独立事项：真实付费模型的 E01–E24 发布验收、当前提交的安装包与 macOS/Linux 验收（均未做）。",
   "program": {
     "name": "剩余 13 项功能补齐（2026-12-09 主事人批准）",
     "decisions": [
@@ -11,7 +11,7 @@
       "范围限定 Windows x64 + 本机 mock 模型：本轮不跑真实付费模型、不做 macOS/Linux 验收、不做人工盲评。",
       "因此本轮不新建 E 级回执、不改 agent-handoff/review/evaluation_plan.json 的 result，也不声称任何父任务已关闭；台账见 docs/validation.md 的「E 级回执台账」一节。"
     ],
-    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade 五轮：G15/G22（第一轮）、G41/G57（第二轮）、G16/G21/G59（第三轮，批次二）、G36/G52（第四轮，批次三前两票）、G03（第五轮，T21-A），结果 45 接通 / 1 部分（G39）/ 2 未实现（G38、G60）。范围未变，沿用 scope_20261209。旧的 level 列保持不动以便对照。",
+    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade 六轮：G15/G22、G41/G57、G16/G21/G59、G36/G52、G03、G39，结果 46 接通 / 0 部分 / 2 未实现（G38、G60，均待决策检查点）。范围未变，沿用 scope_20261209。旧的 level 列保持不动以便对照。",
     "queue_in_order": [
       {
         "ticket": "T11-D",
@@ -180,7 +180,17 @@
           "migrations": {
             "T22-B": "v48 connected_apps/connector_audit"
           },
-          "note": "G38/T22-A 与 G60/T22-C 留最后，启动前需主事人确认「只读注册操作」这一长期取舍。"
+          "note": "G38/T22-A 与 G60/T22-C 留最后，启动前需主事人确认「只读注册操作」这一长期取舍。",
+          "status": "merged",
+          "merged_at": "2026-12-10",
+          "commits": [
+            "be38c39"
+          ],
+          "gate": "../test-output/gate-20261210-batch4/summary.json",
+          "remaining": "",
+          "integration_fixes": [
+            "无冲突合并；版本锚例在分支内统一到 48，回退链新增 removeV48Connectors"
+          ]
         }
       ]
     }
@@ -1214,6 +1224,26 @@
         "证据范围与 chat_revision 不随包：导入后的作品证据 generation_proven 恒为 false，已在解析响应与契约写明。",
         "桌面只做「复制到本工作区」；跨机器仍需整库备份或导出文件，便携包文件流未接。",
         "清单逐项哈希与包摘要都核对，但清单不重新校验每个 blob（无 blob 可查）。"
+      ]
+    },
+    {
+      "id": "T22-B",
+      "status": "verified",
+      "title": "G39 连接应用与权限：注册、最小授权、撤销与审计",
+      "checks": [
+        "crates/notebook-core/src/connected_apps.rs",
+        "crates/notebook-core/src/mcp.rs",
+        "apps/desktop/src/ConnectorsDialog.tsx",
+        "tests/connectors.test.mjs",
+        "tests/ui-connectors.mjs",
+        "crates/notebook-core/tests/mcp_stdio.rs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch4/summary.json",
+      "boundaries": [
+        "仍是六个只读工具；写入/执行类工具属于 T22-A，未做。",
+        "授权粒度到笔记本；资料是否可读由成员关系推导，没有到字段级。",
+        "审计为最近 100 条上限的只读日志，保留策略与导出未定。",
+        "只在 Windows x64 跑过；MCP 客户端为自写的 stdio 会话。"
       ]
     }
   ],
@@ -4380,6 +4410,24 @@
       "status": "passed",
       "assertion": "批次三收口后十步全绿：cargo 394/0；typecheck 0；guards 20/20；baseline 11/11；integration 324/324（52 文件）；migration 5/5；desktop 23/23；release 15 通过 3 跳过；UI 26 脚本 69 PASS 0 FAIL。第一次 integration 抓出两处 v17 包版本断言（引文现携带解析哈希），集成修复后全绿。",
       "evidence": "../test-output/gate-20261210-batch3b/summary.json"
+    },
+    {
+      "ticket": "T22-B",
+      "command": "cargo test --locked -p open-notebook-core --lib connected_apps --lib mcp && cargo test --locked --workspace && node --test tests/connectors.test.mjs && npm run test:guards && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE node tests/ui-connectors.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "connected_apps 3/3、mcp 2/2、全量 workspace 398/0、connectors.test.mjs 3/3（范围过滤、越界拒绝、撤销即时生效、错误令牌、审计边界）、guards 20/20、desktop 23/23、ui-connectors PASS。",
+      "evidence": "../test-output/gate-20261210-batch4/summary.json"
+    },
+    {
+      "ticket": "batch-4",
+      "command": "npm run build:web && cargo test --locked --workspace && npm run typecheck && npm run test:guards && npm run test:baseline && npm run test:integration && npm run test:migration && npm run test:desktop && npm run test:release && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "合并后十步全绿：cargo 398/0；typecheck 0；guards 20/20；baseline 11/11；integration 327/327（53 文件）；migration 5/5；desktop 23/23；release 15 通过 3 跳过；UI 27 脚本 70 PASS 0 FAIL。",
+      "evidence": "../test-output/gate-20261210-batch4/summary.json"
     }
   ],
   "checkpoint": {
@@ -4389,8 +4437,8 @@
       "portable_bundle": 19,
       "scope_progress": {
         "total": 48,
-        "main_flow": 45,
-        "partial": 1,
+        "main_flow": 46,
+        "partial": 0,
         "unimplemented": 2,
         "changed": {
           "G15": "partial→connected（T11-D）",
@@ -4402,13 +4450,14 @@
           "G59": "partial→connected（T09-C：两格式导出 + 生成清单）",
           "G36": "partial→connected（T11-E：两轮补证报告）",
           "G52": "partial→connected（T15-E：语音旁白、时长检查与可下载成片）",
-          "G03": "partial→connected（T21-A：可复制清单、v21 往返与诚实解析）"
+          "G03": "partial→connected（T21-A：可复制清单、v21 往返与诚实解析）",
+          "G39": "partial→connected（T22-B：注册、最小授权、撤销与审计）"
         }
       },
-      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。 第二轮：为 G41/G57 各落一张桌面入口小票（T09-D/T14-D），各配一个真实 Electron 场景；两张票都通过相关回归后合并到 main。G57 的重核对场景在会话内直接改库触发来源变化，证明「刷新核对→旧值→新值→显式采纳」的用户路径。 第三轮（批次二）：T20-B 的 G21、T05-B 的 G16、T09-C 的 G59 各自有桌面入口或导出证据，合并后全量门禁通过，三项接通。 第四轮（批次三前两票）：T11-E 的 G36 与 T15-E 的 G52 各有桌面入口（深入外部研究对话框、讲解视频成片区）与断言，合并后十步门禁通过，两项接通。 第五轮（T21-A）：G03 的桌面入口（复制清单对话框、逐条核对引用）与断言齐备，合并后十步门禁通过，接通。",
-      "follow_up": "仅剩 1 项部分实现（G39 连接应用与权限，批次四 T22-B）与 2 项未实现（G38 代码执行、G60 交互站点，需先过决策检查点）。",
+      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。 第二轮：为 G41/G57 各落一张桌面入口小票（T09-D/T14-D），各配一个真实 Electron 场景；两张票都通过相关回归后合并到 main。G57 的重核对场景在会话内直接改库触发来源变化，证明「刷新核对→旧值→新值→显式采纳」的用户路径。 第三轮（批次二）：T20-B 的 G21、T05-B 的 G16、T09-C 的 G59 各自有桌面入口或导出证据，合并后全量门禁通过，三项接通。 第四轮（批次三前两票）：T11-E 的 G36 与 T15-E 的 G52 各有桌面入口（深入外部研究对话框、讲解视频成片区）与断言，合并后十步门禁通过，两项接通。 第五轮（T21-A）：G03 的桌面入口（复制清单对话框、逐条核对引用）与断言齐备，合并后十步门禁通过，接通。 第六轮（批次四）：G39 的连接应用对话框、真实 stdio MCP 会话与审计断言齐备，合并后十步门禁通过，接通。",
+      "follow_up": "仅剩 2 项未实现：G38 代码执行与 G60 交互站点，启动前需主事人确认只读注册/隔离执行的长期取舍。",
       "next": "批次二：T20-B（G21 Source Guide v44）、T09-C（G59）与 T05-B（G16 v45）。",
-      "gate": "../test-output/gate-20261210-batch3b/summary.json"
+      "gate": "../test-output/gate-20261210-batch4/summary.json"
     },
     "batch1_2026_12_10": {
       "verification": "../test-output/gate-20261210-batch1/summary.json",
@@ -5021,5 +5070,5 @@
       "next": "G15 网页 URL（P1）。"
     }
   },
-  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。批次一补充三条：①单票收尾也要跑 npm run test:guards（新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则合并时才红）；②所有硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号，别留给下一位；③本机 cargo 构建需要把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 MSVC lib.exe 在 %TEMP% 创建 lnk*.tmp 失败（LNK1104），属本机环境问题，不进入仓库。 批次二补充：①合并后必须 npm run build:web 再跑 UI，否则第一轮 UI 会因旧 dist 失败；②worktree 的 node_modules 用 cmd mklink /J 建 junction（MSYS 的 ln -s 在 Windows 会物化成目录副本，且 Electron 从主仓库树以外的路径启动会静默退出）。 批次三补充：版本锚例清扫必须包含 crates/notebook-core/src/*.rs 里的源内单测（job_notifications、source_tags）与全部集成测试文件；票级收尾若只跑过滤后的 --lib 会漏，全量 workspace 门禁是最后一道网。 批次三收口：bundle v21 引入 source_version_hash 重绑后，任何断言包版本 v17 的测试都要跟着走（note-evidence、source-chat 已被全量门禁抓出）；写 policy.cjs 时不要在 bash 双引号里拼模板字符串——反引号会被 shell 当命令替换，用编辑工具或脚本文件。"
+  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。批次一补充三条：①单票收尾也要跑 npm run test:guards（新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则合并时才红）；②所有硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号，别留给下一位；③本机 cargo 构建需要把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 MSVC lib.exe 在 %TEMP% 创建 lnk*.tmp 失败（LNK1104），属本机环境问题，不进入仓库。 批次二补充：①合并后必须 npm run build:web 再跑 UI，否则第一轮 UI 会因旧 dist 失败；②worktree 的 node_modules 用 cmd mklink /J 建 junction（MSYS 的 ln -s 在 Windows 会物化成目录副本，且 Electron 从主仓库树以外的路径启动会静默退出）。 批次三补充：版本锚例清扫必须包含 crates/notebook-core/src/*.rs 里的源内单测（job_notifications、source_tags）与全部集成测试文件；票级收尾若只跑过滤后的 --lib 会漏，全量 workspace 门禁是最后一道网。 批次三收口：bundle v21 引入 source_version_hash 重绑后，任何断言包版本 v17 的测试都要跟着走（note-evidence、source-chat 已被全量门禁抓出）；写 policy.cjs 时不要在 bash 双引号里拼模板字符串——反引号会被 shell 当命令替换，用编辑工具或脚本文件。 批次四收口：MCP 从匿名只读改为必须注册（--connector + ON_CONNECTOR_TOKEN），会话审计是唯一的服务端写入；全量门禁未再出现锚例等集成问题（分支内已统一到 48）。"
 }
