@@ -74,6 +74,12 @@ export const removeV39Chapters = `
   ALTER TABLE source_chat_turns DROP COLUMN epub_chapter;
 `
 
+// v41 added source_tags. It is a table of its own, so a workspace recorded as
+// v40 has no labels at all and the upgrade must not invent any.
+export const removeV41SourceTags = `
+  DROP TABLE IF EXISTS source_tags;
+`
+
 export const removeV25Playback = `
   DROP TABLE IF EXISTS podcast_playback_events;
   DROP TABLE IF EXISTS podcast_playback;

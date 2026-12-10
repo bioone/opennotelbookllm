@@ -116,12 +116,19 @@ enum Recipe {
         provider_ids: Vec<String>,
     },
     Refresh,
+    /// G22. Reads the title and the start of the body and writes proposals;
+    /// source-global like a refresh, because a label is not a notebook's.
+    Classify {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        provider_id: Option<String>,
+    },
 }
 
 enum Work {
     Embed(providers::ProviderSnapshot),
     Insight(insights::Runs),
     Refresh(source_library::WebRevision),
+    Classify(providers::ProviderSnapshot),
 }
 
 impl Recipe {
@@ -130,6 +137,7 @@ impl Recipe {
             Self::Embed { .. } => "embed",
             Self::Insight { .. } => "insight",
             Self::Refresh => "refresh",
+            Self::Classify { .. } => "classify",
         }
     }
 
@@ -165,6 +173,16 @@ impl Recipe {
                     .db(move |db| source_library::web_revision(db, &source))
                     .await
                     .map(Work::Refresh)
+            }
+            Self::Classify { provider_id } => {
+                let provider = providers::snapshot(state, provider_id.clone()).await?;
+                // Refused before a receipt exists, so a policy that forbids the
+                // departure cannot leave a failed job behind for every attempt.
+                // The same decision is taken again in the worker, immediately
+                // before the request is built.
+                crate::source_tags::check_destination(state, &provider).await?;
+                *provider_id = Some(resolved_provider_id(&provider)?);
+                Ok(Work::Classify(provider))
             }
         }
     }
@@ -239,6 +257,20 @@ async fn start_refresh(
         notebook_id: None,
     };
     submit(state, Submission::New(target, Recipe::Refresh)).await
+}
+
+/// One classification of one source. The label belongs to the source itself,
+/// so no notebook scope is recorded and the evidence revision alone guards it.
+pub(crate) async fn submit_classify(
+    state: AppState,
+    source_id: String,
+    provider_id: Option<String>,
+) -> Result<Accepted> {
+    let target = Target {
+        source_id,
+        notebook_id: None,
+    };
+    submit(state, Submission::New(target, Recipe::Classify { provider_id })).await
 }
 
 async fn latest_refresh(
@@ -587,6 +619,10 @@ async fn execute(state: &AppState, ticket: &Ticket, work: Work) -> Result<()> {
                 providers::fetch_web(state, egress::Directed::UserNamedFetch, &url).await
             })
             .await
+        }
+        Work::Classify(provider) => {
+            let source_id = ticket.source().source_id.clone();
+            crate::source_tags::run(state, ticket, &source_id, &provider).await
         }
     }
 }

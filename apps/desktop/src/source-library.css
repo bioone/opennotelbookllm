@@ -20,4 +20,21 @@
 .library-pagination{justify-content:center;margin-top:18px}
 .library-notebook-choices{display:grid;gap:8px;border:1px solid var(--border,#e5e7e2);border-radius:8px;padding:12px;max-height:240px;overflow:auto}
 .source-entry-actions>.text-button{margin:8px auto 0;display:flex}
+/* G22: a label shows its basis and, while it is still a proposal, the two
+   actions that decide it. The row's own colours follow the existing chips in
+   this pane so the label list reads as one group of facts about the source. */
+.library-tag-filter{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:var(--muted);font-size:13px}
+.library-tag-basis{margin:2px 0 0;color:#5e522d;font-size:12px}
+.source-tag-tags{gap:8px;align-items:flex-start}
+.source-tag{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%;background:#edf3eb;color:#385243;border:1px solid #d5e3d7;border-radius:6px;padding:3px 7px;font-size:12px}
+.source-tag.proposed{background:#f6f1e2;border-color:#e6dcc3;color:#5e522d}
+.source-tag>small{color:inherit;opacity:.82}
+.source-tag .tag-name{background:none;border:none;padding:0;color:inherit;font:inherit;font-weight:650;cursor:pointer;overflow-wrap:anywhere}
+.source-tag .tag-name:hover{text-decoration:underline}
+.source-tag .tag-name.active{text-decoration:underline}
+.source-tag .tag-action{background:#fff;border:1px solid currentColor;border-radius:4px;color:inherit;font:inherit;padding:1px 5px;cursor:pointer}
+.source-tag .tag-action:disabled{opacity:.5;cursor:default}
+.tag-add{display:flex;align-items:center;gap:6px;margin-top:2px;flex-wrap:wrap}
+.tag-add input{max-width:200px;padding:5px 8px;font-size:13px}
+.tag-add .button{padding:5px 9px;min-height:28px}
 @media(max-width:1100px){.library-row{grid-template-columns:minmax(0,1fr)}.library-actions{max-width:none;justify-content:flex-start}}

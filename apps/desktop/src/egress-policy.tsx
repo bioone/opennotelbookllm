@@ -1,7 +1,8 @@
 // The egress policy decides whether anything may leave this machine. The core
-// enforces it on the chat, embedding, speech-synthesis and transcription
-// channels before a request is built, but a setting a user cannot see is not a
-// choice: this module is the control, and the way back to it from a refusal.
+// enforces it on the chat, embedding, speech-synthesis, transcription, search,
+// visual-question, video-prompt and source-classification channels before a
+// request is built, but a setting a user cannot see is not a choice: this module
+// is the control, and the way back to it from a refusal.
 import { useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { errorMessage, request } from './api'
@@ -54,7 +55,7 @@ export function EgressBlockedNotice({ error }: { error: unknown }) {
     <AlertCircle size={16} />
     <div>
       <strong>这次请求被外发策略拦下了，没有发出任何内容。</strong>
-      <p>当前策略是「仅本机」：资料内容（对话、资料正文、台词、录音、检索关键词）只发往回环地址（localhost、127.0.0.1 这类）。局域网地址也算远程，会被一起拦下。</p>
+      <p>当前策略是「仅本机」：资料内容（对话、资料正文、台词、录音、检索关键词、自动标签判定的标题与正文开头）只发往回环地址（localhost、127.0.0.1 这类）。局域网地址也算远程，会被一起拦下。</p>
       <p className="egress-blocked-detail">{detail}</p>
       <button type="button" className="button secondary" onClick={openEgressSettings}>去设置外发策略</button>
     </div>
@@ -115,7 +116,7 @@ export function EgressPolicyPanel() {
         </p>}
       </div>
     </div>
-    <p className="form-hint">此设置控制对话、向量、语音合成、转写、检索关键词、电影式视频的提示词和参考图，以及看图问答所选图片或页面快照可发送到哪里。连接测试、模型发现和直接访问指定网页使用地址类请求。</p>
+    <p className="form-hint">此设置控制对话、向量、语音合成、转写、检索关键词、电影式视频的提示词和参考图、看图问答所选图片或页面快照，以及自动标签判定所读的资料标题与正文开头可发送到哪里。连接测试、模型发现和直接访问指定网页使用地址类请求。</p>
     {readError
       ? <div className="error-box" role="alert"><AlertCircle size={16} /><span>无法读取当前外发策略：{readError}</span>
         <button type="button" className="text-button" disabled={busy} onClick={() => setRevision(value => value + 1)}>重新读取</button></div>
