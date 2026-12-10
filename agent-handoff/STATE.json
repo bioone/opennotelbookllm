@@ -11,7 +11,7 @@
       "范围限定 Windows x64 + 本机 mock 模型：本轮不跑真实付费模型、不做 macOS/Linux 验收、不做人工盲评。",
       "因此本轮不新建 E 级回执、不改 agent-handoff/review/evaluation_plan.json 的 result，也不声称任何父任务已关闭；台账见 docs/validation.md 的「E 级回执台账」一节。"
     ],
-    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209 / status_20261209 两列记录 2026-12-09 的真实分级：48 项在范围内，35 接通 / 11 部分 / 2 未实现 / 19 范围外。旧的 level 列保持不动以便对照。",
+    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade（T11-D 把 G15 接通、T20-C 的桌面证据把 G22 接通，结果 37 接通 / 9 部分 / 2 未实现；范围未变，沿用 scope_20261209）。旧的 level 列保持不动以便对照。",
     "queue_in_order": [
       {
         "ticket": "T11-D",
@@ -998,12 +998,13 @@
         "crates/notebook-core/src/source_tags.rs",
         "apps/desktop/src/SourceLibrary.tsx",
         "apps/desktop/electron/policy.cjs",
-        "tests/source-tags.test.mjs"
+        "tests/source-tags.test.mjs",
+        "tests/ui-source-tags.mjs"
       ],
       "evidence": "../test-output/gate-20261210-batch1/summary.json",
       "boundaries": [
         "自动分类经所选对话连接读取资料标题与正文开头（最多 2000 字符）；验收使用本机 mock 模型，真实付费模型未测。",
-        "标签界面（确认/撤销/添加/按标签筛选）没有专门的 ui-*.mjs 场景；桌面渲染由 ui-smoke 的全局资料库路径间接覆盖，交互由 tests/source-tags.test.mjs 在 HTTP 层固定。",
+        "桌面交互（自动分类、确认、撤销、按标签筛选）由 tests/ui-source-tags.mjs 在真实 Electron 中验证：分类只发一次请求，依据显示连接与模型，重载后确认保留、撤销不复活。",
         "默认 local_only 下向远程连接分类在构造请求前以 egress_blocked 拒绝（Content 通道 classification），零请求由同一测试的计数端点断言。",
         "相对上游 G22：未做五个来源的批量自动分类门槛、标签改名与调换分类；bundle 不携带标签（属 v44 起的后续切片）。"
       ]
@@ -4091,9 +4092,38 @@
       "status": "passed",
       "assertion": "合并后十步全绿：cargo 377 通过 0 失败；typecheck 0；guards 20/20；baseline 11/11；integration 310/310；migration 5/5；desktop 23/23；release 15 通过 3 跳过（未设置 ON_INSTALLER）；UI 19 场景 62 条 PASS。第一次 cargo workspace 有 3 个跨分支断言失败（source_tags 与 job_notifications 的版本锚例仍写 41/40、shorts 单测的 INSERT INTO slide_pages 未列列名），修复后以同一份修订重跑为 0；本条记录重跑结果。",
       "evidence": "../test-output/gate-20261210-batch1/summary.json"
+    },
+    {
+      "ticket": "T20-C",
+      "command": "env -u ELECTRON_RUN_AS_NODE node tests/ui-source-tags.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron：分类只发 1 次请求并在标签上显示连接与模型依据；确认后保留自动依据；撤销的标签从资料行消失；按标签筛选显示「筛选依据」；重载后确认保留、撤销不复活。",
+      "evidence": "tests/ui-source-tags.mjs"
     }
   ],
   "checkpoint": {
+    "regrade_2026_12_10": {
+      "verification": "../test-output/regrade/regrade-20261210.md",
+      "schema": 43,
+      "portable_bundle": 19,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 37,
+        "partial": 9,
+        "unimplemented": 2,
+        "changed": {
+          "G15": "partial→connected（T11-D）",
+          "G22": "partial→connected（T20-C 切片 + 新增 tests/ui-source-tags.mjs 桌面证据）",
+          "G41": "partial 保持（后端完成；桌面历史/导出入口未接入）",
+          "G57": "partial 保持（后端完成；SlideEditor 未接入）"
+        }
+      },
+      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。",
+      "follow_up": "G41 需要笔记界面的历史/恢复/导出入口；G57 需要 SlideEditor 的大纲审核与页级指令。两者各是一张小票，完成后可在下一次 regrade 升级。",
+      "next": "批次二：T20-B（G21 Source Guide v44）、T09-C（G59）与 T05-B（G16 v45）。"
+    },
     "batch1_2026_12_10": {
       "verification": "../test-output/gate-20261210-batch1/summary.json",
       "head_after_merge": "f5121ac",
