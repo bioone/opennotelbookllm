@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { _electron as electron } from 'playwright'
 import { createRequire } from 'node:module'
-import { binary, electronEnv, mockProvider, root } from './fixtures.mjs'
+import { binary, electronEnv, mockProvider, resizeWindow, root } from './fixtures.mjs'
 
 const require = createRequire(import.meta.url)
 export const citationReturnBook = 'T20-A 长会话返回'
@@ -128,8 +128,8 @@ export async function exerciseCitationReturn(page, app, providerBaseUrl) {
   // the reading position can only be restored from the recorded anchor.
   const viewport = await app.browserWindow(page)
   const [width, height] = await viewport.evaluate(win => win.getContentSize())
-  await viewport.evaluate((win, size) => win.setContentSize(size[0], size[1]), [1000, height])
-  await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 5_000 })
+  await resizeWindow(app, page, 1000, height)
+  await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 15_000 })
   await inspector.getByRole('button', { name: '返回原消息', exact: true }).click()
   await inspector.waitFor({ state: 'detached' })
   const resized = await measure()
@@ -142,8 +142,8 @@ export async function exerciseCitationReturn(page, app, providerBaseUrl) {
   assert.equal(resized.focused, '向资料提问', 'the caret must be back in the composer that holds the draft')
 
   // Closing the snapshot the ordinary way restores the same way.
-  await viewport.evaluate((win, size) => win.setContentSize(size[0], size[1]), [width, height])
-  await page.waitForFunction(() => !matchMedia('(max-width: 1190px)').matches, null, { timeout: 5_000 })
+  await resizeWindow(app, page, width, height)
+  await page.waitForFunction(() => !matchMedia('(max-width: 1190px)').matches, null, { timeout: 15_000 })
   await settle()
   await placeCitation(48)
   const plain = await measure()

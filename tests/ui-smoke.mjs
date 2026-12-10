@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { startCore, mockProvider, root, binary, electronEnv } from './fixtures.mjs'
+import { startCore, mockProvider, root, binary, electronEnv, resizeWindow } from './fixtures.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
 import { exerciseCancelledNoteRead, exerciseLibrarySearch, exerciseRankingChange } from './ui-library-search.mjs'
 import { exerciseLibraryIndex } from './ui-library-index.mjs'
@@ -59,11 +59,11 @@ async function withCompactSidebar(work) {
   const window = await app.browserWindow(page)
   const [width, height] = await window.evaluate(win => win.getContentSize())
   try {
-    await window.evaluate((win, height) => win.setContentSize(1100, height), height)
-    await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 5000 })
+    await resizeWindow(app, page, 1100, height)
+    await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 15000 })
     await work()
   } finally {
-    await window.evaluate((win, [width, height]) => win.setContentSize(width, height), [width, height])
+    await resizeWindow(app, page, width, height)
   }
 }
 async function skipDefaultTemplate(dialog) {
@@ -749,11 +749,11 @@ try {
     const window = await app.browserWindow(page)
     const [width, height] = await window.evaluate(win => win.getContentSize())
     try {
-      await window.evaluate((win, height) => win.setContentSize(1100, height), height)
-      await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 5000 })
+      await resizeWindow(app, page, 1100, height)
+      await page.waitForFunction(() => matchMedia('(max-width: 1190px)').matches, null, { timeout: 15000 })
       await page.getByRole('button', { name: '新建笔记本', exact: true }).click({ timeout: 5000 })
     } finally {
-      await window.evaluate((win, size) => win.setContentSize(...size), [width, height])
+      await resizeWindow(app, page, width, height)
     }
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox').first().fill(second)
@@ -869,7 +869,7 @@ try {
     const window = await app.browserWindow(page)
     const [width, height] = await window.evaluate(win => win.getContentSize())
     try {
-      await window.evaluate((win, height) => win.setContentSize(1000, height), height)
+      await resizeWindow(app, page, 1000, height)
       await page.getByRole('button', { name: '打开全局资料库', exact: true }).click()
       await page.getByRole('textbox', { name: '搜索全局资料' }).fill(title)
       const row = page.getByRole('article', { name: title })
@@ -890,7 +890,7 @@ try {
       assert(await page.locator('.source-library').evaluate(el => el.scrollWidth <= el.clientWidth))
       assert.equal(provider.calls.length, before, 'public web refresh does not call a model')
     } finally {
-      await window.evaluate((win, size) => win.setContentSize(...size), [width, height])
+      await resizeWindow(app, page, width, height)
     }
   })
 
@@ -992,10 +992,10 @@ try {
     const window = await app.browserWindow(page)
     const [width, height] = await window.evaluate(win => win.getContentSize())
     try {
-      await window.evaluate((win, h) => win.setContentSize(win.getContentSize()[0], h), Math.min(height, 640))
+      await resizeWindow(app, page, width, Math.min(height, 640))
       await exerciseCitationReturn(page, app, citationReturnProvider.base_url)
     } finally {
-      await window.evaluate((win, size) => win.setContentSize(...size), [width, height])
+      await resizeWindow(app, page, width, height)
       await citationReturnProvider.close()
     }
   })

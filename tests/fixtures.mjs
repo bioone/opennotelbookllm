@@ -34,6 +34,19 @@ export function electronEnv(extra = {}) {
   return env
 }
 
+/** Resize a window for a compact-layout step. A maximized window ignores
+ *  `setContentSize`, so the resize quietly does nothing without the
+ *  unmaximize; the renderer then sees the viewport a moment later, which is
+ *  why the callers still wait for their layout condition. */
+export async function resizeWindow(app, page, width, height) {
+  const window = await app.browserWindow(page)
+  await window.evaluate((win, size) => {
+    if (win.isMaximized()) win.unmaximize()
+    win.setContentSize(...size)
+  }, [width, height])
+  return window
+}
+
 // Only for isolated tests that construct an older on-disk schema using DDL.
 export const removeV10Index = `
   DROP TABLE index_work;
