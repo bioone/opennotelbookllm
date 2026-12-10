@@ -32,6 +32,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::data_tables::routes())
         .merge(crate::research_candidates::routes())
         .merge(crate::portable_copy::routes())
+        .merge(crate::connected_apps::routes())
         .merge(crate::research_reports::routes())
         .merge(crate::slides::routes())
         .merge(crate::video::routes())

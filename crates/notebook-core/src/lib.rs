@@ -4,6 +4,7 @@ mod anchors;
 pub mod artifacts;
 mod ask;
 mod citation_resolve;
+mod connected_apps;
 mod context_plan;
 mod data_tables;
 pub mod egress;
@@ -311,8 +312,8 @@ impl AppState {
             .clone()
     }
 }
-pub fn run_mcp(data_dir: &Path) -> std::result::Result<(), Box<dyn std::error::Error>> {
-    mcp::run(data_dir)
+pub fn run_mcp(data_dir: &Path, connector: Option<&str>) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    mcp::run(data_dir, connector)
 }
 
 pub fn now() -> String {

@@ -43,6 +43,7 @@ import { SlideEditor } from './SlideEditor'
 import { StudySession } from './StudySession'
 import { ArtifactEditor } from './ArtifactEditor'
 import { PortableCopyDialog } from './PortableCopyDialog'
+import { ConnectorsDialog } from './ConnectorsDialog'
 import type { CellCitation, Citation, ContextPlan, EmbeddingMode, ImportSettings, InsightCitation, Job, JobNotification, Message, Note, NoteCitation, Notebook, Provider, Runtime, SavedCitation, SavedCitationResolution, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
 import { AnswerOutcomeNotice, committedAnswer } from './AnswerOutcomeNotice'
 import { ChatPreferences, sameChatSettings, TurnChatSettings } from './ChatPreferences'
@@ -72,6 +73,7 @@ type ModalState =
   | { type: 'podcast' }
   | { type: 'task-center'; jobId?: string; fromNotification?: boolean }
   | { type: 'job-notifications' }
+  | { type: 'connectors' }
   | { type: 'artifact'; artifactId?: string; notebookId?: string; revisionId?: string; notificationId?: string }
   | { type: 'portable-copy'; notebookId?: string }
   | { type: 'slides' }
@@ -775,6 +777,7 @@ export default function App() {
         <button className="sidebar-action" aria-label="播客提纲" title="播客提纲" onClick={() => setModal({ type: 'podcast' })} disabled={Boolean(fatal) || booting || !activeId}><Radio size={17} /><span>播客提纲</span></button>
         <button className="sidebar-action" aria-label="模型与设置" title="模型与设置" onClick={() => setModal({ type: 'provider' })} disabled={Boolean(fatal) || booting}><Settings2 size={17} /><span>模型与设置</span>{providers.length > 0 && <span className="tiny-status" />}</button>
         <button className="sidebar-action" aria-label="导入记录" title="导入记录" onClick={() => setModal({ type: 'import-history' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>导入记录</span>{importActivity.jobs.some(isPendingJob) && <span className="tiny-status" />}</button>
+        <button className="sidebar-action" aria-label="连接应用" title="连接应用与权限" onClick={() => setModal({ type: 'connectors' })} disabled={Boolean(fatal) || booting}><KeyRound size={17} /><span>连接应用</span></button>
         <button className="sidebar-action" aria-label="任务中心" title="任务中心" onClick={() => setModal({ type: 'task-center' })} disabled={Boolean(fatal) || booting}><RotateCw size={17} /><span>任务中心</span></button>
         <button className="sidebar-action" aria-label="任务通知" aria-describedby={notificationStatusId}
           onClick={showNotifications} disabled={Boolean(fatal) || booting}>
@@ -955,6 +958,9 @@ export default function App() {
     {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.error ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}<span>{toast.message}</span><button className="icon-button mini" aria-label="关闭提示" onClick={() => setToast(null)}><X size={14} /></button></div>}
     {modal?.type === 'job-notifications' && <Modal title="任务通知" onClose={closeModal} wide>
       <div className="modal-body"><JobNotifications feed={notifications} notebooks={notebooks} onOpen={openNotification} /></div>
+    </Modal>}
+    {modal?.type === 'connectors' && <Modal title="连接应用与权限" subtitle="给外部只读工具按笔记本授权，并查看每一次调用。" onClose={closeModal} wide>
+      <div className="modal-body"><ConnectorsDialog notebooks={notebooks} /></div>
     </Modal>}
     {modal?.type === 'task-center' && <Modal title="任务中心" subtitle="查看步骤回执、远程状态与断点恢复。"
       onClose={modal.fromNotification ? showNotifications : closeModal} wide>
