@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-10",
-  "current_ticket": "批次二完成（T20-B / T05-B / T09-C 已合并，v44–v45，bundle v20，全量门禁通过）",
-  "next_action": "批次二收尾完成：三票合并到 main 并跑完整门禁（cargo 385、integration 314、UI 23 场景 66 PASS，见 ../test-output/gate-20261210-batch2/summary.json）。下一步推进批次三：T11-E（G36 深入外部研究，v46 research_reports）、T15-E（G52 讲解型视频，v47 explainer_videos，依赖 T14-C 的 outline 已完成）、T21-A（G03 复制笔记本，按 agent-handoff/design/T21-A-portable-copy.md 落地首切片）。流程照旧：各自 worktree + junction，单票相关套件 + test:guards，合并后重建 dist、跑全量门禁并 regrade。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
+  "current_ticket": "批次三进行中：T11-E 与 T15-E 已合并（v46/v47，全量门禁通过）；T21-A 未开始",
+  "next_action": "按既定顺序完成批次三最后一张票 T21-A（G03 复制笔记本，无迁移，按 agent-handoff/design/T21-A-portable-copy.md 的首切片：可复制清单预览、往返后报告与旧解析可读、改动后的当前版不得冒充旧快照）。之后批次四 T22-B（G39，v48）；G38/T22-A 与 G60/T22-C 启动前需主事人确认只读注册取舍。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
   "program": {
     "name": "剩余 13 项功能补齐（2026-12-09 主事人批准）",
     "decisions": [
@@ -11,7 +11,7 @@
       "范围限定 Windows x64 + 本机 mock 模型：本轮不跑真实付费模型、不做 macOS/Linux 验收、不做人工盲评。",
       "因此本轮不新建 E 级回执、不改 agent-handoff/review/evaluation_plan.json 的 result，也不声称任何父任务已关闭；台账见 docs/validation.md 的「E 级回执台账」一节。"
     ],
-    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade 三轮：G15/G22（第一轮）、G41/G57（第二轮）、G16/G21/G59（第三轮，批次二）接通，结果 42 接通 / 4 部分 / 2 未实现。范围未变，沿用 scope_20261209。旧的 level 列保持不动以便对照。",
+    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade 四轮：G15/G22（第一轮）、G41/G57（第二轮）、G16/G21/G59（第三轮，批次二）、G36/G52（第四轮，批次三前两票），结果 44 接通 / 2 部分 / 2 未实现。范围未变，沿用 scope_20261209。旧的 level 列保持不动以便对照。",
     "queue_in_order": [
       {
         "ticket": "T11-D",
@@ -153,7 +153,21 @@
             "T15-E": "v47 explainer_videos",
             "T21-A": "无"
           },
-          "note": "T15-E 依赖 T14-C 的 outline 结构，故排在第三批；T21-A 按 agent-handoff/design/T21-A-portable-copy.md 落地首切片。"
+          "note": "T15-E 依赖 T14-C 的 outline 结构，故排在第三批；T21-A 按 agent-handoff/design/T21-A-portable-copy.md 落地首切片。",
+          "status": "merged",
+          "merged_at": "2026-12-10",
+          "commits": [
+            "4786ac1",
+            "1039273"
+          ],
+          "gate": "../test-output/gate-20261210-batch3/summary.json",
+          "remaining": "T21-A（G03 复制笔记本，无迁移）尚未开始；完成后本批收口。",
+          "integration_fixes": [
+            "store.rs 迁移链合成 v45→v46→v47，验收范围 2..=47",
+            "硬编码版本锚例统一到 47（12 个文件 + 门禁找出的 4 个源内/集成锚例）",
+            "回退夹具链同时删除 research_reports 与 explainer 两表",
+            "package.json 合并两边的测试接线（research-reports、ui-deep-research、ui-explainer-video）"
+          ]
         },
         {
           "batch": 4,
@@ -1141,6 +1155,42 @@
         "两种格式是 Markdown 与 HTML；DOCX/PDF 渲染适配层未做。",
         "生成清单是来源汇总，不含逐节证据清单；跨作品版本目录未实现。",
         "HTML 正文按文本转义，不渲染 Markdown。"
+      ]
+    },
+    {
+      "id": "T11-E",
+      "status": "verified",
+      "title": "G36 有界研究报告：两轮补证，证据、未解问题与停止原因",
+      "checks": [
+        "crates/notebook-core/src/research_reports.rs",
+        "apps/desktop/src/LibraryAsk.tsx",
+        "tests/research-reports.test.mjs",
+        "tests/ui-deep-research.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch3/summary.json",
+      "boundaries": [
+        "回放路径确定性；联网路径复用研究收件箱的检索端点与回退，真实公网未端到端跑。",
+        "库内证据每源取首个命中分片并截前 1200 字符；每轮只发一个缺口问题，最多两轮、1–3 次检索。",
+        "发现的网页只在报告里留档；要入库仍走研究收件箱审阅，不因报告自动发布。",
+        "模型回答若引用材料外编号或既无要点又无缺口，整份报告拒绝且不落库。"
+      ]
+    },
+    {
+      "id": "T15-E",
+      "status": "verified",
+      "title": "G52 讲解视频：语音旁白、场景证据、时长检查与可下载成片",
+      "checks": [
+        "crates/notebook-core/src/video.rs",
+        "apps/desktop/src/SlideEditor.tsx",
+        "tests/video.test.mjs",
+        "tests/ui-explainer-video.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch3/summary.json",
+      "boundaries": [
+        "可播放成片依赖本机已安装的 ffmpeg/ffprobe；不随包分发，缺失时显式降级并说明。",
+        "语音合成走默认连接与外发策略；测试用假端点，真实付费模型未测。",
+        "场景画面仍是文字背景，不是幻灯片逐页渲染；无参数动画与第二模板。",
+        "needs_review 页存在时拒绝生成/单场重建；先用逐页核对采纳最新值。"
       ]
     }
   ],
@@ -4262,6 +4312,33 @@
       "status": "passed",
       "assertion": "合并后十步全绿（含 build:web）：cargo 385/0；typecheck 0；guards 20/20；baseline 11/11；integration 314/314（50 文件）；migration 5/5；desktop 23/23；release 15 通过 3 跳过；UI 23 场景 66 条 PASS 0 FAIL。第一次 UI 失败的原因是合并后未重建 dist，重建后通过；本记录是重建后的结果。",
       "evidence": "../test-output/gate-20261210-batch2/summary.json"
+    },
+    {
+      "ticket": "T11-E",
+      "command": "cargo test --locked -p open-notebook-core --lib research_reports && node --test tests/research-reports.test.mjs && npm run test:guards && env -u ELECTRON_RUN_AS_NODE node tests/ui-deep-research.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1, 本机 ffmpeg/ffprobe",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "模块单测 6/6、research-reports 5/5、guards 20/20、ui-deep-research PASS；v46 research_reports 落库可重读；两轮补证与三种停止原因各有断言。",
+      "evidence": "../test-output/gate-20261210-batch3/summary.json"
+    },
+    {
+      "ticket": "T15-E",
+      "command": "cargo test --locked -p open-notebook-core --lib duration && node --test tests/video.test.mjs && npm run test:guards && npm run test:desktop && env -u ELECTRON_RUN_AS_NODE node tests/ui-explainer-video.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1, 本机 ffmpeg/ffprobe",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "video.test.mjs 14/14（含 T15-E 两条：审计+时长检查+媒体/字幕下载、needs_review 拒绝与采纳后重建）、guards 20/20、desktop 23/23、ui-explainer-video PASS；v47 两表仅新建。",
+      "evidence": "../test-output/gate-20261210-batch3/summary.json"
+    },
+    {
+      "ticket": "batch-3",
+      "command": "npm run build:web && cargo test --locked --workspace && npm run typecheck && npm run test:guards && npm run test:baseline && npm run test:integration && npm run test:migration && npm run test:desktop && npm run test:release && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1, 本机 ffmpeg/ffprobe",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "合并后十步全绿：cargo 392/0；typecheck 0；guards 20/20；baseline 11/11；integration 321/321（51 文件）；migration 5/5；desktop 23/23；release 15 通过 3 跳过；UI 25 脚本 68 PASS 0 FAIL。全量门禁找出 4 个票级未跑的版本锚例（job_notifications/source_tags/insight_lifecycle/source_identity 停在 45），作为集成修复统一到 47。",
+      "evidence": "../test-output/gate-20261210-batch3/summary.json"
     }
   ],
   "checkpoint": {
@@ -4271,8 +4348,8 @@
       "portable_bundle": 19,
       "scope_progress": {
         "total": 48,
-        "main_flow": 42,
-        "partial": 4,
+        "main_flow": 44,
+        "partial": 2,
         "unimplemented": 2,
         "changed": {
           "G15": "partial→connected（T11-D）",
@@ -4281,13 +4358,15 @@
           "G57": "partial→connected（T14-D：SlideEditor 大纲/逐页哈希/核对/采纳）",
           "G16": "partial→connected（T05-B：媒体回落说明）",
           "G21": "partial→connected（T20-B：来源指南 + ui-source-guide）",
-          "G59": "partial→connected（T09-C：两格式导出 + 生成清单）"
+          "G59": "partial→connected（T09-C：两格式导出 + 生成清单）",
+          "G36": "partial→connected（T11-E：两轮补证报告）",
+          "G52": "partial→connected（T15-E：语音旁白、时长检查与可下载成片）"
         }
       },
-      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。 第二轮：为 G41/G57 各落一张桌面入口小票（T09-D/T14-D），各配一个真实 Electron 场景；两张票都通过相关回归后合并到 main。G57 的重核对场景在会话内直接改库触发来源变化，证明「刷新核对→旧值→新值→显式采纳」的用户路径。 第三轮（批次二）：T20-B 的 G21、T05-B 的 G16、T09-C 的 G59 各自有桌面入口或导出证据，合并后全量门禁通过，三项接通。",
-      "follow_up": "剩余 4 项部分实现（G03 复制笔记本、G36 深入外部研究、G39 连接应用与权限、G52 讲解型视频）与 2 项未实现（G38 代码执行、G60 交互站点，需先过决策检查点）；批次三/四与最后阶段详见 program。",
+      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。 第二轮：为 G41/G57 各落一张桌面入口小票（T09-D/T14-D），各配一个真实 Electron 场景；两张票都通过相关回归后合并到 main。G57 的重核对场景在会话内直接改库触发来源变化，证明「刷新核对→旧值→新值→显式采纳」的用户路径。 第三轮（批次二）：T20-B 的 G21、T05-B 的 G16、T09-C 的 G59 各自有桌面入口或导出证据，合并后全量门禁通过，三项接通。 第四轮（批次三前两票）：T11-E 的 G36 与 T15-E 的 G52 各有桌面入口（深入外部研究对话框、讲解视频成片区）与断言，合并后十步门禁通过，两项接通。",
+      "follow_up": "剩余 2 项部分实现（G03 复制笔记本，下一步 T21-A；G39 连接应用与权限，批次四 T22-B）与 2 项未实现（G38 代码执行、G60 交互站点，需先过决策检查点）。",
       "next": "批次二：T20-B（G21 Source Guide v44）、T09-C（G59）与 T05-B（G16 v45）。",
-      "gate": "../test-output/gate-20261210-batch2/summary.json"
+      "gate": "../test-output/gate-20261210-batch3/summary.json"
     },
     "batch1_2026_12_10": {
       "verification": "../test-output/gate-20261210-batch1/summary.json",
@@ -4900,5 +4979,5 @@
       "next": "G15 网页 URL（P1）。"
     }
   },
-  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。批次一补充三条：①单票收尾也要跑 npm run test:guards（新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则合并时才红）；②所有硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号，别留给下一位；③本机 cargo 构建需要把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 MSVC lib.exe 在 %TEMP% 创建 lnk*.tmp 失败（LNK1104），属本机环境问题，不进入仓库。 批次二补充：①合并后必须 npm run build:web 再跑 UI，否则第一轮 UI 会因旧 dist 失败；②worktree 的 node_modules 用 cmd mklink /J 建 junction（MSYS 的 ln -s 在 Windows 会物化成目录副本，且 Electron 从主仓库树以外的路径启动会静默退出）。"
+  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。批次一补充三条：①单票收尾也要跑 npm run test:guards（新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则合并时才红）；②所有硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号，别留给下一位；③本机 cargo 构建需要把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 MSVC lib.exe 在 %TEMP% 创建 lnk*.tmp 失败（LNK1104），属本机环境问题，不进入仓库。 批次二补充：①合并后必须 npm run build:web 再跑 UI，否则第一轮 UI 会因旧 dist 失败；②worktree 的 node_modules 用 cmd mklink /J 建 junction（MSYS 的 ln -s 在 Windows 会物化成目录副本，且 Electron 从主仓库树以外的路径启动会静默退出）。 批次三补充：版本锚例清扫必须包含 crates/notebook-core/src/*.rs 里的源内单测（job_notifications、source_tags）与全部集成测试文件；票级收尾若只跑过滤后的 --lib 会漏，全量 workspace 门禁是最后一道网。"
 }
