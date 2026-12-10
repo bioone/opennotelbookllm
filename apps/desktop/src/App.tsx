@@ -1465,6 +1465,7 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
   const [currentPdfPage, setCurrentPdfPage] = useState<number>()
   const [cells, setCells] = useState<SheetCell[]>([])
   const [chatOpened, setChatOpened] = useState(false)
+  const [guideAsk, setGuideAsk] = useState<{ text: string; nonce: number } | null>(null)
   // G21: the guide is fetched when its view opens, and generated on request.
   type SourceGuideView = { scope: { kind: string; chars: number; chunks: number; pages: number | null; cells: number }; guide: { overview: string; questions: { question: string; evidence_excerpt: string }[]; model: string | null; created_at: string; stale: boolean } | null }
   const [guide, setGuide] = useState<SourceGuideView | null>(null)
@@ -1656,7 +1657,7 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
       <button aria-pressed={view === 'insights'} className={view === 'insights' ? 'active' : ''} onClick={() => setView('insights')}>洞见</button>
       {notebookId && <button aria-pressed={view === 'chat'} className={view === 'chat' ? 'active' : ''} onClick={() => { setChatOpened(true); setView('chat') }}>资料对话</button>}
     </div></div>
-    {chatOpened && notebookId && <div className="reader-content" hidden={view !== 'chat'}><SourceChat key={`${notebookId}:${sourceId}`} notebookId={notebookId} sourceId={sourceId} providers={providers} onNoteSaved={onInsightNoteSaved}
+    {chatOpened && notebookId && <div className="reader-content" hidden={view !== 'chat'}><SourceChat key={`${notebookId}:${sourceId}`} notebookId={notebookId} sourceId={sourceId} providers={providers} initialQuestion={guideAsk ?? undefined} onNoteSaved={onInsightNoteSaved}
       chapter={currentEpubChapter && detail.source.version_id
         ? { chapter: { ordinal: currentEpubChapter.ordinal, title: currentEpubChapter.title, start_char: currentEpubChapter.start_char, end_char: currentEpubChapter.end_char }, versionId: detail.source.version_id }
         : undefined}
@@ -1686,7 +1687,7 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
           {guide.guide ? <>
             {guide.guide.stale && <p className="form-hint" data-testid="guide-stale">这份指南是按旧解析生成的，资料已重新解析；重新生成可依据当前正文。</p>}
             <section className="guide-overview" aria-label="概览"><h3>概览</h3><p>{guide.guide.overview}</p></section>
-            <section className="guide-questions" aria-label="建议追问"><h3>3 个有据问题</h3><ol>{guide.guide.questions.map((item, index) => <li key={index} data-testid="guide-question"><p>{item.question}</p><blockquote>{item.evidence_excerpt}</blockquote>{notebookId && <button className="text-button small-text" onClick={() => { setChatOpened(true); setView('chat') }}>去资料对话追问</button>}</li>)}</ol></section>
+            <section className="guide-questions" aria-label="建议追问"><h3>3 个有据问题</h3><ol>{guide.guide.questions.map((item, index) => <li key={index} data-testid="guide-question"><p>{item.question}</p><blockquote>{item.evidence_excerpt}</blockquote>{notebookId && <button className="text-button small-text" onClick={() => { setChatOpened(true); setView('chat'); setGuideAsk({ text: item.question, nonce: Date.now() }) }}>去资料对话追问</button>}</li>)}</ol></section>
             <div className="artifact-actions"><button className="button secondary" disabled={guideBusy} onClick={() => void generateGuide()}>重新生成</button></div>
           </> : <div className="pane-empty"><h3>还没有来源指南</h3><p>生成一份概览和 3 个有据问题，先决定是否细读。</p><button className="button primary" disabled={guideBusy} onClick={() => void generateGuide()}>{guideBusy ? '生成中…' : '生成来源指南'}</button></div>}
         </>}

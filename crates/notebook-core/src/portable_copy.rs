@@ -120,6 +120,7 @@ pub(crate) fn manifest_from_bundle(db: &Connection, assets: &FsPath, bundle: &Va
         ("index", "向量索引可由资料重建"),
         ("jobs", "任务历史属于本工作区"),
         ("other_notebooks", "共享同一资料的其他笔记本成员关系不导出"),
+        ("connectors", "连接应用的授权与审计属于本工作区，密钥从不导出"),
         ("receipts", "复制收据不落库；导入回执只在本轮响应里"),
     ]
     .iter()

@@ -65,7 +65,6 @@ pub(crate) fn migrate(db: &Connection) -> Result<()> {
 /// What one MCP session may read: the notebooks its connector was granted.
 #[derive(Debug)]
 pub(crate) struct Grant {
-    pub id: String,
     pub notebooks: Vec<String>,
 }
 
@@ -144,15 +143,15 @@ pub(crate) fn view(db: &Connection, connector_id: &str) -> Result<Value> {
 /// deleted connector take effect immediately. The error strings are what the
 /// MCP client sees, so they say what to do next.
 pub(crate) fn grant(db: &Connection, connector_id: &str, token: &str) -> std::result::Result<Grant, String> {
-    let row: Option<(String, String, String, Option<String>)> = db
+    let row: Option<(String, String, Option<String>)> = db
         .query_row(
-            "SELECT id, token_hash, scope_json, revoked_at FROM connected_apps WHERE id=?1",
+            "SELECT token_hash, scope_json, revoked_at FROM connected_apps WHERE id=?1",
             [connector_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .optional()
         .map_err(|e| format!("读取连接应用失败：{e}"))?;
-    let Some((id, hash, scope, revoked_at)) = row else {
+    let Some((hash, scope, revoked_at)) = row else {
         return Err("连接器未注册或已删除；请先在桌面的连接应用里登记并取得令牌".to_owned());
     };
     if revoked_at.is_some() {
@@ -162,7 +161,7 @@ pub(crate) fn grant(db: &Connection, connector_id: &str, token: &str) -> std::re
         return Err("连接令牌无效".to_owned());
     }
     let notebooks: Vec<String> = serde_json::from_str(&scope).unwrap_or_default();
-    Ok(Grant { id, notebooks })
+    Ok(Grant { notebooks })
 }
 
 /// What the audit stores per call: a digest of the exact arguments plus a

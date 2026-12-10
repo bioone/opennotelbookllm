@@ -44,7 +44,7 @@ test('T21-A: a manifest previews exactly what the copy carries and what it leave
     assert.ok(kinds.includes('source') && kinds.includes('artifact_revision'), kinds)
     assert.ok(manifest.items.every(item => /^[0-9a-f]{64}$/.test(item.sha256)), 'every item carries its own hash')
     const omitted = manifest.omitted.map(item => item.kind)
-    for (const kind of ['original_bytes', 'providers', 'settings', 'index', 'jobs', 'other_notebooks']) {
+    for (const kind of ['original_bytes', 'providers', 'settings', 'index', 'jobs', 'other_notebooks', 'connectors']) {
       assert.ok(omitted.includes(kind), `omitted is missing ${kind}: ${omitted}`)
     }
     assert.deepEqual(manifest.blobs_missing, [], 'text sources have no managed bytes to miss')

@@ -11,17 +11,24 @@ type Props = {
   sourceId: string
   chapter?: { chapter: EpubChapter; versionId: string }
   providers: Provider[]
+  /// G21 polish: a question handed over from the source guide's suggestions.
+  /// The nonce makes every click a new handoff, so re-clicking the same
+  /// suggestion fills the field again after it was cleared.
+  initialQuestion?: { text: string; nonce: number }
   renderAnswer: (turn: SourceChatTurn, open: (citation: SourceChatCitation) => void) => ReactNode
   openOriginal: (citation: SourceChatCitation, detail: SourceDetail, offset: number) => void
   onNoteSaved: (note: Note) => void
 }
 
-export function SourceChat({ notebookId, sourceId, chapter, providers, renderAnswer, openOriginal, onNoteSaved }: Props) {
+export function SourceChat({ notebookId, sourceId, chapter, providers, initialQuestion, renderAnswer, openOriginal, onNoteSaved }: Props) {
   const url = `/api/notebooks/${notebookId}/sources/${sourceId}/chat/sessions`
   const [sessions, setSessions] = useState<SourceChatSession[] | null>(null)
   const [selected, setSelected] = useState('')
   const [history, setHistory] = useState<{ id: string; turns: SourceChatTurn[] } | null>(null)
   const [question, setQuestion] = useState('')
+  useEffect(() => {
+    if (initialQuestion) setQuestion(initialQuestion.text)
+  }, [initialQuestion])
   const live = useLiveTurn(chapter ? JSON.stringify([url, chapter.versionId, chapter.chapter.ordinal]) : url)
   const pending = live.turn
   const [busy, setBusy] = useState(false)

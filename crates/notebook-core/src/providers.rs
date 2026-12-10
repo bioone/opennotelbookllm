@@ -862,13 +862,6 @@ impl MediaKind {
             Self::Description => "description",
         }
     }
-    pub(crate) fn parse(value: &str) -> Option<Self> {
-        match value {
-            "caption" => Some(Self::Caption),
-            "description" => Some(Self::Description),
-            _ => None,
-        }
-    }
 }
 
 /// The caption track this video offers, chosen the same way for every caller.

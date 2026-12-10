@@ -77,9 +77,19 @@ try {
   assert.equal(provider.calls.filter(call => call.path.endsWith('/chat/completions')).length, 1)
   assert.ok((await dialog.locator('.guide-overview').innerText()).includes('记录潮位读数与校准要求'))
   assert.equal(await dialog.getByTestId('guide-stale').count(), 0)
+
+  // G21 polish: a suggestion hands its question over to the source chat filled in.
+  await items.nth(0).getByRole('button', { name: '去资料对话追问', exact: true }).click()
+  const ask = dialog.getByLabel('向这份资料提问')
+  await ask.waitFor()
+  assert.equal(await ask.inputValue(), questions[0].question)
+  // Handing over another suggestion fills the same field again.
+  await dialog.getByRole('button', { name: '来源指南', exact: true }).click()
+  await items.nth(2).getByRole('button', { name: '去资料对话追问', exact: true }).click()
+  assert.equal(await ask.inputValue(), questions[2].question)
 } finally {
   if (app) await app.close()
   await provider.close()
   await rm(area, { recursive: true, force: true })
 }
-console.log('PASS source guide: scope, overview and three grounded questions')
+console.log('PASS source guide: scope, overview, three grounded questions and a prefilled follow-up')
