@@ -49,7 +49,7 @@ pub(crate) mod shorts;
 pub(crate) mod cinematic;
 mod quantities;
 
-use crate::{ApiError, AppState, Result, id, now};
+use crate::{ApiError, AppState, Result, id, now, providers};
 use axum::{Json, Router, extract::{Path, State}, routing::{get, post}};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use notebook_audio_preprocess::{AudioError, PreprocessOptions, preprocess};
@@ -64,6 +64,8 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/slides/{id}/video", post(create_video))
         .route("/api/videos/{id}", get(video_detail))
         .route("/api/videos/{id}/package", get(video_package))
+        .route("/api/videos/{id}/media", get(video_media))
+        .route("/api/videos/{id}/subtitles", get(video_subtitles))
         .route("/api/videos/{id}/scenes/{position}", axum::routing::patch(replace_scene))
         .merge(shorts::routes())
         .merge(cinematic::routes())
@@ -90,6 +92,36 @@ pub(crate) fn migrate(tx: &rusqlite::Connection) -> Result<()> {
             PRIMARY KEY(render_id, position)
          );
          UPDATE schema_meta SET version=23;",
+    )?;
+    Ok(())
+}
+
+/// v46 → v47. The explainer audit for a render: which reviewed outline page
+/// each scene was written for (with that page's hash and the numbers and
+/// evidence it rests on), and the duration check the encoder's own decoder
+/// reported for the finished film. Two new tables only; an existing render
+/// simply has no audit rows and reports no check.
+pub(crate) fn migrate_explainer(tx: &rusqlite::Connection) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS explainer_scenes(
+            render_id TEXT NOT NULL REFERENCES video_renders(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            page_id TEXT NOT NULL,
+            page_hash TEXT,
+            review_state TEXT NOT NULL,
+            evidence_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(render_id, position)
+         );
+         CREATE TABLE IF NOT EXISTS explainer_videos(
+            render_id TEXT PRIMARY KEY REFERENCES video_renders(id) ON DELETE CASCADE,
+            deck_id TEXT NOT NULL REFERENCES slide_decks(id) ON DELETE CASCADE,
+            duration_check_json TEXT,
+            vtt_sha256 TEXT,
+            srt_sha256 TEXT,
+            updated_at TEXT NOT NULL
+         );
+         UPDATE schema_meta SET version=47;",
     )?;
     Ok(())
 }
@@ -167,6 +199,10 @@ struct SceneInput {
 #[derive(Deserialize)]
 struct CreateBody {
     scenes: Vec<SceneInput>,
+    /// Speak each scene's narration with the configured speech provider before
+    /// rendering. Off by default: nothing is sent anywhere unless asked.
+    #[serde(default)]
+    speak: bool,
 }
 
 /// What a scene should do with its narration audio when it is republished.
@@ -243,6 +279,49 @@ struct SceneDraft {
     subtitle: String,
     slide_text: String,
     narration_input: NarrationInput,
+    /// The outline page this scene was written for: which reviewed page, its
+    /// content hash at build time, and the numbers/evidence the page rests on.
+    /// The video itself is unchanged by this; it is what makes a scene's claim
+    /// auditable afterwards.
+    audit: SceneAudit,
+}
+
+struct SceneAudit {
+    page_id: String,
+    page_hash: Option<String>,
+    review: String,
+    evidence: Value,
+}
+
+impl SceneAudit {
+    /// The audit a page contributes, or an empty one for a scene whose page
+    /// cannot be found (which must never be reported as a reviewed basis).
+    fn from_page(page: Option<&Value>) -> Self {
+        let Some(page) = page else {
+            return Self { page_id: String::new(), page_hash: None, review: "unknown".to_owned(), evidence: json!({"numbers": [], "evidence": []}) };
+        };
+        let outline = &page["outline"];
+        let numbers = outline["numbers"].as_array().cloned().unwrap_or_default();
+        let evidence = outline["evidence"].as_array().cloned().unwrap_or_default();
+        Self {
+            page_id: page["id"].as_str().unwrap_or_default().to_owned(),
+            page_hash: page["content_hash"].as_str().map(str::to_owned),
+            review: page["review_state"].as_str().unwrap_or("ready").to_owned(),
+            evidence: json!({ "numbers": numbers, "evidence": evidence }),
+        }
+    }
+}
+
+/// The pages whose numbers changed since the render was approved. A video is
+/// an outline read aloud, so a page that says one thing while the table says
+/// another cannot be recorded as reviewed: the build is refused until the page
+/// is checked, exactly like the deck itself refuses to pretend.
+fn pending_pages(pages: &[Value]) -> Vec<i64> {
+    pages
+        .iter()
+        .filter(|page| page["review_state"].as_str() == Some("needs_review"))
+        .map(|page| page["position"].as_i64().unwrap_or_default())
+        .collect()
 }
 
 /// A draft plus the measured narration it resolved to and its place on the
@@ -1582,6 +1661,16 @@ fn load_video(state: &AppState, db: &rusqlite::Connection, render_id: &str, rebu
     let mut measured = 0i64;
     let mut estimated = 0i64;
     let mut scenes = Vec::new();
+    let audits = {
+        let mut stmt = db.prepare("SELECT position, page_id, page_hash, review_state, evidence_json FROM explainer_scenes WHERE render_id=?1")?;
+        stmt.query_map([render_id], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<String>>(2)?, row.get::<_, String>(3)?, row.get::<_, String>(4)?))
+        })?.collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    let duration_check = db
+        .query_row("SELECT duration_check_json FROM explainer_videos WHERE render_id=?1", [render_id], |row| row.get::<_, String>(0))
+        .optional()?
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
     for row in rows_for(db, render_id)? {
         let narration = stored_narration(&directory, row.position);
         let duration_ms = narration.duration_ms();
@@ -1610,6 +1699,10 @@ fn load_video(state: &AppState, db: &rusqlite::Connection, render_id: &str, rebu
         if let Some(ext) = narration.ext {
             scene["narration_audio_ext"] = json!(ext);
         }
+        if let Some((_, page_id, page_hash, review, evidence)) = audits.iter().find(|(position, ..)| *position == row.position) {
+            scene["page"] = json!({ "id": page_id, "content_hash": page_hash, "review_state": review });
+            scene["evidence"] = serde_json::from_str::<Value>(evidence).unwrap_or_else(|_| json!({"numbers": [], "evidence": []}));
+        }
         scenes.push(scene);
     }
     Ok(json!({
@@ -1623,6 +1716,8 @@ fn load_video(state: &AppState, db: &rusqlite::Connection, render_id: &str, rebu
         // The external encoder's own state, so the UI can explain the absence
         // of a video instead of leaving the person guessing.
         "encoder": encoder_view(&directory),
+        // The decoder's duration verdict, in the encoder's own numbers.
+        "duration_check": duration_check.unwrap_or(Value::Null),
         "scenes": scenes,
     }))
 }
@@ -1639,11 +1734,18 @@ fn timeline_source(measured: i64, estimated: i64) -> &'static str {
     }
 }
 
-fn drafts_from_deck(db: &rusqlite::Connection, deck_id: &str, inputs: &[SceneInput]) -> Result<Vec<SceneDraft>> {
+fn drafts_from_deck(db: &rusqlite::Connection, deck_id: &str, inputs: &[SceneInput], synthesized: &[Option<String>]) -> Result<Vec<SceneDraft>> {
     let deck = crate::slides::load_deck(db, deck_id)?;
     let pages = deck["pages"].as_array().cloned().unwrap_or_default();
     if pages.len() < 2 || inputs.len() != pages.len() {
         return Err(ApiError::validation("需要为每一页已审核幻灯片提供一段旁白和字幕"));
+    }
+    let pending = pending_pages(&pages);
+    if !pending.is_empty() {
+        return Err(ApiError::validation(format!(
+            "第 {} 页的来源数值已变，先对这些页完成核对，才能生成讲解视频",
+            pending.iter().map(i64::to_string).collect::<Vec<_>>().join("、")
+        )));
     }
     inputs.iter().zip(pages).enumerate().map(|(index, (input, page))| {
         check_line(&input.narration, &input.subtitle)?;
@@ -1652,10 +1754,12 @@ fn drafts_from_deck(db: &rusqlite::Connection, deck_id: &str, inputs: &[SceneInp
             narration: input.narration.trim().to_owned(),
             subtitle: input.subtitle.trim().to_owned(),
             slide_text: slide_text(&page),
-            narration_input: match requested_narration(input) {
-                Some(key) => NarrationInput::Staged(key.to_owned()),
-                None => NarrationInput::Drop,
+            narration_input: match (requested_narration(input), synthesized.get(index).and_then(|key| key.as_deref())) {
+                (Some(key), _) => NarrationInput::Staged(key.to_owned()),
+                (None, Some(key)) => NarrationInput::Staged(key.to_owned()),
+                (None, None) => NarrationInput::Drop,
             },
+            audit: SceneAudit::from_page(Some(&page)),
         })
     }).collect()
 }
@@ -1697,6 +1801,13 @@ fn publish(state: &AppState, db: &rusqlite::Connection, render_id: &str, deck_id
     )?;
     for scene in &planned {
         store_narration(&directory, scene)?;
+        // The scene's basis is recorded on every publish, whether or not the
+        // segment bytes changed: the audit follows the page, not the pixels.
+        db.execute(
+            "INSERT INTO explainer_scenes(render_id, position, page_id, page_hash, review_state, evidence_json, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7)
+             ON CONFLICT(render_id, position) DO UPDATE SET page_id=excluded.page_id, page_hash=excluded.page_hash, review_state=excluded.review_state, evidence_json=excluded.evidence_json, updated_at=excluded.updated_at",
+            params![render_id, scene.draft.position, scene.draft.audit.page_id, scene.draft.audit.page_hash, scene.draft.audit.review, scene.draft.audit.evidence.to_string(), now()],
+        )?;
         let bytes = segment_bytes(scene);
         let sha = digest(&bytes);
         let prior = previous.iter().find(|(position, _)| *position == scene.draft.position);
@@ -1729,22 +1840,95 @@ fn publish(state: &AppState, db: &rusqlite::Connection, render_id: &str, deck_id
     let recorded = std::fs::read_to_string(directory.join("encode.json")).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
     let encoded = encode_video(&directory, &planned, recorded.as_ref());
     write_file(&directory.join("encode.json"), &serde_json::to_vec(&encoder_record(&directory, &encoded))?)?;
+    let planned_ms = planned.last().map(|scene| scene.end_ms).unwrap_or(0);
+    db.execute(
+        "INSERT INTO explainer_videos(render_id, deck_id, duration_check_json, vtt_sha256, srt_sha256, updated_at) VALUES(?1,?2,?3,?4,?5,?6)
+         ON CONFLICT(render_id) DO UPDATE SET duration_check_json=excluded.duration_check_json, vtt_sha256=excluded.vtt_sha256, srt_sha256=excluded.srt_sha256, updated_at=excluded.updated_at",
+        params![
+            render_id,
+            deck_id,
+            duration_check(&encoded, planned_ms).to_string(),
+            digest(decoded.vtt.as_bytes()),
+            digest(srt(&decoded.cues).as_bytes()),
+            now()
+        ],
+    )?;
     db.execute("UPDATE video_renders SET final_sha256=?2, updated_at=?3 WHERE id=?1", params![render_id, final_sha, now()])?;
     load_video(state, db, render_id, &rebuilt)
 }
 
+/// The duration check in one place: the decoder's own measurement against the
+/// measured sum of the scenes, or the honest reason there is none. `ok` is
+/// only `true` when an independent decoder confirmed the film's length; a
+/// missing decoder or encoder leaves the question open, never answered yes.
+fn duration_check(encoded: &EncoderState, planned_ms: u32) -> Value {
+    match encoded {
+        EncoderState::Produced(encoded) => match &encoded.verification {
+            Some(verification) => json!({
+                "ok": true,
+                "planned_ms": verification.expected_ms,
+                "decoded_ms": verification.probe.duration_ms,
+                "tolerance_ms": verification.tolerance_ms,
+                "checked_by": "ffprobe",
+            }),
+            None => json!({ "ok": null, "planned_ms": planned_ms, "reason": "decoder_missing" }),
+        },
+        EncoderState::Degraded { reason, detail } => json!({
+            "ok": null,
+            "planned_ms": planned_ms,
+            "reason": reason,
+            "detail": detail,
+        }),
+    }
+}
+
 async fn create_video(State(state): State<AppState>, Path(deck_id): Path<String>, Json(body): Json<CreateBody>) -> Result<Json<Value>> {
+    // Narration that was asked to be spoken is synthesized before the write
+    // lock, like every other encoder input.
+    let mut synthesized: Vec<Option<String>> = vec![None; body.scenes.len()];
+    if body.speak {
+        let provider = providers::snapshot(&state, None).await?;
+        providers::check_speech_provider(&provider)?;
+        let directory = narration_staging_dir(&state);
+        std::fs::create_dir_all(&directory).map_err(|_| ApiError::internal("无法创建旁白暂存目录"))?;
+        for (index, scene) in body.scenes.iter().enumerate() {
+            check_line(&scene.narration, &scene.subtitle)?;
+            if requested_narration(scene).is_some() {
+                continue;
+            }
+            let bytes = providers::synthesize_speech(&state, &provider, scene.narration.trim(), "alloy").await?;
+            let ext = if bytes.starts_with(b"RIFF") {
+                "wav"
+            } else if bytes.starts_with(b"ID3") || bytes.first() == Some(&0xFF) {
+                "mp3"
+            } else {
+                return Err(ApiError::provider("语音合成返回了无法识别的音频格式"));
+            };
+            let key = format!("{}.{ext}", id());
+            std::fs::write(directory.join(&key), &bytes).map_err(|_| ApiError::internal("无法保存合成旁白"))?;
+            synthesized[index] = Some(key);
+        }
+    }
+    let keys = synthesized.clone();
     let files = state.clone();
     let detail = state.db(move |db| {
         let tx = db.transaction()?;
         let notebook_id: String = tx.query_row("SELECT notebook_id FROM slide_decks WHERE id=?1", [&deck_id], |row| row.get(0))
             .optional()?.ok_or_else(|| ApiError::missing("幻灯片"))?;
-        let scenes = drafts_from_deck(&tx, &deck_id, &body.scenes)?;
+        let scenes = drafts_from_deck(&tx, &deck_id, &body.scenes, &keys)?;
         let render_id = id();
         let detail = publish(&files, &tx, &render_id, &deck_id, &notebook_id, scenes, &[])?;
         tx.commit()?;
         Ok(detail)
     }).await?;
+    if body.speak {
+        // The staged copies have been taken into each scene; the staging file
+        // itself is no longer needed.
+        let directory = narration_staging_dir(&state);
+        for key in synthesized.iter().flatten() {
+            let _ = std::fs::remove_file(directory.join(key));
+        }
+    }
     Ok(Json(detail))
 }
 
@@ -1764,6 +1948,14 @@ async fn replace_scene(
             return Err(ApiError::missing("视频场景"));
         }
         let previous = existing.iter().map(|row| (row.position, row.segment_sha256.clone())).collect::<Vec<_>>();
+        let deck = crate::slides::load_deck(&tx, &deck_id)?;
+        let pages = deck["pages"].as_array().cloned().unwrap_or_default();
+        let target = pages.iter().find(|page| page["position"].as_i64() == Some(position));
+        if target.is_some_and(|page| page["review_state"].as_str() == Some("needs_review")) {
+            return Err(ApiError::validation(format!(
+                "第 {position} 页的来源数值已变，先完成核对，才能只重建这一场"
+            )));
+        }
         let narration = body.narration.trim().to_owned();
         let subtitle = body.subtitle.trim().to_owned();
         let drafts = existing.into_iter().map(|row| {
@@ -1783,6 +1975,7 @@ async fn replace_scene(
                 subtitle: if narrating { subtitle.clone() } else { row.subtitle },
                 slide_text: row.slide_text,
                 narration_input,
+                audit: SceneAudit::from_page(pages.iter().find(|page| page["position"].as_i64() == Some(row.position))),
             }
         }).collect::<Vec<_>>();
         let notebook_id: String = tx.query_row("SELECT notebook_id FROM video_renders WHERE id=?1", [&render_id], |row| row.get(0))?;
@@ -1846,6 +2039,55 @@ async fn video_package(State(state): State<AppState>, Path(id): Path<String>) ->
         "vtt": decoded.vtt,
         "timeline": timeline,
     })))
+}
+
+/// The finished film as bytes the desktop can verify and play, or a typed
+/// absence when an encoder never produced one. The digest travels with the
+/// bytes so the renderer checks the same file it was told about.
+async fn video_media(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
+    let title = deck_title(&state, &id).await?;
+    let directory = video_dir(&state, &id);
+    let encoder = encoder_view(&directory);
+    if encoder["playable"] != true {
+        return Err(ApiError::missing("可播放的讲解视频"));
+    }
+    let bytes = std::fs::read(directory.join("final.mp4")).map_err(|_| ApiError::missing("可播放的讲解视频"))?;
+    Ok(Json(json!({
+        "filename": format!("{title}.mp4"),
+        "video_base64": BASE64.encode(&bytes),
+        "sha256": digest(&bytes),
+        "playable": true,
+    })))
+}
+
+/// The subtitle sidecars of the current render, as text plus the digest of the
+/// WebVTT the container's own captions were checked against.
+async fn video_subtitles(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
+    let title = deck_title(&state, &id).await?;
+    let directory = video_dir(&state, &id);
+    let vtt = std::fs::read_to_string(directory.join("final.vtt")).map_err(|_| ApiError::missing("视频字幕"))?;
+    let srt = std::fs::read_to_string(directory.join("final.srt")).map_err(|_| ApiError::missing("视频字幕"))?;
+    Ok(Json(json!({
+        "filename": format!("{title}.vtt"),
+        "vtt": vtt,
+        "srt": srt,
+        "sha256": digest(vtt.as_bytes()),
+    })))
+}
+
+async fn deck_title(state: &AppState, render_id: &str) -> Result<String> {
+    let render_id = render_id.to_owned();
+    state
+        .db(move |db| {
+            db.query_row(
+                "SELECT d.title FROM video_renders r JOIN slide_decks d ON d.id=r.deck_id WHERE r.id=?1",
+                [&render_id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .ok_or_else(|| ApiError::missing("视频"))
+        })
+        .await
 }
 
 /// Every name this module can put into the workspace, in the shape
@@ -1963,6 +2205,7 @@ mod tests {
                 subtitle: subtitle.to_owned(),
                 slide_text: "chart=42".to_owned(),
                 narration_input: NarrationInput::Keep,
+                audit: SceneAudit::from_page(None),
             },
             start_ms: 0,
             end_ms,
@@ -2386,6 +2629,7 @@ mod tests {
                 subtitle: "第一场字幕".to_owned(),
                 slide_text: "chart=42".to_owned(),
                 narration_input: NarrationInput::Staged(key),
+                audit: SceneAudit::from_page(None),
             },
             SceneDraft {
                 position: 2,
@@ -2393,6 +2637,7 @@ mod tests {
                 subtitle: "第二场字幕".to_owned(),
                 slide_text: "note".to_owned(),
                 narration_input: NarrationInput::Keep,
+                audit: SceneAudit::from_page(None),
             },
         ];
         publish(&state, &conn, &render, &deck, &notebook_id, drafts, &[]).unwrap();
@@ -2420,6 +2665,54 @@ mod tests {
                 .any(|name| name.ends_with("storyboard.pkg") || name.ends_with("scene-1.pkg")),
             "{written:?}"
         );
+    }
+
+    #[test]
+    fn a_duration_check_is_yes_only_when_a_decoder_confirmed_the_film() {
+        let produced = EncoderState::Produced(Encoded {
+            picture: "h264",
+            tool: "ffmpeg".to_owned(),
+            strategy: Strategy::FullReencode,
+            fallback: None,
+            clips: Vec::new(),
+            verification: Some(Verification {
+                probe: Probe {
+                    container: "mov,mp4".to_owned(),
+                    duration_ms: 7_250,
+                    video_streams: 1,
+                    audio_streams: 1,
+                    subtitle_streams: 1,
+                    codecs: vec!["h264".to_owned(), "aac".to_owned()],
+                },
+                decoded_frames: 217,
+                expected_ms: 7_267,
+                tolerance_ms: 140,
+            }),
+        });
+        let checked = duration_check(&produced, 7_267);
+        assert_eq!(checked["ok"], true);
+        assert_eq!(checked["planned_ms"], 7_267);
+        assert_eq!(checked["decoded_ms"], 7_250);
+        assert_eq!(checked["checked_by"], "ffprobe");
+
+        // A film nobody decoded is not reported as checked, however plausible
+        // its length looks.
+        let unverified = EncoderState::Produced(Encoded {
+            picture: "h264",
+            tool: "ffmpeg".to_owned(),
+            strategy: Strategy::FullReencode,
+            fallback: None,
+            clips: Vec::new(),
+            verification: None,
+        });
+        let open = duration_check(&unverified, 7_267);
+        assert_eq!(open["ok"], Value::Null);
+        assert_eq!(open["reason"], "decoder_missing");
+
+        let degraded = EncoderState::Degraded { reason: "encoder_missing", detail: None };
+        let missing = duration_check(&degraded, 7_267);
+        assert_eq!(missing["ok"], Value::Null);
+        assert_eq!(missing["reason"], "encoder_missing");
     }
 }
 

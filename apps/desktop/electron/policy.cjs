@@ -143,6 +143,8 @@ const rules = [
   ['POST', `^/api/slides/${ID}/video$`],
   ['GET', `^/api/videos/${ID}$`],
   ['GET', `^/api/videos/${ID}/package$`],
+  ['GET', `^/api/videos/${ID}/media$`],
+  ['GET', `^/api/videos/${ID}/subtitles$`],
   ['PATCH', `^/api/videos/${ID}/scenes/${ID}$`],
   ['POST', `^/api/notebooks/${ID}/learning-decks$`],
   ['GET', `^/api/learning-decks/${ID}$`],

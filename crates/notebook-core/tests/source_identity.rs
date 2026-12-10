@@ -126,7 +126,7 @@ fn v10_pdf_rows_keep_their_ids_and_adopt_a_verified_identity() {
     assert_eq!(
         db.query_row("SELECT version FROM schema_meta", [], |r| r.get::<_, i64>(0))
             .unwrap(),
-        45
+         47
     );
     // The migration alone must not invent an identity.
     assert_eq!(identity(&db, "11111111-1111-4111-8111-111111111111"), "legacy-hash");

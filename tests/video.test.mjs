@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { binary, root, startCore } from './fixtures.mjs'
 import { wav } from './audio-fixtures.mjs'
@@ -849,4 +850,92 @@ test('T15-C/S2: the whole-film fallback is a real video, not just a report of on
     if (previous === undefined) delete process.env.ON_VIDEO_STRATEGY
     else process.env.ON_VIDEO_STRATEGY = previous
   }
+})
+
+// T15-E: the explainer audit. Every scene says which reviewed outline page it
+// was written for and what that page's numbers rest on; the finished film is
+// checked against the narrations by the decoder that already verified it; and
+// a page whose table moved refuses the build until somebody checks it.
+test('T15-E: scenes record their reviewed basis and the decoder confirms the duration', { timeout: 60_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const deck = await reviewedDeck(request, app.dataDir)
+    const video = await request('POST', `/api/slides/${deck.id}/video`, {
+      scenes: [
+        { narration: '第一场说明浓度是 42。', subtitle: '浓度 42 mM', narration_audio: await stageNarration(app.dataDir, wav(27_200)) },
+        { narration: '第二场只保留备注。', subtitle: '备注页不随单位改变', narration_audio: await stageNarration(app.dataDir, wav(38_400)) },
+      ],
+    })
+
+    // The audit points at the reviewed page, its hash, and the numbers and
+    // evidence the page itself rests on.
+    assert.equal(video.scenes[0].page.review_state, 'ready')
+    assert.equal(video.scenes[0].page.id, deck.pages[0].id)
+    assert.equal(video.scenes[0].page.content_hash, deck.pages[0].content_hash)
+    assert.deepEqual(video.scenes[0].evidence.numbers, [{ label: '数值', value: '42', unit: 'mM', source_cell: '测量!B1' }])
+    assert.equal(video.scenes[0].evidence.evidence.length, 1)
+    assert.equal(video.scenes[0].evidence.evidence[0].raw, '42 mM')
+    assert.equal(video.scenes[0].evidence.evidence[0].coordinate, 'B1')
+    assert.deepEqual(video.scenes[1].evidence.numbers, [])
+
+    // "Passes the duration check" is the decoder's own measurement against the
+    // measured narrations, and it says who did the measuring.
+    assert.equal(video.duration_check.ok, true)
+    assert.equal(video.duration_check.checked_by, 'ffprobe')
+    assert.equal(video.duration_check.planned_ms, 4100)
+    assert.ok(Math.abs(video.duration_check.decoded_ms - 4100) <= video.duration_check.tolerance_ms, JSON.stringify(video.duration_check))
+    assert.equal(video.encoder.playable, true)
+
+    // The served film is the verified one, byte for byte, and it really decodes.
+    const media = await request('GET', `/api/videos/${video.id}/media`)
+    assert.equal(media.sha256, video.encoder.video_sha256)
+    const bytes = Buffer.from(media.video_base64, 'base64')
+    assert.equal(sha256(bytes), video.encoder.video_sha256)
+    assert.equal(bytes.subarray(4, 8).toString('ascii'), 'ftyp')
+    const served = path.join(app.dataDir, 'served-video.mp4')
+    await writeFile(served, bytes)
+    try { assertDecodable(served, 4100, video.duration_check.tolerance_ms) } finally { await rm(served, { force: true }) }
+
+    // The subtitle file carries the same measured timecodes as the timeline.
+    const subtitles = await request('GET', `/api/videos/${video.id}/subtitles`)
+    assert.equal(sha256(Buffer.from(subtitles.vtt)), subtitles.sha256)
+    assert.deepEqual(vttCues(subtitles.vtt).map(cue => [cue.start, cue.end, cue.text]), [
+      [0, 1700, '浓度 42 mM'],
+      [1700, 4100, '备注页不随单位改变'],
+    ])
+    assert.equal(subtitles.srt, '1\n00:00:00,000 --> 00:00:01,700\n浓度 42 mM\n\n2\n00:00:01,700 --> 00:00:04,100\n备注页不随单位改变\n\n')
+  } finally { await app.cleanup() }
+})
+
+test('T15-E: a page whose numbers moved blocks the build until it is checked', { timeout: 60_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const deck = await reviewedDeck(request, app.dataDir)
+    const lines = async () => [
+      { narration: '第一场说明浓度是 42。', subtitle: '浓度 42 mM', narration_audio: await stageNarration(app.dataDir, wav(27_200)) },
+      { narration: '第二场只保留备注。', subtitle: '备注页不随单位改变', narration_audio: await stageNarration(app.dataDir, wav(38_400)) },
+    ]
+    const first = await request('POST', `/api/slides/${deck.id}/video`, { scenes: await lines() })
+    assert.equal(first.duration_check.ok, true)
+
+    // The table moves behind the app's back; re-reading the deck flags the page.
+    const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+    try { db.prepare("UPDATE source_cells SET raw_value='99 mM' WHERE source_id=(SELECT source_id FROM slide_decks WHERE id=?) AND coordinate='B1'").run(deck.id) } finally { db.close() }
+    const flagged = await request('GET', `/api/slides/${deck.id}`)
+    assert.equal(flagged.pages[0].review_state, 'needs_review')
+
+    // Neither a fresh build nor a single-scene rebuild may pretend the page is
+    // still current.
+    await assert.rejects(request('POST', `/api/slides/${deck.id}/video`, { scenes: await lines() }), /第 1 页/)
+    await assert.rejects(request('PATCH', `/api/videos/${first.id}/scenes/1`, { narration: '第一场改写。', subtitle: '浓度 42 mM' }), /第 1 页/)
+
+    // Only an explicit rewrite clears it; the rebuild then records the new basis.
+    const adopted = await request('PATCH', `/api/slides/${deck.id}/pages/${flagged.pages[0].id}`, { adopt_source_value: true })
+    assert.equal(adopted.pages[0].review_state, 'ready')
+    const rebuilt = await request('PATCH', `/api/videos/${first.id}/scenes/1`, { narration: '第一场说明浓度是 99。', subtitle: '浓度 99 mM' })
+    assert.equal(rebuilt.scenes[0].page.content_hash, adopted.pages[0].content_hash)
+    assert.deepEqual(rebuilt.scenes[0].evidence.numbers, [{ label: '数值', value: '99', unit: 'mM', source_cell: '测量!B1' }])
+  } finally { await app.cleanup() }
 })

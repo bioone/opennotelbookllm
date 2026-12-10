@@ -247,7 +247,7 @@ mod tests {
         let version: i64 = db
             .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 45);
+        assert_eq!(version, 47);
         let baseline = inbox(&db).unwrap();
         assert_eq!(baseline.unread_count, 0);
         assert_eq!(baseline.notifications.len(), 1);
