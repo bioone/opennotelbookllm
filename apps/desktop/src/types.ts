@@ -107,7 +107,7 @@ export type SourceChatTurn = {
 }
 export type Job = {
   id: string; kind: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
-  phase: 'legacy' | 'queued' | 'extract' | 'prepare' | 'fetch' | 'provider' | 'publish' | 'done' | 'scheduled'
+  phase: 'legacy' | 'queued' | 'extract' | 'prepare' | 'planning' | 'retrieval' | 'fetch' | 'provider' | 'answering' | 'synthesis' | 'publish' | 'done' | 'scheduled'
   progress: { done: number; total: number }; error: string | null
   source_id: string | null; notebook_id: string | null; created_at: string; updated_at: string
   retryable: boolean; retry_of: string | null; result: { changed?: boolean; digest_id?: string; artifact_id?: string; revision_id?: string; reused_steps?: string[] } | null
