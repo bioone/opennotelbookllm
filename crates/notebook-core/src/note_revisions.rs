@@ -30,7 +30,6 @@ use axum::{
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
-use std::collections::HashMap;
 
 pub(crate) const ORIGIN_USER: &str = "user";
 pub(crate) const ORIGIN_ANSWER: &str = "answer";
@@ -688,60 +687,9 @@ async fn export_markdown(
     ))
 }
 
-/// The key="value" fields of one comment marker, in the same shape the artifact
-/// export writes them, so a reader of either file uses one parser.
-pub(crate) fn marker_fields(line: &str, marker: &str) -> Option<HashMap<String, String>> {
-    let inner = line
-        .trim()
-        .strip_prefix(marker)?
-        .strip_suffix("-->")?
-        .trim();
-    let mut fields = HashMap::new();
-    let mut rest = inner;
-    while !rest.is_empty() {
-        let Some(equals) = rest.find("=\"") else { break };
-        let key = rest[..equals].trim().to_owned();
-        rest = &rest[equals + 2..];
-        let Some(end) = rest.find('"') else { break };
-        fields.insert(key, rest[..end].to_owned());
-        rest = rest[end + 1..].trim_start();
-    }
-    (!fields.is_empty()).then_some(fields)
-}
-
-/// Reads back what [`markdown`] wrote: every source marker, in file order.
-pub(crate) fn parse_source_markers(markdown: &str) -> Vec<HashMap<String, String>> {
-    markdown
-        .replace("\r\n", "\n")
-        .lines()
-        .filter_map(|line| marker_fields(line, SOURCE_MARKER))
-        .collect()
-}
-
-pub(crate) fn parse_revision_marker(markdown: &str) -> Option<HashMap<String, String>> {
-    markdown
-        .replace("\r\n", "\n")
-        .lines()
-        .find_map(|line| marker_fields(line, REVISION_MARKER))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn markers_round_trip_through_the_parser() {
-        let text = "# 标题\n\n<!-- note:revision note_id=\"n-1\" revision=\"2\" kind=\"answer\" origin=\"answer\" -->\n\n正文\n\n<!-- note:source id=\"s-1\" version_id=\"v-1\" hash=\"abc\" page=\"3\" label=\"1\" kind=\"source\" title=\"甲\" state=\"snapshot_only\" -->\n";
-        let revision = parse_revision_marker(text).unwrap();
-        assert_eq!(revision["revision"], "2");
-        assert_eq!(revision["origin"], "answer");
-        let sources = parse_source_markers(text);
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0]["id"], "s-1");
-        assert_eq!(sources[0]["version_id"], "v-1");
-        assert_eq!(sources[0]["page"], "3");
-        assert_eq!(sources[0]["state"], "snapshot_only");
-    }
 
     #[test]
     fn a_marker_value_cannot_close_the_comment_or_open_a_tag() {
