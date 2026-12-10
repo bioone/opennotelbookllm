@@ -311,7 +311,7 @@ mod tests {
             params![deck, notebook, source_id,now()]).unwrap();
         for (i, page) in [&included, &excluded].into_iter().enumerate() {
             db.execute(
-                "INSERT INTO slide_pages VALUES(?1,?2,?3)",
+                "INSERT INTO slide_pages(id,deck_id,position) VALUES(?1,?2,?3)",
                 params![page, deck, i as i64 + 1],
             )
             .unwrap();

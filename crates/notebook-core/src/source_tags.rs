@@ -666,7 +666,7 @@ mod tests {
     }
 
     #[test]
-    fn a_workspace_recorded_as_v40_opens_at_v41_with_every_source_kept() {
+    fn a_workspace_recorded_as_v40_opens_at_the_current_schema_with_every_source_kept() {
         let mut db = database();
         let id = source(&mut db);
         upsert_user(&db, &id, "既有标签").unwrap();
@@ -679,7 +679,7 @@ mod tests {
         let version: i64 = db
             .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 41);
+        assert_eq!(version, 43);
         let detail = store::source_detail(&db, &id).unwrap();
         assert_eq!(detail["source"]["title"], "抗体设计资料");
         assert_eq!(detail["source"]["topics"], json!([]), "the hand-edited column keeps its meaning");
