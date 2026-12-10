@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Archive, ArrowUp, Bell, BookOpen, BookMarked, Check, CheckCircle2, ChevronDown, ChevronRight,
-  Circle, Copy, Download, FileText, FolderOpen, Globe, Layers, Link2, ListChecks, Loader2,
+  Circle, Copy, Download, FileText, FolderOpen, Globe, History, Layers, Link2, ListChecks, Loader2,
   MessageSquare, Monitor, Moon, Notebook as NotebookIcon, Pencil, Plus, Radio, Search, Settings2, Sparkles,
   Sun, Trash2, Upload, X, AlertCircle, RotateCw, KeyRound, Save,
 } from 'lucide-react'
@@ -1655,6 +1655,34 @@ function NoteDialog({ notebookId, note, initial, initialTitle, kind, originMessa
   // One request ID per user save, so a double click or a retry replays instead of
   // creating a second note. An explicit "save again" opens a fresh dialog.
   const [requestId] = useState(() => crypto.randomUUID())
+  // G41: the note's own history and its standalone file. The server already
+  // enforces the append-only rules; this is the desktop entrance for them.
+  type Revision = { id: string; revision: number; title: string; content: string; origin_kind: string; created_at: string; is_current: boolean }
+  type RevisionView = { current_revision: number | null; current_revision_id: string | null; truncated: boolean; revisions: Revision[] }
+  const [history, setHistory] = useState<RevisionView>(), [historyOpen, setHistoryOpen] = useState(false)
+  async function openHistory() {
+    if (!note) return
+    setBusy(true); setError('')
+    try { setHistory(await request<RevisionView>('GET', `/api/notes/${note.id}/revisions`)); setHistoryOpen(true) }
+    catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+  }
+  async function restoreRevision(item: Revision) {
+    if (!note || !history?.current_revision_id) return
+    setBusy(true); setError('')
+    try {
+      const view = await request<RevisionView>('POST', `/api/notes/${note.id}/restore`, { revision_id: item.id, base_revision_id: history.current_revision_id })
+      setHistory(view); setHistoryOpen(true); setTitle(item.title); setContent(item.content)
+    } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+  }
+  async function exportMarkdown() {
+    if (!note) return
+    setBusy(true); setError('')
+    try {
+      const exported = await request<{ markdown: string; title: string }>('GET', `/api/notes/${note.id}/export-markdown`)
+      const url = URL.createObjectURL(new Blob([exported.markdown], { type: 'text/markdown;charset=utf-8' }))
+      const link = document.createElement('a'); link.href = url; link.download = `${exported.title || '笔记'}.md`; link.click(); URL.revokeObjectURL(url)
+    } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+  }
   async function submit(event: FormEvent) {
     event.preventDefault(); if (!content.trim() || !title.trim()) return; setBusy(true); setError('')
     try {
@@ -1667,7 +1695,7 @@ function NoteDialog({ notebookId, note, initial, initialTitle, kind, originMessa
     }
     catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
-  return <Modal title={note ? '编辑笔记' : '记录一个发现'} subtitle="把思考写下来，留给未来的自己。" onClose={onClose} wide locked={busy}><form className="modal-body form note-editor" onSubmit={submit}><label>标题<input required value={title} placeholder="笔记标题" onChange={e => setTitle(e.target.value)} /></label><div className="note-editor-toolbar"><span>正文<span className="optional">支持 Markdown</span></span><div className="segmented"><button type="button" className={!preview ? 'active' : ''} onClick={() => setPreview(false)}>编辑</button><button type="button" className={preview ? 'active' : ''} onClick={() => setPreview(true)}>预览</button></div></div>{preview ? <div className="note-preview">{content ? <Markdown>{content}</Markdown> : <p className="muted">写下内容后，在这里查看预览。</p>}</div> : <textarea className="note-textarea" aria-label="笔记正文" required value={content} onChange={e => setContent(e.target.value)} placeholder="一个观点、一段证据，或一个还没有答案的问题…" rows={13} />}{error && <ErrorBox>{error}</ErrorBox>}<div className="modal-actions">{note && <button type="button" className="text-button danger" onClick={() => onDelete(note)} disabled={busy}><Trash2 size={15} />删除笔记</button>}<span className="flex-spacer" /><button type="button" className="button secondary" onClick={onClose} disabled={busy}>取消</button><button className="button primary" disabled={busy || !title.trim() || !content.trim()}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存笔记</>}</button></div></form></Modal>
+  return <Modal title={note ? '编辑笔记' : '记录一个发现'} subtitle="把思考写下来，留给未来的自己。" onClose={onClose} wide locked={busy}><form className="modal-body form note-editor" onSubmit={submit}><label>标题<input required value={title} placeholder="笔记标题" onChange={e => setTitle(e.target.value)} /></label><div className="note-editor-toolbar"><span>正文<span className="optional">支持 Markdown</span></span><div className="segmented"><button type="button" className={!preview ? 'active' : ''} onClick={() => setPreview(false)}>编辑</button><button type="button" className={preview ? 'active' : ''} onClick={() => setPreview(true)}>预览</button></div></div>{preview ? <div className="note-preview">{content ? <Markdown>{content}</Markdown> : <p className="muted">写下内容后，在这里查看预览。</p>}</div> : <textarea className="note-textarea" aria-label="笔记正文" required value={content} onChange={e => setContent(e.target.value)} placeholder="一个观点、一段证据，或一个还没有答案的问题…" rows={13} />}{historyOpen && history && <div className="note-history" aria-label="版本历史"><div className="studio-section-title notes-title"><span>版本历史<span>{history.revisions.length}{history.truncated ? '+' : ''}</span></span><button type="button" className="text-button small-text" onClick={() => setHistoryOpen(false)}>收起</button></div><ul>{history.revisions.map(item => <li key={item.id} className={item.is_current ? 'current' : ''}><div className="note-history-head"><strong>第 {item.revision} 版</strong><small>{formatDate(item.created_at)} · {item.origin_kind === 'answer' ? '来自回答' : item.origin_kind === 'insight' ? '来自洞见' : item.origin_kind === 'artifact' ? '来自作品' : '手动编辑'}</small></div><p>{item.content.replace(/[#*_>`\[\]]/g, '').slice(0, 80)}</p>{item.is_current ? <span className="muted small-text">当前版本</span> : <button type="button" className="text-button small-text" disabled={busy} onClick={() => void restoreRevision(item)}>恢复此版本</button>}</li>)}</ul><p className="form-hint">恢复不会删除任何历史：所选版本会追加为新的当前版本。</p></div>}{error && <ErrorBox>{error}</ErrorBox>}<div className="modal-actions">{note && <><button type="button" className="text-button" onClick={() => void openHistory()} disabled={busy}><History size={15} />历史版本</button><button type="button" className="text-button" onClick={() => void exportMarkdown()} disabled={busy}><Download size={15} />导出 Markdown</button><button type="button" className="text-button danger" onClick={() => onDelete(note)} disabled={busy}><Trash2 size={15} />删除笔记</button></>}<span className="flex-spacer" /><button type="button" className="button secondary" onClick={onClose} disabled={busy}>取消</button><button className="button primary" disabled={busy || !title.trim() || !content.trim()}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存笔记</>}</button></div></form></Modal>
 }
 
 function NoteCitationDialog({ citation, note, onOpen, onClose }: { citation: NoteCitation; note?: Note; onOpen: (note: Note) => void; onClose: () => void }) {
