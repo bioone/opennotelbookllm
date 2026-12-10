@@ -127,7 +127,10 @@ test('T09-A: artifact versions survive notebook export and import', { timeout: 2
   try {
     const created = await fx.request('POST', `/api/notebooks/${fx.book.id}/artifacts`, { kind: 'faq', title: '问答' })
     const bundle = await fx.request('GET', `/api/notebooks/${fx.book.id}/export`)
-    assert.equal(bundle.version, 9)
+    // v21: the evidence carries the parse hash, so the copy can resolve its
+    // citations in the workspace it arrives in.
+    assert.equal(bundle.version, 21)
+    assert.ok(bundle.artifacts[0].revisions[0].evidence.every(item => /^[0-9a-f]{64}$/.test(item.source_version_hash)))
     assert.equal(bundle.artifacts.length, 1)
     const restored = await fx.request('POST', '/api/import', { bundle })
     const workspace = await fx.request('GET', `/api/notebooks/${restored.id}/workspace`)

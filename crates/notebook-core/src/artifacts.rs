@@ -41,6 +41,11 @@ pub(crate) struct EvidenceRow {
     pub kind: String,
     pub source_id: Option<String>,
     pub source_version_id: Option<String>,
+    /// The carried source-level parse hash (bundle v21). A version row ID names
+    /// a parse in one workspace, so the bundle carries the parse's own hash
+    /// instead and the other side rebinds it. Never stored in the database.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_version_hash: Option<String>,
     pub chunk_id: Option<String>,
     pub source_title: String,
     pub page: Option<i64>,
@@ -72,6 +77,10 @@ pub(crate) fn routes() -> Router<AppState> {
             patch(edit_section),
         )
         .route("/api/artifacts/{id}/restore", post(restore_revision))
+        .route(
+            "/api/artifacts/{id}/revisions/{revision}/evidence/{evidence_id}/resolve",
+            get(resolve_evidence),
+        )
         .route("/api/artifacts/{id}/export-markdown", get(export_markdown))
         .route("/api/artifacts/{id}/export-html", get(export_html))
 }
@@ -346,6 +355,7 @@ fn load_revision_evidence(db: &Connection, revision_id: &str) -> Result<Vec<Evid
                 kind: r.get(3)?,
                 source_id: r.get(4)?,
                 source_version_id: r.get(5)?,
+                source_version_hash: None,
                 chunk_id: r.get(6)?,
                 source_title: r.get(7)?,
                 page: r.get(8)?,
@@ -980,6 +990,7 @@ fn parse_generated(
                 kind: "source".into(),
                 source_id: Some(chunk.source_id.clone()),
                 source_version_id: prepared.versions.get(&chunk.source_id).cloned(),
+                source_version_hash: None,
                 chunk_id: Some(chunk.id.clone()),
                 source_title: chunk.source_title.clone(),
                 page: chunk.page,
@@ -1598,6 +1609,7 @@ async fn import_markdown_artifact(
                                 kind: "source".into(),
                                 source_id: Some(chunk.source_id.clone()),
                                 source_version_id: versions.get(&chunk.source_id).cloned(),
+                                source_version_hash: None,
                                 chunk_id: Some(chunk.id.clone()),
                                 source_title: chunk.source_title.clone(),
                                 page: chunk.page,
@@ -1619,6 +1631,7 @@ async fn import_markdown_artifact(
                             kind: "legacy_reference".into(),
                             source_id: None,
                             source_version_id: None,
+                            source_version_hash: None,
                             chunk_id: None,
                             source_title: ref_title.clone(),
                             page: *ref_page,
@@ -1735,8 +1748,19 @@ pub(crate) fn export_for_bundle(db: &Connection, notebook_id: &str) -> Result<Ve
         {
             let mut evs = load_revision_evidence(db, &rid)?;
             for ev in &mut evs {
-                // Workspace-local source version IDs are stripped on bundle export.
-                ev.source_version_id = None;
+                // A version row ID names a parse in this workspace. The bundle
+                // carries the parse's own hash instead, so an import can find
+                // the restored row again — or honestly miss it.
+                ev.source_version_hash = ev.source_version_id.take().and_then(|version_id| {
+                    db.query_row(
+                        "SELECT content_hash FROM source_versions WHERE id=?1",
+                        [&version_id],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .optional()
+                    .ok()
+                    .flatten()
+                });
             }
             revisions_json.push(json!({
                 "id": rid,
@@ -1844,7 +1868,21 @@ pub(crate) fn import_from_bundle(
                     .as_deref()
                     .and_then(|old| chunk_map.get(old))
                     .cloned();
-                ev.source_version_id = None;
+                // Rebind to the restored parse by its own hash; a parse that
+                // did not travel (or was already reclaimed) stays honestly
+                // unresolved instead of pointing at a different version.
+                ev.source_version_id = ev.source_version_hash.take().and_then(|hash| {
+                    ev.source_id.as_deref().and_then(|source_id| {
+                        tx.query_row(
+                            "SELECT id FROM source_versions WHERE source_id=?1 AND kind='parse' AND content_hash=?2",
+                            params![source_id, hash],
+                            |row| row.get::<_, String>(0),
+                        )
+                        .optional()
+                        .ok()
+                        .flatten()
+                    })
+                });
             }
             insert_evidence_rows(tx, &new_artifact_id, &new_rid, &evs)?;
             latest_new_rev = Some(new_rid);
@@ -1860,6 +1898,160 @@ pub(crate) fn import_from_bundle(
         )?;
     }
     Ok(())
+}
+
+/// Resolving a report's evidence against the workspace it now lives in.
+///
+/// The snapshot is what is returned in every case: the status only says
+/// whether the current text still coincides with it. When the current text has
+/// moved — or the parse is gone — the answer is `snapshot_only`, and the
+/// changed text is never repeated back as if it were the citation.
+async fn resolve_evidence(
+    State(state): State<AppState>,
+    Path((artifact_id, revision, evidence_id)): Path<(String, String, String)>,
+) -> Result<Json<Value>> {
+    Ok(Json(
+        state
+            .db(move |db| resolve_evidence_in(db, &artifact_id, &revision, &evidence_id))
+            .await?,
+    ))
+}
+
+fn resolve_evidence_in(db: &Connection, artifact_id: &str, revision: &str, evidence_id: &str) -> Result<Value> {
+    let notebook_id: String = db
+        .query_row("SELECT notebook_id FROM artifacts WHERE id=?1", [artifact_id], |row| row.get(0))
+        .optional()?
+        .ok_or_else(|| ApiError::missing("作品"))?;
+    let revision_number: i64 = revision.parse().map_err(|_| ApiError::validation("修订编号无效"))?;
+    let revision_id: String = db
+        .query_row(
+            "SELECT id FROM artifact_revisions WHERE artifact_id=?1 AND revision_number=?2",
+            params![artifact_id, revision_number],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::missing("作品修订"))?;
+    let row: EvidenceRow = db
+        .query_row(
+            "SELECT evidence_id, section_id, label, kind, source_id, source_version_id, chunk_id, source_title, page, content, content_hash
+             FROM artifact_evidence WHERE revision_id=?1 AND evidence_id=?2",
+            params![revision_id, evidence_id],
+            |row| {
+                Ok(EvidenceRow {
+                    evidence_id: row.get(0)?,
+                    section_id: row.get(1)?,
+                    label: row.get::<_, i64>(2)? as usize,
+                    kind: row.get(3)?,
+                    source_id: row.get(4)?,
+                    source_version_id: row.get(5)?,
+                    source_version_hash: None,
+                    chunk_id: row.get(6)?,
+                    source_title: row.get(7)?,
+                    page: row.get(8)?,
+                    content: row.get(9)?,
+                    content_hash: row.get(10)?,
+                })
+            },
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::missing("作品证据"))?;
+    let mut result = json!({
+        "artifact_id": artifact_id,
+        "revision_number": revision_number,
+        "evidence_id": row.evidence_id,
+        "kind": row.kind,
+        "source_id": row.source_id,
+        "chunk_id": row.chunk_id,
+        "source_title": row.source_title,
+        "page": row.page,
+        // Always the snapshot: the current text is never substituted for it.
+        "content": row.content,
+        "content_hash": row.content_hash,
+        // A copied report carries no answer-time evidence scope, so its
+        // generation cannot be proven; saying so is the honest answer.
+        "generation_proven": false,
+        "generation_note": "作品证据不携带回答时的证据范围；复制或导出后无法证明生成来源",
+        "open_version": false,
+        "version": Value::Null,
+    });
+
+    // The parse the report was written for, where it still exists. The
+    // snapshot is matched against that parse's own chunks, because that is
+    // exactly what the report quoted.
+    if let Some(version_id) = row.source_version_id.as_deref() {
+        let stored: Option<(String, String)> = db
+            .query_row(
+                "SELECT content_hash, chunks FROM source_versions WHERE id=?1",
+                [version_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        if let Some((content_hash, chunks)) = stored {
+            let chunks: Vec<Value> = serde_json::from_str(&chunks).unwrap_or_default();
+            let mut pages_with_excerpt = Vec::new();
+            let mut text_matches_snapshot = false;
+            for chunk in &chunks {
+                if chunk["content"].as_str() == Some(row.content.as_str()) {
+                    text_matches_snapshot = true;
+                    if let Some(number) = chunk["page"].as_i64() {
+                        if !pages_with_excerpt.contains(&number) {
+                            pages_with_excerpt.push(number);
+                        }
+                    }
+                }
+            }
+            result["open_version"] = json!(true);
+            result["version"] = json!({
+                "id": version_id,
+                "content_hash": content_hash,
+                "pages_with_excerpt": pages_with_excerpt,
+                "text_matches_snapshot": text_matches_snapshot,
+            });
+        }
+    }
+
+    let (Some(source_id), Some(chunk_id)) = (row.source_id.as_deref(), row.chunk_id.as_deref()) else {
+        result["status"] = json!(crate::citation_resolve::SNAPSHOT_ONLY);
+        result["open_current"] = json!(false);
+        result["reason"] = json!("报告证据没有可核对的资料或片段 ID");
+        return Ok(result);
+    };
+    let member: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM notebook_sources WHERE notebook_id=?1 AND source_id=?2)",
+        params![notebook_id, source_id],
+        |row| row.get(0),
+    )?;
+    if !member {
+        result["status"] = json!(crate::citation_resolve::SNAPSHOT_ONLY);
+        result["open_current"] = json!(false);
+        result["reason"] = json!("资料已不在当前笔记本中，只能查看报告保存的快照");
+        return Ok(result);
+    }
+    let current: Option<String> = db
+        .query_row(
+            "SELECT content_hash FROM chunks WHERE id=?1 AND source_id=?2",
+            params![chunk_id, source_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match current {
+        Some(hash) if hash == row.content_hash => {
+            result["status"] = json!(crate::citation_resolve::CURRENT_TEXT_MATCH);
+            result["open_current"] = json!(true);
+            result["reason"] = json!("当前原文与报告快照逐字一致");
+        }
+        Some(_) => {
+            result["status"] = json!(crate::citation_resolve::SNAPSHOT_ONLY);
+            result["open_current"] = json!(false);
+            result["reason"] = json!("当前原文与报告快照不同，返回的是快照而不是当前文本");
+        }
+        None => {
+            result["status"] = json!(crate::citation_resolve::SNAPSHOT_ONLY);
+            result["open_current"] = json!(false);
+            result["reason"] = json!("引用指向的片段已不在资料里");
+        }
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
