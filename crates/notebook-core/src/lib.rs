@@ -20,6 +20,7 @@ mod credential;
 mod mcp;
 mod notebook_chat;
 pub mod note_origins;
+mod note_revisions;
 mod podcast;
 mod podcast_playback;
 pub mod providers;

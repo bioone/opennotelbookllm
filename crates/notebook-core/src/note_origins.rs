@@ -198,6 +198,16 @@ pub(crate) fn save(db: &mut Connection, request: SaveRequest) -> Result<Value> {
         ],
     )?;
     store::touch(&tx, &request.notebook_id)?;
+    // This path writes its own note row, so it records the revision too: the
+    // body still is the committed answer, and the evidence that answer carried
+    // belongs to that revision.
+    crate::note_revisions::record(&tx, &note_id)?;
+    crate::note_revisions::attach_origin(
+        &tx,
+        &note_id,
+        crate::note_revisions::ORIGIN_ANSWER,
+        &origin_snapshot(&original_answer, &citations, &request.request_id, None),
+    )?;
     let detail = store::note_detail(&tx, &note_id)?;
     tx.commit()?;
     Ok(json!({"note": detail, "replayed": false}))
@@ -255,7 +265,37 @@ pub(crate) fn insert(
             saved_body_hash
         ],
     )?;
+    // The note this provenance belongs to records it on its current revision, so
+    // an export of that revision can carry the evidence it was written from.
+    crate::note_revisions::record(db, note_id)?;
+    crate::note_revisions::attach_origin(
+        db,
+        note_id,
+        crate::note_revisions::ORIGIN_ANSWER,
+        &origin_snapshot(original_answer, snapshots, request_id, saved_body_hash),
+    )?;
     Ok(())
+}
+
+/// The provenance of one revision, in the shape both a bundle and a note
+/// revision keep: the original answer, its hash, the evidence snapshots that
+/// answer actually carried, and the save request that produced it.
+pub(crate) fn origin_snapshot(
+    original_answer: &str,
+    snapshots: &[Value],
+    request_id: &str,
+    saved_body_hash: Option<&str>,
+) -> Value {
+    let mut origin = json!({
+        "original_answer": original_answer,
+        "original_answer_hash": retrieval::hash(original_answer),
+        "snapshots": snapshots,
+        "save_request_id": request_id,
+    });
+    if let Some(saved) = saved_body_hash {
+        origin["saved_body_hash"] = json!(saved);
+    }
+    origin
 }
 
 pub(crate) fn validate_snapshots(citations: &[Value]) -> Result<()> {
