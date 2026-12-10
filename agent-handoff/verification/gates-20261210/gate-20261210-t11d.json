@@ -1,0 +1,23 @@
+{
+  "ticket": "T11-D",
+  "feature": "G15 网页 URL：地址直接返回 PDF",
+  "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+  "recorded_at": "2026-12-10",
+  "steps": [
+    { "step": "buildweb", "command": "npm run build:web", "exit_code": 0 },
+    { "step": "core", "command": "cargo test --locked --workspace", "exit_code": 0, "assertion": "362 passed / 0 failed" },
+    { "step": "typecheck", "command": "npm run typecheck", "exit_code": 0, "assertion": "tsc --noEmit 无错误" },
+    { "step": "guards", "command": "npm run test:guards", "exit_code": 0, "assertion": "15 passed / 0 failed" },
+    { "step": "baseline", "command": "npm run test:baseline", "exit_code": 0, "assertion": "11 passed / 0 failed" },
+    { "step": "integration", "command": "npm run test:integration", "exit_code": 0, "assertion": "295 passed / 0 failed" },
+    { "step": "migration", "command": "npm run test:migration", "exit_code": 0, "assertion": "5 passed / 0 failed" },
+    { "step": "desktop", "command": "npm run test:desktop", "exit_code": 0, "assertion": "23 passed / 0 failed" },
+    { "step": "release", "command": "npm run test:release", "exit_code": 0, "assertion": "18 tests, 16 passed, 2 skipped（未设置 ON_INSTALLER）" },
+    { "step": "ui", "command": "npm run test:ui", "exit_code": 0, "assertion": "19 个界面场景脚本全部通过；62 条 PASS 步骤，含新增的「a staged PDF from an address is extracted on the desktop signal and published by byte identity」" }
+  ],
+  "notes": [
+    "第一次全量门禁的 ui 步骤退出码为 1，原因是本票新写的界面场景自身断言错误（断言了标题与 url，但字节相同的 PDF 会按既有去重规则复用先前来源；随后又断言暂存目录为空，而套件里故意失败的文档项会保留其暂存副本）。两处都是测试的错，不是产品缺陷；修正后用同一份最终修订重跑 npm run test:ui 得到 0，本条记录的是重跑结果。",
+    "T11-D 的抓取段（核心真的发起 HTTP 取到 PDF）在本机无法端到端跑：providers.rs 的 public_address 拒绝一切非公网地址，回环测试服务器会被拒。该段由 providers.rs 的 classify_import_body 三条单测固定；「字节已暂存」之后由 tests/source-imports.test.mjs 与 tests/ui-document-import.mjs 覆盖。",
+    "release 步骤的 2 个跳过项仍未覆盖安装包；本轮不涉及发行验收。"
+  ]
+}

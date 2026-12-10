@@ -1,0 +1,27 @@
+{
+  "ticket": "batch-1",
+  "feature": "T20-C G22 来源标签及自动分类 · T09-B G41 可编辑笔记和导出 · T14-C G57 大纲审核及单页修改",
+  "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+  "recorded_at": "2026-12-10",
+  "merged_commits": ["d6ab548", "a5cf553", "f5121ac"],
+  "head_after_merge": "f5121ac",
+  "steps": [
+    { "step": "buildweb", "command": "npm run build:web", "exit_code": 0 },
+    { "step": "core", "command": "cargo test --locked --workspace", "exit_code": 0, "assertion": "377 passed / 0 failed（第一次运行 3 个跨分支断言失败，修复后重跑为 0）" },
+    { "step": "typecheck", "command": "npm run typecheck", "exit_code": 0, "assertion": "tsc --noEmit 无错误" },
+    { "step": "guards", "command": "npm run test:guards", "exit_code": 0, "assertion": "20 passed / 0 failed（路由白名单、核心新鲜度、门禁覆盖、工具链 pin、任务阶段契约）" },
+    { "step": "baseline", "command": "npm run test:baseline", "exit_code": 0, "assertion": "11 passed / 0 failed" },
+    { "step": "integration", "command": "npm run test:integration", "exit_code": 0, "assertion": "310 passed / 0 failed" },
+    { "step": "migration", "command": "npm run test:migration", "exit_code": 0, "assertion": "5 passed / 0 failed" },
+    { "step": "desktop", "command": "npm run test:desktop", "exit_code": 0, "assertion": "23 passed / 0 failed" },
+    { "step": "release", "command": "npm run test:release", "exit_code": 0, "assertion": "18 tests, 15 passed, 3 skipped（未设置 ON_INSTALLER）" },
+    { "step": "ui", "command": "npm run test:ui", "exit_code": 0, "assertion": "19 个界面场景脚本全部通过；62 条 PASS 步骤" }
+  ],
+  "notes": [
+    "分支级验收（合并前）：T20-C 自身 5/5 + egress/资料库/任务/索引/路由相关套件 42/42 与 28/28 + Rust 集成 30 项 + slides/source_tags lib 单测；T09-B 自身 9/9 + 6 个相关套件 62/62 + Rust 集成 30 项 + note_revisions lib 单测 4 项；T14-C 自身 2/2（新增 HTTP 场景）+ 守卫 15/15 + 表格相关 Node 套件 29/29 + Rust 集成 30 项 + slides lib 单测 6 项。每个分支都各自提交为一个 feat 提交。",
+    "第一次 cargo workspace 的 3 个失败都是跨分支交互，不是任一分支单独能看到的：source_tags 与 job_notifications 的单测仍把迁移终点写成 41/40（现为 43），video/shorts 的单测用 `INSERT INTO slide_pages VALUES(?1,?2,?3)` 未列列名（v43 新增两列后列数不符）。修复后以同一份修订重跑 cargo workspace 得到 0；本记录是重跑结果。",
+    "集成时修正的接线缺口（均被 test:guards 抓到）：notes 的三条新路由未在 desktop 白名单、note-revisions.test.mjs 与 source-tags.test.mjs 未接入 test:integration；另清理了 T09-B 带入的 3 个仅测试使用的 markdown 解析函数。",
+    "本机构建注意：cargo/cc-rs 调用 MSVC lib.exe 时需要在进程级把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 lib.exe 无法在 %TEMP% 创建 lnk*.tmp，表现为 LNK1104。这是本机环境问题，不进入仓库。",
+    "release 的 3 个跳过项是未设置 ON_INSTALLER 的安装候选断言；CI 上用本作业构建的安装包会真跑。真实付费模型、macOS 与 Linux 不在本轮范围。"
+  ]
+}

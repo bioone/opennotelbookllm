@@ -1,0 +1,68 @@
+{
+  "ticket": "T04-C / G19 电子书章节",
+  "as_of": "2026-12-09T18:00+08:00",
+  "platform": "win32-x64 Node v22.23.4, Cargo 1.100.1, Electron 45.6.1",
+  "schema": 40,
+  "portable_bundle": 18,
+  "runs": [
+    {
+      "command": "cargo test --locked --offline --workspace",
+      "exit_code": 0,
+      "result": "全部通过，0 失败，1 项按配置忽略（真实公网搜索）",
+      "log": "core.log"
+    },
+    {
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "log": "typecheck.log"
+    },
+    {
+      "command": "npm run build:web",
+      "exit_code": 0,
+      "log": "buildweb.log"
+    },
+    {
+      "command": "npm run test:integration",
+      "exit_code": 0,
+      "result": "294/294 通过，0 跳过",
+      "log": "integration.log"
+    },
+    {
+      "command": "npm run test:desktop",
+      "exit_code": 0,
+      "log": "desktop.log"
+    },
+    {
+      "command": "npm run test:baseline",
+      "exit_code": 0,
+      "log": "baseline.log"
+    },
+    {
+      "command": "npm run test:guards",
+      "exit_code": 0,
+      "log": "guards.log"
+    },
+    {
+      "command": "npm run test:migration",
+      "exit_code": 0,
+      "log": "migration.log"
+    },
+    {
+      "command": "npm run test:release",
+      "exit_code": 0,
+      "log": "release.log"
+    },
+    {
+      "command": "env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "exit_code": 0,
+      "result": "19 个界面场景脚本全部 PASS",
+      "log": "ui.log"
+    }
+  ],
+  "notes": [
+    "core.log 为最后一次单独运行 cargo test --workspace 的结果；此前一轮门禁中该项因两处旧版本号断言失败，修正后重跑通过。",
+    "界面测试使用本机模拟模型。",
+    "Node 版本为 22.23.4，CI 固定为 24.22.3。",
+    "未做：真实付费模型的端到端验收、当前提交的安装包验收、macOS 与 Linux。"
+  ]
+}

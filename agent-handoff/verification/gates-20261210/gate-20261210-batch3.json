@@ -1,0 +1,29 @@
+{
+  "ticket": "batch-3 (first two of three)",
+  "feature": "T11-E G36 深入外部研究 · T15-E G52 讲解型视频",
+  "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1, 本机 ffmpeg/ffprobe",
+  "recorded_at": "2026-12-10",
+  "merged_commits": ["4786ac1", "1039273"],
+  "head_after_merge": "1039273",
+  "schema": 47,
+  "portable_bundle": 20,
+  "steps": [
+    { "step": "buildweb", "command": "npm run build:web", "exit_code": 0 },
+    { "step": "core", "command": "cargo test --locked --workspace", "exit_code": 0, "assertion": "392 passed / 0 failed" },
+    { "step": "typecheck", "command": "npm run typecheck", "exit_code": 0 },
+    { "step": "guards", "command": "npm run test:guards", "exit_code": 0, "assertion": "20 passed / 0 failed" },
+    { "step": "baseline", "command": "npm run test:baseline", "exit_code": 0, "assertion": "11 passed / 0 failed" },
+    { "step": "integration", "command": "npm run test:integration", "exit_code": 0, "assertion": "321 passed / 0 failed（51 个测试文件）" },
+    { "step": "migration", "command": "npm run test:migration", "exit_code": 0, "assertion": "5 passed / 0 failed" },
+    { "step": "desktop", "command": "npm run test:desktop", "exit_code": 0, "assertion": "23 passed / 0 failed" },
+    { "step": "release", "command": "npm run test:release", "exit_code": 0, "assertion": "18 tests, 15 passed, 3 skipped（未设置 ON_INSTALLER）" },
+    { "step": "ui", "command": "env -u ELECTRON_RUN_AS_NODE npm run test:ui", "exit_code": 0, "assertion": "25 个界面脚本全部通过；68 条 PASS，0 FAIL；新增 ui-deep-research 与 ui-explainer-video" }
+  ],
+  "notes": [
+    "分支级验收（合并前）：T11-E——research_reports 单测 6/6、research-reports.test.mjs 5/5、ui-deep-research PASS、相关套件与 guards 20/20；T15-E——video.test.mjs 14/14（含两条 T15-E）、ui-explainer-video PASS、guards 20/20、desktop 23/23。",
+    "合并冲突只在 store.rs 迁移链、12 个硬编码版本锚例（统一到 47）、回退夹具链与 package.json；全量门禁又找出 4 个票级未覆盖的源内/集成锚例（job_notifications.rs、source_tags.rs、insight_lifecycle.rs、source_identity.rs 的 45），作为集成修复改到 47。",
+    "T15-E 的可播放成片依赖本机已安装的 ffmpeg/ffprobe；两者缺席时路径显式降级并在响应里说明，本表的是有它们的环境。",
+    "T21-A（G03 复制笔记本）尚未开始，按合并顺序排在最后（无迁移）。",
+    "真实付费模型、当前提交的安装包、macOS 与 Linux 仍不在本轮范围。"
+  ]
+}

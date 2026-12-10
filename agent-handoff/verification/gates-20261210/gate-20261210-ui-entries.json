@@ -1,0 +1,23 @@
+{
+  "ticket": "regrade-20261210 / T09-D + T14-D",
+  "feature": "G41 与 G57 的桌面入口（笔记历史/导出、幻灯片大纲/逐页操作），以及 2026-12-10 regrade 第二轮",
+  "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+  "recorded_at": "2026-12-10",
+  "steps": [
+    { "step": "core", "command": "cargo test --locked --workspace", "exit_code": 0, "assertion": "377 passed / 0 failed" },
+    { "step": "typecheck", "command": "npm run typecheck", "exit_code": 0 },
+    { "step": "guards", "command": "npm run test:guards", "exit_code": 0, "assertion": "20 passed / 0 failed" },
+    { "step": "baseline", "command": "npm run test:baseline", "exit_code": 0, "assertion": "11 passed / 0 failed（第一次运行时 receipt-contract 的伪造字段用例 spawn 的驱动进程挂起 22 分钟并 ETIMEDOUT；单独复跑 8/8、16 秒通过，本记录是复跑结果）" },
+    { "step": "integration", "command": "npm run test:integration", "exit_code": 0, "assertion": "310 passed / 0 failed" },
+    { "step": "migration", "command": "npm run test:migration", "exit_code": 0, "assertion": "5 passed / 0 failed" },
+    { "step": "desktop", "command": "npm run test:desktop", "exit_code": 0, "assertion": "23 passed / 0 failed" },
+    { "step": "release", "command": "npm run test:release", "exit_code": 0, "assertion": "18 tests, 15 passed, 3 skipped（未设置 ON_INSTALLER）" },
+    { "step": "ui", "command": "env -u ELECTRON_RUN_AS_NODE npm run test:ui", "exit_code": 0, "assertion": "22 个界面场景脚本全部通过；65 条 PASS，0 FAIL；新增 ui-source-tags、ui-note-history、ui-slide-outline" }
+  ],
+  "notes": [
+    "T09-D：note dialog 已有版本历史、追加式恢复（409 拒绝过期基准）与独立 Markdown 导出（原生下载）。tests/ui-note-history.mjs 在真实 Electron 走通三版历史、恢复第 1 版为第 4 版、导出 版本笔记.md、重载后正文仍为恢复内容。",
+    "T14-D：slide editor 已展示逐页哈希与大纲，支持逐页标题/要点/指令编辑、两步删除、刷新核对与显式采纳。tests/ui-slide-outline.mjs 在会话内直接改 SQLite 的 source_cells 触发 42 mM → 99 mM，证明「刷新核对→旧值→新值→按最新数值重写」的用户路径。",
+    "regrade 结果：G15、G22、G41、G57 四项接通；48 项范围内 39 接通 / 7 部分 / 2 未实现（matrix 的 status_20261210 列，证据 test-output/regrade/regrade-20261210.md）。",
+    "真实付费模型、当前提交的安装包、macOS 与 Linux 仍不在本轮范围。"
+  ]
+}
