@@ -178,6 +178,8 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
           {!!result.gaps?.length && <section className="ask-gaps" aria-label="证据缺口"><h4>证据缺口</h4>
             <ul>{result.gaps.map((gap, i) => <li key={i}><strong>{gap.kind === 'excluded' ? '范围之外' : '资料不足'}</strong> {gap.text}</li>)}</ul>
           </section>}
+          {result && notebooks.length > 0 && <DeepResearch notebooks={notebooks} question={receipt.request.question}
+            notebookIds={receipt.request.notebook_ids} providerId={receipt.request.final_provider_id ?? undefined} />}
           {!!result.conflicts?.length && <section className="ask-conflicts" aria-label="冲突证据"><h4>冲突证据</h4>
             {result.conflicts.map((conflict, i) => <div key={i}>
               <p><strong>比较条件</strong> {conflict.condition}</p>
@@ -217,6 +219,96 @@ function Blocks({ blocks, evidence, onOpenNote, onOpenSource }: Targets & { bloc
       </details>
     })}
   </div>)}</>
+}
+
+type ReportEvidence = {
+  ref: number; kind: 'library' | 'web'; title?: string; source_title?: string; source_id?: string
+  url?: string; excerpt: string; hash: string
+}
+type ReportRound = { round: number; query: string; gap: string; origin: string; provider: string; read: number; found: { title: string; url: string; readable: boolean }[] }
+type DeepResearchReport = {
+  id: string; question: string; budget: number; searches_used: number; rounds: ReportRound[]
+  blocks: Block[]; evidence: ReportEvidence[]; unresolved: { kind: string; text: string }[]
+  stop_reason: string; model: { connection_id?: string; chat_model?: string }
+}
+const stopLabels: Record<string, string> = {
+  library_sufficient: '资料已足够回答，没有发起外网补证',
+  gaps_resolved: '两轮补证后证据已补全',
+  budget_exhausted: '检索预算用尽，仍有未解问题',
+  rounds_exhausted: '两轮补证已用完，仍有未解问题',
+  no_new_evidence: '补证没有找到新的可读材料，已停止',
+  no_evidence: '没有找到可支持回答的材料',
+}
+
+/** G36: turn an Ask result's gaps into a bounded, evidence-numbered report. */
+function DeepResearch({ notebooks, question, notebookIds, providerId }: {
+  notebooks: Notebook[]; question: string; notebookIds: string[]; providerId?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [notebookId, setNotebookId] = useState(notebookIds[0] ?? notebooks[0]?.id ?? '')
+  const [budget, setBudget] = useState(2)
+  const [busy, setBusy] = useState(false)
+  const [report, setReport] = useState<DeepResearchReport | null>(null)
+  const [error, setError] = useState('')
+  async function run() {
+    if (busy || !notebookId) return
+    setBusy(true); setError('')
+    try {
+      setReport(await request<DeepResearchReport>('POST', `/api/notebooks/${notebookId}/research-reports`, {
+        question, budget, ...(providerId ? { provider_id: providerId } : {}),
+      }))
+    } catch (error) { setError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
+  return <>
+    <button type="button" className="button secondary" onClick={() => setOpen(true)}>深入外部研究</button>
+    {open && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false) }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="deep-research-heading">
+        <header className="modal-heading"><div><h2 id="deep-research-heading">深入研究报告</h2><p>{question}</p></div>
+          <button className="icon-button" aria-label="关闭研究报告" onClick={() => setOpen(false)}>×</button></header>
+        <div className="modal-body">
+          {!report && <>
+            <label>归档笔记本<select value={notebookId} onChange={event => setNotebookId(event.target.value)}>
+              {notebooks.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}
+            </select></label>
+            <label>检索预算<select value={budget} onChange={event => setBudget(Number(event.target.value))}>
+              <option value={1}>1 次检索</option><option value={2}>2 次检索</option><option value={3}>3 次检索</option>
+            </select></label>
+            <p className="form-hint">先用所选笔记本的资料汇总；每轮把一个未解问题当作下一次检索，最多两轮。检索得到的内容只在报告里留档，不会自动入库。</p>
+            <button type="button" className="button primary" disabled={busy || !notebookId} onClick={() => void run()}>{busy ? '正在补证…' : '生成报告'}</button>
+            {error && <p className="error-box" role="alert">{error}</p>}
+          </>}
+          {report && <>
+            <p data-testid="report-stop"><strong>{stopLabels[report.stop_reason] ?? report.stop_reason}</strong>
+              {` · 检索 ${report.searches_used}/${report.budget} 次`}{report.model.chat_model ? ` · ${report.model.chat_model}` : ''}</p>
+            <section aria-label="补证轮次"><h3>补证轮次</h3>
+              {report.rounds.length === 0 && <p>没有发起外网检索。</p>}
+              {report.rounds.map(round => <div className="report-round" key={round.round}>
+                <p><strong>第 {round.round} 轮</strong> {round.query}</p>
+                <ul>{round.found.map(item => <li key={item.url}>{item.title}{item.readable ? '' : '（无法阅读）'}</li>)}</ul>
+              </div>)}
+            </section>
+            <section aria-label="报告要点"><h3>报告要点</h3>
+              {report.blocks.map((block, index) => <div className="report-block" key={index}>
+                <p>{block.text}</p><p className="report-citations">{block.citations.map(reference => `[${reference}]`).join(' ')}</p>
+              </div>)}
+            </section>
+            <section aria-label="报告证据"><h3>报告证据</h3>
+              <ol>{report.evidence.map(item => <li className="report-evidence" key={item.ref}>
+                <span>[{item.ref}]</span> {item.kind === 'library' ? (item.source_title || '资料') : (item.title || '网页')}
+                {item.kind === 'web' && item.url && <span className="form-hint"> {item.url}</span>}
+                <blockquote>{item.excerpt}</blockquote>
+              </li>)}</ol>
+            </section>
+            {!!report.unresolved.length && <section aria-label="未解问题"><h3>未解问题</h3>
+              <ul>{report.unresolved.map((gap, index) => <li key={index}><strong>{gap.kind === 'excluded' ? '范围之外' : '资料不足'}</strong> {gap.text}</li>)}</ul>
+            </section>}
+            <p className="form-hint">这一份报告已经保存在本机；报告里的网页要入库，请到研究收件箱审阅。</p>
+          </>}
+        </div>
+      </div>
+    </div>}
+  </>
 }
 
 function SaveAnswer({ id, notebooks, refusal, onSaved, onOpenNote }: { id: string; notebooks: Notebook[]; refusal: boolean; onSaved: () => void; onOpenNote: Targets['onOpenNote'] }) {

@@ -26,6 +26,7 @@ mod podcast_playback;
 pub mod providers;
 mod record_index;
 mod research_candidates;
+mod research_reports;
 mod quizzes;
 mod learning;
 mod learning_overviews;
