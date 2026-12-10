@@ -5,7 +5,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
-import { mockProvider, removeV39Chapters, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, removeV15MediaKind, removeV45MediaNote, removeV16PageGeometry, removeV17JobSteps, removeV18Artifacts, removeV19Research, removeV20SourceCells, removeV21PodcastLines, removeV22Slides, removeV23Videos, removeV24Learning, removeV25Playback, startCore } from './fixtures.mjs'
+import { mockProvider, removeV39Chapters, removeV10Index, removeV11Identity, removeV12NoteOrigins, removeV13WebProvenance, removeV14SourceVersions, removeV15MediaKind, removeV47Explainer, removeV45MediaNote, removeV16PageGeometry, removeV17JobSteps, removeV18Artifacts, removeV19Research, removeV20SourceCells, removeV21PodcastLines, removeV22Slides, removeV23Videos, removeV24Learning, removeV25Playback, startCore } from './fixtures.mjs'
 
 async function waitForJob(request, job) {
   for (let attempt = 0; attempt < 150; attempt++) {
@@ -232,7 +232,7 @@ test('v7 jobs reopen with their original IDs and no fabricated retry options', {
   await app.core.stop()
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    db.exec(`BEGIN; ${removeV39Chapters} ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} ${removeV15MediaKind} ${removeV45MediaNote} ${removeV16PageGeometry} ${removeV17JobSteps} ${removeV18Artifacts} ${removeV19Research} ${removeV20SourceCells} ${removeV21PodcastLines} ${removeV25Playback} ${removeV24Learning} ${removeV23Videos} ${removeV22Slides}
+    db.exec(`BEGIN; ${removeV39Chapters} ${removeV10Index} ${removeV11Identity} ${removeV12NoteOrigins} ${removeV13WebProvenance} ${removeV14SourceVersions} ${removeV15MediaKind} ${removeV47Explainer} ${removeV45MediaNote} ${removeV16PageGeometry} ${removeV17JobSteps} ${removeV18Artifacts} ${removeV19Research} ${removeV20SourceCells} ${removeV21PodcastLines} ${removeV25Playback} ${removeV24Learning} ${removeV23Videos} ${removeV22Slides}
       DROP TABLE source_imports;
       DROP TABLE source_import_settings;
       DROP TABLE jobs;
