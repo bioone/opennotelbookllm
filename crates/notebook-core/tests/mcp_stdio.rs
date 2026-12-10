@@ -1,6 +1,7 @@
 use open_notebook_core::store;
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     io::Write,
     process::{Command, Stdio},
@@ -12,11 +13,23 @@ fn newline_delimited_client_initializes_and_calls_a_tool() {
     let db = Connection::open(data_dir.path().join("notebook.sqlite3")).unwrap();
     store::initialize(&db).unwrap();
     let notebook = store::create_notebook(&db, "样本笔记本", "").unwrap();
+    // T22-B: a stdio session runs as a registered connected app. The row is
+    // written here directly so the framing regression needs no HTTP server.
+    let connector = "stdio-regression-connector";
+    let token = "stdio-regression-token-000000000000";
+    let hash = format!("{:x}", Sha256::digest(token.as_bytes()));
+    db.execute(
+        "INSERT INTO connected_apps(id, name, token_hash, scope_json, created_at) VALUES(?1, '回归连接', ?2, ?3, '2026-01-01T00:00:00Z')",
+        params![connector, hash, json!([notebook["id"]]).to_string()],
+    )
+    .unwrap();
     drop(db);
 
     let mut server = Command::new(env!("CARGO_BIN_EXE_open-notebook-core"))
         .args(["--mcp", "--data-dir"])
         .arg(data_dir.path())
+        .args(["--connector", connector])
+        .env("ON_CONNECTOR_TOKEN", token)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -65,4 +78,26 @@ fn newline_delimited_client_initializes_and_calls_a_tool() {
     let notebooks: Value =
         serde_json::from_str(replies[2]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(notebooks[0]["id"], notebook["id"]);
+
+    // The same server, asked for a notebook outside the grant, refuses it —
+    // while the anonymous form has no grant at all to fall back on.
+    let anonymous = Command::new(env!("CARGO_BIN_EXE_open-notebook-core"))
+        .args(["--mcp", "--data-dir"])
+        .arg(data_dir.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut anonymous = anonymous;
+    {
+        let mut input = anonymous.stdin.take().unwrap();
+        write!(input, "{}\r\n", json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_notebooks","arguments":{}}})).unwrap();
+    }
+    let output = anonymous.wait_with_output().unwrap();
+    let reply: Value = serde_json::from_str(String::from_utf8(output.stdout).unwrap().lines().next().unwrap()).unwrap();
+    assert!(
+        reply["error"]["message"].as_str().unwrap().contains("未注册"),
+        "{reply}"
+    );
 }

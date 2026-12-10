@@ -4,29 +4,28 @@ use std::{path::PathBuf, process::ExitCode};
 mod document_worker;
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    let result = match (
-        args.next().as_deref(),
-        args.next().as_deref(),
-        args.next().as_deref(),
-    ) {
-        (Some("--extract-document"), Some(extension), None) => document_worker::run(&extension),
-        (Some("--mcp"), Some("--data-dir"), Some(path)) => {
-            open_notebook_core::run_mcp(&PathBuf::from(path))
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.as_slice() {
+        [flag, extension] if flag == "--extract-document" => document_worker::run(extension),
+        [mcp, data, path] if mcp == "--mcp" && data == "--data-dir" => {
+            open_notebook_core::run_mcp(&PathBuf::from(path), None)
         }
-        (Some("--workspace-backup"), Some(directory), Some(archive)) => {
+        [mcp, data, path, connector, id] if mcp == "--mcp" && data == "--data-dir" && connector == "--connector" => {
+            open_notebook_core::run_mcp(&PathBuf::from(path), Some(id))
+        }
+        [backup, directory, archive] if backup == "--workspace-backup" => {
             workspace_backup::export(&PathBuf::from(directory), &PathBuf::from(archive))
         }
-        (Some("--workspace-unpack"), Some(archive), Some(staging)) => {
+        [unpack, archive, staging] if unpack == "--workspace-unpack" => {
             workspace_backup::unpack(&PathBuf::from(archive), &PathBuf::from(staging))
         }
-        (Some("--data-dir"), Some(path), None) => run_server(PathBuf::from(path)),
-        (Some("--version"), None, None) => {
+        [data, path] if data == "--data-dir" => run_server(PathBuf::from(path)),
+        [version] if version == "--version" => {
             println!("open-notebook-core {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         _ => Err(
-            "Usage: open-notebook-core --data-dir <absolute-directory> | --mcp --data-dir <absolute-directory>"
+            "Usage: open-notebook-core --data-dir <absolute-directory> | --mcp --data-dir <absolute-directory> [--connector <id>]"
                 .into(),
         ),
     };
