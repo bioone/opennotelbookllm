@@ -79,7 +79,7 @@ Electron 启动 Rust 二进制，传入数据目录，并为这一运行实例�
 
 “移出资料”只删除当前笔记本的关联；删除笔记本也不会删除资料实体。在全局资料库中可筛选未关联资料并逐份确认删除。Rust 在同一事务中记录文件回收意图、解除全部关系并删除资料，然后只按该资料 ID 回收 `assets/` 内的应用副本；遇到不可访问的文件时保留待办，启动重试。此流程不清除原始输入路径，也不是安全擦除。
 
-SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 schema 为 **v43**。工作区启动时按顺序执行 `v1–v42` 需要的迁移，入口为 [`store::initialize`](../crates/notebook-core/src/store.rs)。升级保留原有资料、链接、片段和任务的 ID。遇到较新的数据库版本时，应用会提示使用相应的版本打开。
+SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 schema 为 **v45**。工作区启动时按顺序执行 `v1–v44` 需要的迁移，入口为 [`store::initialize`](../crates/notebook-core/src/store.rs)。升级保留原有资料、链接、片段和任务的 ID。遇到较新的数据库版本时，应用会提示使用相应的版本打开。
 
 | 版本 | 迁移 | 归属 |
 | --- | --- | --- |
@@ -113,8 +113,10 @@ SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 sc
 | 41 | `source_tags::migrate` | G22 来源标签及自动分类：提议、确认/撤销、按标签筛选 |
 | 42 | `note_revisions::migrate` | G41 笔记修订历史、当前版本指针与基线回填 |
 | 43 | `slides::migrate_outline` | G57 大纲存储、逐页内容哈希与审核状态、对象单元格证据 |
+| 44 | `source_guide::migrate` | G21 来源指南：概览与有据问题、所依据的解析版本 |
+| 45 | `store::migrate_media_note` | G16 媒体来源说明：字幕回落与页面文本回落的解释 |
 
-`crates/notebook-core/src/` 下由此新增的模块是 `artifacts.rs`、`job_steps.rs`、`learning.rs`、`podcast_playback.rs`、`research_candidates.rs`、`slides.rs`、`note_revisions.rs`、`source_tags.rs`、`video.rs`；每个模块自带 `migrate()` 和 `routes()`，[`api.rs`](../crates/notebook-core/src/api.rs) 只把它们的路由 `.merge()` 进来。上面这张表描述的是**迁移链的归属**，不等于每张票的父任务已完成——见第 10 节。
+`crates/notebook-core/src/` 下由此新增的模块是 `artifacts.rs`、`job_steps.rs`、`learning.rs`、`podcast_playback.rs`、`research_candidates.rs`、`slides.rs`、`note_revisions.rs`、`source_guide.rs`、`source_tags.rs`、`video.rs`；每个模块自带 `migrate()` 和 `routes()`，[`api.rs`](../crates/notebook-core/src/api.rs) 只把它们的路由 `.merge()` 进来。上面这张表描述的是**迁移链的归属**，不等于每张票的父任务已完成——见第 10 节。
 
 来源：[`store.rs`](../crates/notebook-core/src/store.rs)、[`lib.rs`](../crates/notebook-core/src/lib.rs)。
 

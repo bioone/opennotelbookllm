@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-10",
-  "current_ticket": "批次一 T20-C / T09-B / T14-C（已合并，v41–v43 同链，全量门禁通过）",
-  "next_action": "批次一收尾完成：三票已合并到 main 并跑完整门禁（cargo 377 通过、integration 310、UI 62 条 PASS，见 ../test-output/gate-20261210-batch1/summary.json）。下一步推进批次二：T20-B（G21 Source Guide，v44 source_guides）、T09-C（G59 多格式文件/版本，无迁移）、T05-B（G16 YouTube 字幕，v45 media_note）——各自 worktree + 分支；单票跑相关套件**并加 npm run test:guards**（本批三个接线缺口正是合并时才被守卫抓到）；批次合并后由集成者把硬编码版本锚例统一改到集成分支的最终号并跑全量门禁。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
+  "current_ticket": "批次二完成（T20-B / T05-B / T09-C 已合并，v44–v45，bundle v20，全量门禁通过）",
+  "next_action": "批次二收尾完成：三票合并到 main 并跑完整门禁（cargo 385、integration 314、UI 23 场景 66 PASS，见 ../test-output/gate-20261210-batch2/summary.json）。下一步推进批次三：T11-E（G36 深入外部研究，v46 research_reports）、T15-E（G52 讲解型视频，v47 explainer_videos，依赖 T14-C 的 outline 已完成）、T21-A（G03 复制笔记本，按 agent-handoff/design/T21-A-portable-copy.md 落地首切片）。流程照旧：各自 worktree + junction，单票相关套件 + test:guards，合并后重建 dist、跑全量门禁并 regrade。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
   "program": {
     "name": "剩余 13 项功能补齐（2026-12-09 主事人批准）",
     "decisions": [
@@ -11,7 +11,7 @@
       "范围限定 Windows x64 + 本机 mock 模型：本轮不跑真实付费模型、不做 macOS/Linux 验收、不做人工盲评。",
       "因此本轮不新建 E 级回执、不改 agent-handoff/review/evaluation_plan.json 的 result，也不声称任何父任务已关闭；台账见 docs/validation.md 的「E 级回执台账」一节。"
     ],
-    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade 两轮：第一轮把 G15（T11-D）与 G22（T20-C + tests/ui-source-tags.mjs）接通；第二轮把 G41（T09-D）与 G57（T14-D）接通，结果 39 接通 / 7 部分 / 2 未实现。范围未变，沿用 scope_20261209。旧的 level 列保持不动以便对照。",
+    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade 三轮：G15/G22（第一轮）、G41/G57（第二轮）、G16/G21/G59（第三轮，批次二）接通，结果 42 接通 / 4 部分 / 2 未实现。范围未变，沿用 scope_20261209。旧的 level 列保持不动以便对照。",
     "queue_in_order": [
       {
         "ticket": "T11-D",
@@ -125,7 +125,21 @@
             "T09-C": "无",
             "T05-B": "v45 sources.media_note"
           },
-          "note": "T20-B 与 T09-C 同时改单本 bundle（transfer.rs），集成时依次合入并把 bundle 版本抬一次。"
+          "note": "T20-B 与 T09-C 同时改单本 bundle（transfer.rs），集成时依次合入并把 bundle 版本抬一次。",
+          "status": "merged",
+          "merged_at": "2026-12-10",
+          "commits": [
+            "f5391a3",
+            "d048d20",
+            "930725b"
+          ],
+          "gate": "../test-output/gate-20261210-batch2/summary.json",
+          "integration_fixes": [
+            "store.rs 迁移链合成 v43→v44→v45 并统一验收范围到 2..=45",
+            "12 个硬编码版本锚例统一到 45",
+            "package.json 的 test:integration 合并两边的接线（source-guide + artifact-export）",
+            "合并后需重建渲染层 dist 再跑 UI（第一轮失败的原因）"
+          ]
         },
         {
           "batch": 3,
@@ -1075,6 +1089,58 @@
         "重核对在保持打开的 deck 会话内可达（刷新核对）；桌面暂无「打开已有幻灯片」入口与重新发布来源表的入口。",
         "页级重排（交换顺序）未实现。",
         "删除是两步确认；标记 needs_review 不改写页面，只有显式采纳才移动哈希。"
+      ]
+    },
+    {
+      "id": "T05-B",
+      "status": "verified",
+      "title": "G16 媒体来源说明：字幕失败、无法解析与页面文本回落都有明确解释",
+      "checks": [
+        "crates/notebook-core/src/providers.rs",
+        "tests/source-library.test.mjs",
+        "tests/ui-smoke.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch2/summary.json",
+      "boundaries": [
+        "字幕抓取需要公网地址；本机以回环替身验证判定与存储，真实 YouTube 未端到端跑。",
+        "说明只覆盖 YouTube 页面的回落路径；其他视频平台与登录页不处理。",
+        "XML 字幕没有时间点，阅读器明确说明不能逐句跳转。"
+      ]
+    },
+    {
+      "id": "T20-B",
+      "status": "verified",
+      "title": "G21 来源指南：范围、概览与 3 个逐字校验的有据问题",
+      "checks": [
+        "crates/notebook-core/src/source_guide.rs",
+        "crates/notebook-core/src/transfer.rs",
+        "apps/desktop/src/App.tsx",
+        "tests/source-guide.test.mjs",
+        "tests/ui-source-guide.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch2/summary.json",
+      "boundaries": [
+        "指南只读资料开头 6000 字符，摘录校验针对同一窗口。",
+        "追问入口切到资料对话但不预填问题；指南不参与搜索与引用解析。",
+        "bundle v20 携带指南但剥掉工作区本地的解析引用；导入副本不声称 stale。",
+        "生成走默认对话连接与外发策略；真实付费模型未测。"
+      ]
+    },
+    {
+      "id": "T09-C",
+      "status": "verified",
+      "title": "G59 多格式导出：同一修订的 Markdown 与自包含 HTML，附来源与生成清单",
+      "checks": [
+        "crates/notebook-core/src/artifacts.rs",
+        "apps/desktop/src/ArtifactEditor.tsx",
+        "tests/artifact-export.test.mjs",
+        "tests/ui-smoke.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch2/summary.json",
+      "boundaries": [
+        "两种格式是 Markdown 与 HTML；DOCX/PDF 渲染适配层未做。",
+        "生成清单是来源汇总，不含逐节证据清单；跨作品版本目录未实现。",
+        "HTML 正文按文本转义，不渲染 Markdown。"
       ]
     }
   ],
@@ -4160,6 +4226,42 @@
       "status": "passed",
       "assertion": "两张桌面入口票后的十步全绿：cargo 377 通过 0 失败；typecheck 0；guards 20/20；baseline 11/11（首跑有一例子进程挂起超时的环境抖动，复跑 8/8 通过，summary.json 记了这条）；integration 310/310；migration 5/5；desktop 23/23；release 15 通过 3 跳过；UI 22 场景 65 条 PASS 0 FAIL（含三个新场景）。",
       "evidence": "../test-output/gate-20261210-ui-entries/summary.json"
+    },
+    {
+      "ticket": "T05-B",
+      "command": "cargo test --locked -p open-notebook-core --lib && cargo test --locked -p open-notebook-core --test core --test doc_blocks --test insight_lifecycle --test source_identity && node --test tests/source-library.test.mjs tests/library-index.test.mjs tests/doc-blocks.test.mjs tests/note-revisions.test.mjs tests/source-tags.test.mjs tests/jobs.test.mjs && npm run test:guards && env -u ELECTRON_RUN_AS_NODE node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "lib 182、集成 30、六个锚例套件全绿、guards 20/20、ui-smoke（T05-A/T05-B 步骤）PASS。v45 media_note：下载失败/无法解析/无时间点/页面文本回落四类说明，普通简介不重复提示，解析成功的字幕无说明。",
+      "evidence": "../test-output/gate-20261210-batch2/summary.json"
+    },
+    {
+      "ticket": "T20-B",
+      "command": "cargo test --locked -p open-notebook-core --lib && cargo test --locked -p open-notebook-core --test core --test doc_blocks --test insight_lifecycle --test source_identity && node --test tests/source-guide.test.mjs tests/doc-blocks.test.mjs tests/library-index.test.mjs tests/note-revisions.test.mjs tests/source-library.test.mjs tests/source-tags.test.mjs tests/jobs.test.mjs && npm run test:guards && env -u ELECTRON_RUN_AS_NODE node tests/ui-source-guide.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "lib 184、集成 30、Node 46/46、guards 20/20、ui-source-guide PASS。v44 source_guides：范围/概览/恰好 3 个逐字摘录问题；三种拒绝（摘录不在材料、问题数不对、非 JSON）都不落库；bundle v20 携带且导入副本不声称 stale。",
+      "evidence": "../test-output/gate-20261210-batch2/summary.json"
+    },
+    {
+      "ticket": "T09-C",
+      "command": "cargo build -p open-notebook-core && node --test tests/artifact-export.test.mjs tests/artifacts.test.mjs && npm run test:guards && env -u ELECTRON_RUN_AS_NODE node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "artifact-export 1/1（两种格式同名同版本、来源、生成清单、HTML 转义、编辑后跟到第 2 版）、artifacts 6/6、guards 20/20、ui-smoke 作品步骤含 HTML 原生下载断言。",
+      "evidence": "../test-output/gate-20261210-batch2/summary.json"
+    },
+    {
+      "ticket": "batch-2",
+      "command": "npm run build:web && cargo test --locked --workspace && npm run typecheck && npm run test:guards && npm run test:baseline && npm run test:integration && npm run test:migration && npm run test:desktop && npm run test:release && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "合并后十步全绿（含 build:web）：cargo 385/0；typecheck 0；guards 20/20；baseline 11/11；integration 314/314（50 文件）；migration 5/5；desktop 23/23；release 15 通过 3 跳过；UI 23 场景 66 条 PASS 0 FAIL。第一次 UI 失败的原因是合并后未重建 dist，重建后通过；本记录是重建后的结果。",
+      "evidence": "../test-output/gate-20261210-batch2/summary.json"
     }
   ],
   "checkpoint": {
@@ -4169,20 +4271,23 @@
       "portable_bundle": 19,
       "scope_progress": {
         "total": 48,
-        "main_flow": 39,
-        "partial": 7,
+        "main_flow": 42,
+        "partial": 4,
         "unimplemented": 2,
         "changed": {
           "G15": "partial→connected（T11-D）",
           "G22": "partial→connected（T20-C + tests/ui-source-tags.mjs）",
-          "G41": "partial→connected（T09-D：NoteDialog 历史/恢复/导出 + tests/ui-note-history.mjs）",
-          "G57": "partial→connected（T14-D：SlideEditor 大纲/逐页哈希/编辑删除/刷新核对/采纳 + tests/ui-slide-outline.mjs）"
+          "G41": "partial→connected（T09-D：NoteDialog 历史/恢复/导出）",
+          "G57": "partial→connected（T14-D：SlideEditor 大纲/逐页哈希/核对/采纳）",
+          "G16": "partial→connected（T05-B：媒体回落说明）",
+          "G21": "partial→connected（T20-B：来源指南 + ui-source-guide）",
+          "G59": "partial→connected（T09-C：两格式导出 + 生成清单）"
         }
       },
-      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。 第二轮：为 G41/G57 各落一张桌面入口小票（T09-D/T14-D），各配一个真实 Electron 场景；两张票都通过相关回归后合并到 main。G57 的重核对场景在会话内直接改库触发来源变化，证明「刷新核对→旧值→新值→显式采纳」的用户路径。",
-      "follow_up": "仍开放：G41 缺上游 Docs 导出；G57 缺逐页重排与「打开已有幻灯片/重新发布来源表」入口；其余 7 项部分实现见矩阵 status_20261210。",
+      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。 第二轮：为 G41/G57 各落一张桌面入口小票（T09-D/T14-D），各配一个真实 Electron 场景；两张票都通过相关回归后合并到 main。G57 的重核对场景在会话内直接改库触发来源变化，证明「刷新核对→旧值→新值→显式采纳」的用户路径。 第三轮（批次二）：T20-B 的 G21、T05-B 的 G16、T09-C 的 G59 各自有桌面入口或导出证据，合并后全量门禁通过，三项接通。",
+      "follow_up": "剩余 4 项部分实现（G03 复制笔记本、G36 深入外部研究、G39 连接应用与权限、G52 讲解型视频）与 2 项未实现（G38 代码执行、G60 交互站点，需先过决策检查点）；批次三/四与最后阶段详见 program。",
       "next": "批次二：T20-B（G21 Source Guide v44）、T09-C（G59）与 T05-B（G16 v45）。",
-      "gate": "../test-output/gate-20261210-ui-entries/summary.json"
+      "gate": "../test-output/gate-20261210-batch2/summary.json"
     },
     "batch1_2026_12_10": {
       "verification": "../test-output/gate-20261210-batch1/summary.json",
@@ -4795,5 +4900,5 @@
       "next": "G15 网页 URL（P1）。"
     }
   },
-  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。批次一补充三条：①单票收尾也要跑 npm run test:guards（新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则合并时才红）；②所有硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号，别留给下一位；③本机 cargo 构建需要把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 MSVC lib.exe 在 %TEMP% 创建 lnk*.tmp 失败（LNK1104），属本机环境问题，不进入仓库。"
+  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。批次一补充三条：①单票收尾也要跑 npm run test:guards（新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则合并时才红）；②所有硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号，别留给下一位；③本机 cargo 构建需要把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 MSVC lib.exe 在 %TEMP% 创建 lnk*.tmp 失败（LNK1104），属本机环境问题，不进入仓库。 批次二补充：①合并后必须 npm run build:web 再跑 UI，否则第一轮 UI 会因旧 dist 失败；②worktree 的 node_modules 用 cmd mklink /J 建 junction（MSYS 的 ln -s 在 Windows 会物化成目录副本，且 Electron 从主仓库树以外的路径启动会静默退出）。"
 }
