@@ -39,9 +39,24 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
                     }
                     // A version ID names a parse in this workspace. A bundle is
                     // read in another one, so the ID would be meaningless there;
-                    // the citation keeps its excerpt instead.
+                    // the citation carries the parse's own hash instead, which
+                    // the other side can rebind — or honestly miss.
+                    let carried_version = citation.get("version_id").and_then(Value::as_str).and_then(|version_id| {
+                        db.query_row(
+                            "SELECT content_hash FROM source_versions WHERE id=?1",
+                            [version_id],
+                            |row| row.get::<_, String>(0),
+                        )
+                        .optional()
+                        .ok()
+                        .flatten()
+                    });
                     if let Some(fields) = citation.as_object_mut() {
                         fields.remove("version_id");
+                        if let Some(hash) = carried_version {
+                            fields.insert("source_version_hash".to_owned(), json!(hash));
+                            version = version.max(21);
+                        }
                     }
                     if citation["kind"] == "insight" {
                         // The snapshot stands alone; do not export unrelated raw source data.
@@ -190,6 +205,15 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
     let artifacts = crate::artifacts::export_for_bundle(db, notebook_id)?;
     if !artifacts.is_empty() {
         version = version.max(9);
+        // A report whose evidence knows the parse it was written for travels
+        // as v21: the parse hash lets the other side rebind it.
+        if artifacts.iter().any(|artifact| {
+            artifact["revisions"].as_array().into_iter().flatten().any(|revision| {
+                revision["evidence"].as_array().into_iter().flatten().any(|evidence| evidence.get("source_version_hash").is_some())
+            })
+        }) {
+            version = version.max(21);
+        }
     }
     let data_tables = crate::data_tables::export_for_bundle(db, notebook_id)?;
     if !data_tables.is_empty() {
@@ -263,9 +287,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=20).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=21).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1–v20 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v21 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -650,7 +674,24 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                     return Err(ApiError::validation("引用原文校验失败，导入已回滚"));
                 }
                 let title = required(citation, "source_title", 500)?;
-                rewritten.push(json!({"label":label,"chunk_id":chunk.id,"source_id":chunk.source_id,"source_title":title,"page":chunk.page,"content":chunk.content,"content_hash":chunk.content_hash}));
+                // The parse the citation was written for, rebound by its own
+                // hash; a parse that did not travel stays unresolved rather
+                // than pointing at a different version.
+                let carried_version = citation.get("source_version_hash").and_then(Value::as_str).and_then(|hash| {
+                    tx.query_row(
+                        "SELECT id FROM source_versions WHERE source_id=?1 AND kind='parse' AND content_hash=?2",
+                        params![chunk.source_id, hash],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .optional()
+                    .ok()
+                    .flatten()
+                });
+                let mut restored = json!({"label":label,"chunk_id":chunk.id,"source_id":chunk.source_id,"source_title":title,"page":chunk.page,"content":chunk.content,"content_hash":chunk.content_hash});
+                if let Some(version_id) = carried_version {
+                    restored["version_id"] = json!(version_id);
+                }
+                rewritten.push(restored);
             }
             let new_message_id = id();
             if let Some(old_message_id) = message.get("id").and_then(Value::as_str) {

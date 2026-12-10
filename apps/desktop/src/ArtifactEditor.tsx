@@ -10,6 +10,11 @@ const originLabel: Record<string, string> = {
 const statusLabel: Record<string, string> = {
   supported: '有证据支持', needs_review: '待核实', manual_edited: '人工修订',
 }
+const resolutionLabel: Record<string, string> = {
+  current_text_match: '当前原文与报告快照一致',
+  snapshot_only: '只看报告保存的快照',
+  unavailable: '无法核对当前原文',
+}
 
 export function ArtifactEditor({ notebookId, providers, initialArtifactId, initialRevisionId, onOpenedRevision, onOpenTaskCenter, onClose, onChanged }: {
   notebookId: string
@@ -32,6 +37,7 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [resolutions, setResolutions] = useState<Record<string, { status: string; reason?: string; content: string; open_version: boolean }>>({})
   const [readAttempt, setReadAttempt] = useState(0)
   const latestRead = useRef(0)
   const opened = useRef(onOpenedRevision)
@@ -55,6 +61,16 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
       if (ticket === latestRead.current) setError(errorMessage(cause))
     }
   }, [notebookId])
+
+  async function resolveEvidence(evidenceId: string) {
+    if (!detail) return
+    setError('')
+    try {
+      const result = await request<{ status: string; reason?: string; content: string; open_version: boolean }>(
+        'GET', `/api/artifacts/${detail.artifact.id}/revisions/${detail.revision.revision_number}/evidence/${evidenceId}/resolve`)
+      setResolutions(current => ({ ...current, [evidenceId]: result }))
+    } catch (cause) { setError(errorMessage(cause)) }
+  }
 
   async function generate() {
     setBusy(true); setError(''); setNotice('')
@@ -232,6 +248,12 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
                   <strong>[{ev.label}]</strong> {ev.source_title}{ev.page ? `，第 ${ev.page} 页` : ''}
                   <blockquote>{ev.content.slice(0, 240)}</blockquote>
                   {ev.kind === 'legacy_reference' && <small>旧版引用，尚未与当前资料核验</small>}
+                  {ev.kind === 'source' && <button type="button" className="text-button small-text" onClick={() => void resolveEvidence(ev.evidence_id)}>核对引用</button>}
+                  {resolutions[ev.evidence_id] && <small data-testid={`resolve-${ev.evidence_id}`}>
+                    {resolutionLabel[resolutions[ev.evidence_id].status] ?? resolutions[ev.evidence_id].status}
+                    {resolutions[ev.evidence_id].reason ? `：${resolutions[ev.evidence_id].reason}` : ''}
+                    {resolutions[ev.evidence_id].open_version ? '；报告当时的解析仍可读' : ''}
+                  </small>}
                 </li>)}
               </ul>}
             </>}

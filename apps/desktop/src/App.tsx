@@ -42,6 +42,7 @@ import { VersionPassage } from './VersionPassage'
 import { SlideEditor } from './SlideEditor'
 import { StudySession } from './StudySession'
 import { ArtifactEditor } from './ArtifactEditor'
+import { PortableCopyDialog } from './PortableCopyDialog'
 import type { CellCitation, Citation, ContextPlan, EmbeddingMode, ImportSettings, InsightCitation, Job, JobNotification, Message, Note, NoteCitation, Notebook, Provider, Runtime, SavedCitation, SavedCitationResolution, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
 import { AnswerOutcomeNotice, committedAnswer } from './AnswerOutcomeNotice'
 import { ChatPreferences, sameChatSettings, TurnChatSettings } from './ChatPreferences'
@@ -72,6 +73,7 @@ type ModalState =
   | { type: 'task-center'; jobId?: string; fromNotification?: boolean }
   | { type: 'job-notifications' }
   | { type: 'artifact'; artifactId?: string; notebookId?: string; revisionId?: string; notificationId?: string }
+  | { type: 'portable-copy'; notebookId?: string }
   | { type: 'slides' }
   | { type: 'data-table'; notebookId: string; tableId?: string }
   | { type: 'mind-map'; notebookId: string; mapId?: string }
@@ -691,6 +693,17 @@ export default function App() {
     try { if (await nativeBridge().exportNotebook(activeId)) notify('笔记本已导出；模型密钥不会包含在文件中。') }
     catch (error) { notify(errorMessage(error), true) }
   }
+  // G03: the copy is a new notebook in this workspace, with new IDs; the
+  // clues that make the manifest honest are checked again on import.
+  async function copiedNotebook(notebook: { id: string; name: string }) {
+    try {
+      setNotebooks(await request<Notebook[]>('GET', '/api/notebooks'))
+      setActiveId(notebook.id)
+      setLibrary(null)
+      setModal(null)
+      notify(`已复制为「${notebook.name}」。两份各自编辑，互不影响。`)
+    } catch (error) { notify(errorMessage(error), true) }
+  }
   async function copyMessage(message: Message) {
     try { await navigator.clipboard.writeText(committedAnswer(message.content, message.citations.length, message.answer_outcome)); setCopiedId(message.id); setTimeout(() => setCopiedId(null), 1800) }
     catch { notify('未能访问剪贴板，请手动选择并复制文字。', true) }
@@ -788,7 +801,7 @@ export default function App() {
             : workspaceLoading ? <div className="full-state"><Spinner label="正在打开笔记本…" /></div>
               : workspaceError ? <div className="full-state"><ErrorBox>{workspaceError}</ErrorBox><button className="button secondary" onClick={() => setWorkspaceReload(value => value + 1)}>重新载入</button></div>
                 : workspace?.notebook.id === activeId && <>
-                  <header className="workspace-header"><div className="notebook-heading"><div className="breadcrumb"><BookMarked size={13} />我的研究空间<ChevronRight size={12} /><span>笔记本</span></div><button className="notebook-title-button" onClick={() => setModal({ type: 'notebook', notebook: workspace.notebook })}><h1>{workspace.notebook.name}</h1><Pencil size={14} /></button><p>{workspace.notebook.description || '收集资料，提出问题，留下自己的发现。'}</p></div><div className="header-actions"><button className="button secondary compact" onClick={() => setModal({ type: 'search' })}><Search size={15} /><span>搜索资料</span><kbd>⌘ K</kbd></button><button className="icon-button export-button" title="导出笔记本" aria-label="导出笔记本" onClick={() => void exportNotebook()}><Download size={18} /></button></div></header>
+                  <header className="workspace-header"><div className="notebook-heading"><div className="breadcrumb"><BookMarked size={13} />我的研究空间<ChevronRight size={12} /><span>笔记本</span></div><button className="notebook-title-button" onClick={() => setModal({ type: 'notebook', notebook: workspace.notebook })}><h1>{workspace.notebook.name}</h1><Pencil size={14} /></button><p>{workspace.notebook.description || '收集资料，提出问题，留下自己的发现。'}</p></div><div className="header-actions"><button className="button secondary compact" onClick={() => setModal({ type: 'search' })}><Search size={15} /><span>搜索资料</span><kbd>⌘ K</kbd></button><button className="button secondary compact" onClick={() => setModal({ type: 'portable-copy', notebookId: activeId })}><Copy size={15} /><span>复制清单</span></button><button className="icon-button export-button" title="导出笔记本" aria-label="导出笔记本" onClick={() => void exportNotebook()}><Download size={18} /></button></div></header>
                   <div className="workspace-grid">
                     <section className="sources-pane pane" aria-label="资料">
                       <div className="pane-heading"><h2>资料<span className="count-badge">{sources.length}</span></h2><button className="icon-button small" aria-label="搜索资料" title="搜索资料" onClick={() => setModal({ type: 'search' })}><Search size={16} /></button></div>
@@ -948,6 +961,9 @@ export default function App() {
       <div className="modal-body"><TaskCenter key={modal.jobId ?? 'jobs'} initialJobId={modal.jobId}
         onClose={modal.fromNotification ? showNotifications : closeModal}
         onChanged={() => { void refreshWorkspace(); void notifications.refresh() }} /></div>
+    </Modal>}
+    {modal?.type === 'portable-copy' && (modal.notebookId ?? activeId) && <Modal title="可复制清单" subtitle="预览将携带的内容，再复制成一本新笔记本。" onClose={closeModal}>
+      <div className="modal-body"><PortableCopyDialog key={modal.notebookId ?? activeId} notebookId={(modal.notebookId ?? activeId) as string} onCopied={notebook => void copiedNotebook(notebook)} /></div>
     </Modal>}
     {modal?.type === 'artifact' && artifactNotebookId && <Modal title="结构化作品" subtitle="逐节修订、版本回溯与证据复核。"
       onClose={modal.notificationId ? showNotifications : closeModal} wide>
