@@ -985,9 +985,19 @@ try {
     exerciseLiveChat(page, withCompactSidebar, liveFixture, app, path.join(root, 'apps/desktop/electron/main.cjs')))
   await step('T20-A: a citation opened from a long conversation returns to the same answer and keeps the unsent draft', async () => {
     // A conversation, a model and two sources of its own keep this scenario
-    // independent of the notebooks the earlier steps left behind.
+    // independent of the notebooks the earlier steps left behind. The window
+    // height is clamped to what a CI runner really offers, so the reading
+    // position is exercised on a short thread here too, not only in CI.
     const citationReturnProvider = await mockProvider({ stream: citationReturnRespond })
-    try { await exerciseCitationReturn(page, app, citationReturnProvider.base_url) } finally { await citationReturnProvider.close() }
+    const window = await app.browserWindow(page)
+    const [width, height] = await window.evaluate(win => win.getContentSize())
+    try {
+      await window.evaluate((win, h) => win.setContentSize(win.getContentSize()[0], h), Math.min(height, 640))
+      await exerciseCitationReturn(page, app, citationReturnProvider.base_url)
+    } finally {
+      await window.evaluate((win, size) => win.setContentSize(...size), [width, height])
+      await citationReturnProvider.close()
+    }
   })
 
   await step('T02-C: the egress policy control reads, writes and explains the policy, and a refusal offers the way out', async () => {
