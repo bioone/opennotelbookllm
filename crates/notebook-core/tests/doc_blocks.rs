@@ -60,7 +60,7 @@ fn insert_pdf(db: &mut Connection) -> String {
 #[test]
 fn blocks_land_with_the_glyph_boxes_they_come_from() {
     let mut db = database();
-    assert_eq!(version(&db), 44);
+    assert_eq!(version(&db), 45);
     let source = insert_pdf(&mut db);
     assert!(store::doc_blocks(&db, &source).unwrap().is_empty());
 
@@ -134,7 +134,7 @@ fn an_upgraded_workspace_rebuilds_blocks_from_its_stored_boxes() {
     )
         .unwrap();
     store::initialize(&db).unwrap();
-    assert_eq!(version(&db), 44);
+    assert_eq!(version(&db), 45);
     // Row ids are new, everything a reader can see has to match.
     let derived = store::doc_blocks(&db, &source).unwrap();
     assert_eq!(derived.len(), before.len());

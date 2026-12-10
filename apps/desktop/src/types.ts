@@ -9,7 +9,9 @@ export type Source = { id: string; title: string; kind: 'text' | 'pdf' | 'markdo
   media_kind?: 'caption' | 'description' | null
   image_mime?: 'image/png' | 'image/jpeg' | null
   version_id?: string | null
-  media_cues?: { start_ms: number; end_ms: number; text: string }[] | null }
+  media_cues?: { start_ms: number; end_ms: number; text: string }[] | null
+  /** Why a video's text is what it is when a caption expectation failed. */
+  media_note?: string | null }
 export type SourceContextLevel = 'excluded' | 'insights' | 'full'
 /** Who gave this label, when, and whether it is still in force. */
 export type SourceTag = { tag: string; provenance: string; state: 'proposed' | 'confirmed' | 'dismissed'; confidence: number | null; created_at: string }

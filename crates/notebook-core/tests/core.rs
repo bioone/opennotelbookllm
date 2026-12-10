@@ -257,7 +257,7 @@ fn version_one_workspace_upgrades_without_rewriting_displayed_history() {
     let version: i64 = db
         .query_row("SELECT version FROM schema_meta", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 44);
+    assert_eq!(version, 45);
     let original = &store::messages(&db, "s").unwrap()[0];
     assert_eq!(original["content"], "既有回答 [1]");
     assert_eq!(original["citations"][0]["label"], 1);
@@ -315,7 +315,7 @@ fn version_27_workspace_preserves_notes_when_studio_tables_are_added() {
     store::initialize(&db).unwrap();
     assert_eq!(
         db.query_row("SELECT version FROM schema_meta", [], |r| r.get::<_, i64>(0)).unwrap(),
-        44
+        45
     );
     for table in ["data_tables", "data_table_revisions"] {
         assert!(db.query_row(
@@ -350,7 +350,7 @@ fn version_28_data_tables_survive_the_mind_map_upgrade() {
     db.execute_batch("DROP TABLE mind_maps; UPDATE schema_meta SET version=28;").unwrap();
     store::initialize(&db).unwrap();
     let version: i64 = db.query_row("SELECT version FROM schema_meta", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, 44);
+    assert_eq!(version, 45);
     let preserved: String = db.query_row(
         "SELECT rows_json FROM data_table_revisions WHERE id='revision-v28'",
         [],
@@ -386,7 +386,7 @@ fn version_29_mind_maps_survive_the_quiz_upgrade() {
     let version: i64 = db
         .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 44);
+    assert_eq!(version, 45);
     let preserved: String = db
         .query_row(
             "SELECT tree_json FROM mind_maps WHERE id='map-v29'",
@@ -429,7 +429,7 @@ fn version_30_quiz_attempts_survive_the_learning_overview_upgrade() {
     let version: i64 = db
         .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 44);
+    assert_eq!(version, 45);
     let attempt: (String, i64) = db
         .query_row(
             "SELECT status,version FROM quiz_attempts WHERE id='attempt-v30'",
@@ -471,7 +471,7 @@ fn version_39_workspaces_gain_the_chapter_outline_without_inventing_chapters() {
     let version: i64 = db
         .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 44);
+    assert_eq!(version, 45);
     // Text that was saved without an outline keeps having none: the upgrade
     // adds a place for chapters, it does not guess chapters for old sources.
     let detail = store::source_detail(&db, source["id"].as_str().unwrap()).unwrap();
@@ -497,7 +497,7 @@ fn version_37_chat_history_acquires_nullable_settings_without_backfill() {
     let version: i64 = db
         .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 44);
+    assert_eq!(version, 45);
     let notebook = store::notebook(&db, &notebook_id).unwrap();
     assert!(notebook.get("chat_settings").is_none());
     let messages = store::messages(&db, session_id).unwrap();

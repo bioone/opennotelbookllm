@@ -679,7 +679,7 @@ mod tests {
         let version: i64 = db
             .query_row("SELECT version FROM schema_meta", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 44);
+        assert_eq!(version, 45);
         let detail = store::source_detail(&db, &id).unwrap();
         assert_eq!(detail["source"]["title"], "抗体设计资料");
         assert_eq!(detail["source"]["topics"], json!([]), "the hand-edited column keeps its meaning");

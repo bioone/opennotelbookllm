@@ -378,13 +378,13 @@ try {
     await noteHit.click({ timeout: 5_000 })
     await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
   })
-  await step('T05-A: the reader names a caption track and a description, and only a caption offers jumps', async () => {
-    // Two media sources prepared through the API, then read through the real reader.
+  await step('T05-A/T05-B: the reader names the media kind, explains a failed track, and only a caption offers jumps', async () => {
+    // Three media sources prepared through the API, then read through the real reader.
     const prepared = await page.evaluate(async () => {
       const books = await window.notebook.request('GET', '/api/notebooks')
       const book = books[0]
       const made = []
-      for (const [kind, url] of [['caption', 'https://example.org/with-captions'], ['description', 'https://example.org/only-description']]) {
+      for (const [kind, url] of [['caption', 'https://example.org/with-captions'], ['description', 'https://example.org/only-description'], ['note', 'https://example.org/caption-failed']]) {
         const source = await window.notebook.request('POST', '/api/sources', {
           notebook_id: book.id, title: `视频 ${kind}`, kind: 'web', url, content: '正文。',
         })
@@ -403,13 +403,18 @@ try {
       )
       const description = prepared.made.find(item => item.kind === 'description')
       db.prepare('UPDATE sources SET media_kind=?, media_cues=? WHERE id=?').run('description', null, description.id)
+      // A description that stands in for a caption track that failed says so.
+      const note = prepared.made.find(item => item.kind === 'note')
+      db.prepare('UPDATE sources SET media_kind=?, media_cues=?, media_note=? WHERE id=?').run(
+        'description', null, '字幕轨下载失败（地址可能已失效）；正文为视频简介，不是完整转写。', note.id,
+      )
     } finally { db.close() }
     await page.reload()
     page = await app.firstWindow()
     page.setDefaultTimeout(15000)
     await page.getByRole('heading', { name: /抗体设计/ }).or(page.getByRole('button', { name: '创建第一本笔记本' })).first().waitFor()
 
-    for (const [kind, label] of [['caption', '视频字幕'], ['description', '视频简介']]) {
+    for (const [kind, label] of [['caption', '视频字幕'], ['description', '视频简介'], ['note', '视频简介']]) {
       const item = prepared.made.find(entry => entry.kind === kind)
       await page.locator('.source-open').filter({ hasText: `视频 ${kind}` }).first().click()
       const dialog = page.getByRole('dialog')
@@ -419,10 +424,18 @@ try {
         // Real timings, so a per-sentence jump is offered.
         assert.equal(await dialog.getByTestId('media-cue').count(), 2)
         assert.equal(await dialog.getByTestId('media-no-jump').count(), 0)
-      } else {
-        // No timings, so no jump affordance may exist at all.
+        assert.equal(await dialog.getByTestId('media-note').count(), 0)
+      } else if (kind === 'description') {
+        // No timings and no explanation, so the plain no-track hint shows.
         assert.equal(await dialog.getByTestId('media-cue').count(), 0)
         await dialog.getByTestId('media-no-jump').waitFor()
+        assert.equal(await dialog.getByTestId('media-note').count(), 0)
+      } else {
+        // The track failed, so the reader shows why instead of claiming there was none.
+        assert.equal(await dialog.getByTestId('media-cue').count(), 0)
+        assert.equal(await dialog.getByTestId('media-no-jump').count(), 0, 'an explained fallback must not claim there was no track')
+        await dialog.getByTestId('media-note').waitFor()
+        assert.ok((await dialog.getByTestId('media-note').innerText()).includes('字幕轨下载失败'))
       }
       await dialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
       assert.equal(item.kind, kind)
