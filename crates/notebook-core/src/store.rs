@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=42 => {}
+        2..=43 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -212,6 +212,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 42 {
         crate::note_revisions::migrate(&tx)?;
+    }
+    if version < 43 {
+        crate::slides::migrate_outline(&tx)?;
     }
     crate::video::cinematic::reconcile(&tx)?;
     crate::video::shorts::reconcile(&tx)?;
@@ -1876,6 +1879,11 @@ pub fn replace_source_cells(db: &Connection, source_id: &str, cells: &[ImportedC
     for (ordinal, cell) in cells.iter().enumerate() {
         insert.execute(params![source_id, cell.sheet, cell.coordinate, cell.raw, cell.unit, cell.missing, ordinal as i64])?;
     }
+    drop(insert);
+    // The table was reprocessed: every slide deck built from it re-checks the
+    // numbers it recorded, so a page whose cell moved is flagged here instead of
+    // waiting to be discovered while a deck is read.
+    crate::slides::reconcile_source(db, source_id)?;
     Ok(())
 }
 
