@@ -282,7 +282,7 @@ test('v9 workspaces retain source vectors and note/insight data through the v10 
     assert.doesNotMatch(JSON.stringify(native), /index_revision|fingerprint|index_rebuild/)
     const migrated = new DatabaseSync(file)
     try {
-      assert.equal(migrated.prepare('SELECT version FROM schema_meta').get().version, 41)
+      assert.equal(migrated.prepare('SELECT version FROM schema_meta').get().version, 42)
       // There is no insight-edit UI in this product. Exercise the actual storage
       // invariant too, so a future writer cannot bypass index invalidation.
       migrated.prepare('UPDATE source_insights SET content=? WHERE id=?').run('binding updated insight', insight.id)

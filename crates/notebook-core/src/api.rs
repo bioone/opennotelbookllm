@@ -21,6 +21,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(crate::ask::routes())
         .merge(crate::source_chat::routes())
+        .merge(crate::note_revisions::routes())
         .merge(crate::source_library::routes())
         .merge(crate::source_tags::routes())
         .merge(crate::jobs::routes())
@@ -1009,7 +1010,12 @@ async fn update_note(
         return Err(ApiError::validation("笔记标题不能为空"));
     }
     let content = optional_text(&body, "content", 2_000_000)?;
-    Ok(Json(state.db(move|db|{let previous=store::note(db,&id)?;db.execute("UPDATE notes SET title=COALESCE(?1,title),content=COALESCE(?2,content),updated_at=?3 WHERE id=?4",params![title,content,now(),id])?;store::touch(db,previous["notebook_id"].as_str().unwrap_or_default())?;store::note_detail(db,&id)}).await?))
+    // An edit may not blank a note. Refused before the row changes, so a rejected
+    // save leaves neither an empty note nor an empty revision behind.
+    if content.as_ref().is_some_and(|value| value.trim().is_empty()) {
+        return Err(ApiError::validation("笔记正文不能为空，修改未保存"));
+    }
+    Ok(Json(state.db(move|db|{let previous=store::note(db,&id)?;db.execute("UPDATE notes SET title=COALESCE(?1,title),content=COALESCE(?2,content),updated_at=?3 WHERE id=?4",params![title,content,now(),id])?;crate::note_revisions::record(db,&id)?;store::touch(db,previous["notebook_id"].as_str().unwrap_or_default())?;store::note_detail(db,&id)}).await?))
 }
 async fn delete_note(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
     state

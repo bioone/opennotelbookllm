@@ -108,7 +108,7 @@ test('changed note revisions reject stale chat writes and preserve historical ci
     }
     const exportBundle = () => request('GET', `/api/notebooks/${a.id}/export`)
     const bundle = await exportBundle()
-    assert.equal(bundle.version, 17)
+    assert.equal(bundle.version, 19, 'the edited note carries its history, so the format is the newest one')
     const restored = await restore(bundle)
     assert.equal(restored.citation.note_id, restored.notes[0].id)
     assert.notEqual(restored.citation.note_id, note.id)

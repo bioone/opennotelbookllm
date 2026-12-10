@@ -432,6 +432,21 @@ pub(crate) async fn save_as_note(
                 &insight.content,
                 "transformation",
             )?;
+            // The note is a copy of one insight, not of the source's text, so the
+            // revision records the insight it came from instead of inventing a
+            // source citation the body never carried.
+            let note_id = note["id"].as_str().unwrap_or_default();
+            crate::note_revisions::attach_origin(
+                &tx,
+                note_id,
+                crate::note_revisions::ORIGIN_INSIGHT,
+                &json!({
+                    "insight_id": insight.id,
+                    "insight_title": insight.title,
+                    "source_id": insight.source_id,
+                    "content_hash": crate::retrieval::hash(&insight.content),
+                }),
+            )?;
             tx.commit()?;
             Ok(note)
         })

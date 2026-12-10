@@ -174,6 +174,13 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
             note["origin"] = origin;
             version = version.max(8);
         }
+        // Edit history a bundle would otherwise lose. A note that was written once
+        // carries nothing here: its baseline revision is rebuilt on import.
+        let revisions = crate::note_revisions::export_for_bundle(db, note["id"].as_str().unwrap_or_default())?;
+        if !revisions.is_empty() {
+            note["revisions"] = json!(revisions);
+            version = version.max(19);
+        }
     }
     let artifacts = crate::artifacts::export_for_bundle(db, notebook_id)?;
     if !artifacts.is_empty() {
@@ -251,9 +258,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=18).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=19).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1–v18 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v19 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -496,6 +503,19 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             return Err(ApiError::validation("导入笔记类型无效"));
         }
         let created = store::create_note(&tx, notebook_id, &title, &content, &kind)?;
+        if let Some(revisions) = note.get("revisions") {
+            if version < 19 {
+                return Err(ApiError::validation("笔记版本历史需要 v19 或更新备份"));
+            }
+            let rows = revisions
+                .as_array()
+                .ok_or_else(|| ApiError::validation("导入的笔记版本无效"))?;
+            if rows.len() > crate::note_revisions::MAX_BUNDLE_REVISIONS {
+                return Err(ApiError::validation("导入的笔记版本数量超出本版上限"));
+            }
+            let new_id = required(&created, "id", 100)?;
+            crate::note_revisions::import_from_bundle(&tx, &new_id, rows)?;
+        }
         if version >= 2 {
             let old_id = required(note, "id", 100)?;
             let new_id = required(&created, "id", 100)?;

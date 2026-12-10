@@ -286,7 +286,7 @@ test('T20-C: under the default policy a remote classification sends nothing; an 
   assert.match((await request('GET', tagRoute(source))).tags[0].provenance, /^auto:[0-9a-f-]{36}:fixture-chat$/)
 })
 
-test('T20-C: a workspace recorded as v40 opens at v41 with its sources and without invented labels', { timeout: 30_000 }, async t => {
+test('T20-C: a workspace recorded as v40 opens at the current schema with its sources and without invented labels', { timeout: 30_000 }, async t => {
   const app = await startCore()
   const request = app.core.request.bind(app.core)
   const { book, source } = await workspace(request)
@@ -308,7 +308,7 @@ test('T20-C: a workspace recorded as v40 opens at v41 with its sources and witho
     assert.equal((await read('GET', `/api/sources/${source.id}`)).content.startsWith('抗体从头设计'), true)
     assert.deepEqual((await read('GET', tagRoute(source))).tags, [], 'the upgrade adds a place for labels, not labels')
     const version = db_version(restarted.dataDir)
-    assert.equal(version, 41)
+    assert.equal(version, 42)
   } finally { await restarted.cleanup() }
 })
 

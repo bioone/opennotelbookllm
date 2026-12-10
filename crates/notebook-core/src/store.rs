@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=41 => {}
+        2..=42 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -209,6 +209,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 41 {
         crate::source_tags::migrate(&tx)?;
+    }
+    if version < 42 {
+        crate::note_revisions::migrate(&tx)?;
     }
     crate::video::cinematic::reconcile(&tx)?;
     crate::video::shorts::reconcile(&tx)?;
@@ -1569,6 +1572,10 @@ pub fn create_note(
     let note_id = id();
     let timestamp = now();
     db.execute("INSERT INTO notes(id,notebook_id,title,content,kind,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?6)",params![note_id,notebook_id,title,content,kind,timestamp])?;
+    // The new note's first revision. A title-only note has no body to version,
+    // and this app has always allowed one; it simply has no revision until it
+    // has text.
+    crate::note_revisions::record(db, &note_id)?;
     touch(db, notebook_id)?;
     // A created note comes back in the same shape as a fetched one.
     note_detail(db, &note_id)
