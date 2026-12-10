@@ -11,7 +11,7 @@
       "范围限定 Windows x64 + 本机 mock 模型：本轮不跑真实付费模型、不做 macOS/Linux 验收、不做人工盲评。",
       "因此本轮不新建 E 级回执、不改 agent-handoff/review/evaluation_plan.json 的 result，也不声称任何父任务已关闭；台账见 docs/validation.md 的「E 级回执台账」一节。"
     ],
-    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade（T11-D 把 G15 接通、T20-C 的桌面证据把 G22 接通，结果 37 接通 / 9 部分 / 2 未实现；范围未变，沿用 scope_20261209）。旧的 level 列保持不动以便对照。",
+    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade 两轮：第一轮把 G15（T11-D）与 G22（T20-C + tests/ui-source-tags.mjs）接通；第二轮把 G41（T09-D）与 G57（T14-D）接通，结果 39 接通 / 7 部分 / 2 未实现。范围未变，沿用 scope_20261209。旧的 level 列保持不动以便对照。",
     "queue_in_order": [
       {
         "ticket": "T11-D",
@@ -1043,6 +1043,38 @@
         "标记 needs_review 不会改写页面（内容哈希保持），只有显式 adopt_source_value 才按最新单元格重写并移动哈希。",
         "pages 的 PATCH/DELETE 与 object/unit 编辑路由已在桌面白名单放行，但 SlideEditor 尚未接入 outline/审核状态；无 ui-*.mjs 场景。",
         "PPTX 导出沿用 T14-A 的对象级读写断言。"
+      ]
+    },
+    {
+      "id": "T09-D",
+      "status": "verified",
+      "title": "G41 桌面入口：笔记历史、恢复旧版本与独立 Markdown 导出",
+      "checks": [
+        "apps/desktop/src/App.tsx (NoteDialog)",
+        "apps/desktop/src/styles.css",
+        "tests/ui-note-history.mjs"
+      ],
+      "evidence": "tests/ui-note-history.mjs",
+      "boundaries": [
+        "版本列表最多 200 条（服务端上限；更旧版本由 truncated 标记）；恢复以窗口显示的 current_revision_id 为基准，过期窗口由服务端 409 拒绝。",
+        "导出是单向文件；不实现从导出的 Markdown 导入。",
+        "上游的 Docs 导出未实现。"
+      ]
+    },
+    {
+      "id": "T14-D",
+      "status": "verified",
+      "title": "G57 桌面入口：大纲与逐页哈希、单页编辑/删除、刷新重核对与采纳",
+      "checks": [
+        "apps/desktop/src/SlideEditor.tsx",
+        "apps/desktop/src/styles.css",
+        "tests/ui-slide-outline.mjs"
+      ],
+      "evidence": "tests/ui-slide-outline.mjs",
+      "boundaries": [
+        "重核对在保持打开的 deck 会话内可达（刷新核对）；桌面暂无「打开已有幻灯片」入口与重新发布来源表的入口。",
+        "页级重排（交换顺序）未实现。",
+        "删除是两步确认；标记 needs_review 不改写页面，只有显式采纳才移动哈希。"
       ]
     }
   ],
@@ -4101,6 +4133,33 @@
       "status": "passed",
       "assertion": "真实 Electron：分类只发 1 次请求并在标签上显示连接与模型依据；确认后保留自动依据；撤销的标签从资料行消失；按标签筛选显示「筛选依据」；重载后确认保留、撤销不复活。",
       "evidence": "tests/ui-source-tags.mjs"
+    },
+    {
+      "ticket": "T09-D",
+      "command": "npm run typecheck && npm run build:web && env -u ELECTRON_RUN_AS_NODE node tests/ui-note-history.mjs && node --test tests/note-revisions.test.mjs && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron：三个版本按新到旧列出并标出当前；恢复第 1 版追加为第 4 版且编辑器跟随；导出 Markdown 经原生下载得到 版本笔记.md（含 revision 标记与恢复后的正文）；重载后重开仍为恢复的正文。note-revisions 9/9、ui-smoke 全 PASS、守卫 20/20。",
+      "evidence": "tests/ui-note-history.mjs"
+    },
+    {
+      "ticket": "T14-D",
+      "command": "npm run typecheck && npm run build:web && env -u ELECTRON_RUN_AS_NODE node tests/ui-slide-outline.mjs && node --test tests/slides.test.mjs && npm run test:guards",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "真实 Electron：两页各有哈希；改第 2 页标题/要点/指令只移动第 2 页哈希；删除第 2 页后只剩第 1 页且哈希不变；会话内把 B1 改为 99 mM 后「刷新核对」出现需重新核对与 42 mM → 99 mM，未采纳前哈希不动；「按最新数值重写这一页」后数值为 99 且哈希移动。slides.test.mjs 2/2、守卫 20/20。",
+      "evidence": "tests/ui-slide-outline.mjs"
+    },
+    {
+      "ticket": "T09-D/T14-D",
+      "command": "cargo test --locked --workspace && npm run typecheck && npm run test:guards && npm run test:baseline && npm run test:integration && npm run test:migration && npm run test:desktop && npm run test:release && env -u ELECTRON_RUN_AS_NODE npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "两张桌面入口票后的十步全绿：cargo 377 通过 0 失败；typecheck 0；guards 20/20；baseline 11/11（首跑有一例子进程挂起超时的环境抖动，复跑 8/8 通过，summary.json 记了这条）；integration 310/310；migration 5/5；desktop 23/23；release 15 通过 3 跳过；UI 22 场景 65 条 PASS 0 FAIL（含三个新场景）。",
+      "evidence": "../test-output/gate-20261210-ui-entries/summary.json"
     }
   ],
   "checkpoint": {
@@ -4110,19 +4169,20 @@
       "portable_bundle": 19,
       "scope_progress": {
         "total": 48,
-        "main_flow": 37,
-        "partial": 9,
+        "main_flow": 39,
+        "partial": 7,
         "unimplemented": 2,
         "changed": {
           "G15": "partial→connected（T11-D）",
-          "G22": "partial→connected（T20-C 切片 + 新增 tests/ui-source-tags.mjs 桌面证据）",
-          "G41": "partial 保持（后端完成；桌面历史/导出入口未接入）",
-          "G57": "partial 保持（后端完成；SlideEditor 未接入）"
+          "G22": "partial→connected（T20-C + tests/ui-source-tags.mjs）",
+          "G41": "partial→connected（T09-D：NoteDialog 历史/恢复/导出 + tests/ui-note-history.mjs）",
+          "G57": "partial→connected（T14-D：SlideEditor 大纲/逐页哈希/编辑删除/刷新核对/采纳 + tests/ui-slide-outline.mjs）"
         }
       },
-      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。",
-      "follow_up": "G41 需要笔记界面的历史/恢复/导出入口；G57 需要 SlideEditor 的大纲审核与页级指令。两者各是一张小票，完成后可在下一次 regrade 升级。",
-      "next": "批次二：T20-B（G21 Source Guide v44）、T09-C（G59）与 T05-B（G16 v45）。"
+      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。 第二轮：为 G41/G57 各落一张桌面入口小票（T09-D/T14-D），各配一个真实 Electron 场景；两张票都通过相关回归后合并到 main。G57 的重核对场景在会话内直接改库触发来源变化，证明「刷新核对→旧值→新值→显式采纳」的用户路径。",
+      "follow_up": "仍开放：G41 缺上游 Docs 导出；G57 缺逐页重排与「打开已有幻灯片/重新发布来源表」入口；其余 7 项部分实现见矩阵 status_20261210。",
+      "next": "批次二：T20-B（G21 Source Guide v44）、T09-C（G59）与 T05-B（G16 v45）。",
+      "gate": "../test-output/gate-20261210-ui-entries/summary.json"
     },
     "batch1_2026_12_10": {
       "verification": "../test-output/gate-20261210-batch1/summary.json",
