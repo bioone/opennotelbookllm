@@ -1,7 +1,7 @@
 # 验证记录（更新至主线 SQLite v26 · 2026-12-08）
 
 > **2026-12-09 补注：下表的计数已落后于代码，只应作为当时的原始记录阅读。**
-> 迁移链此后已推进到 v40（v40 随 G19 电子书章节加入），逐版归属见 [架构与迁移](architecture-and-migration.md) 的版本表。`npm run test:integration` 现列出 46 个测试文件，`npm run test:ui` 现依次运行 19 个界面场景脚本，`npm run test:guards` 另检查接口白名单、核心新鲜度和测试是否都被门禁运行（`tests/gate-coverage.test.mjs`）。12 月 9 日各主流程的逐项证据在 `test-output/gate-20261209-*/`，汇总见 [项目复审](../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md)。2026-12-09 17:55 对当时的工作树完整执行了一次上述命令，各项退出码见 `test-output/gate-20261209-full/summary.json`。
+> 迁移链此后已推进到 v43（v40 随 G19 电子书章节、v41 G22 来源标签、v42 G41 笔记修订、v43 G57 幻灯片大纲先后加入），逐版归属见 [架构与迁移](architecture-and-migration.md) 的版本表。`npm run test:integration` 现列出 48 个测试文件，`npm run test:ui` 现依次运行 19 个界面场景脚本，`npm run test:guards` 另检查接口白名单、核心新鲜度、测试是否都被门禁运行（`tests/gate-coverage.test.mjs`）、工具链 pin 与任务阶段契约。12 月 9 日各主流程的逐项证据在 `test-output/gate-20261209-*/`，汇总见 [项目复审](../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md)。2026-12-09 17:55 对当时的工作树完整执行了一次上述命令，各项退出码见 `test-output/gate-20261209-full/summary.json`。2026-12-10 批次一（T20-C/T09-B/T14-C）合并后以同一组命令完整复跑：cargo workspace 377 通过 0 失败、integration 310/310、UI 19 场景 62 条 PASS，各步退出码与断言见 `test-output/gate-20261210-batch1/summary.json`。
 
 固定上游：`lfnovo/open-notebook@ef2ef536f0a22af363c03429333af699f0e643ca`。以下汇总了初始 Linux x64 基线及当前 Windows x64 主线（含文档导入、全库搜索/索引重建、Ask、流式问答、退出锁释放与音频/字幕底层 crate）实测结果；版本号不能代替真实模型回答质量或目标平台安装签名认证。
 

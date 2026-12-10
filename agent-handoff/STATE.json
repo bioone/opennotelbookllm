@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project": "open-notebook-rs",
-  "as_of": "2026-12-09",
-  "current_ticket": "T11-D / G15 网页 URL（已验证）",
-  "next_action": "T11-D 已收尾。按主事人 2026-12-10 的决定，剩余 12 项改为**并行批量**推进：每批 3 张、各自独立 worktree 与分支，单票只跑相关套件，每批合并后跑一次全量门禁。第一批 = T20-C（G22 来源标签及自动分类）、T09-B（G41 可编辑笔记和导出）、T14-C（G57 大纲审核及单页修改）；迁移号预先分配 v41 / v42 / v43，避免撞车。集成者负责合并、跑门禁、写 STATE 与提交。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
+  "as_of": "2026-12-10",
+  "current_ticket": "批次一 T20-C / T09-B / T14-C（已合并，v41–v43 同链，全量门禁通过）",
+  "next_action": "批次一收尾完成：三票已合并到 main 并跑完整门禁（cargo 377 通过、integration 310、UI 62 条 PASS，见 ../test-output/gate-20261210-batch1/summary.json）。下一步推进批次二：T20-B（G21 Source Guide，v44 source_guides）、T09-C（G59 多格式文件/版本，无迁移）、T05-B（G16 YouTube 字幕，v45 media_note）——各自 worktree + 分支；单票跑相关套件**并加 npm run test:guards**（本批三个接线缺口正是合并时才被守卫抓到）；批次合并后由集成者把硬编码版本锚例统一改到集成分支的最终号并跑全量门禁。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
   "program": {
     "name": "剩余 13 项功能补齐（2026-12-09 主事人批准）",
     "decisions": [
@@ -13,29 +13,144 @@
     ],
     "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209 / status_20261209 两列记录 2026-12-09 的真实分级：48 项在范围内，35 接通 / 11 部分 / 2 未实现 / 19 范围外。旧的 level 列保持不动以便对照。",
     "queue_in_order": [
-      {"ticket": "T11-D", "feature": "G15 网页 URL", "priority": "P1"},
-      {"ticket": "T05-B", "feature": "G16 YouTube 字幕", "priority": "P1"},
-      {"ticket": "T20-B", "feature": "G21 Source Guide", "priority": "P1"},
-      {"ticket": "T20-C", "feature": "G22 来源标签及自动分类", "priority": "P1"},
-      {"ticket": "T11-E", "feature": "G36 深入外部研究", "priority": "P1"},
-      {"ticket": "T09-B", "feature": "G41 可编辑笔记和导出", "priority": "P1"},
-      {"ticket": "T14-C", "feature": "G57 大纲审核及单页修改", "priority": "P1"},
-      {"ticket": "T09-C", "feature": "G59 多格式文件/版本", "priority": "P1"},
-      {"ticket": "T15-E", "feature": "G52 讲解型视频", "priority": "P2"},
-      {"ticket": "T21-A", "feature": "G03 复制笔记本", "priority": "P3", "design": "agent-handoff/design/T21-A-portable-copy.md（暂缓已撤销，按该方案落地首切片）"},
-      {"ticket": "T22-B", "feature": "G39 连接应用与权限", "priority": "P3"},
-      {"ticket": "T22-A", "feature": "G38 代码执行与数据分析", "priority": "P3（最后阶段，先过决策检查点）", "design": "agent-handoff/design/T22-A-restricted-analysis.md"},
-      {"ticket": "T22-C", "feature": "G60 交互站点", "priority": "P3（最后阶段，先过决策检查点）"}
+      {
+        "ticket": "T11-D",
+        "feature": "G15 网页 URL",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T05-B",
+        "feature": "G16 YouTube 字幕",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T20-B",
+        "feature": "G21 Source Guide",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T20-C",
+        "feature": "G22 来源标签及自动分类",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T11-E",
+        "feature": "G36 深入外部研究",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T09-B",
+        "feature": "G41 可编辑笔记和导出",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T14-C",
+        "feature": "G57 大纲审核及单页修改",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T09-C",
+        "feature": "G59 多格式文件/版本",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T15-E",
+        "feature": "G52 讲解型视频",
+        "priority": "P2"
+      },
+      {
+        "ticket": "T21-A",
+        "feature": "G03 复制笔记本",
+        "priority": "P3",
+        "design": "agent-handoff/design/T21-A-portable-copy.md（暂缓已撤销，按该方案落地首切片）"
+      },
+      {
+        "ticket": "T22-B",
+        "feature": "G39 连接应用与权限",
+        "priority": "P3"
+      },
+      {
+        "ticket": "T22-A",
+        "feature": "G38 代码执行与数据分析",
+        "priority": "P3（最后阶段，先过决策检查点）",
+        "design": "agent-handoff/design/T22-A-restricted-analysis.md"
+      },
+      {
+        "ticket": "T22-C",
+        "feature": "G60 交互站点",
+        "priority": "P3（最后阶段，先过决策检查点）"
+      }
     ],
     "per_ticket_rule": "先写会红的用例并加进 package.json 的 suite；改 Rust 生产源码后先 cargo build --locked -p open-notebook-core 再跑 Node 测试；新迁移接链尾并同步 store.rs 的 2..=N 与历史夹具；桌面可见行为必须有 ui-*.mjs 断言；收尾跑完整门禁并把命令、退出码、断言原文写进 runs。",
     "parallel_decision": {
       "decided_at": "2026-12-10",
       "rule": "剩余 12 项按批推进：每批 3 张，各自独立 git worktree + 分支；单票只跑相关套件（自己的测试文件 + cargo 单测），合并后由集成者跑一次全量八步门禁。理由：串行 + 每票全量门禁是实测的瓶颈（一次 cargo build/test 25–50 秒，全量集成 46 文件 + UI 19 场景十几分钟）。仓库「每票全量」的规矩来自漏白名单事故，分批门禁不丢这个保护。",
       "batches": [
-        {"batch": 1, "tickets": ["T20-C", "T09-B", "T14-C"], "migrations": {"T20-C": "v41 source_tags", "T09-B": "v42 note_revisions", "T14-C": "v43 slide_pages.content_hash/review_state"}, "note": "三张都各自动 store.rs 的迁移链与 App.tsx，迁移号预先分配；App.tsx 的改动保持局部，由集成者解决冲突。"},
-        {"batch": 2, "tickets": ["T20-B", "T09-C", "T05-B"], "migrations": {"T20-B": "v44 source_guides", "T09-C": "无", "T05-B": "v45 sources.media_note"}, "note": "T20-B 与 T09-C 同时改单本 bundle（transfer.rs），集成时依次合入并把 bundle 版本抬一次。"},
-        {"batch": 3, "tickets": ["T11-E", "T15-E", "T21-A"], "migrations": {"T11-E": "v46 research_reports", "T15-E": "v47 explainer_videos", "T21-A": "无"}, "note": "T15-E 依赖 T14-C 的 outline 结构，故排在第三批；T21-A 按 agent-handoff/design/T21-A-portable-copy.md 落地首切片。"},
-        {"batch": 4, "tickets": ["T22-B"], "migrations": {"T22-B": "v48 connected_apps/connector_audit"}, "note": "G38/T22-A 与 G60/T22-C 留最后，启动前需主事人确认「只读注册操作」这一长期取舍。"}
+        {
+          "batch": 1,
+          "tickets": [
+            "T20-C",
+            "T09-B",
+            "T14-C"
+          ],
+          "migrations": {
+            "T20-C": "v41 source_tags",
+            "T09-B": "v42 note_revisions",
+            "T14-C": "v43 slide_pages.content_hash/review_state"
+          },
+          "note": "三张都各自动 store.rs 的迁移链与 App.tsx，迁移号预先分配；App.tsx 的改动保持局部，由集成者解决冲突。",
+          "status": "merged",
+          "merged_at": "2026-12-10",
+          "commits": [
+            "d6ab548",
+            "a5cf553",
+            "f5121ac"
+          ],
+          "integration_fixes": [
+            "schema 版本锚例统一改到 v43（bundle v19）",
+            "notes 的三条新路由进 desktop 白名单，两个新测试文件接入 test:integration",
+            "删除 T09-B 带入的 3 个仅测试使用的 markdown 解析函数"
+          ],
+          "gate": "../test-output/gate-20261210-batch1/summary.json"
+        },
+        {
+          "batch": 2,
+          "tickets": [
+            "T20-B",
+            "T09-C",
+            "T05-B"
+          ],
+          "migrations": {
+            "T20-B": "v44 source_guides",
+            "T09-C": "无",
+            "T05-B": "v45 sources.media_note"
+          },
+          "note": "T20-B 与 T09-C 同时改单本 bundle（transfer.rs），集成时依次合入并把 bundle 版本抬一次。"
+        },
+        {
+          "batch": 3,
+          "tickets": [
+            "T11-E",
+            "T15-E",
+            "T21-A"
+          ],
+          "migrations": {
+            "T11-E": "v46 research_reports",
+            "T15-E": "v47 explainer_videos",
+            "T21-A": "无"
+          },
+          "note": "T15-E 依赖 T14-C 的 outline 结构，故排在第三批；T21-A 按 agent-handoff/design/T21-A-portable-copy.md 落地首切片。"
+        },
+        {
+          "batch": 4,
+          "tickets": [
+            "T22-B"
+          ],
+          "migrations": {
+            "T22-B": "v48 connected_apps/connector_audit"
+          },
+          "note": "G38/T22-A 与 G60/T22-C 留最后，启动前需主事人确认「只读注册操作」这一长期取舍。"
+        }
       ]
     }
   },
@@ -873,6 +988,60 @@
         "既有 50 MiB 导入上限而非另立 64 MiB：assets.rs 的 staged/snapshot/raw_digest 都按这一个常量，改动它属于另一张契约票。",
         "超限只断言了 Content-Length 声明的提前拒绝；流式累计上限（written > limit）没有单独用例。",
         "只处理 http(s) 公网地址；登录页、JS 渲染与音视频文件仍由既有路径处理或明确拒绝。"
+      ]
+    },
+    {
+      "id": "T20-C",
+      "status": "verified",
+      "title": "G22 来源标签及自动分类：模型提议、人工确认或撤销、按标签筛选并显示依据",
+      "checks": [
+        "crates/notebook-core/src/source_tags.rs",
+        "apps/desktop/src/SourceLibrary.tsx",
+        "apps/desktop/electron/policy.cjs",
+        "tests/source-tags.test.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch1/summary.json",
+      "boundaries": [
+        "自动分类经所选对话连接读取资料标题与正文开头（最多 2000 字符）；验收使用本机 mock 模型，真实付费模型未测。",
+        "标签界面（确认/撤销/添加/按标签筛选）没有专门的 ui-*.mjs 场景；桌面渲染由 ui-smoke 的全局资料库路径间接覆盖，交互由 tests/source-tags.test.mjs 在 HTTP 层固定。",
+        "默认 local_only 下向远程连接分类在构造请求前以 egress_blocked 拒绝（Content 通道 classification），零请求由同一测试的计数端点断言。",
+        "相对上游 G22：未做五个来源的批量自动分类门槛、标签改名与调换分类；bundle 不携带标签（属 v44 起的后续切片）。"
+      ]
+    },
+    {
+      "id": "T09-B",
+      "status": "verified",
+      "title": "G41 可编辑笔记：保存历史、恢复版本、带来源快照的独立 Markdown 导出",
+      "checks": [
+        "crates/notebook-core/src/note_revisions.rs",
+        "crates/notebook-core/src/transfer.rs",
+        "apps/desktop/electron/policy.cjs",
+        "tests/note-revisions.test.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch1/summary.json",
+      "boundaries": [
+        "导出是单向文件：不实现从导出的 Markdown 导入；笔记本 bundle 以 v19 携带真实历史（只有多于一个版本的笔记才带 revisions 字段）。",
+        "已提交回答的笔记用 mock provider 验收；真实付费模型未测。",
+        "新路由（revisions / restore / export-markdown）已在桌面白名单放行，但笔记界面尚未接入；无 ui-*.mjs 场景。",
+        "恢复以 base_revision_id 拒绝过期窗口（409）；空正文在写行前被拒绝，被拒保存不留空版本。"
+      ]
+    },
+    {
+      "id": "T14-C",
+      "status": "verified",
+      "title": "G57 大纲审核及单页修改：outline 存储、逐页内容哈希与来源变化触发重核对",
+      "checks": [
+        "crates/notebook-core/src/slides.rs",
+        "crates/notebook-core/src/store.rs",
+        "apps/desktop/electron/policy.cjs",
+        "tests/slides.test.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-batch1/summary.json",
+      "boundaries": [
+        "来源表变化后的重核对由 store::replace_source_cells 触发；本机没有经 HTTP 重导入单元格的入口，Rust 单测直接调用该 store 层入口，这是本票明写的边界。",
+        "标记 needs_review 不会改写页面（内容哈希保持），只有显式 adopt_source_value 才按最新单元格重写并移动哈希。",
+        "pages 的 PATCH/DELETE 与 object/unit 编辑路由已在桌面白名单放行，但 SlideEditor 尚未接入 outline/审核状态；无 ui-*.mjs 场景。",
+        "PPTX 导出沿用 T14-A 的对象级读写断言。"
       ]
     }
   ],
@@ -3886,9 +4055,61 @@
       "status": "passed",
       "assertion": "十步全绿：cargo 362 通过 0 失败；typecheck 0；guards 15/15；baseline 11/11；integration 295/295；migration 5/5；desktop 23/23；release 18 项 16 通过 2 跳过（未设置 ON_INSTALLER）；UI 19 个场景全部通过（62 条 PASS 步骤）。第一次跑 ui 退出码为 1（本票新场景自身的断言错误，已修），重跑为 0；两次都记在 summary.json 的 notes 里。",
       "evidence": "../test-output/gate-20261210-t11d/summary.json"
+    },
+    {
+      "ticket": "T20-C",
+      "command": "cargo build -p open-notebook-core && node --test tests/source-tags.test.mjs && node --test tests/egress-guard.test.mjs tests/egress-directed.test.mjs tests/egress-proxy.test.mjs tests/source-library.test.mjs tests/jobs.test.mjs tests/library-index.test.mjs tests/route-parity.test.mjs && cargo test --locked -p open-notebook-core --test core --test doc_blocks --test insight_lifecycle --test source_identity --lib source_tags && npm run typecheck && npm run build:web && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "分支内：自身 5/5；相关 Node 套件 42/42 与 28/28（含路由白名单对账）；Rust 集成 30 项 + source_tags 单测 6 项；typecheck、build:web、ui-smoke 全 PASS。并入 main 后用批次全量门禁复核。",
+      "evidence": "../test-output/gate-20261210-batch1/summary.json"
+    },
+    {
+      "ticket": "T09-B",
+      "command": "cargo build -p open-notebook-core && node --test tests/note-revisions.test.mjs && node --test tests/note-evidence.test.mjs tests/core-integration.test.mjs tests/source-library.test.mjs tests/library-index.test.mjs tests/doc-blocks.test.mjs tests/grounded-refusals.test.mjs && cargo test --locked -p open-notebook-core --test core --test doc_blocks --test insight_lifecycle --test source_identity --lib note_revisions",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "分支内：自身 9/9；6 个相关套件 62/62；Rust 集成 30 项 + note_revisions 单测 4 项。并入 main 后用批次全量门禁复核。",
+      "evidence": "../test-output/gate-20261210-batch1/summary.json"
+    },
+    {
+      "ticket": "T14-C",
+      "command": "cargo build -p open-notebook-core && node --test tests/slides.test.mjs tests/route-parity.test.mjs && node --test tests/data-tables.test.mjs tests/spreadsheet.test.mjs tests/infographics.test.mjs tests/doc-blocks.test.mjs tests/library-index.test.mjs tests/source-library.test.mjs && cargo test --locked -p open-notebook-core --test core --test doc_blocks --test insight_lifecycle --test source_identity --lib slides && npm run test:guards",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "分支内：slides 2/2（含新增 HTTP 大纲/单页/删除场景）；表格相关 Node 套件 29/29；守卫 15/15；Rust 集成 30 项 + slides 单测 6 项。并入 main 后用批次全量门禁复核。",
+      "evidence": "../test-output/gate-20261210-batch1/summary.json"
+    },
+    {
+      "ticket": "batch-1",
+      "command": "npm run build:web && cargo test --locked --workspace && npm run typecheck && npm run test:guards && npm run test:baseline && npm run test:integration && npm run test:migration && npm run test:desktop && npm run test:release && npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "合并后十步全绿：cargo 377 通过 0 失败；typecheck 0；guards 20/20；baseline 11/11；integration 310/310；migration 5/5；desktop 23/23；release 15 通过 3 跳过（未设置 ON_INSTALLER）；UI 19 场景 62 条 PASS。第一次 cargo workspace 有 3 个跨分支断言失败（source_tags 与 job_notifications 的版本锚例仍写 41/40、shorts 单测的 INSERT INTO slide_pages 未列列名），修复后以同一份修订重跑为 0；本条记录重跑结果。",
+      "evidence": "../test-output/gate-20261210-batch1/summary.json"
     }
   ],
   "checkpoint": {
+    "batch1_2026_12_10": {
+      "verification": "../test-output/gate-20261210-batch1/summary.json",
+      "head_after_merge": "f5121ac",
+      "schema": 43,
+      "portable_bundle": 19,
+      "workflow": "批次一把三张票合并进 main：来源标签（模型提议、人工确认/撤销、按标签筛选，判定经所选对话连接且受外发策略约束）、笔记修订历史与独立 Markdown 导出（保存追加版本、恢复追加新版本、bundle v19）、幻灯片大纲与单页修改（逐页内容哈希、来源变化标记 needs_review、显式采纳才重写）。迁移链 v41→v42→v43。桌面白名单与测试接线在集成时补齐，三个缺口都由 test:guards 抓到。",
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 35,
+        "partial": 11,
+        "unimplemented": 2,
+        "note": "计数沿用 2026-12-09 的分级记录；本批是 G22 / G41 / G57 的切片，三项在 feature_matrix 的 status_20261209 中仍为 partial（G22 缺改名与调换分类、G41 缺 Docs 导出、G57 缺重排与桌面接入），等到下一次 regrade 再改。"
+      },
+      "follow_up": "真实付费模型、当前提交的安装包、macOS 与 Linux 未验收；标签/笔记/幻灯片三块新路由已放行白名单但界面尚未接入，无 ui-*.mjs 场景。",
+      "next": "批次二：T20-B（G21 Source Guide）、T09-C（G59 多格式文件/版本）、T05-B（G16 YouTube 字幕），迁移号 v44/v45 已预分配，bundle 依次合入后抬版本。"
+    },
     "job_notifications_2026_12_09": {
       "verification": "../test-output/gate-20261209-job-notifications/summary.json",
       "core_sha256": "16ff8a1ac9c99771ee2fd7df5712a5008f85309bc5ebb99831aa0869947a62ee",
@@ -4484,5 +4705,5 @@
       "next": "G15 网页 URL（P1）。"
     }
   },
-  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。"
+  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。批次一补充三条：①单票收尾也要跑 npm run test:guards（新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则合并时才红）；②所有硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号，别留给下一位；③本机 cargo 构建需要把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 MSVC lib.exe 在 %TEMP% 创建 lnk*.tmp 失败（LNK1104），属本机环境问题，不进入仓库。"
 }
