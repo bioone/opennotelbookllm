@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=40 => {}
+        2..=41 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -207,11 +207,14 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     if version < 40 {
         epub_chapters::migrate(&tx)?;
     }
+    if version < 41 {
+        crate::source_tags::migrate(&tx)?;
+    }
     crate::video::cinematic::reconcile(&tx)?;
     crate::video::shorts::reconcile(&tx)?;
     crate::podcast_playback::reconcile_voice_on_startup(&tx)?;
     crate::job_steps::reconcile_on_startup(&tx)?;
-    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running') AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL)", [now()])?;
+    tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight','classify')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running') AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL)", [now()])?;
     crate::podcast::seed(&tx)?;
     tx.commit()?;
     Ok(())
@@ -1766,7 +1769,7 @@ const JOB_SELECT: &str = "SELECT id,kind,status,error,source_id,notebook_id,crea
     WHEN kind='notebook_digest' THEN recipe IS NOT NULL AND notebook_id IS NOT NULL
     WHEN kind='podcast_speech' THEN recipe IS NOT NULL AND EXISTS (
         SELECT 1 FROM podcast_episodes p WHERE p.id=jobs.scope AND p.notebook_id=jobs.notebook_id)
-    ELSE recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind='refresh' OR notebook_id IS NOT NULL) END,result,
+    ELSE recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind IN ('refresh','classify') OR notebook_id IS NOT NULL) END,result,
     si.batch_id,si.position,si.label,resumable,remote_state,not_before FROM jobs LEFT JOIN source_imports si ON si.job_id=jobs.id";
 pub fn job(db: &Connection, job_id: &str) -> Result<Value> {
     db.query_row(&format!("{JOB_SELECT} WHERE id=?1"), [job_id], job_row)

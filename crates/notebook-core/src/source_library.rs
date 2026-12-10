@@ -334,6 +334,10 @@ struct Filter {
     q: Option<String>,
     kind: Option<String>,
     notebook_id: Option<String>,
+    /// G22: one label a source carries, in any of the states a reader can act
+    /// on. A dismissed label no longer describes the source, so it no longer
+    /// selects it either.
+    tag: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
 }
@@ -357,10 +361,16 @@ async fn list(
             .notebook_id
             .as_ref()
             .is_some_and(|id| id.is_empty() || id.len() > 160 || id.contains('\0'))
+        || filter.tag.as_deref().is_some_and(|tag| {
+            tag.trim().is_empty()
+                || tag.trim().chars().count() > crate::source_tags::MAX_TAG_CHARS
+                || tag.contains('\0')
+        })
     {
         return Err(ApiError::validation("资料筛选参数无效"));
     }
     let query = q.to_ascii_lowercase();
+    let tag = filter.tag.map(|tag| tag.trim().to_owned());
     Ok(Json(state.db(move |db| {
         let mut statement = db.prepare(&format!("{} WHERE
             (?1='' OR instr(lower(s.title),?1)>0 OR instr(lower(COALESCE(s.url,'')),?1)>0
@@ -369,14 +379,18 @@ async fn list(
             AND (?2 IS NULL OR s.kind=?2)
             AND (?3 IS NULL OR (?3='unlinked' AND NOT EXISTS(SELECT 1 FROM notebook_sources WHERE source_id=s.id))
                 OR EXISTS(SELECT 1 FROM notebook_sources WHERE notebook_id=?3 AND source_id=s.id))
+            AND (?6 IS NULL OR EXISTS(SELECT 1 FROM source_tags st WHERE st.source_id=s.id AND st.tag=?6 AND st.state<>'dismissed'))
             ORDER BY s.updated_at DESC,s.id LIMIT ?4 OFFSET ?5", store::SOURCE_SELECT))?;
         let mut items: Vec<_> = statement.query_map(
-            params![query, filter.kind, filter.notebook_id, limit + 1, offset], store::source_row,
+            params![query, filter.kind, filter.notebook_id, limit + 1, offset, tag], store::source_row,
         )?.collect::<std::result::Result<_, _>>()?;
         let next_offset = if items.len() > limit as usize {
             items.pop();
             offset.checked_add(limit)
         } else { None };
+        // Every row carries its active labels with their basis, so a filtered
+        // page can say why a source matched without asking per row.
+        crate::source_tags::attach(db, &mut items)?;
         Ok(json!({"items": items, "next_offset": next_offset}))
     }).await?))
 }

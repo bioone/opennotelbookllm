@@ -2,7 +2,7 @@
 
 const ID = '[A-Za-z0-9:_-]{1,160}'
 const SOURCE_ID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
-const SOURCE_FILTERS = new Set(['q', 'kind', 'notebook_id', 'limit', 'offset'])
+const SOURCE_FILTERS = new Set(['q', 'kind', 'notebook_id', 'tag', 'limit', 'offset'])
 const ANCHOR_FILTERS = new Set(['page', 'phrase', 'occurrence'])
 const APP_RENDERER_URL = 'notebook://app/index.html'
 const SOURCE_CHAT = `/api/notebooks/${ID}/sources/${ID}/chat/sessions`
@@ -47,6 +47,11 @@ const rules = [
   ['DELETE', `^/api/sources/${SOURCE_ID}$`],
   ['GET', `^/api/sources/${SOURCE_ID}/reprocess$`],
   ['GET', `^/api/sources/${SOURCE_ID}/insights(?:/${ID})?$`],
+  // G22: the labels a source carries, their basis, and one classification.
+  ['GET', `^/api/sources/${SOURCE_ID}/tags$`],
+  ['POST', `^/api/sources/${SOURCE_ID}/tags$`],
+  ['PATCH', `^/api/sources/${SOURCE_ID}/tags$`],
+  ['POST', `^/api/sources/${SOURCE_ID}/tags/classify$`],
   ['POST', `^/api/sources/${SOURCE_ID}/(?:notebooks|reprocess)$`],
   ['POST', `^/api/jobs/${ID}/(?:cancel|retry)$`],
   ['POST', `^/api/transformations/${ID}/(?:run|preview)$`],

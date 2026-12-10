@@ -46,6 +46,10 @@ pub enum Channel {
     Search,
     VisualGeneration,
     VisualQuestion,
+    /// Naming the subject of a source. It sends the title and the start of the
+    /// body, which is material rather than an address, so a source whose body
+    /// may not leave must not be classified either.
+    Classification,
 }
 
 /// What a request would actually send. It is data instead of prose so a test can
@@ -112,7 +116,7 @@ pub enum Verdict {
 }
 
 impl Channel {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Chat,
         Self::Embedding,
         Self::Speech,
@@ -120,6 +124,7 @@ impl Channel {
         Self::Search,
         Self::VisualGeneration,
         Self::VisualQuestion,
+        Self::Classification,
     ];
 
     /// What would actually be read by the remote service, so the refusal can
@@ -133,6 +138,7 @@ impl Channel {
             Self::Search => "检索关键词",
             Self::VisualGeneration => "电影式视频提示词或参考图",
             Self::VisualQuestion => "当前图片或 PDF 页面快照及提问",
+            Self::Classification => "资料标题与正文开头",
         }
     }
 
