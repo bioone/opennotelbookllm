@@ -1,0 +1,521 @@
+//! Bounded research reports (G36, the T11-E slice): a question is summarized
+//! against the library first, every unresolved aspect becomes the next search,
+//! and at most two supplementary rounds run inside the search budget. The
+//! report that is stored says three things a reader can check: each point's
+//! evidence (numbered, with the excerpt the model actually saw), the aspects
+//! that are still unresolved, and why the run stopped.
+//!
+//! Discovery here never publishes anything: the pages a round found are
+//! listed in the report but stay outside the library until a person reviews
+//! and imports them through the existing research inbox. The evidence quotes
+//! are the search results' own text, not a reader's visit.
+use crate::{ApiError, AppState, Result, egress, id, now, providers, retrieval, store};
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    routing::{get, post},
+};
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::HashSet;
+
+/// The "两轮补证" the acceptance names: two supplementary rounds, at most.
+const MAX_ROUNDS: usize = 2;
+const MAX_BUDGET: u32 = 3;
+const MAX_HITS: usize = 20;
+/// Library evidence is the start of the material: enough chunks to summarize
+/// against, and no more of any one chunk than a prompt needs.
+const MAX_LIBRARY: usize = 8;
+const MAX_LIBRARY_CHARS: usize = 1200;
+/// What one round may read: the readable results, capped, so two rounds stay a
+/// bounded request even when a search answers with twenty pages.
+const MAX_READ_PER_ROUND: usize = 4;
+const MAX_WEB_CHARS: usize = 2400;
+const MAX_BLOCKS: usize = 12;
+const MAX_BLOCK_CHARS: usize = 5000;
+const MAX_GAPS: usize = 12;
+const MAX_GAP_CHARS: usize = 500;
+const OUTPUT_BUDGET: usize = 4096;
+
+const SYSTEM: &str = "你是研究报告助手。只用给定的材料写研究要点：每条要点必须引用材料编号（citations），\
+不得引用材料以外的内容；材料没有回答的方面写进 gaps。材料为空或无法回答时 blocks 返回空数组。\
+只返回 JSON，不要解释：{\"blocks\":[{\"text\":\"要点\",\"citations\":[1]}],\"gaps\":[{\"kind\":\"unsupported\",\"text\":\"未解的方面\"}]}。\
+gaps 的 kind 只能是 excluded（证据属于别的条件或口径）或 unsupported（没有证据的问题侧面）。";
+
+/// v45 → v46. A new table only: an old workspace keeps every run and candidate
+/// it had, and nothing existing changes meaning.
+pub(crate) fn migrate(db: &Connection) -> Result<()> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS research_reports(
+            id TEXT PRIMARY KEY,
+            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,
+            question TEXT NOT NULL,
+            budget INTEGER NOT NULL,
+            searches_used INTEGER NOT NULL,
+            rounds INTEGER NOT NULL,
+            stop_reason TEXT NOT NULL,
+            report_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_research_reports_notebook
+            ON research_reports(notebook_id, created_at);
+         UPDATE schema_meta SET version=46;",
+    )?;
+    Ok(())
+}
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/notebooks/{notebook_id}/research-reports", post(start_report))
+        .route("/api/research-reports/{id}", get(read_report))
+}
+
+#[derive(Deserialize)]
+struct StartBody {
+    question: String,
+    #[serde(default = "two")]
+    budget: u32,
+    #[serde(default)]
+    provider_id: Option<String>,
+    /// A recorded search to play back instead of searching. Absent is how the
+    /// application asks, and means the rounds really go to the network.
+    #[serde(default)]
+    recording: Option<Recording>,
+    /// Search here instead of the remembered endpoint; a successful run
+    /// remembers the address like the research inbox does.
+    #[serde(default)]
+    search_base_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Recording {
+    id: String,
+    queries: Vec<RecordingQuery>,
+}
+
+#[derive(Deserialize)]
+struct RecordingQuery {
+    #[allow(dead_code)]
+    q: String,
+    hits: Vec<RecordingHit>,
+}
+
+#[derive(Deserialize)]
+struct RecordingHit {
+    url: String,
+    title: String,
+    excerpt: String,
+    #[serde(default = "yes")]
+    readable: bool,
+    #[serde(default)]
+    text: String,
+}
+
+fn yes() -> bool { true }
+fn two() -> u32 { 2 }
+
+/// One page a round may read, from either a recording or a real search.
+#[derive(Clone)]
+struct FoundPage {
+    url: String,
+    title: String,
+    excerpt: String,
+    readable: bool,
+    text: String,
+}
+
+/// Where a round's candidates come from. A recording is validated once, before
+/// anything runs; a live run checks the destination the same way the research
+/// inbox does, inside `search_web`, before a request is built.
+enum Source {
+    Replay { queries: Vec<Vec<FoundPage>> },
+    Live { endpoint: Option<String> },
+}
+
+fn clip(text: &str, limit: usize) -> String {
+    text.chars().take(limit).collect()
+}
+
+fn recording_pages(recording: &Recording) -> Result<Vec<Vec<FoundPage>>> {
+    if recording.id.trim().is_empty() || recording.id.len() > 120 {
+        return Err(ApiError::validation("录制编号无效"));
+    }
+    if recording.queries.is_empty() || recording.queries.len() > MAX_ROUNDS {
+        return Err(ApiError::validation("录制检索必须包含 1 到 2 次查询（两轮补证）"));
+    }
+    let mut queries = Vec::new();
+    for query in &recording.queries {
+        if query.hits.len() > MAX_HITS {
+            return Err(ApiError::validation("每次录制查询最多 20 条结果"));
+        }
+        let mut pages = Vec::new();
+        let mut seen = HashSet::new();
+        for hit in &query.hits {
+            let page = validate_page(hit.url.clone(), hit.title.clone(), hit.excerpt.clone(), hit.readable, hit.text.clone(), false)?;
+            if seen.insert(page.url.clone()) {
+                pages.push(page);
+            }
+        }
+        queries.push(pages);
+    }
+    Ok(queries)
+}
+
+fn validate_page(url: String, title: String, excerpt: String, readable: bool, text: String, trust_readability: bool) -> Result<FoundPage> {
+    let url = store::normalize_web_url(&url)?;
+    providers::validate_web_url(&url::Url::parse(&url).map_err(|_| ApiError::validation("网页地址无效"))?)?;
+    if egress::is_local_destination(&url) {
+        return Err(ApiError::validation("研究检索不能指向本机地址"));
+    }
+    if title.trim().is_empty() || title.chars().count() > 500 || excerpt.chars().count() > 2_000 || text.chars().count() > 100_000 {
+        return Err(ApiError::validation("候选标题、摘要或正文超出限制"));
+    }
+    let readable = if trust_readability { !text.trim().is_empty() } else { readable };
+    if readable && text.trim().is_empty() {
+        return Err(ApiError::validation("可阅读的候选必须带有正文"));
+    }
+    Ok(FoundPage { url, title: title.trim().to_owned(), excerpt: excerpt.trim().to_owned(), readable, text })
+}
+
+/// One search. A replay consumes the next recorded query; a live round goes to
+/// the configured endpoint, after the egress policy has had its say.
+async fn search(state: &AppState, source: &mut Source, round: usize, query: &str) -> Result<(Vec<FoundPage>, &'static str, &'static str)> {
+    match source {
+        Source::Replay { queries } => {
+            let pages = queries.get(round - 1).cloned().unwrap_or_default();
+            Ok((pages, "replay", "recording"))
+        }
+        Source::Live { endpoint } => {
+            let remembered = endpoint.clone();
+            let target = crate::research_candidates::search_endpoint(state, remembered.clone()).await?;
+            let found = providers::search_web(state, &target, query, MAX_HITS).await?;
+            if remembered.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+                crate::research_candidates::remember_search_endpoint(state, &target).await?;
+            }
+            let mut pages = Vec::new();
+            let mut seen = HashSet::new();
+            for hit in &found {
+                let page = validate_page(hit.url.clone(), hit.title.clone(), hit.excerpt.clone(), !hit.text.trim().is_empty(), hit.text.clone(), true)?;
+                if seen.insert(page.url.clone()) {
+                    pages.push(page);
+                }
+            }
+            Ok((pages, "live", providers::SEARCH_PROVIDER_KIND))
+        }
+    }
+}
+
+fn unfence(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix("```json").or_else(|| trimmed.strip_prefix("```")) {
+        return rest.trim().strip_suffix("```").unwrap_or(rest).trim();
+    }
+    trimmed
+}
+
+/// The model's answer, checked rather than trusted: every citation must name a
+/// piece of evidence that was actually sent, and a report with neither a
+/// grounded point nor a named gap is refused whole.
+fn parse_answer(raw: &str, refs: &HashSet<usize>) -> Result<(Vec<Value>, Vec<Value>)> {
+    let parsed: Value = serde_json::from_str(unfence(raw)).map_err(|_| ApiError::provider("模型返回的研究报告不是约定的 JSON，已拒绝保存"))?;
+    let blocks = parsed.get("blocks").and_then(Value::as_array).cloned().unwrap_or_default();
+    let gaps = parsed.get("gaps").and_then(Value::as_array).cloned().unwrap_or_default();
+    if blocks.len() > MAX_BLOCKS {
+        return Err(ApiError::provider("模型返回的研究报告要点过多，已拒绝保存"));
+    }
+    if gaps.len() > MAX_GAPS {
+        return Err(ApiError::provider("模型返回的研究报告未解问题过多，已拒绝保存"));
+    }
+    let mut checked_blocks = Vec::new();
+    for block in &blocks {
+        let text = block.get("text").and_then(Value::as_str).unwrap_or_default().trim();
+        if text.is_empty() || text.chars().count() > MAX_BLOCK_CHARS {
+            return Err(ApiError::provider("模型返回的研究报告要点为空或过长，已拒绝保存"));
+        }
+        let citations = block.get("citations").and_then(Value::as_array).cloned().unwrap_or_default();
+        if citations.is_empty() {
+            return Err(ApiError::provider("模型返回的研究报告要点没有引用材料，已拒绝保存"));
+        }
+        let mut numbers = Vec::new();
+        for citation in &citations {
+            let number = citation.as_u64().and_then(|value| usize::try_from(value).ok());
+            match number {
+                Some(number) if refs.contains(&number) => numbers.push(number),
+                Some(number) => return Err(ApiError::provider(format!("模型引用了材料以外的编号 {number}，已拒绝保存"))),
+                None => return Err(ApiError::provider("模型返回的研究报告引用格式无效，已拒绝保存")),
+            }
+        }
+        checked_blocks.push(json!({ "text": text, "citations": numbers }));
+    }
+    let mut checked_gaps = Vec::new();
+    for gap in &gaps {
+        let kind = gap.get("kind").and_then(Value::as_str).unwrap_or_default();
+        if !matches!(kind, "excluded" | "unsupported") {
+            return Err(ApiError::provider("模型返回的研究报告缺口类型无效，已拒绝保存"));
+        }
+        let text = gap.get("text").and_then(Value::as_str).unwrap_or_default().trim();
+        if text.is_empty() || text.chars().count() > MAX_GAP_CHARS {
+            return Err(ApiError::provider("模型返回的研究报告缺口为空或过长，已拒绝保存"));
+        }
+        checked_gaps.push(json!({ "kind": kind, "text": text }));
+    }
+    if checked_blocks.is_empty() && checked_gaps.is_empty() {
+        return Err(ApiError::provider("模型返回的研究报告既没有要点也没有未解问题，已拒绝保存"));
+    }
+    Ok((checked_blocks, checked_gaps))
+}
+
+/// What the model is given: the question and every piece of evidence with the
+/// number its citations must use.
+fn answer_prompt(question: &str, evidence: &[Value]) -> Value {
+    let items = evidence
+        .iter()
+        .map(|item| {
+            let mut entry = json!({
+                "ref": item["ref"],
+                "kind": item["kind"],
+                "title": item["title"],
+                "excerpt": item["excerpt"],
+            });
+            if let Some(url) = item.get("url") {
+                entry["url"] = url.clone();
+            }
+            entry
+        })
+        .collect::<Vec<_>>();
+    json!({ "question": question, "evidence": items })
+}
+
+async fn synthesize(
+    state: &AppState,
+    provider: &providers::ProviderSnapshot,
+    question: &str,
+    evidence: &[Value],
+) -> Result<(Vec<Value>, Vec<Value>)> {
+    let refs: HashSet<usize> = evidence.iter().filter_map(|item| item["ref"].as_u64().map(|n| n as usize)).collect();
+    let messages = vec![json!({ "role": "user", "content": answer_prompt(question, evidence).to_string() })];
+    let (answer, _) = providers::source_chat(state, provider, SYSTEM, &messages, OUTPUT_BUDGET).await?;
+    parse_answer(&answer, &refs)
+}
+
+fn load_report(db: &Connection, report_id: &str) -> Result<Value> {
+    let (notebook_id, question, budget, searches_used, _rounds, stop_reason, report_json, created_at, updated_at): (String, String, i64, i64, i64, String, String, String, String) = db
+        .query_row(
+            "SELECT notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, created_at, updated_at FROM research_reports WHERE id=?1",
+            [report_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?)),
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::missing("研究报告"))?;
+    let mut view: Value = serde_json::from_str(&report_json)?;
+    view["id"] = json!(report_id);
+    view["notebook_id"] = json!(notebook_id);
+    view["question"] = json!(question);
+    view["budget"] = json!(budget);
+    view["searches_used"] = json!(searches_used);
+    view["stop_reason"] = json!(stop_reason);
+    view["created_at"] = json!(created_at);
+    view["updated_at"] = json!(updated_at);
+    Ok(view)
+}
+
+async fn read_report(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
+    Ok(Json(state.db(move |db| load_report(db, &id)).await?))
+}
+
+async fn start_report(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<String>,
+    Json(body): Json<StartBody>,
+) -> Result<Json<Value>> {
+    let question = body.question.trim().to_owned();
+    if question.is_empty() || question.chars().count() > 500 {
+        return Err(ApiError::validation("研究问题须为 1 至 500 个字符"));
+    }
+    if !(1..=MAX_BUDGET).contains(&body.budget) {
+        return Err(ApiError::validation("检索预算必须是 1 到 3"));
+    }
+    let provider_id = body.provider_id.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
+    if provider_id.as_deref().is_some_and(|value| value.chars().count() > 100) {
+        return Err(ApiError::validation("连接编号无效"));
+    }
+    let mut source = match &body.recording {
+        Some(recording) => Source::Replay { queries: recording_pages(recording)? },
+        None => Source::Live { endpoint: body.search_base_url.clone() },
+    };
+
+    // The library's own material, numbered first. The notebook is checked here
+    // so an unknown notebook is a 404 before any model is asked anything.
+    let library_hits = state
+        .db({
+            let notebook_id = notebook_id.clone();
+            let question = question.clone();
+            move |db| {
+                store::notebook(db, &notebook_id)?;
+                let scope = serde_json::to_string(&[&notebook_id]).map_err(|_| ApiError::internal("研究范围无效"))?;
+                crate::library_search::ask_text_hits(db, Some(&scope), &question)
+            }
+        })
+        .await?;
+    let mut evidence = Vec::new();
+    let mut seen_sources = HashSet::new();
+    for hit in library_hits.into_iter().take(MAX_LIBRARY) {
+        let Some(source_id) = hit["source_id"].as_str().or_else(|| hit["id"].as_str()).map(str::to_owned) else { continue };
+        let content = hit["content"].as_str().unwrap_or_default();
+        if content.trim().is_empty() || !seen_sources.insert(source_id.clone()) {
+            continue;
+        }
+        let ref_number = evidence.len() + 1;
+        let excerpt = clip(content, MAX_LIBRARY_CHARS);
+        evidence.push(json!({
+            "ref": ref_number,
+            "kind": "library",
+            "source_id": source_id,
+            "chunk_id": hit["chunk_id"],
+            "source_title": hit["title"].as_str().unwrap_or_default(),
+            "excerpt": excerpt,
+            "hash": retrieval::hash(content),
+        }));
+    }
+
+    let provider = providers::snapshot(&state, provider_id).await?;
+    let (mut blocks, mut gaps) = synthesize(&state, &provider, &question, &evidence).await?;
+    let mut rounds = Vec::new();
+    let mut searches_used = 0usize;
+    let mut searched: HashSet<String> = HashSet::new();
+    let mut seen_urls: HashSet<String> = evidence.iter().filter_map(|item| item["url"].as_str().map(str::to_owned)).collect();
+
+    let stop_reason = loop {
+        if gaps.is_empty() {
+            break if rounds.is_empty() { "library_sufficient" } else { "gaps_resolved" };
+        }
+        if searches_used >= body.budget as usize {
+            break "budget_exhausted";
+        }
+        if rounds.len() >= MAX_ROUNDS {
+            break "rounds_exhausted";
+        }
+        let gap = gaps[0]["text"].as_str().unwrap_or_default().to_owned();
+        if !searched.insert(gap.clone()) {
+            // Asking the same question again cannot add evidence.
+            break "no_new_evidence";
+        }
+        let round = rounds.len() + 1;
+        let (found, origin, provider_name) = search(&state, &mut source, round, &gap).await?;
+        searches_used += 1;
+        let mut read = 0usize;
+        let found_view = found
+            .iter()
+            .map(|page| json!({ "title": page.title, "url": page.url, "readable": page.readable, "excerpt": clip(&page.excerpt, 300) }))
+            .collect::<Vec<_>>();
+        for page in &found {
+            if !page.readable || read >= MAX_READ_PER_ROUND || !seen_urls.insert(page.url.clone()) {
+                continue;
+            }
+            let ref_number = evidence.len() + 1;
+            let excerpt = clip(&page.text, MAX_WEB_CHARS);
+            evidence.push(json!({
+                "ref": ref_number,
+                "kind": "web",
+                "url": page.url,
+                "title": page.title,
+                "excerpt": excerpt,
+                "hash": retrieval::hash(&page.text),
+            }));
+            read += 1;
+        }
+        rounds.push(json!({
+            "round": round,
+            "gap": gap,
+            "query": gap,
+            "origin": origin,
+            "provider": provider_name,
+            "found": found_view,
+            "read": read,
+        }));
+        if read == 0 {
+            break "no_new_evidence";
+        }
+        let (next_blocks, next_gaps) = synthesize(&state, &provider, &question, &evidence).await?;
+        blocks = next_blocks;
+        gaps = next_gaps;
+    };
+
+    let report = json!({
+        "blocks": blocks,
+        "evidence": evidence,
+        "rounds": rounds,
+        "unresolved": gaps,
+        "model": { "connection_id": provider["id"], "chat_model": provider["chat_model"] },
+    });
+    let report_id = id();
+    let timestamp = now();
+    let round_count = report["rounds"].as_array().map(Vec::len).unwrap_or(0) as i64;
+    let searches = searches_used as i64;
+    let budget = body.budget as i64;
+    let stop = stop_reason.to_owned();
+    let stored = state
+        .db(move |db| {
+            db.execute(
+                "INSERT INTO research_reports(id, notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, created_at, updated_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9)",
+                params![report_id, notebook_id, question, budget, searches, round_count, stop, report.to_string(), timestamp],
+            )?;
+            load_report(db, &report_id)
+        })
+        .await?;
+    Ok(Json(stored))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn refs(numbers: &[usize]) -> HashSet<usize> {
+        numbers.iter().copied().collect()
+    }
+
+    #[test]
+    fn grounded_blocks_and_gaps_parse() {
+        let raw = r#"{"blocks":[{"text":"干燥条件下 80 ms。","citations":[1,2]}],"gaps":[{"kind":"unsupported","text":"工作电压范围"}]}"#;
+        let (blocks, gaps) = parse_answer(raw, &refs(&[1, 2])).unwrap();
+        assert_eq!(blocks[0]["citations"], json!([1, 2]));
+        assert_eq!(gaps[0]["kind"], "unsupported");
+    }
+
+    #[test]
+    fn a_fenced_answer_still_parses() {
+        let raw = "```json\n{\"blocks\":[{\"text\":\"有据要点\",\"citations\":[1]}],\"gaps\":[]}\n```";
+        let (blocks, gaps) = parse_answer(raw, &refs(&[1])).unwrap();
+        assert_eq!(blocks.len(), 1);
+        assert!(gaps.is_empty());
+    }
+
+    #[test]
+    fn a_citation_outside_the_evidence_is_refused() {
+        let raw = r#"{"blocks":[{"text":"无中生有。","citations":[9]}],"gaps":[]}"#;
+        let error = parse_answer(raw, &refs(&[1])).unwrap_err();
+        assert!(error.message.contains("材料以外"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_block_without_citations_is_refused() {
+        let raw = r#"{"blocks":[{"text":"没有引用的要点。","citations":[]}],"gaps":[]}"#;
+        assert!(parse_answer(raw, &refs(&[1])).is_err());
+    }
+
+    #[test]
+    fn a_wrong_gap_kind_is_refused() {
+        let raw = r#"{"blocks":[{"text":"要点","citations":[1]}],"gaps":[{"kind":"unknown","text":"x"}]}"#;
+        assert!(parse_answer(raw, &refs(&[1])).is_err());
+    }
+
+    #[test]
+    fn an_empty_report_is_refused() {
+        assert!(parse_answer(r#"{"blocks":[],"gaps":[]}"#, &refs(&[1])).is_err());
+        assert!(parse_answer("not json", &refs(&[1])).is_err());
+    }
+}

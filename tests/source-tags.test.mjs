@@ -308,7 +308,7 @@ test('T20-C: a workspace recorded as v40 opens at the current schema with its so
     assert.equal((await read('GET', `/api/sources/${source.id}`)).content.startsWith('抗体从头设计'), true)
     assert.deepEqual((await read('GET', tagRoute(source))).tags, [], 'the upgrade adds a place for labels, not labels')
     const version = db_version(restarted.dataDir)
-    assert.equal(version, 45)
+    assert.equal(version, 46)
   } finally { await restarted.cleanup() }
 })
 

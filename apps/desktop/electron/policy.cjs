@@ -94,6 +94,8 @@ const rules = [
   ['GET', `^/api/research-runs/${ID}$`],
   ['POST', `^/api/research-runs/${ID}/candidates/${ID}/read$`],
   ['POST', `^/api/research-runs/${ID}/decide$`],
+  ['POST', `^/api/notebooks/${ID}/research-reports$`],
+  ['GET', `^/api/research-reports/${ID}$`],
   ['GET', `^/api/notebooks/${ID}/artifacts$`],
   ['POST', `^/api/notebooks/${ID}/artifacts$`],
   ['POST', `^/api/notebooks/${ID}/artifacts/schedule$`],

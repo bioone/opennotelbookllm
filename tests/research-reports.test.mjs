@@ -1,0 +1,174 @@
+// T11-E. A bounded research report: the library is summarized first, each
+// unresolved aspect is used as the next search, at most two supplementary
+// rounds run inside the search budget, and the stored report says what the
+// evidence was, what is still unresolved and why it stopped. The model answers
+// are fixtures here; what is under test is the orchestration and the checks
+// around it, not the model.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
+import path from 'node:path'
+import { mockProvider, startCore } from './fixtures.mjs'
+
+const SYSTEM_MARK = '你是研究报告助手'
+const QUESTION = '传感器在两种条件下的响应时间和工作电压是多少？'
+const LIBRARY_TEXT = '20 °C 干燥条件下中位响应时间 80 ms。'
+const WET_TEXT = '35 °C 湿润条件下中位响应时间 0.12 s。'
+const VOLTAGE_TEXT = '工作电压范围 3.3 V 至 5 V。'
+
+const hit = (url, title, text, readable = true) => ({ url, title, excerpt: `${title} 的摘要`, readable, text: readable ? text : '' })
+const recording = () => ({
+  id: 'sensor-report-v1',
+  queries: [
+    { q: '湿润条件下的响应时间', hits: [
+      hit('https://example.org/wet', '湿润条件', WET_TEXT),
+      hit('https://example.org/blank', '空白页', '', false),
+    ] },
+    { q: '工作电压范围', hits: [hit('https://example.org/voltage', '工作电压', VOLTAGE_TEXT)] },
+  ],
+})
+
+async function setup(t, script) {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const provider = await mockProvider({
+    reply(body) {
+      const system = String(body.messages[0]?.content || '')
+      assert.ok(system.startsWith(SYSTEM_MARK), `only the report may call this fixture, got: ${system.slice(0, 40)}`)
+      const input = JSON.parse(body.messages.at(-1).content)
+      assert.equal(input.question, QUESTION)
+      return JSON.stringify(script(input))
+    },
+  })
+  t.after(provider.close)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: '研究报告' })
+  await request('POST', '/api/sources', { notebook_id: book.id, title: '干燥记录', kind: 'text', content: LIBRARY_TEXT })
+  await request('POST', '/api/providers', {
+    name: '报告模型', kind: 'openai', base_url: provider.base_url, chat_model: 'report-fixture', is_default: true,
+  })
+  const chatCalls = () => provider.calls.filter(call => call.path.endsWith('/chat/completions'))
+  const start = body => request('POST', `/api/notebooks/${book.id}/research-reports`, { question: QUESTION, provider_id: undefined, recording: recording(), ...body })
+  return { app, request, provider, book, chatCalls, start }
+}
+
+test('T11-E: two supplementary rounds close the gaps and the report says why it stopped', { timeout: 30_000 }, async t => {
+  const { request, chatCalls, start } = await setup(t, input => {
+    const web = input.evidence.filter(item => item.kind === 'web')
+    if (web.length === 0) {
+      return { blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }], gaps: [{ kind: 'unsupported', text: '湿润条件下的响应时间' }] }
+    }
+    if (web.length === 1) {
+      return { blocks: [{ text: '湿润条件下中位响应时间 0.12 s。', citations: [2] }], gaps: [{ kind: 'unsupported', text: '工作电压范围' }] }
+    }
+    return { blocks: [{ text: '干燥 80 ms、湿润 0.12 s，工作电压 3.3–5 V。', citations: [1, 2, 3] }], gaps: [] }
+  })
+
+  const report = await start({ budget: 2 })
+  assert.equal(report.stop_reason, 'gaps_resolved')
+  assert.equal(report.searches_used, 2)
+  assert.equal(report.budget, 2)
+  assert.equal(report.question, QUESTION)
+
+  // Each round is the previous gap, played back from the recording.
+  assert.equal(report.rounds.length, 2)
+  assert.deepEqual(report.rounds.map(round => round.query), ['湿润条件下的响应时间', '工作电压范围'])
+  assert.deepEqual(report.rounds.map(round => round.round), [1, 2])
+  assert.ok(report.rounds.every(round => round.origin === 'replay' && round.provider === 'recording'))
+  const firstRound = report.rounds[0]
+  assert.equal(firstRound.found.length, 2)
+  assert.equal(firstRound.found.filter(item => item.readable).length, 1, 'an unreadable page stays visible as a candidate that could not be read')
+
+  // Evidence is numbered: the library first, then what each round found.
+  assert.deepEqual(report.evidence.map(item => item.ref), [1, 2, 3])
+  assert.deepEqual(report.evidence.map(item => item.kind), ['library', 'web', 'web'])
+  assert.equal(report.evidence[0].source_title, '干燥记录')
+  assert.ok(report.evidence[0].excerpt.includes('80 ms'))
+  assert.match(report.evidence[0].hash, /^[0-9a-f]{64}$/)
+  assert.equal(report.evidence[1].url, 'https://example.org/wet')
+  assert.ok(report.evidence[1].excerpt.includes('0.12 s'))
+  assert.equal(report.evidence[2].url, 'https://example.org/voltage')
+
+  // Every point cites evidence, and nothing beyond what was sent may be cited.
+  assert.equal(report.blocks.length, 1)
+  assert.deepEqual(report.blocks[0].citations, [1, 2, 3])
+  assert.deepEqual(report.unresolved, [])
+  assert.equal(report.model.chat_model, 'report-fixture')
+
+  // Three synthesis calls: library, after round 1, after round 2.
+  const calls = chatCalls()
+  assert.equal(calls.length, 3)
+  assert.deepEqual(calls.map(call => call.body.model), ['report-fixture', 'report-fixture', 'report-fixture'])
+  const inputs = calls.map(call => JSON.parse(call.body.messages.at(-1).content))
+  assert.deepEqual(inputs.map(input => input.evidence.map(item => item.kind)), [
+    ['library'],
+    ['library', 'web'],
+    ['library', 'web', 'web'],
+  ])
+  assert.ok(!JSON.stringify(calls).includes('空白页'), 'an unreadable page has no text to send anywhere')
+
+  // A stored report reads back the same, under its own id.
+  const stored = await request('GET', `/api/research-reports/${report.id}`)
+  assert.equal(stored.id, report.id)
+  assert.equal(stored.stop_reason, 'gaps_resolved')
+  assert.deepEqual(stored.blocks, report.blocks)
+  assert.deepEqual(stored.evidence, report.evidence)
+  assert.deepEqual(stored.rounds, report.rounds)
+})
+
+test('T11-E: a spent budget stops the rounds and the open gap is reported, not hidden', { timeout: 30_000 }, async t => {
+  const { chatCalls, start } = await setup(t, input => {
+    const web = input.evidence.filter(item => item.kind === 'web')
+    if (web.length === 0) {
+      return { blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }], gaps: [{ kind: 'unsupported', text: '湿润条件下的响应时间' }] }
+    }
+    return { blocks: [{ text: '湿润条件下中位响应时间 0.12 s。', citations: [2] }], gaps: [{ kind: 'unsupported', text: '工作电压范围' }] }
+  })
+  const report = await start({ budget: 1 })
+  assert.equal(report.stop_reason, 'budget_exhausted')
+  assert.equal(report.searches_used, 1)
+  assert.equal(report.rounds.length, 1)
+  assert.deepEqual(report.unresolved, [{ kind: 'unsupported', text: '工作电压范围' }])
+  assert.equal(chatCalls().length, 2, 'nothing more is asked once the budget is gone')
+})
+
+test('T11-E: a round that finds nothing readable stops instead of pretending to continue', { timeout: 30_000 }, async t => {
+  const { chatCalls, start } = await setup(t, () => ({
+    blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }],
+    gaps: [{ kind: 'unsupported', text: '湿润条件下的响应时间' }],
+  }))
+  const onlyBlank = {
+    id: 'sensor-report-blank',
+    queries: [{ q: '湿润条件下的响应时间', hits: [hit('https://example.org/blank', '空白页', '', false)] }],
+  }
+  const report = await start({ budget: 2, recording: onlyBlank })
+  assert.equal(report.stop_reason, 'no_new_evidence')
+  assert.equal(report.searches_used, 1)
+  assert.equal(report.rounds.length, 1)
+  assert.equal(report.evidence.length, 1, 'the library evidence is all the report has')
+  assert.deepEqual(report.unresolved, [{ kind: 'unsupported', text: '湿润条件下的响应时间' }])
+  assert.equal(chatCalls().length, 1, 'no synthesis without new material')
+})
+
+test('T11-E: a citation outside the evidence refuses the report and stores nothing', { timeout: 30_000 }, async t => {
+  const { app, request, start } = await setup(t, () => ({
+    blocks: [{ text: '无中生有。', citations: [99] }],
+    gaps: [],
+  }))
+  await assert.rejects(start({ budget: 1 }), error => error.status === 502 && /引用/.test(error.message))
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const row = db.prepare('SELECT count(*) AS n FROM research_reports').get()
+    assert.equal(row.n, 0, 'a refused answer must not leave a report behind')
+  } finally { db.close() }
+  const missing = await request('GET', '/api/research-reports/nope').catch(error => error)
+  assert.equal(missing.status, 404)
+})
+
+test('T11-E: a recording that is not a recording is refused before any work', { timeout: 20_000 }, async t => {
+  const { chatCalls, start, request } = await setup(t, () => ({ blocks: [{ text: 'x', citations: [1] }], gaps: [] }))
+  await assert.rejects(start({ budget: 1, recording: { id: 'empty', queries: [] } }), /录制编号|1 到 2/)
+  await assert.rejects(start({ budget: 0 }), /预算/)
+  await assert.rejects(request('POST', '/api/notebooks/unknown/research-reports', { question: QUESTION, budget: 1 }), { status: 404 })
+  assert.equal(chatCalls().length, 0, 'refused input never reaches the model')
+})

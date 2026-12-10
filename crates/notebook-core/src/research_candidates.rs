@@ -220,7 +220,7 @@ fn normalize_search_hit(hit: &providers::SearchHit) -> Result<SelectedHit> {
 /// public endpoint. A stored value that is not a usable address is an error
 /// rather than a silent fallback: quietly searching somewhere else would be a
 /// different destination than the one that was saved.
-async fn search_endpoint(state: &AppState, requested: Option<String>) -> Result<String> {
+pub(crate) async fn search_endpoint(state: &AppState, requested: Option<String>) -> Result<String> {
     let configured = match requested {
         Some(value) => Some(value),
         None => state.db_read(|db| store::get_setting(db, SEARCH_ENDPOINT_SETTING)).await?,
@@ -233,7 +233,7 @@ async fn search_endpoint(state: &AppState, requested: Option<String>) -> Result<
     }
 }
 
-async fn remember_search_endpoint(state: &AppState, endpoint: &str) -> Result<()> {
+pub(crate) async fn remember_search_endpoint(state: &AppState, endpoint: &str) -> Result<()> {
     let value = endpoint.to_owned();
     state
         .db(move |db| store::set_setting(db, SEARCH_ENDPOINT_SETTING, &value))
