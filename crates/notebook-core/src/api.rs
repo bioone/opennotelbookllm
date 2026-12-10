@@ -23,6 +23,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::source_chat::routes())
         .merge(crate::note_revisions::routes())
         .merge(crate::source_library::routes())
+        .merge(crate::source_guide::routes())
         .merge(crate::source_tags::routes())
         .merge(crate::jobs::routes())
         .merge(crate::job_notifications::routes())

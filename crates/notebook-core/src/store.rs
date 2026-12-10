@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=43 => {}
+        2..=44 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -215,6 +215,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 43 {
         crate::slides::migrate_outline(&tx)?;
+    }
+    if version < 44 {
+        crate::source_guide::migrate(&tx)?;
     }
     crate::video::cinematic::reconcile(&tx)?;
     crate::video::shorts::reconcile(&tx)?;

@@ -255,7 +255,7 @@ test('a v6 SQLite workspace reopens as v11 without changing its source IDs, link
     assert.equal(await readFile(file, 'utf8'), before.content)
   } finally { await opened.cleanup() }
   const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
-  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 43) }
+  try { assert.equal(check.prepare('SELECT version FROM schema_meta').get().version, 44) }
   finally { check.close() }
 })
 

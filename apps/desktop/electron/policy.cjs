@@ -56,6 +56,9 @@ const rules = [
   ['POST', `^/api/sources/${SOURCE_ID}/tags$`],
   ['PATCH', `^/api/sources/${SOURCE_ID}/tags$`],
   ['POST', `^/api/sources/${SOURCE_ID}/tags/classify$`],
+  // G21: the source guide and its scope.
+  ['GET', `^/api/sources/${SOURCE_ID}/guide$`],
+  ['POST', `^/api/sources/${SOURCE_ID}/guide$`],
   ['POST', `^/api/sources/${SOURCE_ID}/(?:notebooks|reprocess)$`],
   ['POST', `^/api/jobs/${ID}/(?:cancel|retry)$`],
   ['POST', `^/api/transformations/${ID}/(?:run|preview)$`],

@@ -429,6 +429,12 @@ label > .optional { position: absolute; right: 0; top: 0; }
 .note-history-head { display: flex; align-items: baseline; gap: 8px; }
 .note-history-head small { color: var(--muted); font-size: 10px; }
 .note-history p { color: #7c8a79; font-size: 11px; line-height: 1.6; margin: 0; }
+.source-guide { display: flex; flex-direction: column; gap: 14px; }
+.guide-overview h3, .guide-questions h3 { margin: 0 0 6px; font-size: 13px; color: #466040; }
+.guide-overview p { font-size: 13px; line-height: 1.9; margin: 0; }
+.guide-questions ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; }
+.guide-questions li p { font-size: 13px; line-height: 1.7; margin: 0 0 4px; }
+.guide-questions blockquote { margin: 0 0 4px; padding-left: 8px; border-left: 2px solid var(--border); color: var(--muted); font-size: 12px; line-height: 1.7; }
 .search-input-row { display: flex; align-items: center; gap: 11px; border: 1px solid #dce9cb; border-radius: 9px; padding: 6px 7px 6px 14px; color: #95ae79; background: #fcfef9; }
 .search-input-row:focus-within { border-color: #accb8b; }
 .search-input-row input { flex: 1; min-width: 0; border: 0; outline: 0; box-shadow: none; padding: 6px 0; font-size: 12px; color: #729652; background: transparent; }

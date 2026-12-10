@@ -41,6 +41,7 @@ mod source_chat;
 mod source_imports;
 pub use source_imports::verify_legacy_pdf_identities;
 mod source_library;
+mod source_guide;
 mod source_tags;
 pub mod store;
 mod studio_evidence;

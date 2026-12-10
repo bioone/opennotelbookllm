@@ -1439,10 +1439,24 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
   renderFrame?: SourceReaderFrame
   onVisualAsk?: (source: SourceDetail, page?: number) => void
 }) {
-  const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'epub' | 'image' | 'insights' | 'chat' | 'table'>(cellCitation ? 'table' : initialInsightId ? 'insights' : anchorPhrase || anchorPage ? 'pdf' : 'chunks')
+  const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'epub' | 'image' | 'insights' | 'chat' | 'table' | 'guide'>(cellCitation ? 'table' : initialInsightId ? 'insights' : anchorPhrase || anchorPage ? 'pdf' : 'chunks')
   const [currentPdfPage, setCurrentPdfPage] = useState<number>()
   const [cells, setCells] = useState<SheetCell[]>([])
   const [chatOpened, setChatOpened] = useState(false)
+  // G21: the guide is fetched when its view opens, and generated on request.
+  type SourceGuideView = { scope: { kind: string; chars: number; chunks: number; pages: number | null; cells: number }; guide: { overview: string; questions: { question: string; evidence_excerpt: string }[]; model: string | null; created_at: string; stale: boolean } | null }
+  const [guide, setGuide] = useState<SourceGuideView | null>(null)
+  const [guideBusy, setGuideBusy] = useState(false), [guideError, setGuideError] = useState('')
+  async function loadGuide() {
+    setGuideBusy(true); setGuideError('')
+    try { setGuide(await request<SourceGuideView>('GET', `/api/sources/${sourceId}/guide`)) }
+    catch (cause) { setGuideError(errorMessage(cause)) } finally { setGuideBusy(false) }
+  }
+  async function generateGuide() {
+    setGuideBusy(true); setGuideError('')
+    try { setGuide(await request<SourceGuideView>('POST', `/api/sources/${sourceId}/guide`, {})) }
+    catch (cause) { setGuideError(errorMessage(cause)) } finally { setGuideBusy(false) }
+  }
   const [focusedInsight, setFocusedInsight] = useState(initialInsightId)
   const [sourceQuote, setSourceQuote] = useState<{ offset: number; text: string } | null>(null)
   const quoteElement = useRef<HTMLElement>(null)
@@ -1606,7 +1620,7 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
       <button className="button secondary" type="submit">定位</button>
       {anchorError && <span className="form-hint" data-testid="anchor-error">{anchorError}</span>}
     </form>}
-    <div className="reader-toolbar"><span>{view === 'insights' ? '资料洞见' : view === 'chat' ? '单资料对话' : view === 'pdf' ? 'PDF 原版阅读' : '原文内容'}</span><div className="segmented">
+    <div className="reader-toolbar"><span>{view === 'guide' ? '来源指南' : view === 'insights' ? '资料洞见' : view === 'chat' ? '单资料对话' : view === 'pdf' ? 'PDF 原版阅读' : '原文内容'}</span><div className="segmented">
       {detail.source.media_kind && <span className={`media-badge ${detail.source.media_kind}`} data-testid="media-kind">{detail.source.media_kind === 'caption' ? '视频字幕' : '视频简介'}</span>}
       {detail.source.kind === 'pdf' && <button aria-pressed={view === 'pdf'} className={view === 'pdf' ? 'active' : ''} onClick={() => setView('pdf')}>PDF 页面</button>}
       {epub.length > 0 && <button aria-pressed={view === 'epub'} className={view === 'epub' ? 'active' : ''} onClick={() => setView('epub')}>章节</button>}
@@ -1615,6 +1629,7 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
       {cells.length > 0 && <button aria-pressed={view === 'table'} className={view === 'table' ? 'active' : ''} onClick={() => setView('table')}>表格</button>}
       <button aria-pressed={view === 'chunks'} className={view === 'chunks' ? 'active' : ''} onClick={() => setView('chunks')}>分段</button>
       <button aria-pressed={view === 'full'} className={view === 'full' ? 'active' : ''} onClick={() => setView('full')}>全文</button>
+      <button aria-pressed={view === 'guide'} className={view === 'guide' ? 'active' : ''} onClick={() => { setView('guide'); void loadGuide() }}>来源指南</button>
       <button aria-pressed={view === 'insights'} className={view === 'insights' ? 'active' : ''} onClick={() => setView('insights')}>洞见</button>
       {notebookId && <button aria-pressed={view === 'chat'} className={view === 'chat' ? 'active' : ''} onClick={() => { setChatOpened(true); setView('chat') }}>资料对话</button>}
     </div></div>
@@ -1640,6 +1655,19 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
         onReturn={returnToChat ? () => setView('chat') : undefined} />
     </div> : view === 'pdf' && detail.source.kind === 'pdf' ? <div className="reader-content"><PdfViewer sourceId={sourceId} notebookId={notebookId} initialPage={initialPdfPage} anchor={anchor} onPageChange={setCurrentPdfPage} /></div>
       : view === 'image' && notebookId ? <ManagedSourceImage notebookId={notebookId} source={detail.source} />
+            : view === 'guide' ? <div className="reader-content source-guide" data-testid="source-guide">
+        {!guide && !guideError && <p className="muted" role="status">{guideBusy ? '正在生成来源指南…' : '正在读取来源指南…'}</p>}
+        {guideError && <ErrorBox>{guideError}</ErrorBox>}
+        {guide && <>
+          <p className="form-hint" data-testid="guide-scope">范围：{(sourceKind as Record<string, string>)[guide.scope.kind] ?? guide.scope.kind} · {guide.scope.chars} 字符 · {guide.scope.chunks} 个片段{guide.scope.pages ? ` · 至第 ${guide.scope.pages} 页` : ''}{guide.scope.cells ? ` · ${guide.scope.cells} 个单元格` : ''}</p>
+          {guide.guide ? <>
+            {guide.guide.stale && <p className="form-hint" data-testid="guide-stale">这份指南是按旧解析生成的，资料已重新解析；重新生成可依据当前正文。</p>}
+            <section className="guide-overview" aria-label="概览"><h3>概览</h3><p>{guide.guide.overview}</p></section>
+            <section className="guide-questions" aria-label="建议追问"><h3>3 个有据问题</h3><ol>{guide.guide.questions.map((item, index) => <li key={index} data-testid="guide-question"><p>{item.question}</p><blockquote>{item.evidence_excerpt}</blockquote>{notebookId && <button className="text-button small-text" onClick={() => { setChatOpened(true); setView('chat') }}>去资料对话追问</button>}</li>)}</ol></section>
+            <div className="artifact-actions"><button className="button secondary" disabled={guideBusy} onClick={() => void generateGuide()}>重新生成</button></div>
+          </> : <div className="pane-empty"><h3>还没有来源指南</h3><p>生成一份概览和 3 个有据问题，先决定是否细读。</p><button className="button primary" disabled={guideBusy} onClick={() => void generateGuide()}>{guideBusy ? '生成中…' : '生成来源指南'}</button></div>}
+        </>}
+      </div>
       : view === 'insights' && notebookId ? <SourceInsights key={`${notebookId}:${focusedInsight ?? ''}`} notebookId={notebookId} sourceId={sourceId} initialInsightId={focusedInsight} providers={providers} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'insights' ? <LibraryInsights sourceId={sourceId} insightId={focusedInsight} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'table' ? <div className="reader-content"><TableSheet cells={cells} initialCell={cellCitation} /></div>

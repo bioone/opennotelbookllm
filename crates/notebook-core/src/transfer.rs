@@ -150,6 +150,11 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
             detail["source"]["topics"] = json!([]);
             json!([])
         };
+        let guide = crate::source_guide::export_for_bundle(db, &source_id)?;
+        if !guide.is_null() {
+            detail["guide"] = guide;
+            version = version.max(20);
+        }
         sources.push(detail);
     }
     let mut notes = store::list_notes(db, notebook_id)?;
@@ -258,9 +263,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=19).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=20).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1–v19 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v20 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -384,6 +389,16 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             )?
         };
         let new_source_id = inserted["id"].as_str().unwrap_or_default().to_owned();
+        if let Some(guide) = item.get("guide").filter(|value| !value.is_null()) {
+            if version < 20 {
+                return Err(ApiError::validation("来源指南需要 v20 或更新的备份"));
+            }
+            // A shared source that already exists keeps its own guide: a
+            // portable copy cannot replace what this workspace generated.
+            if fresh {
+                crate::source_guide::import_from_bundle(&tx, &new_source_id, guide)?;
+            }
+        }
         if linked {
             if version >= 6
                 && let Some(value) = source.get("topics")
