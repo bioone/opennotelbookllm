@@ -1,5 +1,7 @@
 # Open Notebook RS 开发交接 · 从真实 PDF 导入开始
 
+> **状态更新（2026-12-10）**：本文档写于最初交接时，运行命令与红绿判据仍然有效，但“第一项产品改动 T03-A”早已完成。**当前状态以 [`agent-handoff/STATE.json`](agent-handoff/STATE.json) 为准**：SQLite schema v48、备份 bundle v21、范围内 48 项功能 **46 接通 / 0 部分 / 2 未实现**（G38 代码执行、G60 交互站点，启动前需主事人决策）。每一步的十步门禁证据在 `../test-output/gate-20261210-*/summary.json`，逐轮 regrade 记录在 [`../test-output/regrade/regrade-20261210.md`](../test-output/regrade/regrade-20261210.md)；发布验收 E01–E24 未做（需真实付费模型、当前提交的安装包与 macOS/Linux）。
+
 你接手的是一款本地优先的研究笔记桌面应用。用户在 Notebook 中组织来源，向选定材料提问，沿引用回到原文，把答案保存为笔记，随后生成可编辑成果。沿用当前 Rust 核心、SQLite、Electron 和 React。此包已包含工作树、两把依赖锁、评审、任务和验收输入；从本文件所在目录运行命令。当前准备好的第一项产品改动是 **T03-A，同文异图 PDF 的原件身份**。
 
 ## 可直接发给开发 Agent 的指令

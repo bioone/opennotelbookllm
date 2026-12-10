@@ -191,7 +191,6 @@ struct Workspace {
     _dir: tempfile::TempDir,
     app: axum::Router,
     db_path: PathBuf,
-    notebook_id: String,
     session_id: String,
     /// label -> id, for sources, insights and notes.
     sources: BTreeMap<String, String>,
@@ -368,7 +367,6 @@ impl Workspace {
             _dir: dir,
             app,
             db_path,
-            notebook_id,
             session_id,
             sources,
             insights,
@@ -379,10 +377,6 @@ impl Workspace {
 
     fn db(&self) -> Connection {
         Connection::open(&self.db_path).expect("a connection to the workspace")
-    }
-
-    fn id(&self, map: &BTreeMap<String, String>, label: &str) -> String {
-        map[label].clone()
     }
 
     /// The `source_context` the request sends: every source named, so the
