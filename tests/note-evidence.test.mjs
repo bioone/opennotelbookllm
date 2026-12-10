@@ -396,7 +396,7 @@ test('T08-A: a bundle round-trip keeps the original answer and remaps or nulls i
   const { request, a, answer, app } = await answeredNotebook(t)
   const saved = await saveAsNote(request, a, answer.message.id)
   const bundle = await request('GET', `/api/notebooks/${a.id}/export`)
-  assert.equal(bundle.version, 17, 'a new answer carries its committed evidence outcome and settings')
+  assert.equal(bundle.version, 21, 'the answer carries its committed evidence, settings and the parse hash of every source citation')
   const legacy = structuredClone(bundle)
   legacy.version = 8
   for (const session of legacy.sessions) {

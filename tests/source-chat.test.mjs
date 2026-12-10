@@ -179,7 +179,7 @@ test('native v5 backups restore linked source chats transactionally without mode
     const unlinked = await request('GET', `/api/notebooks/${notebook.id}/export`)
     const citationOnly = unlinked.sources.find(s => s.source.id === source.id)
     assert(citationOnly && !citationOnly.linked && !Object.hasOwn(citationOnly, 'chat_sessions'))
-    assert.equal(unlinked.version, 17)
+    assert.equal(unlinked.version, 21)
     await app.core.stop()
     const sqlite = await readFile(path.join(app.dataDir, 'notebook.sqlite3'))
     assert(!sqlite.includes(Buffer.from('FIXTURE-NOT-A-REAL-CREDENTIAL')), 'SQLite must not contain provider credentials')
