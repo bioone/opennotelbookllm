@@ -122,6 +122,8 @@ const rules = [
   ['POST', `^/api/notebooks/${ID}/slides$`],
   ['GET', `^/api/slides/${ID}$`],
   ['PATCH', `^/api/slides/${ID}/objects/${ID}$`],
+  ['PATCH', `^/api/slides/${ID}/pages/${ID}$`],
+  ['DELETE', `^/api/slides/${ID}/pages/${ID}$`],
   ['GET', `^/api/slides/${ID}/pptx$`],
   ['POST', `^/api/slides/${ID}/video$`],
   ['GET', `^/api/videos/${ID}$`],

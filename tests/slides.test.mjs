@@ -69,3 +69,44 @@ test('T14-A: editing the unit keeps the value, citation and the other page, incl
     assert.match(xml, /note:.*这页只保留备注，不随单位修改。/)
   } finally { await app.cleanup() }
 })
+
+test('T14-C: the outline is stored, and editing or deleting one page leaves every other page untouched', { timeout: 20_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const { book, sourceId } = await importedSheet(request, app.dataDir)
+    const deck = await request('POST', `/api/notebooks/${book.id}/slides`, { source_id: sourceId })
+
+    // Phase one: the reviewed outline names each page's number and the source
+    // cell it came from, and every rendered page carries its own hash.
+    assert.equal(deck.outline.version, 1)
+    assert.deepEqual(deck.outline.pages.map(page => page.layout), ['metric', 'note'])
+    assert.equal(deck.outline.pages[0].numbers[0].source_cell, '测量!B1')
+    assert.equal(deck.outline.pages[0].evidence[0].coordinate, 'B1')
+    const metric = deck.pages.find(page => page.position === 1)
+    const note = deck.pages.find(page => page.position === 2)
+    assert.ok(metric.content_hash && note.content_hash)
+    assert.equal(metric.review_state, 'ready')
+    assert.equal(metric.outline.page_id, metric.id, 'the stored outline names the page it rendered')
+
+    // A single-page edit (title and bullets) moves only that page's hash;
+    // the other page keeps its hash and even its object identities.
+    const edited = await request('PATCH', `/api/slides/${deck.id}/pages/${note.id}`, {
+      title: '备注与结论', bullets: ['第一点结论。', '第二点结论。'],
+    })
+    const editedNote = edited.pages.find(page => page.id === note.id)
+    const editedMetric = edited.pages.find(page => page.id === metric.id)
+    assert.notEqual(editedNote.content_hash, note.content_hash)
+    assert.equal(editedMetric.content_hash, metric.content_hash, 'editing one page must not move another page hash')
+    assert.deepEqual(editedMetric.objects.map(object => object.id), metric.objects.map(object => object.id))
+    assert.deepEqual(editedNote.outline.bullets, ['第一点结论。', '第二点结论。'])
+    assert.equal((await request('GET', `/api/slides/${deck.id}`)).pages.find(page => page.id === note.id).title, '备注与结论')
+
+    // Deleting a page closes the position gap, drops its outline entry, and
+    // still leaves the remaining page's hash alone.
+    const removed = await request('DELETE', `/api/slides/${deck.id}/pages/${note.id}`)
+    assert.deepEqual(removed.pages.map(page => [page.position, page.id]), [[1, metric.id]])
+    assert.deepEqual(removed.outline.pages.map(page => [page.position, page.page_id]), [[1, metric.id]])
+    assert.equal(removed.pages[0].content_hash, metric.content_hash)
+  } finally { await app.cleanup() }
+})

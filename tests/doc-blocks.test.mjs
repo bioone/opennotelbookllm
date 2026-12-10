@@ -125,7 +125,7 @@ test('T04-B: a two column page is read band by band, not half by half', { timeou
   await app.core.stop()
   const before = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
   try {
-    assert.equal(before.prepare('SELECT version FROM schema_meta').get().version, 40)
+    assert.equal(before.prepare('SELECT version FROM schema_meta').get().version, 43)
     assert.equal(before.prepare('SELECT count(*) AS n FROM doc_blocks WHERE source_id=?').get(source.id).n, 4)
     before.exec(`BEGIN;
       DROP TABLE doc_blocks;
@@ -141,7 +141,7 @@ test('T04-B: a two column page is read band by band, not half by half', { timeou
     blocks.map(block => [block.column, block.column_index]))
   const after = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'), { readOnly: true })
   try {
-    assert.equal(after.prepare('SELECT version FROM schema_meta').get().version, 40)
+    assert.equal(after.prepare('SELECT version FROM schema_meta').get().version, 43)
     assert.deepEqual(after.prepare('PRAGMA foreign_key_check').all(), [])
   } finally { after.close() }
 })
