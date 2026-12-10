@@ -112,12 +112,16 @@ test('structured refusals never stream the model draft and only publish canonica
   ]) {
     let published
     for await (const frame of events(response(app.core, 'POST', url, body))) {
-      assert.doesNotMatch(JSON.stringify(frame), /UNSUPPORTED_RAW_NUMBER|993/)
+      // The draft's sentinel must never reach any frame. The bare number is
+      // checked against the published text below only: a random UUID can
+      // legally contain "993" (one CI run's source_id did).
+      assert.doesNotMatch(JSON.stringify(frame), /UNSUPPORTED_RAW_NUMBER/)
       assert.notEqual(frame.type, 'error', frame.message)
       if (frame.type === 'complete') published = frame.result[key]
     }
     assert(published)
     assert.match(published.content ?? published.answer, /依据不足|无法根据/)
+    assert.doesNotMatch(published.content ?? published.answer, /993|UNSUPPORTED_RAW_NUMBER/)
   }
 })
 
