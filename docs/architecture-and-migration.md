@@ -118,7 +118,7 @@ SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 sc
 | 46 | `research_reports::migrate` | G36 有界研究报告：证据、未解问题与停止原因 |
 | 47 | `video::migrate_explainer` | G52 讲解视频审计：场景依据页与时长检查 |
 
-`crates/notebook-core/src/` 下由此新增的模块是 `artifacts.rs`、`job_steps.rs`、`learning.rs`、`podcast_playback.rs`、`research_candidates.rs`、`research_reports.rs`、`slides.rs`、`note_revisions.rs`、`source_guide.rs`、`source_tags.rs`、`video.rs`；每个模块自带 `migrate()` 和 `routes()`，[`api.rs`](../crates/notebook-core/src/api.rs) 只把它们的路由 `.merge()` 进来。上面这张表描述的是**迁移链的归属**，不等于每张票的父任务已完成——见第 10 节。
+`crates/notebook-core/src/` 下由此新增的模块是 `artifacts.rs`、`job_steps.rs`、`learning.rs`、`podcast_playback.rs`、`portable_copy.rs`、`research_candidates.rs`、`research_reports.rs`、`slides.rs`、`note_revisions.rs`、`source_guide.rs`、`source_tags.rs`、`video.rs`；每个模块自带 `migrate()` 和 `routes()`，[`api.rs`](../crates/notebook-core/src/api.rs) 只把它们的路由 `.merge()` 进来。上面这张表描述的是**迁移链的归属**，不等于每张票的父任务已完成——见第 10 节。
 
 来源：[`store.rs`](../crates/notebook-core/src/store.rs)、[`lib.rs`](../crates/notebook-core/src/lib.rs)。
 
