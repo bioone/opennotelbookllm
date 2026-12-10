@@ -40,6 +40,10 @@ const rules = [
   ['POST', '^/api/credentials/decrypt$'],
   ['GET', '^/api/podcasts/speakers$'],
   ['GET', `^/api/(?:sources|sessions|notes|jobs|transformations)/${ID}$`],
+  // G41: a note's edit history, restoring one revision, and the standalone file.
+  ['GET', `^/api/notes/${ID}/revisions$`],
+  ['POST', `^/api/notes/${ID}/restore$`],
+  ['GET', `^/api/notes/${ID}/export-markdown$`],
   ['POST', `^/api/sources/${ID}/embed$`],
   ['POST', `^/api/sources/${SOURCE_ID}/imported-insights$`],
   ['POST', `^/api/sessions/${ID}/imported-turns$`],
