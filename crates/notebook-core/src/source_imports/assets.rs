@@ -9,8 +9,33 @@ use std::{
 };
 
 pub(super) const STAGING: &str = "import-staging";
-const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+pub(super) const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const SNAPSHOT_SUFFIX: &str = ".snapshot";
+
+/// Resolves the staging directory, creating it when the core is the one
+/// staging bytes.
+///
+/// The desktop picker normally creates this directory before it hands a file
+/// over. A PDF fetched from an address is the one case where the core writes a
+/// staged copy itself, and the file handoff that extracts its pages reads from
+/// exactly this directory.
+pub(super) fn staging_dir(assets: &Path) -> Result<PathBuf> {
+    let directory = assets.with_file_name(STAGING);
+    match fs::symlink_metadata(&directory) {
+        Ok(_) => {}
+        Err(_) => {
+            fs::DirBuilder::new()
+                .create(&directory)
+                .map_err(|_| file_error())?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&directory, fs::Permissions::from_mode(0o700));
+            }
+        }
+    }
+    managed_dir(&directory).map_err(|_| file_error())
+}
 
 pub(crate) fn original_extensions() -> impl Iterator<Item = &'static str> {
     ["pdf", "txt", "md", "markdown", "vtt", "srt", "wav", "mp3", "png", "jpg", "jpeg"]

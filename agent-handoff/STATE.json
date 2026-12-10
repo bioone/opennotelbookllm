@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "open-notebook-rs",
   "as_of": "2026-12-09",
-  "current_ticket": "T04-C / G19 电子书章节（已验证）",
-  "next_action": "下一张票是 T11-D / G15 网页 URL。先按 Content-Type 分流：application/pdf 走已验证原件身份（流式落盘 → SHA-256 → pdf-bytes-v1:），HTML 走现有路径，其余给类型化 unsupported_content_type；抓取上限从 10 MiB 改成默认 64 MiB 且流式。先写会红的用例（tests/source-library.test.mjs + tests/ui-document-import.mjs），改 crates/notebook-core/src/providers.rs 的 fetch_web_source 与 fetch_public_bytes，再跑全量门禁。台账见 docs/validation.md 的「E 级回执台账」。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
+  "current_ticket": "T11-D / G15 网页 URL（已验证）",
+  "next_action": "T11-D 已收尾。按主事人 2026-12-10 的决定，剩余 12 项改为**并行批量**推进：每批 3 张、各自独立 worktree 与分支，单票只跑相关套件，每批合并后跑一次全量门禁。第一批 = T20-C（G22 来源标签及自动分类）、T09-B（G41 可编辑笔记和导出）、T14-C（G57 大纲审核及单页修改）；迁移号预先分配 v41 / v42 / v43，避免撞车。集成者负责合并、跑门禁、写 STATE 与提交。仍未验收：真实付费模型、当前提交的安装包、macOS 与 Linux。",
   "program": {
     "name": "剩余 13 项功能补齐（2026-12-09 主事人批准）",
     "decisions": [
@@ -27,7 +27,17 @@
       {"ticket": "T22-A", "feature": "G38 代码执行与数据分析", "priority": "P3（最后阶段，先过决策检查点）", "design": "agent-handoff/design/T22-A-restricted-analysis.md"},
       {"ticket": "T22-C", "feature": "G60 交互站点", "priority": "P3（最后阶段，先过决策检查点）"}
     ],
-    "per_ticket_rule": "先写会红的用例并加进 package.json 的 suite；改 Rust 生产源码后先 cargo build --locked -p open-notebook-core 再跑 Node 测试；新迁移接链尾并同步 store.rs 的 2..=N 与历史夹具；桌面可见行为必须有 ui-*.mjs 断言；收尾跑完整门禁并把命令、退出码、断言原文写进 runs。"
+    "per_ticket_rule": "先写会红的用例并加进 package.json 的 suite；改 Rust 生产源码后先 cargo build --locked -p open-notebook-core 再跑 Node 测试；新迁移接链尾并同步 store.rs 的 2..=N 与历史夹具；桌面可见行为必须有 ui-*.mjs 断言；收尾跑完整门禁并把命令、退出码、断言原文写进 runs。",
+    "parallel_decision": {
+      "decided_at": "2026-12-10",
+      "rule": "剩余 12 项按批推进：每批 3 张，各自独立 git worktree + 分支；单票只跑相关套件（自己的测试文件 + cargo 单测），合并后由集成者跑一次全量八步门禁。理由：串行 + 每票全量门禁是实测的瓶颈（一次 cargo build/test 25–50 秒，全量集成 46 文件 + UI 19 场景十几分钟）。仓库「每票全量」的规矩来自漏白名单事故，分批门禁不丢这个保护。",
+      "batches": [
+        {"batch": 1, "tickets": ["T20-C", "T09-B", "T14-C"], "migrations": {"T20-C": "v41 source_tags", "T09-B": "v42 note_revisions", "T14-C": "v43 slide_pages.content_hash/review_state"}, "note": "三张都各自动 store.rs 的迁移链与 App.tsx，迁移号预先分配；App.tsx 的改动保持局部，由集成者解决冲突。"},
+        {"batch": 2, "tickets": ["T20-B", "T09-C", "T05-B"], "migrations": {"T20-B": "v44 source_guides", "T09-C": "无", "T05-B": "v45 sources.media_note"}, "note": "T20-B 与 T09-C 同时改单本 bundle（transfer.rs），集成时依次合入并把 bundle 版本抬一次。"},
+        {"batch": 3, "tickets": ["T11-E", "T15-E", "T21-A"], "migrations": {"T11-E": "v46 research_reports", "T15-E": "v47 explainer_videos", "T21-A": "无"}, "note": "T15-E 依赖 T14-C 的 outline 结构，故排在第三批；T21-A 按 agent-handoff/design/T21-A-portable-copy.md 落地首切片。"},
+        {"batch": 4, "tickets": ["T22-B"], "migrations": {"T22-B": "v48 connected_apps/connector_audit"}, "note": "G38/T22-A 与 G60/T22-C 留最后，启动前需主事人确认「只读注册操作」这一长期取舍。"}
+      ]
+    }
   },
   "queue": "agent-handoff/QUEUE.md",
   "backlog": "agent-handoff/review/development_backlog.json",
@@ -837,6 +847,33 @@
         "tests/ui-epub-chapters.mjs"
       ],
       "evidence": "../test-output/gate-20261209-full/summary.json"
+    },
+    {
+      "id": "T11-D",
+      "status": "verified",
+      "title": "G15 网页 URL：地址直接返回 PDF 时抓取一次、落成原件、按字节身份发布",
+      "depends_on_slices": [
+        "T03-A",
+        "T11-B"
+      ],
+      "checks": [
+        "crates/notebook-core/src/providers.rs",
+        "crates/notebook-core/src/source_imports.rs",
+        "crates/notebook-core/src/source_imports/assets.rs",
+        "apps/desktop/electron/file-imports.cjs",
+        "apps/desktop/electron/main.cjs",
+        "apps/desktop/electron/preload.cjs",
+        "apps/desktop/src/SourceImports.tsx",
+        "tests/source-imports.test.mjs",
+        "tests/ui-document-import.mjs"
+      ],
+      "evidence": "../test-output/gate-20261210-t11d/summary.json",
+      "boundaries": [
+        "外发抓取一律拒绝非公网地址（providers.rs 的 public_address），所以「抓取→暂存」这一段在本机无法端到端跑：判定由 providers.rs 的 classify_import_body 单测固定，「字节已暂存」之后由 Node 集成与 Electron 断言覆盖。这不是缺陷被藏起来，是本票明写的边界。",
+        "既有 50 MiB 导入上限而非另立 64 MiB：assets.rs 的 staged/snapshot/raw_digest 都按这一个常量，改动它属于另一张契约票。",
+        "超限只断言了 Content-Length 声明的提前拒绝；流式累计上限（written > limit）没有单独用例。",
+        "只处理 http(s) 公网地址；登录页、JS 渲染与音视频文件仍由既有路径处理或明确拒绝。"
+      ]
     }
   ],
   "runs": [
@@ -3813,6 +3850,42 @@
       "status": "passed",
       "assertion": "真实 Electron 界面流程。 19 个场景脚本全部 PASS。",
       "evidence": "../test-output/gate-20261209-full/ui.log"
+    },
+    {
+      "ticket": "T11-D",
+      "command": "cargo test --locked -p open-notebook-core --lib providers",
+      "platform": "win32-x64 cargo 1.100.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "17 个匹配、17 通过、0 失败，含本票新增 3 条：an_address_that_serves_a_pdf_is_a_pdf（application/pdf 与 application/octet-stream + .pdf 路径都算 PDF）、a_page_is_text_and_anything_else_is_unsupported（text/html|plain|xhtml|vtt 为文本；.pdf 地址回 text/html 仍算 PDF，避免把登录页当来源；zip/png/mpeg/空类型不支持的三种判定）、a_refusal_names_the_declared_type_and_carries_its_own_code（unsupported_content_type / content_too_large 两个类型化错误码与文案）。",
+      "evidence": "crates/notebook-core/src/providers.rs"
+    },
+    {
+      "ticket": "T11-D",
+      "command": "node --test --test-name-pattern=\"T11-D\" tests/source-imports.test.mjs",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "1 个匹配、1 通过、0 失败。用例从「地址抓到的 PDF 已暂存」这一状态起：真实 pdf.js 解析器读暂存字节→交接→发布后 source.kind='pdf'、title 为导入标题、url 为落点地址、assets 下原件字节与暂存字节逐个相等、暂存目录被消费清空。地址故意指向死端口（127.0.0.1:1），若交接阶段再抓一次，任务会失败而不是完成。",
+      "evidence": "tests/source-imports.test.mjs"
+    },
+    {
+      "ticket": "T11-D",
+      "command": "node tests/ui-document-import.mjs",
+      "platform": "win32-x64 node v26.13.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "新增步骤通过：把一份唯一字节的 PDF 暂存并直接写入 store（jobs + source_imports 的 web 项，带 staged），点开「导入记录」后该任务从 queued/extract 走到 completed，来源为 pdf、标题与 url 正确、正文含解析器读出的唯一标记、该暂存副本被消费。渲染进程被允许的 item 只有 web 与 text（apps/desktop/electron/policy.cjs 的「文件导入必须使用系统选择器」），所以这条桌面通道只能由本票新增的 notebook:reconcile-import-extractions 触发。",
+      "evidence": "../test-output/gate-20261210-t11d/ui-document-import.log"
+    },
+    {
+      "ticket": "T11-D",
+      "command": "npm run build:web && cargo test --locked --workspace && npm run typecheck && npm run test:guards && npm run test:baseline && npm run test:integration && npm run test:migration && npm run test:desktop && npm run test:release && npm run test:ui",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "十步全绿：cargo 362 通过 0 失败；typecheck 0；guards 15/15；baseline 11/11；integration 295/295；migration 5/5；desktop 23/23；release 18 项 16 通过 2 跳过（未设置 ON_INSTALLER）；UI 19 个场景全部通过（62 条 PASS 步骤）。第一次跑 ui 退出码为 1（本票新场景自身的断言错误，已修），重跑为 0；两次都记在 summary.json 的 notes 里。",
+      "evidence": "../test-output/gate-20261210-t11d/summary.json"
     }
   ],
   "checkpoint": {

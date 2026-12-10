@@ -93,6 +93,11 @@ enum Input {
     Web {
         url: String,
         title: Option<String>,
+        /// Set once this address has been fetched and its bytes staged. A page
+        /// leaves it unset: only a fetched PDF needs the desktop extractor, and
+        /// only a staged PDF has an original whose digest is its identity.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        staged: Option<String>,
     },
     File {
         name: String,
@@ -117,7 +122,7 @@ impl Input {
                 }
                 Ok(title.clone())
             }
-            Self::Web { url, title } => {
+            Self::Web { url, title, .. } => {
                 if url.len() > 8192 || url.chars().any(char::is_control) {
                     return Err(ApiError::validation("网页地址无效或过长"));
                 }
@@ -154,6 +159,7 @@ impl Input {
     fn asset(&self) -> Option<&str> {
         match self {
             Self::File { asset, .. } => Some(asset),
+            Self::Web { staged, .. } => staged.as_deref(),
             _ => None,
         }
     }
@@ -527,6 +533,126 @@ struct EpubExtraction {
     digest: String,
 }
 
+/// One item's contribution to a run: what to publish, and the staged original
+/// when the bytes on disk are the identity.
+type ItemPlan = (
+    String,
+    Vec<store::Page>,
+    &'static str,
+    Option<String>,
+    Option<assets::Asset>,
+);
+
+/// A title for an address that yielded no title of its own.
+fn web_title(url: &str) -> String {
+    url::Url::parse(url)
+        .map(|url| web_label(&url))
+        .unwrap_or_else(|_| "网页资料".into())
+}
+
+/// Fetches one web item that has not been fetched yet.
+///
+/// A page becomes text and the run continues. A PDF is different: its pages can
+/// only come from the desktop extractor, and its identity has to be the digest
+/// of the bytes themselves, so the bytes are staged and the job is parked in
+/// `extract` for the file handoff that already exists.
+///
+/// `None` means this run is finished — either it was cancelled mid-flight, or
+/// the job is now waiting for extraction.
+async fn fetch_web_item(
+    state: &AppState,
+    ticket: &jobs::Ticket,
+    url: &str,
+    title: Option<String>,
+) -> Result<Option<ItemPlan>> {
+    if !ticket.phase(state, "fetch", 0, 1).await? {
+        return Ok(None);
+    }
+    let staging = assets::staging_dir(&state.assets)?;
+    let fetched = tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        // The address is the one this import item named, so the fetch keeps the
+        // directed class rather than becoming content.
+        providers::fetch_import_body(
+            state,
+            egress::Directed::UserNamedFetch,
+            url,
+            &staging,
+            assets::MAX_FILE_BYTES as usize,
+        ),
+    )
+    .await
+    .map_err(|_| ApiError::provider("网页导入超时，请检查链接后重试"))??;
+    match fetched {
+        providers::ImportBody::Text(page) => {
+            let title = title
+                .or_else(|| {
+                    page.title
+                        .map(|t| {
+                            t.chars()
+                                .filter(|c| !c.is_control())
+                                .take(500)
+                                .collect::<String>()
+                        })
+                        .filter(|t| !t.trim().is_empty())
+                })
+                .unwrap_or_else(|| web_title(&page.url));
+            Ok(Some((
+                title,
+                one_page(page.text),
+                "web",
+                Some(page.url),
+                None,
+            )))
+        }
+        providers::ImportBody::StagedPdf { name, url: landing } => {
+            let title = Some(title.unwrap_or_else(|| web_title(&landing)));
+            park_for_extraction(state, ticket, name, landing, title).await?;
+            Ok(None)
+        }
+    }
+}
+
+/// Hands a fetched PDF to the desktop extractor.
+///
+/// The staged bytes become this import's asset and the job goes back to the
+/// state the file handoff looks for: `queued` plus phase `extract`. That handoff
+/// calls `launch` again, and the item is then a web item whose `staged` is set,
+/// so its pages come from the handoff rather than from a second fetch.
+async fn park_for_extraction(
+    state: &AppState,
+    ticket: &jobs::Ticket,
+    asset: String,
+    url: String,
+    title: Option<String>,
+) -> Result<()> {
+    let job = ticket.id.clone();
+    let ticket = ticket.clone();
+    let stored = serde_json::to_string(&Input::Web {
+        url,
+        title,
+        staged: Some(asset.clone()),
+    })?;
+    state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if !ticket.check(&tx, "running")? {
+                return Ok(());
+            }
+            tx.execute(
+                "UPDATE source_imports SET asset_name=?1,input=?2 WHERE job_id=?3",
+                params![asset, stored, job],
+            )?;
+            tx.execute(
+                "UPDATE jobs SET status='queued',phase='extract',updated_at=?1 WHERE id=?2",
+                params![now(), job],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+}
+
 fn launch(
     state: &AppState,
     receipt: &Value,
@@ -585,43 +711,22 @@ async fn run(
     let ExtractedInput { pages: file_pages, geometry, cells, image_digest, epub } = extracted;
     let (title, pages, kind, url, asset) = match input {
         Input::Text { title, content } => (title, one_page(content), "text", None, None),
-        Input::Web { url, title } => {
-            if !ticket.phase(state, "fetch", 0, 1).await? {
-                return Ok(());
-            }
-            let fetched = tokio::time::timeout(
-                std::time::Duration::from_secs(60),
-                // The address is the one this import item named, so the fetch
-                // keeps the directed class rather than becoming content.
-                providers::fetch_web_source(state, egress::Directed::UserNamedFetch, &url),
-            )
-            .await
-            .map_err(|_| ApiError::provider("网页导入超时，请检查链接后重试"))??;
-            let title = title
-                .or_else(|| {
-                    fetched
-                        .title
-                        .map(|t| {
-                            t.chars()
-                                .filter(|c| !c.is_control())
-                                .take(500)
-                                .collect::<String>()
-                        })
-                        .filter(|t| !t.trim().is_empty())
-                })
-                .unwrap_or_else(|| {
-                    url::Url::parse(&fetched.url)
-                        .map(|url| web_label(&url))
-                        .unwrap_or_else(|_| "网页资料".into())
-                });
-            (
-                title,
-                one_page(fetched.text),
-                "web",
-                Some(fetched.url),
-                None,
-            )
-        }
+        Input::Web { url, title, staged } => match staged {
+            // The bytes are already staged, so the pages arrived with the file
+            // handoff. Never fetch again here: the identity this run is about to
+            // build is the digest of those staged bytes.
+            Some(asset) => (
+                title.unwrap_or_else(|| web_title(&url)),
+                file_pages.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?,
+                "pdf",
+                Some(url),
+                Some(assets::Asset::parse(&asset)?),
+            ),
+            None => match fetch_web_item(state, ticket, &url, title).await? {
+                Some(plan) => plan,
+                None => return Ok(()),
+            },
+        },
         Input::File { name, asset, title } => {
             let asset = assets::Asset::parse(&asset)?;
             let pages = file_pages.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?;

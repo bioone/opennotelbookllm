@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('notebook', Object.freeze({
     return invoke('notebook:drop-import-files', paths)
   },
   importFiles: (selection, options) => invoke('notebook:import-files', selection, options),
+  reconcileImportExtractions: () => invoke('notebook:reconcile-import-extractions'),
   readSourcePdf: (sourceId, notebookId) => invoke('notebook:source-pdf', sourceId, notebookId),
   readPodcastAudio: (episodeId, notebookId, timelineId) => invoke('notebook:podcast-audio', episodeId, notebookId, timelineId),
   armPodcastMicrophone: async () => {

@@ -679,3 +679,60 @@ test('T04-A: a rotated page anchors the right occurrence and the box survives sc
   // A page with no stored geometry cannot be anchored, and says so.
   await assert.rejects(request('GET', `/api/sources/${source.id}/anchors?page=9&phrase=signal`), /页内定位/)
 })
+
+// T11-D. An address that serves a PDF is no longer refused with "download it
+// first": the core fetches it once, stages the bytes, and the desktop extracts
+// its pages exactly as it does for a picked file — so the identity is the digest
+// of those bytes.
+//
+// The fetch itself cannot appear in this suite. The public fetcher refuses every
+// non-public address, so a loopback fixture is impossible by design, and a test
+// that only reached the network would not be a test. `providers.rs` pins the
+// classification (what a content type and an address mean) with unit tests; this
+// test owns everything after the bytes exist, starting from exactly the state a
+// successful fetch leaves behind. The address is a dead port on purpose: if the
+// extraction pass ever fetched again, the job would fail instead of completing.
+test('T11-D: a web item whose PDF is already staged publishes by byte identity without fetching again', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const stage = path.join(app.dataDir, 'import-staging')
+  const assets = path.join(app.dataDir, 'assets')
+  await mkdir(stage, { recursive: true })
+  const bytes = await pdfFixture('same-text-bars-a.pdf')
+  const key = `${randomUUID()}.pdf`
+  await writeFile(path.join(stage, key), bytes)
+  const address = 'http://127.0.0.1:1/paper.pdf'
+  const book = await request('POST', '/api/notebooks', { name: 'PDF 链接' })
+
+  // Begin with an ordinary staged file, then rewrite the item into the state the
+  // fetch leaves behind: a web item whose bytes are already staged.
+  const [receipt] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'file', name: 'paper.pdf', asset: key }], notebook_ids: [book.id], embed: false,
+  })
+  assert.equal(receipt.phase, 'extract')
+  assert.deepEqual(await request('GET', `/api/source-imports/${receipt.id}/file`), { asset: key })
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.prepare('UPDATE source_imports SET input=? WHERE job_id=?').run(
+      JSON.stringify({ kind: 'web', url: address, title: '链接标题', staged: key }), receipt.id)
+  } finally { db.close() }
+
+  // The real extractor reads the staged bytes, exactly as it would a picked file.
+  const { extractFile } = await import('../apps/desktop/electron/extract.mjs')
+  const extracted = await extractFile(path.join(stage, key))
+  const done = await finished(request, await request('POST', `/api/source-imports/${receipt.id}/file`, {
+    pages: extracted.pages.map(page => ({ page: page.page, text: page.text })),
+    geometry: Object.fromEntries(extracted.pages.filter(page => page.geometry).map(page => [String(page.page), page.geometry])),
+  }))
+  assert.equal(done.status, 'completed', done.error)
+  const source = (await request('GET', `/api/sources/${done.source_id}`)).source
+  // A fetched PDF is a PDF source, and the address it came from is kept.
+  assert.equal(source.kind, 'pdf')
+  assert.equal(source.title, '链接标题')
+  assert.equal(source.url, address)
+  // The published original is exactly the staged bytes, and the stage is clean.
+  assert.equal(await readFile(path.join(assets, `${done.source_id}.pdf`)).then(b => b.equals(bytes)), true)
+  assert.deepEqual(await readdir(stage), [])
+  assert.deepEqual(await readdir(assets), [`${done.source_id}.pdf`])
+})

@@ -239,6 +239,10 @@ function registerBridge() {
   register('notebook:stream-read', streams.read)
   register('notebook:stream-close', id => streams.close(id))
   register('notebook:import-files', imports.importFiles)
+  // A PDF fetched from an address is staged by the core, so no submission
+  // reached this process. The renderer only reports that an item is waiting for
+  // extraction; the asset key stays here.
+  register('notebook:reconcile-import-extractions', imports.reconcile)
   register('notebook:arm-podcast-microphone', podcastMicrophone.arm)
   register('notebook:podcast-audio', async (episodeId, notebookId, timelineId) => {
     if (typeof episodeId !== 'string' || !PODCAST_ID.test(episodeId)) return null

@@ -231,6 +231,10 @@ export interface DesktopBridge {
   pickImportFiles(): Promise<FileSelection | null>
   dropImportFiles(files: File[]): Promise<FileSelection | null>
   importFiles(selection: string, options: ImportOptions): Promise<ImportJob[]>
+  // An address that served a PDF is staged by the core, so the main process has
+  // to be told an item is waiting for extraction. It takes no arguments and
+  // returns nothing: the asset key never reaches the renderer.
+  reconcileImportExtractions(): Promise<void>
   readSourcePdf(sourceId: string, notebookId?: string): Promise<Uint8Array | null>
   readPodcastAudio(episodeId: string): Promise<Uint8Array | null>
   readPodcastAudio(episodeId: string, notebookId: string, timelineId: string | null): Promise<Uint8Array | null>

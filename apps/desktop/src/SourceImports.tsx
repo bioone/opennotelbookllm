@@ -20,6 +20,11 @@ export function useImportActivity(enabled: boolean, showingHistory: boolean, onP
   const known = useRef<ImportJob[]>([])
   const readVersion = useRef(0)
   const pending = jobs.some(isPendingJob)
+  // An address that served a PDF is staged by the core rather than by the file
+  // picker, so the main process never saw a submission to schedule from: this
+  // signal is how it learns the bytes are waiting for extraction. It is also the
+  // recovery path when the app restarts with such an item still parked.
+  const awaitingExtraction = jobs.some(job => job.status === 'queued' && job.phase === 'extract')
 
   const accept = useCallback((receipts: ImportJob[]) => {
     readVersion.current++
@@ -58,6 +63,10 @@ export function useImportActivity(enabled: boolean, showingHistory: boolean, onP
   }, [onPublished])
 
   useEffect(() => { if (enabled) void reload() }, [enabled, showingHistory, reload])
+  useEffect(() => {
+    if (!enabled || !awaitingExtraction) return
+    try { void nativeBridge().reconcileImportExtractions().catch(() => {}) } catch { /* no desktop bridge */ }
+  }, [enabled, awaitingExtraction])
   useEffect(() => {
     if (!enabled || !pending) return
     let live = true

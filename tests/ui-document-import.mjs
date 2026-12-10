@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -333,6 +335,66 @@ await (async () => {
   assert.equal(await box.count(), 0, 'a failed lookup must not leave a box on the page')
   await reader.getByRole('button', { name: '关闭窗口', exact: true }).click()
   console.log(`PASS rotated page anchors occurrence 1 and the box stays put through zoom (${before.pageWidth}px -> ${after.pageWidth}px)`)
+
+  // T11-D. An address that serves a PDF is staged by the core, and only this
+  // process has an extractor. The renderer cannot even submit such an item — the
+  // allowlist refuses a file item with "文件导入必须使用系统选择器" — so the row
+  // below is written straight into the store, in exactly the state a successful
+  // fetch leaves behind. The item may move only because the renderer looks.
+  {
+    const staging = path.join(dataDir, 'import-staging')
+    await mkdir(staging, { recursive: true })
+    const key = `${randomUUID()}.pdf`
+    // Unique bytes and a unique caption: byte-identical content deliberately
+    // reuses the earlier source, which would hide the address this one carries.
+    const { pdfFromObjects } = await import('./pdf-fixture.mjs')
+    const marker = `Staged from an address ${randomUUID().slice(0, 8)}`
+    const stream = `BT /F1 12 Tf 72 720 Td (${marker}) Tj ET`
+    const bytes = pdfFromObjects([
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+      `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+    ])
+    await writeFile(path.join(staging, key), bytes)
+    const address = 'http://127.0.0.1:1/paper.pdf'
+    const jobId = randomUUID()
+    const stamp = new Date().toISOString()
+    const db = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
+    try {
+      db.prepare('INSERT INTO jobs(id,kind,status,phase,created_at,updated_at,recipe,retry_of) VALUES(?,?,?,?,?,?,?,NULL)').run(
+        jobId, 'source_import', 'queued', 'extract', stamp, stamp,
+        JSON.stringify({ notebooks: [notebook.id], template_ids: [], provider_ids: [], embedding_provider_id: null }))
+      db.prepare('INSERT INTO source_imports(job_id,batch_id,position,label,input,asset_name) VALUES(?,?,0,?,?,?)').run(
+        jobId, randomUUID(), '链接 PDF',
+        JSON.stringify({ kind: 'web', url: address, title: '链接 PDF', staged: key }), key)
+    } finally { db.close() }
+
+    await page.getByLabel('导入记录').click()
+    const history = page.getByRole('dialog', { name: '导入记录' })
+    await history.waitFor()
+    await history.getByText('链接 PDF').first().waitFor({ timeout: 20_000 })
+    let settled = { status: 'queued' }
+    for (let tries = 0; tries < 120; tries++) {
+      settled = await request(page, 'GET', `/api/jobs/${jobId}`)
+      if (!['queued', 'running'].includes(settled.status)) break
+      await delay(250)
+    }
+    assert.equal(settled.status, 'completed', settled.error)
+    const detail = await request(page, 'GET', `/api/sources/${settled.source_id}`)
+    // The pages came from this process's extractor reading the staged bytes, and
+    // the address the bytes came from travels with the source.
+    assert.equal(detail.source.kind, 'pdf')
+    assert.equal(detail.source.title, '链接 PDF')
+    assert.equal(detail.source.url, address)
+    assert.match(detail.content, new RegExp(marker))
+    // This item's staged copy is consumed by the publish; earlier items in this
+    // suite keep theirs on purpose so a failed import can be retried.
+    assert.ok(!(await readdir(staging)).includes(key), 'the staged copy was not consumed')
+    await history.getByRole('button', { name: '关闭', exact: true }).click().catch(() => {})
+    console.log('PASS a staged PDF from an address is extracted on the desktop signal and published by byte identity')
+  }
 })()
   console.log(`PASS ${cases.length} document extensions, ${failures.length} failed items, restart, backup/restore, and original lifecycle`)
 } finally {

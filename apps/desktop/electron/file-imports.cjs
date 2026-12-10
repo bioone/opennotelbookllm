@@ -120,6 +120,17 @@ function createFileImports({ dataDir, pick, extract, request }) {
     queue = queue.then(() => processFile(job.id)).catch(() => {}).finally(() => scheduled.delete(job.id))
   }
 
+  // An address that served a PDF is staged by the core rather than by the
+  // picker, so this process never saw a submission to schedule from. Nothing
+  // here learns an asset key: it asks the core which items are waiting for
+  // extraction and runs the same handoff a picked file would use. Safe to call
+  // at any time, and the only thing that recovers such an item after a restart.
+  async function reconcile() {
+    if (paused) return
+    const jobs = await request('GET', '/api/source-imports')
+    if (Array.isArray(jobs)) jobs.forEach(schedule)
+  }
+
   async function processFile(id) {
     if (paused) return
     const endpoint = `/api/source-imports/${id}/file`
@@ -165,7 +176,7 @@ function createFileImports({ dataDir, pick, extract, request }) {
     }
   }
 
-  return { pickFiles, acceptFiles, importFiles, schedule, pause: () => { paused = true }, resume: () => { paused = false }, idle: () => queue }
+  return { pickFiles, acceptFiles, importFiles, schedule, reconcile, pause: () => { paused = true }, resume: () => { paused = false }, idle: () => queue }
 }
 
 module.exports = { createFileImports, FILE_EXTENSIONS }

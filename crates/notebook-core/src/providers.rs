@@ -1042,7 +1042,12 @@ fn extract_youtube_player_json(html: &str) -> Option<Value> {
     None
 }
 
-async fn fetch_public_bytes(address: &str, max_bytes: usize) -> Result<(Vec<u8>, String, Url)> {
+/// Opens a user-named public address and returns the response, the landing
+/// address and its declared content type.
+///
+/// Redirects are followed by hand with the resolved addresses pinned onto the
+/// client, so a redirect cannot walk the request onto a private host.
+async fn open_public_response(address: &str) -> Result<(reqwest::Response, Url, String)> {
     let mut url = Url::parse(address).map_err(|_| ApiError::validation("网页地址无效"))?;
     for _ in 0..6 {
         validate_web_url(&url)?;
@@ -1095,10 +1100,150 @@ async fn fetch_public_bytes(address: &str, max_bytes: usize) -> Result<(Vec<u8>,
             .and_then(|v| v.to_str().ok())
             .unwrap_or_default()
             .to_owned();
-        let bytes = bounded_bytes(response, max_bytes).await?;
-        return Ok((bytes, content_type, url));
+        return Ok((response, url, content_type));
     }
     Err(ApiError::provider("网页重定向次数过多"))
+}
+
+/// Bytes of page text this build will hold in memory for one address. A PDF is
+/// never decoded as a page, so this bounds text only.
+const PAGE_LIMIT_BYTES: usize = 10 * 1024 * 1024;
+
+/// The one declaration of "this address yields text", so the batch import and
+/// the direct source route cannot drift apart on what a page is.
+fn is_text_response(content_type: &str) -> bool {
+    content_type.starts_with("text/")
+        || content_type.contains("html")
+        || content_type.contains("xml")
+        || content_type.contains("vtt")
+}
+
+/// `application/pdf`, plus the servers that serve a `.pdf` as a generic byte
+/// stream. Kept separate from the text test so a PDF is never decoded as a page.
+fn is_pdf_response(content_type: &str, url: &Url) -> bool {
+    content_type.contains("pdf")
+        || url.path().to_ascii_lowercase().ends_with(".pdf")
+}
+
+/// What one import item's address yields.
+///
+/// This is its own function because the fetch itself cannot be exercised from a
+/// test: the fetcher refuses every non-public address, which is exactly the
+/// guard a loopback fixture would have to bypass. The decision is what a test
+/// can hold still, and the transfer below is then a straight line.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ImportKind {
+    Text,
+    Pdf,
+    Unsupported,
+}
+
+pub(crate) fn classify_import_body(content_type: &str, url: &Url) -> ImportKind {
+    // A PDF wins over the text test: a `.pdf` address that answers `text/html`
+    // is a login or error page, and importing that as a source would be worse
+    // than failing in the extractor.
+    if is_pdf_response(content_type, url) {
+        ImportKind::Pdf
+    } else if is_text_response(content_type) {
+        ImportKind::Text
+    } else {
+        ImportKind::Unsupported
+    }
+}
+
+/// A refusal for a caller that can only use page text — the direct source route
+/// and the refresh path. The wording names what arrived, because "not a page"
+/// is not useful to someone who pasted a PDF link.
+fn not_a_web_page(content_type: &str) -> ApiError {
+    ApiError {
+        status: axum::http::StatusCode::BAD_REQUEST,
+        code: "unsupported_content_type",
+        message: format!(
+            "此地址返回的是{}，不是文本网页；PDF 或音视频文件请下载后通过「添加资料 -> 上传文件」导入",
+            declared_type(content_type)
+        ),
+    }
+}
+
+/// A refusal for the batch import, where a PDF is handled above and anything
+/// left really is neither a page nor a PDF.
+fn not_a_page_or_pdf(content_type: &str) -> ApiError {
+    ApiError {
+        status: axum::http::StatusCode::BAD_REQUEST,
+        code: "unsupported_content_type",
+        message: format!(
+            "此地址返回的是{}，不是网页或 PDF；请下载后通过「添加资料 -> 上传文件」导入",
+            declared_type(content_type)
+        ),
+    }
+}
+
+fn declared_type(content_type: &str) -> String {
+    let declared = content_type.split(';').next().unwrap_or_default().trim();
+    if declared.is_empty() {
+        "未知类型".into()
+    } else {
+        declared.to_owned()
+    }
+}
+
+fn content_too_large(limit: usize) -> ApiError {
+    ApiError {
+        status: axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+        code: "content_too_large",
+        message: format!(
+            "远端文件超过 {} MB 的导入上限；请下载后裁剪，或改用更小的原件",
+            limit / (1024 * 1024)
+        ),
+    }
+}
+
+async fn fetch_public_bytes(address: &str, max_bytes: usize) -> Result<(Vec<u8>, String, Url)> {
+    let (response, url, content_type) = open_public_response(address).await?;
+    let bytes = bounded_bytes(response, max_bytes).await?;
+    Ok((bytes, content_type, url))
+}
+
+/// Streams one response body into `target` without holding it in memory, so a
+/// fetched PDF can be as large as a picked one. A failed or oversized transfer
+/// removes the partial file.
+async fn write_public_file(
+    response: reqwest::Response,
+    target: &std::path::Path,
+    limit: usize,
+) -> Result<u64> {
+    use tokio::io::AsyncWriteExt;
+    if response.content_length().is_some_and(|n| n > limit as u64) {
+        return Err(content_too_large(limit));
+    }
+    let mut file = tokio::fs::File::create(target)
+        .await
+        .map_err(|_| ApiError::validation("导入暂存目录不可用；请检查工作区权限"))?;
+    let mut stream = response.bytes_stream();
+    let mut written = 0usize;
+    let outcome = async {
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(streaming::body_error)?;
+            written += chunk.len();
+            if written > limit {
+                return Err(content_too_large(limit));
+            }
+            file.write_all(&chunk)
+                .await
+                .map_err(|_| ApiError::validation("导入暂存写入失败；请检查磁盘空间"))?;
+        }
+        file.flush()
+            .await
+            .map_err(|_| ApiError::validation("导入暂存写入失败；请检查磁盘空间"))?;
+        Ok(())
+    }
+    .await;
+    if outcome.is_err() {
+        drop(file);
+        let _ = tokio::fs::remove_file(target).await;
+        outcome?;
+    }
+    Ok(written as u64)
 }
 
 fn extract_readable_html(html: &scraper::Html) -> String {
@@ -1162,17 +1307,60 @@ pub(crate) async fn fetch_web_source(
     // The class decides whether this departure is allowed at all, before the
     // address is parsed, resolved or turned into a request.
     egress::decide_at(state, egress::Egress::Directed(cause), address).await?;
-    let (bytes, content_type, url) = fetch_public_bytes(address, 10 * 1024 * 1024).await?;
-    if !content_type.starts_with("text/")
-        && !content_type.contains("html")
-        && !content_type.contains("xml")
-        && !content_type.contains("vtt")
-    {
-        return Err(ApiError::validation(
-            "此地址不是文本网页；PDF 或音视频文件请下载后通过「添加资料 -> 上传文件」导入",
-        ));
+    let (bytes, content_type, url) = fetch_public_bytes(address, PAGE_LIMIT_BYTES).await?;
+    if !is_text_response(&content_type) {
+        return Err(not_a_web_page(&content_type));
     }
-    let raw = decode_web_bytes(&bytes, &content_type);
+    web_content_from(url, bytes, &content_type).await
+}
+
+/// What a user-named address yielded for one batch-import item.
+pub(crate) enum ImportBody {
+    Text(WebContent),
+    /// The address served a PDF. Its pages come from the desktop extractor and
+    /// its identity is the bytes themselves, so the bytes are written into the
+    /// staging directory under `name` and the existing file handoff takes over.
+    StagedPdf { name: String, url: String },
+}
+
+/// Fetches one import item's address once, and either returns its text or
+/// stages its bytes.
+///
+/// A PDF is not text: `source_imports` needs a staged original so the file
+/// handoff can extract pages and so the identity can be `pdf-bytes-v1:<sha256>`
+/// of exactly those bytes. Writing here rather than buffering keeps a large
+/// paper out of memory.
+pub(crate) async fn fetch_import_body(
+    state: &AppState,
+    cause: egress::Directed,
+    address: &str,
+    staging: &std::path::Path,
+    max_bytes: usize,
+) -> Result<ImportBody> {
+    egress::decide_at(state, egress::Egress::Directed(cause), address).await?;
+    let (response, url, content_type) = open_public_response(address).await?;
+    match classify_import_body(&content_type, &url) {
+        ImportKind::Pdf => {
+            let name = format!("{}.pdf", crate::id());
+            write_public_file(response, &staging.join(&name), max_bytes).await?;
+            Ok(ImportBody::StagedPdf {
+                name,
+                url: url.to_string(),
+            })
+        }
+        ImportKind::Text => {
+            let bytes = bounded_bytes(response, PAGE_LIMIT_BYTES).await?;
+            Ok(ImportBody::Text(web_content_from(url, bytes, &content_type).await?))
+        }
+        ImportKind::Unsupported => Err(not_a_page_or_pdf(&content_type)),
+    }
+}
+
+/// Turns one already-fetched page (or public video) into the text a source
+/// needs. Shared by both fetch entry points so a caption track, a title and an
+/// empty-body refusal cannot behave differently depending on the caller.
+async fn web_content_from(url: Url, bytes: Vec<u8>, content_type: &str) -> Result<WebContent> {
+    let raw = decode_web_bytes(&bytes, content_type);
     if is_youtube_url(&url) && let Some(player) = extract_youtube_player_json(&raw) {
         // Fetch the caption track only when the response offers one, then let the
         // pure extraction decide what this video actually yields.
@@ -1703,5 +1891,49 @@ mod media_tests {
         ]}}});
         assert_eq!(choose_caption_track(&no_chinese).as_deref(), Some("https://example.org/en?fmt=vtt"));
         assert!(choose_caption_track(&player(None, "x")).is_none());
+    }
+
+    // T11-D. What an address yields decides whether an import stages bytes or
+    // keeps text, so the decision is pinned separately from the transfer.
+    fn kind(content_type: &str, address: &str) -> ImportKind {
+        classify_import_body(content_type, &Url::parse(address).unwrap())
+    }
+
+    #[test]
+    fn an_address_that_serves_a_pdf_is_a_pdf() {
+        assert_eq!(kind("application/pdf", "https://example.org/paper"), ImportKind::Pdf);
+        assert_eq!(kind("application/pdf; charset=binary", "https://example.org/paper"), ImportKind::Pdf);
+        // A generic byte stream is still a PDF when the address says so.
+        assert_eq!(kind("application/octet-stream", "https://example.org/paper.pdf"), ImportKind::Pdf);
+        assert_eq!(kind("application/octet-stream", "https://example.org/PAPER.PDF?download=1"), ImportKind::Pdf);
+    }
+
+    #[test]
+    fn a_page_is_text_and_anything_else_is_unsupported() {
+        for content_type in ["text/html; charset=utf-8", "text/plain", "application/xhtml+xml", "text/vtt"] {
+            assert_eq!(kind(content_type, "https://example.org/page"), ImportKind::Text, "{content_type}");
+        }
+        // A `.pdf` address that answers with a page is a login or error screen:
+        // it stays a PDF so the extractor refuses it instead of importing it.
+        assert_eq!(kind("text/html", "https://example.org/paper.pdf"), ImportKind::Pdf);
+        for content_type in ["application/zip", "image/png", "audio/mpeg", ""] {
+            assert_eq!(kind(content_type, "https://example.org/blob"), ImportKind::Unsupported, "{content_type}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_names_the_declared_type_and_carries_its_own_code() {
+        let import = not_a_page_or_pdf("application/zip; charset=binary");
+        assert_eq!(import.code, "unsupported_content_type");
+        assert!(import.message.contains("application/zip"), "{}", import.message);
+        assert!(import.message.contains("不是网页或 PDF"), "{}", import.message);
+        // The text-only caller still offers the route that does work for a PDF.
+        let page = not_a_web_page("application/pdf");
+        assert_eq!(page.code, "unsupported_content_type");
+        assert!(page.message.contains("上传文件"), "{}", page.message);
+        assert!(not_a_page_or_pdf("").message.contains("未知类型"));
+        let large = content_too_large(50 * 1024 * 1024);
+        assert_eq!(large.code, "content_too_large");
+        assert!(large.message.contains("50 MB"), "{}", large.message);
     }
 }
