@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
@@ -412,4 +413,93 @@ test('T05-B: a failed caption track leaves an explanation next to the media kind
   // A track that parsed with timings needs no fallback note.
   const caption = await mediaSource(app, request, book, 'caption', [{ start_ms: 0, end_ms: 1000, text: '甲。' }])
   assert.equal((await request('GET', `/api/sources/${caption.id}`)).source.media_note, null)
+})
+
+// R2-T02. The notebook JSON exchange follows the same identity rule as the live
+// entry points: a web source is its requested address, so two addresses that
+// serve the same words stay two sources and each restored citation keeps
+// pointing at its own source. When the workspace's current text for one address
+// has moved on, the bundle's older body is restored as its own snapshot instead
+// of silently replacing what the workspace has now, and re-importing the same
+// bundle stays one snapshot per body.
+test('R2-T02: a notebook bundle keeps web addresses apart and restores a moved body as its own snapshot', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: '身份交换' })
+  const body = '同一篇正文：样本 A 的测量值是 42 mM。'
+  const alpha = await create(request, book, { title: '发布者甲', kind: 'web', url: 'https://alpha.example/paper', content: body })
+  const beta = await create(request, book, { title: '发布者乙', kind: 'web', url: 'https://beta.example/paper', content: body })
+  assert.notEqual(alpha.id, beta.id)
+
+  // One answer cites both sources, so a collapse would cross the two citations.
+  const session = await request('POST', '/api/sessions', { notebook_id: book.id, title: '引用不串' })
+  const chunk = {}
+  for (const [name, source] of [['alpha', alpha], ['beta', beta]]) chunk[name] = (await request('GET', endpoint(source))).chunks[0]
+  const citations = [
+    { label: 1, chunk_id: chunk.alpha.id, source_id: alpha.id, source_title: alpha.title, page: null, content: chunk.alpha.content, content_hash: chunk.alpha.content_hash },
+    { label: 2, chunk_id: chunk.beta.id, source_id: beta.id, source_title: beta.title, page: null, content: chunk.beta.content, content_hash: chunk.beta.content_hash },
+  ]
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const insert = db.prepare('INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?,?,?,?,?,?)')
+    insert.run(randomUUID(), session.id, 'user', '两份资料各引一次。', '[]', '2026-12-11T00:00:00Z')
+    insert.run(randomUUID(), session.id, 'assistant', '两条引用 [1][2]', JSON.stringify(citations), '2026-12-11T00:00:01Z')
+  } finally { db.close() }
+  const bundle = await request('GET', `/api/notebooks/${book.id}/export`)
+
+  // Two addresses with the same words restore as two sources.
+  const imported = await request('POST', '/api/import', { bundle })
+  const restored = await request('GET', workspace(imported))
+  assert.deepEqual(restored.sources.map(s => s.url).sort(), ['https://alpha.example/paper', 'https://beta.example/paper'])
+  const byUrl = new Map(restored.sources.map(s => [s.url, s]))
+  assert.notEqual(byUrl.get('https://alpha.example/paper').id, byUrl.get('https://beta.example/paper').id, 'the two addresses must stay two sources')
+
+  // The restored answer's citations follow their own source, never both to one.
+  const check = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try {
+    const message = check.prepare("SELECT citations FROM messages m JOIN sessions s ON s.id=m.session_id WHERE s.notebook_id=? AND m.role='assistant'").get(imported.id)
+    const parsed = JSON.parse(message.citations)
+    const urlOf = check.prepare('SELECT url FROM sources WHERE id=?')
+    assert.deepEqual(parsed.map(c => urlOf.get(c.source_id).url), ['https://alpha.example/paper', 'https://beta.example/paper'])
+    assert.deepEqual(parsed.map(c => c.content), citations.map(c => c.content))
+    for (const source of restored.sources) {
+      const detail = await request('GET', endpoint(source))
+      assert.ok(detail.chunks.length > 0)
+      assert.ok(detail.chunks.every(item => item.source_id === source.id))
+    }
+  } finally { check.close() }
+
+  // The workspace's current text for alpha moves on. The bundle still carries
+  // the older body: importing it keeps both, and the current text is untouched.
+  const moved = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try { moved.prepare('UPDATE sources SET content=?, content_hash=? WHERE id=?').run('刷新后的新正文。', 'f'.repeat(64), alpha.id) } finally { moved.close() }
+  const later = await request('POST', '/api/import', { bundle })
+  const snapshotView = await request('GET', workspace(later))
+  const snapshot = snapshotView.sources.find(s => s.url === 'https://alpha.example/paper')
+  assert.ok(snapshot, JSON.stringify(snapshotView.sources.map(s => s.url)))
+  assert.notEqual(snapshot.id, alpha.id, 'the moved body is a second snapshot, not the current source')
+  assert.equal((await request('GET', endpoint(alpha))).content, '刷新后的新正文。', 'the workspace current text must not be overwritten')
+  assert.equal((await request('GET', endpoint(snapshot))).content, body, 'the bundle body stays readable as its own snapshot')
+
+  // Re-importing the same bundle stays one snapshot per body.
+  const total = (await request('GET', '/api/sources')).items.length
+  const third = await request('POST', '/api/import', { bundle })
+  assert.equal((await request('GET', workspace(third))).sources.length, 2)
+  assert.equal((await request('GET', '/api/sources')).items.length, total)
+
+  // An older bundle that carries no address for a web entry still imports,
+  // conservatively identified by its body instead of being rejected.
+  const legacy = structuredClone(bundle)
+  legacy.sources.find(item => item.source.url === 'https://beta.example/paper').source.url = null
+  const legacyImport = await request('POST', '/api/import', { bundle: legacy })
+  const legacySources = (await request('GET', workspace(legacyImport))).sources
+  assert.ok(legacySources.length >= 1)
+
+  // A broken bundle publishes nothing: no half notebook is left behind.
+  const notebooks = (await request('GET', '/api/notebooks')).length
+  const broken = structuredClone(bundle)
+  broken.sources[0].content = '被改过的正文'
+  await assert.rejects(request('POST', '/api/import', { bundle: broken }), /正文与页面内容不一致/)
+  assert.equal((await request('GET', '/api/notebooks')).length, notebooks, 'a failed import must not leave a notebook')
 })

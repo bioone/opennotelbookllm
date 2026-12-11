@@ -387,6 +387,32 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             store::SourceIdentity::portable_epub()
         } else if image_snapshot {
             store::SourceIdentity::portable_image()
+        } else if kind == "web" {
+            match url.as_deref() {
+                // The same rule the live entry points use: the requested address
+                // is the identity. A body that differs from the workspace's
+                // current text for that address is restored as its own portable
+                // snapshot instead of being dropped against the existing one or
+                // silently replacing what the workspace has now.
+                Some(address) => {
+                    let url_digest = store::web_url_digest(address)?;
+                    let canonical_key = format!("{}{url_digest}", store::WEB_URL_PREFIX);
+                    let current: Option<String> = tx
+                        .query_row(
+                            "SELECT content_hash FROM sources WHERE identity_key=?1",
+                            [&canonical_key],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
+                    let incoming = store::content_version_hash(&kind, &pages)?;
+                    if current.as_deref().is_none_or(|hash| hash == incoming) {
+                        store::SourceIdentity::web_url(address)?
+                    } else {
+                        store::SourceIdentity::portable_web(url_digest)?
+                    }
+                }
+                None => store::SourceIdentity::LegacyContent,
+            }
         } else {
             store::SourceIdentity::LegacyContent
         };

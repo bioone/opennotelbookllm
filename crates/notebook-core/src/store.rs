@@ -292,6 +292,11 @@ pub enum SourceIdentity {
     PortableImage { snapshot_key: String },
     /// A portable EPUB keeps its chapters and text independently of the original.
     PortableEpub { snapshot_key: String },
+    /// A web snapshot restored from a bundle. Two bundles may name the same
+    /// address with different bodies; the snapshot keeps the body it arrived with
+    /// instead of overwriting the workspace's current text for that address, and
+    /// re-importing the same snapshot still resolves to one source.
+    PortableWeb { url_digest: String },
     /// A web source identified by its provenance, not its text. Two addresses
     /// that happen to serve the same words stay two sources, and refreshing one
     /// address keeps that source's ID.
@@ -305,6 +310,7 @@ pub const PORTABLE_IMAGE_PREFIX: &str = "portable-image-v1:";
 pub const EPUB_BYTES_PREFIX: &str = "epub-bytes-v1:";
 pub const PORTABLE_EPUB_PREFIX: &str = "portable-epub-v1:";
 pub const WEB_URL_PREFIX: &str = "web-url-v1:";
+pub const PORTABLE_WEB_PREFIX: &str = "portable-web-v1:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageFormat {
@@ -434,7 +440,20 @@ impl SourceIdentity {
     /// the same provenance resolves to the same key across refreshes.
     pub fn web_url(raw: &str) -> Result<Self> {
         Ok(Self::WebUrl {
-            digest: retrieval::hash(&normalize_web_url(raw)?),
+            digest: web_url_digest(raw)?,
+        })
+    }
+
+    /// The identity of a web snapshot restored from a bundle: the same address,
+    /// but keyed together with the body it carried. A changed body under an
+    /// address the workspace already has becomes its own traceable source, and
+    /// re-importing that snapshot still resolves to one source.
+    pub(crate) fn portable_web(url_digest: String) -> Result<Self> {
+        if url_digest.len() != 64 || !url_digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(ApiError::internal("网页地址摘要无效"));
+        }
+        Ok(Self::PortableWeb {
+            url_digest: url_digest.to_ascii_lowercase(),
         })
     }
 
@@ -449,9 +468,28 @@ impl SourceIdentity {
             Self::PortableImage { snapshot_key } => format!("{PORTABLE_IMAGE_PREFIX}{snapshot_key}"),
             Self::VerifiedEpub { digest } => format!("{EPUB_BYTES_PREFIX}{digest}"),
             Self::PortableEpub { snapshot_key } => format!("{PORTABLE_EPUB_PREFIX}{snapshot_key}"),
+            Self::PortableWeb { url_digest } => {
+                format!("{PORTABLE_WEB_PREFIX}{url_digest}:{content_hash}")
+            }
             Self::WebUrl { digest } => format!("{WEB_URL_PREFIX}{digest}"),
         }
     }
+}
+
+/// The canonical address digest that identifies a web source. One definition,
+/// shared by the live entry points and the portable exchange.
+pub(crate) fn web_url_digest(raw: &str) -> Result<String> {
+    Ok(retrieval::hash(&normalize_web_url(raw)?))
+}
+
+/// The content version a source insert records: the kind plus the serialized
+/// pages. One definition, so a caller that must compare an incoming body with
+/// the stored one cannot drift from the writer.
+pub(crate) fn content_version_hash(kind: &str, pages: &[Page]) -> Result<String> {
+    Ok(retrieval::hash(&format!(
+        "{kind}\n{}",
+        serde_json::to_string(pages)?
+    )))
 }
 
 /// v15 → v16. Per-page glyph boxes, kept separately from the parsed text so an
@@ -965,7 +1003,7 @@ pub(crate) fn insert_library_source_with_id(
         crate::source_imports::validate_image_pages(&pages)?;
     }
     let encoded = serde_json::to_string(&pages)?;
-    let hash = retrieval::hash(&format!("{kind}\n{encoded}"));
+    let hash = content_version_hash(kind, &pages)?;
     let identity_key = identity.key(&hash);
     let existing = db
         .query_row(
