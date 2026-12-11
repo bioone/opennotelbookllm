@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { mockProvider, startCore } from './fixtures.mjs'
 import { budgetProvider, outputReserve } from './budget-fixture.mjs'
@@ -152,7 +154,7 @@ test('T11-E: a round that finds nothing readable stops instead of pretending to 
   assert.equal(chatCalls().length, 1, 'no synthesis without new material')
 })
 
-test('T11-E: a citation outside the evidence refuses the report and stores nothing', { timeout: 30_000 }, async t => {
+test('T11-E: a citation outside the evidence refuses the report and publishes nothing', { timeout: 30_000 }, async t => {
   const { app, request, start } = await setup(t, () => ({
     blocks: [{ text: '无中生有。', citations: [99] }],
     gaps: [],
@@ -160,8 +162,12 @@ test('T11-E: a citation outside the evidence refuses the report and stores nothi
   await assert.rejects(start({ budget: 1 }), error => error.status === 502 && /引用/.test(error.message))
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try {
-    const row = db.prepare('SELECT count(*) AS n FROM research_reports').get()
-    assert.equal(row.n, 0, 'a refused answer must not leave a report behind')
+    // R2-T14: the refused run stays visible as a failure, but it publishes no
+    // report body and never reads as an answer.
+    const row = db.prepare('SELECT status, report_json, error FROM research_reports').get()
+    assert.equal(row.status, 'failed')
+    assert.equal(row.report_json, '{}', 'a refused answer publishes no report body')
+    assert.match(row.error, /引用/)
   } finally { db.close() }
   const missing = await request('GET', '/api/research-reports/nope').catch(error => error)
   assert.equal(missing.status, 404)
@@ -376,7 +382,14 @@ for (const mutation of ['unlink', 'edit-note', 'reparse-source']) {
     }
     fx.release.resolve()
     await assert.rejects(pending, error => error.status === 409 && /变化|依据/.test(error.message))
-    assert.equal(fx.reports(), 0, 'a stale run must not leave a report behind')
+    // R2-T14: the stale run is recognizable as failed and publishes nothing.
+    const read = new DatabaseSync(path.join(fx.app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+    try {
+      const row = read.prepare('SELECT status, report_json, error FROM research_reports').get()
+      assert.equal(row.status, 'failed', 'a stale run publishes nothing')
+      assert.equal(row.report_json, '{}')
+      assert.match(row.error, /变化|依据/)
+    } finally { read.close() }
   })
 }
 
@@ -444,4 +457,76 @@ test('R2-T13: a repeated gap does not starve the next one, and every stop reason
   assert.equal(repeated.searches_used, 1)
   assert.equal(repeated.rounds.length, 1)
   assert.equal(repeated.stop_reason, 'all_gaps_attempted')
+})
+
+// R2-T14. A generated report stays findable after the panel is gone and the
+// app restarted: each notebook lists its own reports, a report reopens with
+// the same id and the same excerpts, and a run that died with the app is
+// recognizable and is never billed again.
+test('R2-T14: reports are found per notebook after a restart and an interrupted run is not replayed', { timeout: 60_000 }, async t => {
+  const area = await mkdtemp(path.join(tmpdir(), 'on-report-recovery-'))
+  const provider = await mockProvider({
+    reply(body) {
+      const system = String(body.messages[0]?.content || '')
+      assert.ok(system.startsWith(SYSTEM_MARK), `only the report may call this fixture, got: ${system.slice(0, 40)}`)
+      return JSON.stringify({ blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }], gaps: [] })
+    },
+  })
+  let live = null
+  t.after(async () => {
+    if (live) await live.cleanup()
+    await provider.close()
+    await rm(area, { recursive: true, force: true })
+  })
+  const request = () => live.core.request.bind(live.core)
+
+  live = await startCore(area)
+  let notebookId, otherId, runId, excerpts
+  {
+    const call = request()
+    notebookId = (await call('POST', '/api/notebooks', { name: '研究报告' })).id
+    otherId = (await call('POST', '/api/notebooks', { name: '另一本' })).id
+    await call('POST', '/api/sources', { notebook_id: notebookId, title: '干燥记录', kind: 'text', content: LIBRARY_TEXT })
+    await call('POST', '/api/providers', { name: '报告模型', kind: 'openai', base_url: provider.base_url, chat_model: 'report-fixture', is_default: true })
+    const created = await call('POST', `/api/notebooks/${notebookId}/research-reports`, { question: QUESTION, budget: 1, recording: recording() })
+    runId = created.id
+    excerpts = created.evidence.map(item => item.excerpt)
+    assert.equal(created.status, 'completed')
+    assert.ok(excerpts[0].includes('80 ms'))
+  }
+  await live.cleanup(); live = null
+
+  // Restart: the report is still in its notebook, with the same id and excerpts.
+  live = await startCore(area)
+  const listed = await request()('GET', `/api/notebooks/${notebookId}/research-reports`)
+  assert.equal(listed.reports.length, 1)
+  assert.equal(listed.reports[0].id, runId)
+  assert.equal(listed.reports[0].status, 'completed')
+  assert.equal(listed.reports[0].question, QUESTION)
+  const reopened = await request()('GET', `/api/research-reports/${runId}`)
+  assert.equal(reopened.id, runId)
+  assert.equal(reopened.status, 'completed')
+  assert.deepEqual(reopened.evidence.map(item => item.excerpt), excerpts)
+  const other = await request()('GET', `/api/notebooks/${otherId}/research-reports`)
+  assert.deepEqual(other.reports, [], 'another notebook never shows these reports')
+  await live.cleanup(); live = null
+
+  // A run that died with the app leaves a recognizable entry, unchanged state,
+  // and no model request is replayed on the next start.
+  const db = new DatabaseSync(path.join(area, 'notebook.sqlite3'))
+  try {
+    db.prepare(`INSERT INTO research_reports(id, notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, status, created_at, updated_at)
+      VALUES('interrupted-run', ?, '上一个未完成的问题', 2, 1, 1, '', '{}', 'running', '2026-12-11T00:00:00Z', '2026-12-11T00:00:00Z')`).run(notebookId)
+  } finally { db.close() }
+  const callsBefore = provider.calls.length
+  live = await startCore(area)
+  const after = await request()('GET', `/api/notebooks/${notebookId}/research-reports`)
+  assert.equal(after.reports.length, 2)
+  const stale = after.reports.find(item => item.id === 'interrupted-run')
+  assert.equal(stale.status, 'interrupted')
+  assert.match(stale.error, /未自动重试/)
+  const staleView = await request()('GET', '/api/research-reports/interrupted-run')
+  assert.equal(staleView.status, 'interrupted')
+  assert.match(staleView.error, /未自动重试/)
+  assert.equal(provider.calls.length, callsBefore, 'no model request is replayed on restart')
 })

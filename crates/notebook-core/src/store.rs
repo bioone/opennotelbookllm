@@ -38,7 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=48 => {}
+        2..=49 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -231,10 +231,14 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     if version < 48 {
         crate::connected_apps::migrate(&tx)?;
     }
+    if version < 49 {
+        crate::research_reports::migrate_recovery(&tx)?;
+    }
     crate::video::cinematic::reconcile(&tx)?;
     crate::video::shorts::reconcile(&tx)?;
     crate::podcast_playback::reconcile_voice_on_startup(&tx)?;
     crate::job_steps::reconcile_on_startup(&tx)?;
+    crate::research_reports::reconcile_on_startup(&tx)?;
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight','classify')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running') AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL)", [now()])?;
     crate::podcast::seed(&tx)?;
     tx.commit()?;

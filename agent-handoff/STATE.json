@@ -4554,6 +4554,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T13 通过：research 31/31、lib 200/200、integration 365/365、guards 20/20、ui-deep-research PASS；probe CR08 的提前停止不再复现。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t13.json"
+    },
+    {
+      "ticket": "r2-t14",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T14 tests/research-reports.test.mjs && node --test tests/research-reports.test.mjs && cargo test -p open-notebook-core --lib && node --test tests/note-revisions.test.mjs tests/library-index.test.mjs tests/doc-blocks.test.mjs tests/source-library.test.mjs tests/source-tags.test.mjs && npm run test:integration && npm run test:guards && npm run test:baseline && node tests/ui-deep-research.mjs && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T14 通过：research 32/32、lib 200/200、迁移 40/40、integration 366/366、guards 20/20、baseline 11/11、ui-deep-research（重启找回）与 ui-smoke/ui-ask-citations PASS；schema=49。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t14.json"
     }
   ],
   "checkpoint": {

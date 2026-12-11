@@ -252,6 +252,13 @@ type DeepResearchReport = {
   blocks: Block[]; evidence: ReportEvidence[]; unresolved: { kind: string; text: string }[]
   stop_reason: string; model: { connection_id?: string; chat_model?: string }
 }
+type ReportSummary = {
+  id: string; question: string; status: string; budget: number; searches_used: number
+  rounds: number; stop_reason: string; error?: string | null
+}
+const reportStatusLabels: Record<string, string> = {
+  completed: '已完成', running: '研究中…', interrupted: '已中断（未自动重试）', failed: '生成失败',
+}
 const stopLabels: Record<string, string> = {
   library_sufficient: '资料已足够回答，没有发起外网补证',
   gaps_resolved: '两轮补证后证据已补全',
@@ -272,7 +279,32 @@ function DeepResearch({ notebooks, question, notebookIds, providerId }: {
   const [budget, setBudget] = useState(2)
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<DeepResearchReport | null>(null)
+  const [reports, setReports] = useState<ReportSummary[]>([])
+  const [listBusy, setListBusy] = useState(false)
+  const [listError, setListError] = useState('')
   const [error, setError] = useState('')
+  async function refresh() {
+    if (!notebookId) return
+    try {
+      const data = await request<{ reports: ReportSummary[] }>('GET', `/api/notebooks/${notebookId}/research-reports`)
+      setReports(data.reports)
+    } catch { /* the list is secondary to the report flow */ }
+  }
+  useEffect(() => {
+    if (!open || report || !notebookId) return
+    let cancelled = false
+    setReports([]); setListBusy(true); setListError('')
+    request<{ reports: ReportSummary[] }>('GET', `/api/notebooks/${notebookId}/research-reports`)
+      .then(data => { if (!cancelled) setReports(data.reports) })
+      .catch(error => { if (!cancelled) { setListError(errorMessage(error)); setReports([]) } })
+      .finally(() => { if (!cancelled) setListBusy(false) })
+    return () => { cancelled = true }
+  }, [open, notebookId, report])
+  async function openReport(id: string) {
+    setError('')
+    try { setReport(await request<DeepResearchReport>('GET', `/api/research-reports/${id}`)) }
+    catch (error) { setError(errorMessage(error)) }
+  }
   async function run() {
     if (busy || !notebookId) return
     setBusy(true); setError('')
@@ -280,6 +312,7 @@ function DeepResearch({ notebooks, question, notebookIds, providerId }: {
       setReport(await request<DeepResearchReport>('POST', `/api/notebooks/${notebookId}/research-reports`, {
         question, budget, ...(providerId ? { provider_id: providerId } : {}),
       }))
+      void refresh()
     } catch (error) { setError(errorMessage(error)) }
     finally { setBusy(false) }
   }
@@ -300,9 +333,23 @@ function DeepResearch({ notebooks, question, notebookIds, providerId }: {
             <p className="form-hint">先用所选笔记本的资料汇总；每轮把一个未解问题当作下一次检索，最多两轮。检索得到的内容只在报告里留档，不会自动入库。</p>
             <button type="button" className="button primary" disabled={busy || !notebookId} onClick={() => void run()}>{busy ? '正在补证…' : '生成报告'}</button>
             {error && <p className="error-box" role="alert">{error}</p>}
+            <section aria-label="历史报告">
+              <h3>这本笔记本的报告</h3>
+              {listBusy && <p>正在读取…</p>}
+              {listError && <p className="error-box" role="alert">{listError}</p>}
+              {!listBusy && !listError && reports.length === 0 && <p data-testid="report-empty">这本笔记本还没有研究报告。选好检索预算，生成第一份。</p>}
+              {reports.length > 0 && <ul className="report-list">{reports.map(item => <li key={item.id} data-testid="report-entry" data-status={item.status}>
+                <span>{item.question}</span>
+                <small data-testid="report-status">{reportStatusLabels[item.status] ?? item.status}</small>
+                {item.status === 'completed'
+                  ? <button type="button" className="text-button" onClick={() => void openReport(item.id)}>打开报告</button>
+                  : item.error ? <small className="form-hint"> {item.error}</small> : null}
+              </li>)}</ul>}
+            </section>
           </>}
           {report && <>
-            <p data-testid="report-stop"><strong>{stopLabels[report.stop_reason] ?? report.stop_reason}</strong>
+            <p><button type="button" className="text-button" onClick={() => setReport(null)}>返回报告列表</button></p>
+            <p data-testid="report-stop" data-report-id={report.id}><strong>{stopLabels[report.stop_reason] ?? report.stop_reason}</strong>
               {` · 检索 ${report.searches_used}/${report.budget} 次`}{report.model.chat_model ? ` · ${report.model.chat_model}` : ''}</p>
             <section aria-label="补证轮次"><h3>补证轮次</h3>
               {report.rounds.length === 0 && <p>没有发起外网检索。</p>}

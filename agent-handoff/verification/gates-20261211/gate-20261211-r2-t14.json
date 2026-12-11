@@ -1,0 +1,107 @@
+{
+ "ticket": "R2-T14",
+ "feature": "深研报告可按笔记本找回与重开：运行前即落 running 行、脱离请求后台完成；GET 笔记本报告列表与按 ID 重开（同 id/同 excerpt）；启动把 running 标记 interrupted 且不重放收费请求；切换笔记本列表隔离、空列表有明确入口",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "19da3cc7beaecd5c10467e3e3174cefbebb3b6bf",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/research_reports.rs": "a97029491304e826795cb3e4124e1b85f57344df4fb6fc3bd8bb6c599e068611",
+  "crates/notebook-core/src/store.rs": "317e47a8c5face707ad57c0490e2d49d7b41641791c7e565d92665a5078856ac",
+  "apps/desktop/src/LibraryAsk.tsx": "23031cfebc8e1ce691f24f31ead327d38ed65d91ee852abdb279c2079b0141c8",
+  "apps/desktop/electron/policy.cjs": "8ed4351910f85a1c4cc425f9859c8be51857bd066122775b6eb8af71d7afb1af",
+  "tests/research-reports.test.mjs": "aca6b3de8246c1fdaea891f4390dc85c64dd11acbf225647b8f56e52256c917e",
+  "tests/ui-deep-research.mjs": "0cb69341f219653c67c0e089a770ad88be8de43965e6203fa80841c63ce80e30",
+  "tests/doc-blocks.test.mjs": "e82c56660e9f408804c7e08b0befecc14bc04c37404a1a57a6d5422e3194ea1b",
+  "tests/library-index.test.mjs": "56eab953e9b408ec8f2cacbe15d638571a71d9835cf9074a57538693f1ed7be3",
+  "tests/note-revisions.test.mjs": "e149a44b4f5efbfabefc8dda33f910684a5dd562e1133a1392528fb19bde94e6",
+  "tests/source-library.test.mjs": "66eb3effe9ff957471352191bbdebcb946f25f55ff6f9ec4981f024643a70094",
+  "tests/source-tags.test.mjs": "1bb1c3c3f8865ace58241074954c389971264839d617fa7b1fa72aa780231375",
+  "crates/notebook-core/src/job_notifications.rs": "4db4e066ab87e6904581689466cd95251c1d1f5a215a65c50b6ef67f41cbbbbb",
+  "crates/notebook-core/src/source_tags.rs": "30fcc4f38665daaa869f15722bcc44bed776bbdcaca2a77936eba59b4bab30a1"
+ },
+ "schema": 49,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T14 tests/research-reports.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：生成→重启→GET /api/notebooks/{id}/research-reports 同 id/status=completed；GET /api/research-reports/{id} 同 excerpt；另一本列表为空；手工 running 行重启后 status=interrupted 且 error 含未自动重试、模型调用数不增"
+  },
+  {
+   "step": "research-suite",
+   "command": "node --test tests/research-reports.test.mjs",
+   "exit_code": 0,
+   "assertion": "32 passed / 0 failed（T08 生成中变更/引用越界改为“失败可见但不发布”，report_json='{}'）"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib",
+   "exit_code": 0,
+   "assertion": "200 passed / 0 failed（含 schema=49 断言更新）"
+  },
+  {
+   "step": "migration-suite",
+   "command": "node --test tests/note-revisions.test.mjs tests/library-index.test.mjs tests/doc-blocks.test.mjs tests/source-library.test.mjs tests/source-tags.test.mjs",
+   "exit_code": 0,
+   "assertion": "40 passed / 0 failed（v9/v25/v41 回退重迁移到 v49；v49 迁移幂等：列已存在则只更新版本号）"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "366 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "route-parity",
+   "command": "node --test tests/route-parity.test.mjs",
+   "exit_code": 0,
+   "assertion": "5 passed / 0 failed（GET 列表路由同时进入桌面 policy 白名单）"
+  },
+  {
+   "step": "baseline",
+   "command": "npm run test:baseline",
+   "exit_code": 0,
+   "assertion": "11 passed / 0 failed"
+  },
+  {
+   "step": "ui-deep-research",
+   "command": "node tests/ui-deep-research.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：生成→关闭对话框→重启 Electron→按笔记本找回同 data-report-id 与同证据摘录；切到空白笔记本显示空态入口且旧报告不混入；切回后重新出现"
+  },
+  {
+   "step": "ui-smoke",
+   "command": "node tests/ui-smoke.mjs && node tests/ui-ask-citations.mjs",
+   "exit_code": 0,
+   "assertion": "PASS"
+  }
+ ],
+ "red_evidence": [
+  "R2-T14 契约测试修复前失败：POST 响应无 status 字段、GET 列表路由缺失（创建后无法按本找回）。",
+  "UI 扩展在桌面 policy 未放行 GET 时卡在“不允许的应用请求”，即面板关闭/重启后无法找回。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib 200 与 integration 366 已跑）",
+  "真实外网补证与真实模型的报告质量评估（属 T24）"
+ ],
+ "notes": [
+  "schema v49：research_reports 增 status/error；启动 reconcile 把 status='running' 置 interrupted（不自动重试）；migrate_recovery 幂等（列已存在则仅更新版本）。",
+  "POST 先插入 running 行再 tokio::spawn 执行；请求断开不中断运行，处理器仍等待并返回完成报告；每轮把 searches_used/rounds 写回，失败写 status='failed'+error（从不发布 report_json）。",
+  "GET /api/notebooks/{id}/research-reports 仅返回本笔记本的摘要（id/question/status/摘要进度/error）；GET /api/research-reports/{id} 视图增加 status/error。",
+  "UI：打开对话框按当前笔记本拉取历史列表、空态有生成入口、打开报告回填同一报告（data-report-id 可核对）、返回列表、切换笔记本清空并重拉；interrupted/failed 显示原因且不提供打开。",
+  "已同步更新版本断言（48→49）：doc-blocks/library-index/note-revisions/source-library/source-tags 与两个 Rust 单测；v9 回退重建用例仍通过。"
+ ]
+}

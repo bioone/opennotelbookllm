@@ -79,6 +79,7 @@ try {
   try {
     const call = seed.core.request.bind(seed.core)
     const book = await call('POST', '/api/notebooks', { name: bookName })
+    await call('POST', '/api/notebooks', { name: '空白笔记本' })
     await call('POST', '/api/sources', { notebook_id: book.id, title: '干燥记录', kind: 'text', content: libraryText })
     await call('POST', '/api/providers', { name: '报告模型', kind: 'openai', base_url: provider.base_url, chat_model: 'report-fixture', is_default: true })
     // A successful live run against the loopback fixture remembers the endpoint,
@@ -131,8 +132,43 @@ try {
   const reportPrompts = provider.calls.filter(call => String(call.body.messages[0]?.content || '').startsWith('你是研究报告助手'))
   assert.equal(reportPrompts.length, 3)
 
+  const firstId = await dialog.getByTestId('report-stop').getAttribute('data-report-id')
+  assert.ok(firstId)
   await dialog.getByRole('button', { name: '关闭研究报告' }).click()
   await dialog.waitFor({ state: 'hidden' })
+
+  // R2-T14: after a restart the report is found by its notebook, reopens with
+  // the same id and excerpts, and another notebook never shows it.
+  await app.close(); app = null
+  const restarted = await launch()
+  const region2 = restarted.getByRole('region', { name: '全库 Ask', exact: true })
+  await restarted.getByRole('button', { name: '全库搜索', exact: true }).click()
+  await restarted.getByRole('button', { name: '全库 Ask', exact: true }).click({ timeout: 5000 })
+  await region2.getByRole('textbox', { name: '研究问题' }).fill(question)
+  await region2.getByRole('group', { name: '研究范围' }).getByRole('checkbox', { name: bookName }).check()
+  await region2.getByRole('button', { name: '开始研究', exact: true }).click()
+  await region2.getByRole('region', { name: '证据缺口' }).waitFor({ timeout: 20_000 })
+  await region2.getByRole('button', { name: '深入外部研究', exact: true }).click()
+  const dialog2 = restarted.getByRole('dialog', { name: '深入研究报告', exact: true })
+  await dialog2.waitFor()
+  await dialog2.getByTestId('report-entry').first().waitFor({ timeout: 10_000 })
+  assert.equal(await dialog2.getByTestId('report-entry').count(), 1)
+  assert.match(await dialog2.getByTestId('report-entry').innerText(), /传感器在两种条件下的响应时间和工作电压是多少？/)
+  assert.match(await dialog2.getByTestId('report-status').innerText(), /已完成/)
+  await dialog2.getByRole('button', { name: '打开报告', exact: true }).click()
+  await dialog2.getByTestId('report-stop').waitFor({ timeout: 10_000 })
+  assert.equal(await dialog2.getByTestId('report-stop').getAttribute('data-report-id'), firstId, 'the reopened report is the same report')
+  assert.match(await dialog2.getByTestId('report-stop').innerText(), /两轮补证后证据已补全/)
+  assert.match(await dialog2.getByRole('region', { name: '报告证据' }).innerText(), /\[1\][\s\S]*干燥记录[\s\S]*80 ms/)
+  // Switching the notebook shows that notebook's list: empty, with the entry.
+  await dialog2.getByRole('button', { name: '返回报告列表', exact: true }).click()
+  await dialog2.getByTestId('report-entry').first().waitFor()
+  await dialog2.getByLabel('归档笔记本').selectOption({ label: '空白笔记本' })
+  await dialog2.getByTestId('report-empty').waitFor({ timeout: 10_000 })
+  assert.equal(await dialog2.getByTestId('report-entry').count(), 0)
+  await dialog2.getByLabel('归档笔记本').selectOption({ label: bookName })
+  await dialog2.getByTestId('report-entry').first().waitFor({ timeout: 10_000 })
+  assert.equal(await dialog2.getByTestId('report-entry').count(), 1)
 } finally {
   if (app) await app.close()
   await provider.close()

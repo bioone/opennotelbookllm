@@ -13,7 +13,7 @@ use crate::{ApiError, AppState, Result, context_plan, egress, id, now, providers
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::{get, post},
+    routing::get,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
@@ -67,8 +67,41 @@ pub(crate) fn migrate(db: &Connection) -> Result<()> {
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/notebooks/{notebook_id}/research-reports", post(start_report))
+        .route("/api/notebooks/{notebook_id}/research-reports", get(list_reports).post(start_report))
         .route("/api/research-reports/{id}", get(read_report))
+}
+
+/// v48 → v49. A report exists while it runs, so a run that dies with the app
+/// stays findable (and is never silently replayed).
+pub(crate) fn migrate_recovery(db: &Connection) -> Result<()> {
+    // A rewound workspace may already hold the columns; the migration stays
+    // re-runnable like the rest of the upgrade path.
+    let present: i64 = db.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('research_reports') WHERE name='status'",
+        [],
+        |row| row.get(0),
+    )?;
+    if present == 0 {
+        db.execute_batch(
+            "ALTER TABLE research_reports ADD COLUMN status TEXT NOT NULL DEFAULT 'completed';
+             ALTER TABLE research_reports ADD COLUMN error TEXT;",
+        )?;
+    }
+    db.execute("UPDATE schema_meta SET version=49", [])?;
+    Ok(())
+}
+
+/// A run that was still going when the app exited is not a run that may be
+/// billed again: the entry stays and says it was interrupted.
+pub(crate) fn reconcile_on_startup(db: &Connection) -> Result<()> {
+    db.execute(
+        "UPDATE research_reports SET status='interrupted',
+            error=COALESCE(error, '应用上次退出时研究未完成，未自动重试；请重新生成。'),
+            updated_at=?1
+         WHERE status='running'",
+        [now()],
+    )?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -432,11 +465,11 @@ fn scope_stamp(db: &Connection, notebook_id: &str, evidence: &[Value]) -> Result
 }
 
 fn load_report(db: &Connection, report_id: &str) -> Result<Value> {
-    let (notebook_id, question, budget, searches_used, _rounds, stop_reason, report_json, created_at, updated_at): (String, String, i64, i64, i64, String, String, String, String) = db
+    let (notebook_id, question, budget, searches_used, _rounds, stop_reason, report_json, created_at, updated_at, status, error): (String, String, i64, i64, i64, String, String, String, String, String, Option<String>) = db
         .query_row(
-            "SELECT notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, created_at, updated_at FROM research_reports WHERE id=?1",
+            "SELECT notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, created_at, updated_at, status, error FROM research_reports WHERE id=?1",
             [report_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?, row.get(9)?, row.get(10)?)),
         )
         .optional()?
         .ok_or_else(|| ApiError::missing("研究报告"))?;
@@ -449,7 +482,43 @@ fn load_report(db: &Connection, report_id: &str) -> Result<Value> {
     view["stop_reason"] = json!(stop_reason);
     view["created_at"] = json!(created_at);
     view["updated_at"] = json!(updated_at);
+    view["status"] = json!(status);
+    view["error"] = json!(error);
     Ok(view)
+}
+
+/// What one notebook's reports are, newest first; another notebook's reports
+/// never appear here.
+async fn list_reports(State(state): State<AppState>, Path(notebook_id): Path<String>) -> Result<Json<Value>> {
+    let reports = state
+        .db(move |db| {
+            store::notebook(db, &notebook_id)?;
+            let mut statement = db.prepare(
+                "SELECT id, question, status, budget, searches_used, rounds, stop_reason, error, created_at, updated_at
+                 FROM research_reports WHERE notebook_id=?1 ORDER BY created_at DESC, id DESC",
+            )?;
+            let rows = statement.query_map([&notebook_id], |row| {
+                Ok(json!({
+                    "id": row.get::<_, String>(0)?,
+                    "question": row.get::<_, String>(1)?,
+                    "status": row.get::<_, String>(2)?,
+                    "budget": row.get::<_, i64>(3)?,
+                    "searches_used": row.get::<_, i64>(4)?,
+                    "rounds": row.get::<_, i64>(5)?,
+                    "stop_reason": row.get::<_, String>(6)?,
+                    "error": row.get::<_, Option<String>>(7)?,
+                    "created_at": row.get::<_, String>(8)?,
+                    "updated_at": row.get::<_, String>(9)?,
+                }))
+            })?;
+            let mut reports = Vec::new();
+            for row in rows {
+                reports.push(row?);
+            }
+            Ok(reports)
+        })
+        .await?;
+    Ok(Json(json!({ "reports": reports })))
 }
 
 async fn read_report(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
@@ -472,7 +541,7 @@ async fn start_report(
     if provider_id.as_deref().is_some_and(|value| value.chars().count() > 100) {
         return Err(ApiError::validation("连接编号无效"));
     }
-    let mut source = match &body.recording {
+    let source = match &body.recording {
         Some(recording) => Source::Replay { queries: recording_pages(recording)? },
         None => Source::Live { endpoint: body.search_base_url.clone() },
     };
@@ -554,8 +623,88 @@ async fn start_report(
             .await?
     };
     let provider = providers::snapshot(&state, provider_id).await?;
+    let report_id = id();
+    let timestamp = now();
+    // The report exists before the first model call so a run that dies with
+    // the app is recognizable instead of invisible.
+    {
+        let state = state.clone();
+        let report_id = report_id.clone();
+        let notebook_id = notebook_id.clone();
+        let question = question.clone();
+        let budget = body.budget as i64;
+        state
+            .db(move |db| {
+                db.execute(
+                    "INSERT INTO research_reports(id, notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, status, created_at, updated_at)
+                     VALUES(?1,?2,?3,?4,0,0,'','{}','running',?5,?5)",
+                    params![report_id, notebook_id, question, budget, timestamp],
+                )?;
+                Ok(())
+            })
+            .await?;
+    }
+    let input = RunInput {
+        report_id: report_id.clone(),
+        notebook_id: notebook_id.clone(),
+        question: question.clone(),
+        budget: body.budget,
+        provider,
+        source,
+        evidence,
+        library_evidence,
+        expected_stamp,
+    };
+    // Detached from this request: closing the panel or losing the connection
+    // must not abort a run the user already started. The handler still waits,
+    // so the caller can show the finished report directly.
+    let run = tokio::spawn(run_report(state.clone(), input));
+    let outcome = match run.await {
+        Ok(outcome) => outcome,
+        Err(_) => Err(ApiError::internal("研究报告任务异常终止")),
+    };
+    outcome?;
+    let stored = state.db(move |db| load_report(db, &report_id)).await?;
+    Ok(Json(stored))
+}
+
+struct RunInput {
+    report_id: String,
+    notebook_id: String,
+    question: String,
+    budget: u32,
+    provider: providers::ProviderSnapshot,
+    source: Source,
+    evidence: Vec<Value>,
+    library_evidence: Vec<Value>,
+    expected_stamp: Vec<Value>,
+}
+
+async fn run_report(state: AppState, input: RunInput) -> Result<()> {
+    let report_id = input.report_id.clone();
+    let outcome = execute_report(&state, input).await;
+    if let Err(error) = &outcome {
+        let message = error.message.clone();
+        let _ = state
+            .db({
+                let report_id = report_id.clone();
+                move |db| {
+                    db.execute(
+                        "UPDATE research_reports SET status='failed', error=?1, updated_at=?2 WHERE id=?3",
+                        params![message, now(), report_id],
+                    )?;
+                    Ok(())
+                }
+            })
+            .await;
+    }
+    outcome
+}
+
+async fn execute_report(state: &AppState, input: RunInput) -> Result<()> {
+    let RunInput { report_id, notebook_id, question, budget, provider, mut source, mut evidence, library_evidence, expected_stamp } = input;
     let stage = SynthesisStage::new(&provider, &question);
-    let (mut blocks, mut gaps, first_sent) = synthesize(&state, &provider, &stage, &question, &evidence).await?;
+    let (mut blocks, mut gaps, first_sent) = synthesize(state, &provider, &stage, &question, &evidence).await?;
     let mut sent_refs: std::collections::BTreeSet<usize> = first_sent.iter().copied().collect();
     let mut rounds = Vec::new();
     let mut searches_used = 0usize;
@@ -575,7 +724,7 @@ async fn start_report(
             // Every named gap was searched; the open list is not new work.
             break "all_gaps_attempted";
         };
-        if searches_used >= body.budget as usize {
+        if searches_used >= budget as usize {
             break "budget_exhausted";
         }
         if rounds.len() >= MAX_ROUNDS {
@@ -620,10 +769,26 @@ async fn start_report(
             "found": found_view,
             "read": read,
         }));
+        // The running entry shows how far the walk got before it stopped.
+        let progress = state
+            .db({
+                let report_id = report_id.clone();
+                let used = searches_used as i64;
+                let count = rounds.len() as i64;
+                move |db| {
+                    db.execute(
+                        "UPDATE research_reports SET searches_used=?1, rounds=?2, updated_at=?3 WHERE id=?4",
+                        params![used, count, now(), report_id],
+                    )?;
+                    Ok(())
+                }
+            })
+            .await;
+        progress?;
         if read == 0 {
             break "no_hits";
         }
-        let (next_blocks, next_gaps, sent) = synthesize(&state, &provider, &stage, &question, &evidence).await?;
+        let (next_blocks, next_gaps, sent) = synthesize(state, &provider, &stage, &question, &evidence).await?;
         sent_refs.extend(sent.iter().copied());
         if let Some(last) = rounds.last_mut() {
             last["sent_refs"] = json!(sent);
@@ -661,13 +826,11 @@ async fn start_report(
         "excluded_refs": excluded_refs,
         "model": { "connection_id": provider["id"], "chat_model": provider["chat_model"] },
     });
-    let report_id = id();
     let timestamp = now();
     let round_count = report["rounds"].as_array().map(Vec::len).unwrap_or(0) as i64;
     let searches = searches_used as i64;
-    let budget = body.budget as i64;
     let stop = stop_reason.to_owned();
-    let stored = state
+    state
         .db(move |db| {
             // Every cited record must still be the one that was read. A record
             // changed, unlinked or reparsed while the model answered makes this
@@ -678,14 +841,14 @@ async fn start_report(
                 ));
             }
             db.execute(
-                "INSERT INTO research_reports(id, notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, created_at, updated_at)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9)",
-                params![report_id, notebook_id, question, budget, searches, round_count, stop, report.to_string(), timestamp],
+                "UPDATE research_reports SET budget=?1, searches_used=?2, rounds=?3, stop_reason=?4,
+                    report_json=?5, status='completed', error=NULL, updated_at=?6 WHERE id=?7",
+                params![budget as i64, searches, round_count, stop, report.to_string(), timestamp, report_id],
             )?;
-            load_report(db, &report_id)
+            Ok(())
         })
         .await?;
-    Ok(Json(stored))
+    Ok(())
 }
 
 #[cfg(test)]
