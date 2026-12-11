@@ -1,0 +1,67 @@
+{
+ "ticket": "R2-T25",
+ "feature": "窄窗（≤1190px 侧栏折叠）侧栏导入按钮保留稳定可访问名称：aria-label/title=导入笔记本，文字标签同步；Tab+Enter 走原 importNotebook→preload→IPC→native dialog；空库与有库两态；欢迎页入口不受影响",
+ "platform": "win32-x64 Electron 45.6.1, node v26.13.1；实际视口 1000/1190/1191/1280×900",
+ "recorded_at": "2026-12-11",
+ "head_base": "1b51104ca5a23cb23ec5cdd21d04e8e94f33ca1c",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "apps/desktop/src/App.tsx": "accb2d1affe1bc8587aae5a682a49eae1c5f0219c95485f67a57f23e0eb8f101",
+  "package.json": "a1ddd501e7cee5b8aa7c792ccfb4fa49a9b7e0435baa1b1ba097dcfd7409dda8",
+  "tests/ui-sidebar-accessibility.mjs": "c3c611f968be2d3b896adb79ff80b3fb34899b5cf91c5485731e36214cbe4853"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "red",
+   "command": "node tests/ui-sidebar-accessibility.mjs（修复前）",
+   "exit_code": 1,
+   "assertion": "RED：width 1000 折叠侧栏内名为“导入笔记本”的按钮数量为 0（span 被 max-width:1190 media 隐藏，按钮无可访问名称）"
+  },
+  {
+   "step": "green",
+   "command": "node tests/ui-sidebar-accessibility.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：1000/1190/1191/1280 四宽度折叠判据就绪后，侧栏恰有 1 个名为“导入笔记本”的可见按钮；空库与一本库两种状态下 Tab 有界循环聚焦该按钮、Enter 触发主进程 dialog.showOpenDialog（stub 计数=1），取消后工作区不变（0 本 / 仍 1 本同标题）；欢迎页“导入已有笔记本”仍可见"
+  },
+  {
+   "step": "repeat",
+   "command": "node tests/ui-sidebar-accessibility.mjs（二次）",
+   "exit_code": 0,
+   "assertion": "两次运行均 PASS，断点等待用 matchMedia 状态条件而非 sleep"
+  },
+  {
+   "step": "ui-smoke",
+   "command": "node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "PASS（工作区渲染与无横向溢出）"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed（新 UI 脚本已接入 package.json test:ui 链）"
+  },
+  {
+   "step": "epub-regression",
+   "command": "node tests/ui-epub-chapters.mjs",
+   "exit_code": 1,
+   "assertion": "Not fixed here：该脚本在 T25 改动前（stash App.tsx 后重建 web 再跑）同样在 restored 工作区 .source-open 等待超时 → 既有失败，非本票引入；已作为 R2-T26 归因输入记录（日志 /tmp/r2t25-epub-pre.log）"
+  }
+ ],
+ "red_evidence": [
+  "修复前新回归失败：width 1000 侧栏折叠后导入按钮无 aria-label/title，可访问名称随 span 消失（count=0）。",
+  "评审问题 R2-I23：1190px 及以下侧栏导入按钮失去可访问名称。"
+ ],
+ "not_run": [
+  "macOS/Linux 视口与系统缩放（Windows x64 实测）",
+  "ui-epub-chapters.mjs 恢复阶段：既有失败（改动前同样失败），转 R2-T26 归因"
+ ],
+ "notes": [
+  "修复限定在侧栏按钮：aria-label=“导入笔记本”+title，span 标记 aria-hidden（视觉不变），未改 importNotebook 处理器。",
+  "测试用主进程 dialog.showOpenDialog 计数取消 stub（headless 无法应答系统对话框），键盘聚焦/按钮处理器/preload/IPC 均为真实路径；无 force click、无隐藏文本选择器、无固定 sleep。",
+  "断点就绪用 window.matchMedia('(max-width:1190px)') 状态条件；Tab 聚焦为有界循环并断言 document.activeElement。",
+  "欢迎页“导入已有笔记本”保持可见；ui-smoke 与 guards 回归通过。"
+ ]
+}

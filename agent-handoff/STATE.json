@@ -4617,6 +4617,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T23 通过：SBOM 9 组件全覆盖（含 MPL×2/OCR 模型/Electron/Chromium/renderer），删除或篡改任一 notice 必失败，无真实解包物返回 Not Run；test:release 18/18、guards 20/20。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t23.json"
+    },
+    {
+      "ticket": "r2-t25",
+      "command": "npm run build:web && node tests/ui-sidebar-accessibility.mjs && node tests/ui-smoke.mjs && npm run test:guards",
+      "platform": "win32-x64 Electron 45.6.1, node v26.13.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T25 通过：1000/1190/1191/1280 四宽度侧栏导入按钮均有稳定名称“导入笔记本”；空库/有库两态 Tab+Enter 触发原 native picker 且取消不改变工作区；ui-smoke 与 guards 20/20 通过。ui-epub-chapters 为既有失败（改动前后一致），转 R2-T26 归因。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t25.json"
     }
   ],
   "checkpoint": {

@@ -771,7 +771,7 @@ export default function App() {
       </button>)}{!visibleNotebooks.length && !booting && <p className="sidebar-empty">{showArchived ? '还没有归档笔记本' : '从一个研究主题开始'}</p>}</nav>
       <div className="sidebar-bottom">
         <button className={`sidebar-action ${showArchived ? 'active' : ''}`} onClick={() => setShowArchived(v => !v)}><Archive size={17} /><span>{showArchived ? '返回我的笔记本' : '已归档'}</span></button>
-        <button className="sidebar-action" onClick={() => void importNotebook()} disabled={Boolean(fatal) || booting}><Upload size={17} /><span>导入笔记本</span></button>
+        <button className="sidebar-action" aria-label="导入笔记本" title="导入笔记本" onClick={() => void importNotebook()} disabled={Boolean(fatal) || booting}><Upload size={17} /><span aria-hidden="true">导入笔记本</span></button>
         <button className="sidebar-action" aria-label="工作区备份" title="工作区备份" onClick={() => setModal({ type: 'workspace-backup' })} disabled={booting}><Save size={17} /><span>工作区备份</span></button>
         <button className="sidebar-action" aria-label="管理分析模板" title="管理分析模板" onClick={() => setModal({ type: 'template' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>管理分析模板</span></button>
         <button className="sidebar-action" aria-label="播客提纲" title="播客提纲" onClick={() => setModal({ type: 'podcast' })} disabled={Boolean(fatal) || booting || !activeId}><Radio size={17} /><span>播客提纲</span></button>
