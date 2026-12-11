@@ -884,3 +884,130 @@ fn workspace_unpack_rejects_paths_outside_its_staging_directory() {
     assert!(workspace_backup::unpack(&bundle, &staging).is_err());
     assert!(!area.path().join("outside").exists());
 }
+
+// R2-T04. A verified EPUB is a managed original like a PDF or an image: its
+// bytes on disk are the identity the source record claims, so the whole
+// workspace backup must carry exactly those bytes and must refuse to ship a
+// missing or replaced file. A portable EPUB snapshot (restored from a bundle,
+// no bytes) stays restorable without one.
+const EPUB_BYTES: &[u8] =
+    include_bytes!("../../../tests/fixtures/document-import/open/chapters.epub");
+
+fn epub_source(db: &Connection, title: &str, identity: store::SourceIdentity) -> String {
+    let (source, created) = store::insert_library_source_with_identity(
+        db,
+        None,
+        title,
+        "document",
+        vec![store::Page {
+            page: None,
+            text: "电子书正文快照".into(),
+        }],
+        None,
+        identity,
+    )
+    .unwrap();
+    assert!(created);
+    source["id"].as_str().unwrap().to_owned()
+}
+
+fn epub_workspace(root: &Path) -> (Connection, String) {
+    fs::create_dir_all(root.join("assets")).unwrap();
+    let db = Connection::open(root.join("notebook.sqlite3")).unwrap();
+    store::initialize(&db).unwrap();
+    let identity = store::SourceIdentity::VerifiedEpub {
+        digest: format!("{:x}", Sha256::digest(EPUB_BYTES)),
+    };
+    let id = epub_source(&db, "电子书原件", identity);
+    let relative = format!("assets/{id}.epub");
+    fs::write(root.join(&relative), EPUB_BYTES).unwrap();
+    (db, relative)
+}
+
+fn changed_epub() -> Vec<u8> {
+    let mut bytes = EPUB_BYTES.to_vec();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    bytes
+}
+
+#[test]
+fn workspace_backup_preserves_verified_epub_bytes_and_allows_portable_snapshots() {
+    let area = tempfile::tempdir().unwrap();
+    let root = area.path().join("workspace");
+    let (db, epub) = epub_workspace(&root);
+    let snapshot = epub_source(
+        &db,
+        "仅摘录 EPUB",
+        store::SourceIdentity::PortableEpub {
+            snapshot_key: "portable-epub-fixture".into(),
+        },
+    );
+    let legacy = epub_source(&db, "缺原件的旧 EPUB", store::SourceIdentity::LegacyContent);
+    let bundle = area.path().join("workspace.onworkspace");
+    workspace_backup::export(&root, &bundle).unwrap();
+    let stage = area.path().join("restored");
+    fs::create_dir(&stage).unwrap();
+    workspace_backup::unpack(&bundle, &stage).unwrap();
+
+    assert_eq!(fs::read(stage.join(&epub)).unwrap(), EPUB_BYTES);
+    for id in [snapshot, legacy] {
+        assert_eq!(store::source(&db, &id).unwrap()["kind"], "document");
+        assert!(!stage.join(format!("assets/{id}.epub")).exists());
+    }
+}
+
+#[test]
+fn export_rejects_a_missing_or_replaced_verified_epub_and_keeps_the_last_backup() {
+    let area = tempfile::tempdir().unwrap();
+    let root = area.path().join("workspace");
+    let (_db, epub) = epub_workspace(&root);
+    let bundle = area.path().join("workspace.onworkspace");
+    workspace_backup::export(&root, &bundle).unwrap();
+    let good_backup = fs::read(&bundle).unwrap();
+
+    fs::remove_file(root.join(&epub)).unwrap();
+    let missing = workspace_backup::export(&root, &bundle)
+        .unwrap_err()
+        .to_string();
+    assert!(missing.contains(&epub) && missing.contains("缺少"), "{missing}");
+    assert_eq!(fs::read(&bundle).unwrap(), good_backup);
+
+    // The same length, one flipped byte: only the digest can tell.
+    fs::write(root.join(&epub), changed_epub()).unwrap();
+    let changed = workspace_backup::export(&root, &bundle)
+        .unwrap_err()
+        .to_string();
+    assert!(changed.contains(&epub) && changed.contains("SHA-256"), "{changed}");
+    assert_eq!(fs::read(&bundle).unwrap(), good_backup);
+}
+
+#[test]
+fn restore_rejects_old_backups_that_omitted_or_carried_changed_epub_bytes() {
+    let area = tempfile::tempdir().unwrap();
+    let root = area.path().join("workspace");
+    let (db, epub) = epub_workspace(&root);
+    drop(db);
+
+    let database = fs::read(root.join("notebook.sqlite3")).unwrap();
+    let changed = changed_epub();
+    for (name, bytes, message) in [
+        ("missing", None, "缺少"),
+        ("changed", Some(changed.as_slice()), "SHA-256"),
+    ] {
+        // Older exporters accepted these ordinary workspace files as-is.
+        let mut entries = vec![("notebook.sqlite3", database.as_slice())];
+        if let Some(bytes) = bytes {
+            entries.push((&epub, bytes));
+        }
+        let bundle = area.path().join(format!("epub-{name}.onworkspace"));
+        write_v1_bundle(&bundle, &entries);
+
+        let stage = area.path().join(format!("epub-{name}"));
+        fs::create_dir(&stage).unwrap();
+        let error = workspace_backup::unpack(&bundle, &stage)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(&epub) && error.contains(message), "{error}");
+    }
+}

@@ -550,11 +550,49 @@ fn verified_pdf_originals(db: &Connection) -> Result<BTreeMap<String, VerifiedOr
     Ok(originals)
 }
 
+/// The byte identity of a verified EPUB. A portable EPUB snapshot carries only
+/// text and chapters, so it owns no managed file and must stay restorable.
+fn verified_epub_originals(db: &Connection) -> Result<BTreeMap<String, VerifiedOriginal>> {
+    let mut originals = BTreeMap::new();
+    let predates_byte_identity: bool =
+        db.query_row("SELECT version < 11 FROM schema_meta", [], |row| row.get(0))?;
+    if predates_byte_identity {
+        return Ok(originals);
+    }
+    let prefix = crate::store::EPUB_BYTES_PREFIX;
+    let mut statement = db.prepare(
+        "SELECT id,title,identity_key FROM sources WHERE substr(identity_key,1,?1)=?2",
+    )?;
+    let mut rows = statement.query((prefix.len() as i64, prefix))?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let title: String = row.get(1)?;
+        let identity: String = row.get(2)?;
+        let digest = identity.strip_prefix(prefix).unwrap_or_default();
+        if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(format!("EPUB 原件“{title}”的资料身份无效。").into());
+        }
+        if !canonical_uuid(&id) {
+            return Err(format!("EPUB 原件“{title}”的资料编号无效。").into());
+        }
+        originals.insert(
+            format!("assets/{id}.epub"),
+            VerifiedOriginal {
+                title,
+                digest: digest.to_owned(),
+                label: "EPUB 原件",
+            },
+        );
+    }
+    Ok(originals)
+}
+
 fn verified_managed_originals(
     db: &Connection,
     root: &Path,
 ) -> Result<BTreeMap<String, VerifiedOriginal>> {
     let mut originals = verified_pdf_originals(db)?;
+    originals.extend(verified_epub_originals(db)?);
     let supports_images: bool =
         db.query_row("SELECT version >= 36 FROM schema_meta", [], |row| row.get(0))?;
     if !supports_images {
