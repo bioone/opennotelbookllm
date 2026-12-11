@@ -1,0 +1,64 @@
+{
+ "ticket": "R2-T23",
+ "feature": "许可验证扩展到实际安装物清单：SBOM（9 组件：Tesseract、OCR 模型×2、Symphonia MPL×2、Electron、Chromium、React、ReactDOM）逐组件核版本来源/许可/分发位置/notice 摘要；MPL 对应源码供给；删除或篡改任一 notice 必失败；无真实解包物时 artifact-only 标 not_checked 且不带 --package-dir 返回 Not Run",
+ "platform": "win32-x64 node v26.13.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "d692697e5ff363a07341672f032433c3eabc7a65",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "licenses/DISTRIBUTED_COMPONENTS.json": "86a4b8818756f70ae4629fa25a5980ee486f71619fb0693c357f30cd301ef349",
+  "licenses/CORRESPONDING_SOURCE.md": "40eb8d86ca1f877c5e2c94a7d403f65fcc3ee4b4ea43fea46892f7e6758767a5",
+  "licenses/symphonia-MPL-2.0.txt": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30",
+  "licenses/tesseract-data-MIT.txt": "9b153898f7e0199b3fe082bc04c4c9c36b7719fdc666f9075f3ee4542d88c5d9",
+  "licenses/react-MIT.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+  "licenses/react-dom-MIT.txt": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+  "scripts/builder-config.cjs": "857018256955f5522c5d7e93069382ebd872a2105ccc025b7aa0b04de898dae7",
+  "scripts/verify-bundled-licenses.mjs": "a16f4880c0d09f6ba830563d31c701138523bcf5064170f1dc66e7482335bb6e",
+  "tests/bundle-licenses.test.mjs": "dfb4ef0077d5441d0ea734329d606ba03ef2b7781981fae3e9bb887ac009c512",
+  "tests/package-config.test.mjs": "569490d7152dd3ed1a5aee664d7f84657b2aea99c689eaa91595ece368ec64fc",
+  "THIRD_PARTY_NOTICES.md": "d9e1e716df0ce49f5b19e3fc40cdcd269f080503340074e74523051090557ca4"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "contract-tests",
+   "command": "npm run test:release",
+   "exit_code": 0,
+   "assertion": "18 passed / 0 failed：T24-A 6 项回归 + R2-T23 三项（SBOM 覆盖 audio MPL/OCR 模型/Electron/Chromium/renderer；逐 repository notice 删除→exit 1、篡改→exit 1、还原→0；无真实解包物 not_run 且重建物 artifact_bound=false、electron/chromium=not_checked）"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "sbom-source",
+   "command": "node -e 读取 SBOM/锁文件核对",
+   "exit_code": 0,
+   "assertion": "9 组件的 version 均由 package-lock/Cargo.lock/electron dist 解析一致；tesseract.js 7.0.0、@tesseract.js-data 1.0.0×2、symphonia 0.6.1×2、electron/chromium 45.6.1、react/react-dom 19.3.1"
+  },
+  {
+   "step": "negative-notice",
+   "command": "R2-T23 删除/篡改测试（门禁子进程）",
+   "exit_code": 1,
+   "assertion": "对 7 个 repository notice 任一删除或追加字节，verify-bundled-licenses.mjs 均 exit 1 并点名 sbom-notice:<id>（tesseract.js 沿用 notice-file/notice-digest 固定 id）"
+  }
+ ],
+ "red_evidence": [
+  "修复前门禁自述 only one component 且不产生 SBOM（旧 NOT_COVERED 原文可查于 git 历史）：tesseract 以外无版本/通知核验。",
+  "R2-T23 新契约测试在加入 SBOM/遍历前失败：licenses/DISTRIBUTED_COMPONENTS.json 不存在，门禁 receipt 无 sbom 字段，删除 OCR/MPL/React notice 不会使门禁失败。"
+ ],
+ "not_run": [
+  "macOS/Linux 安装物（无构建产物，SBOM scope 明确标 Not Run）",
+  "真实 win-unpacked/安装包上的 electron/chromium notice 与 app.asar 内容（当前工作区无 release/win-unpacked；有真实解包物时会从 artifact-only 转为强制核验）",
+  "完整依赖树枚举与许可兼容性判定（NOT_COVERED 如实列出）"
+ ],
+ "notes": [
+  "SBOM 每个组件的 version 记录来源（npm-lock/cargo-lock/electron-bundled）而非只有常量；notice 记录 packaged 路径、仓库 source 与 sha256；MPL 组件记录 corresponding_source 锚点，由门禁验证供给文档存在且点名 Symphonia。",
+  "builder-config 随包复制全部 notice、SBOM 与 CORRESPONDING_SOURCE.md；package-config 测试的 extraResources 期望同步为新完整清单。",
+  "electron-builder 自行生成的 LICENSE.electron.txt/LICENSES.chromium.html 仅在真实 app.asar 存在时强制核验；重建物上标记 not_checked，绝不冒充已验。",
+  "门禁 NOT_COVERED 更新为九组件范围、artifact-only 限制、mac/Linux Not Run、非完整依赖树等诚实边界。"
+ ]
+}

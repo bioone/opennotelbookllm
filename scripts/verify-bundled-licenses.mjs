@@ -39,15 +39,35 @@ const SPDX_MARKERS = {
 }
 
 const NOT_COVERED = [
-  'Does not produce an SBOM and does not enumerate the dependency tree (Rust crates, Electron/Chromium, React, native modules, fonts, model weights).',
-  `Checks exactly one component (${COMPONENT}); every other file in the same package is unverified here.`,
-  'Does not check the bundled @tesseract.js-data traineddata weights, which agent-handoff/review/19_OPEN_SOURCE_LICENSE_REVIEW.md still lists as an open gap.',
+  'Covers only the SBOM components listed in licenses/DISTRIBUTED_COMPONENTS.json (nine for the Windows unpacked build); every other file in the package is outside this list.',
+  'Electron/Chromium notices are produced by electron-builder and can only be verified when a real unpacked build with app.asar is given; a reconstruction records them as not checked.',
   'Does not verify license compatibility, SPDX correctness, NOTICE obligations or redistribution rights.',
   'A digest match proves the packaged file is byte-identical to this repository copy; it does not prove upstream published those bytes.',
-  'Does not read app.asar, the installer or any signed artifact, and does not prove that the unpacked payload has no extra files.',
+  'Does not read the app.asar contents, the installer or any signed artifact, and does not prove that the unpacked payload has no extra files.',
   'The bundled-encoder check matches file names; an encoder linked into another binary or renamed would not be seen by it.',
-  'Does not check the Electron/Chromium notices that electron-builder adds on its own.',
+  'macOS and Linux installers are not verified (Not Run); the recorded scope is the Windows unpacked build.',
+  'Does not enumerate every transitive line of Cargo.lock/package-lock.json; the SBOM is the reviewed projection, not a full dependency listing.',
 ]
+
+/// The machine-readable component list this gate verifies. Every distributed
+/// component declares where its version comes from, where its notice is copied
+/// to, and (for MPL) where the corresponding source is offered. A missing or
+/// unreadable SBOM is a blocked prerequisite, never a pass.
+async function loadSbom() {
+  try {
+    const sbom = JSON.parse(await readFile(path.join(root, 'licenses', 'DISTRIBUTED_COMPONENTS.json'), 'utf8'))
+    if (!Array.isArray(sbom.components) || !sbom.components.length) return { sbom: null, components: [], error: 'licenses/DISTRIBUTED_COMPONENTS.json has no components' }
+    return { sbom, components: sbom.components, error: '' }
+  } catch (error) {
+    return { sbom: null, components: [], error: `licenses/DISTRIBUTED_COMPONENTS.json could not be read: ${error.message}` }
+  }
+}
+
+function cargoLockVersion(text, name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = new RegExp(`\\[\\[package\\]\\]\\nname = "${escaped}"\\nversion = "([^"]+)"`).exec(text)
+  return match ? match[1] : ''
+}
 
 const LABEL = { passed: 'PASS', failed: 'FAIL', not_checked: 'NOTE' }
 const checks = []
@@ -101,6 +121,10 @@ async function isDirectory(target) {
   try { return (await stat(target)).isDirectory() } catch { return false }
 }
 
+async function isFileCompat(target) {
+  try { return (await stat(target)).isFile() } catch { return false }
+}
+
 async function detectLayout(packageDir) {
   for (const candidate of [
     { id: 'win-linux', resources: path.join(packageDir, 'resources') },
@@ -119,6 +143,9 @@ const packageDirSource = options.packageDir ? 'argument' : process.env.ON_PACKAG
 const packageDir = path.resolve(options.packageDir || process.env.ON_PACKAGED_DIR || path.join(root, 'release', 'win-unpacked'))
 
 let config = {}
+let lock = {}
+let cargoLockText = ''
+const sbomState = { sbom: null, components: [], error: '' }
 let lockEntry = null
 let installedMetadata = null
 let noticeSource = ''
@@ -141,10 +168,15 @@ if (!noticeEntry) blocked.push(`scripts/builder-config.cjs does not copy a licen
 if (!unpackedPattern) blocked.push(`scripts/builder-config.cjs does not unpack ${COMPONENT}, so no packaged version can be read from the app payload`)
 
 try {
-  const lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'))
+  lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'))
   lockEntry = lock.packages?.[`node_modules/${COMPONENT}`] || null
 } catch (error) {
   blocked.push(`package-lock.json could not be read: ${error.message}`)
+}
+try {
+  cargoLockText = await readFile(path.join(root, 'Cargo.lock'), 'utf8')
+} catch (error) {
+  blocked.push(`Cargo.lock could not be read: ${error.message}`)
 }
 if (!blocked.length && !lockEntry?.version) blocked.push(`package-lock.json has no node_modules/${COMPONENT} entry to pin the expected version`)
 componentVersion = lockEntry?.version || ''
@@ -162,6 +194,12 @@ if (noticeEntry) {
 
 layout = await detectLayout(packageDir)
 if (!layout) blocked.push(`no unpacked package layout at ${packageDir} (expected resources/ or Contents/Resources/)`)
+
+const sbomLoaded = await loadSbom()
+sbomState.sbom = sbomLoaded.sbom
+sbomState.components = sbomLoaded.components
+sbomState.error = sbomLoaded.error
+if (sbomLoaded.error) blocked.push(sbomLoaded.error)
 
 const licenseExpression = lockEntry?.license || installedMetadata?.license || ''
 const unpackedDir = layout ? path.join(layout.resources, 'app.asar.unpacked', 'node_modules', COMPONENT) : ''
@@ -187,6 +225,8 @@ expectations = [
     source: `${display(path.join(appDir, 'package.json'))} dependencies` },
 ]
 
+const artifactBound = !!(layout && (await isDirectory(packageDir)) && await isFileCompat(path.join(layout.resources, 'app.asar')))
+const sbomChecks = []
 const status = async () => {
   const failed = checks.some(check => check.status === 'failed')
   const state = blocked.length ? 'not_run' : failed ? 'failed' : 'passed'
@@ -194,6 +234,8 @@ const status = async () => {
     schema: 1, task: 'T24-A', evaluation: 'E24', component: COMPONENT, component_version: componentVersion,
     platform: process.platform, arch: process.arch, node: process.version, recorded_at: new Date().toISOString(),
     package_dir: packageDir, package_dir_source: packageDirSource, resources_dir: layout?.resources || null, layout: layout?.id || null,
+    artifact_bound: artifactBound,
+    sbom: sbomState.sbom ? { schema: sbomState.sbom.schema, scope: sbomState.sbom.scope, components: sbomChecks } : null,
     command: ['node', 'scripts/verify-bundled-licenses.mjs', ...process.argv.slice(2)],
     status: state, blocked, expectations, checks, notes, not_covered: NOT_COVERED, model_calls: 0,
   }
@@ -296,6 +338,100 @@ if (blocked.length) {
     fail('no-bundled-encoder', `the package carries an encoder (${failList(bundledEncoders)}); T15 uses the ffmpeg already installed on the machine and bundles none, so shipping one changes the licence story this check exists to state`)
   } else {
     pass('no-bundled-encoder', `no encoder binary (ffmpeg, ffprobe, avcodec, avformat, avutil, swscale, swresample) under ${display(packageDir)}`)
+  }
+
+  // R2-T23: every component in the SBOM, not just the first slice. Versions come
+  // from the declared locked source, repo notices must match their bytes exactly
+  // in the package, and the MPL corresponding-source offer must be present.
+  // Components whose notice only electron-builder can produce are artifact-only:
+  // with a reconstruction they are recorded as not checked, never as passing.
+  for (const entry of sbomState.components) {
+    const id = entry.id
+    if (id === COMPONENT) continue // checked above with its own stable check ids
+    const result = { id, license: entry.license, version: '', version_from: entry.version?.from || '', notice: entry.notice?.packaged || '', status: 'passed', detail: '' }
+    let expected = ''
+    if (entry.version?.from === 'npm-lock') {
+      expected = lock.packages?.[entry.version.key]?.version || ''
+    } else if (entry.version?.from === 'cargo-lock') {
+      expected = cargoLockVersion(cargoLockText, entry.version.key)
+    } else if (entry.version?.from === 'electron-bundled') {
+      expected = lock.packages?.['node_modules/electron']?.version || ''
+    } else {
+      fail(`sbom-version:${id}`, `${id} declares an unknown version source "${entry.version?.from}"`)
+      result.status = 'failed'; result.detail = 'unknown version source'
+      sbomChecks.push(result)
+      continue
+    }
+    if (!expected) {
+      fail(`sbom-version:${id}`, `${id} version cannot be resolved from ${entry.version?.file} ${entry.version?.key}`)
+      result.status = 'failed'; result.detail = 'version source missing'
+      sbomChecks.push(result)
+      continue
+    }
+    if (entry.version?.value && entry.version.value !== expected) {
+      fail(`sbom-version:${id}`, `${id} SBOM records ${entry.version.value} but ${entry.version.file} resolves ${expected}`)
+      result.status = 'failed'; result.detail = `SBOM ${entry.version.value} != lock ${expected}`
+      sbomChecks.push(result)
+      continue
+    }
+    result.version = expected
+
+    const sourceKind = entry.notice?.builder_generated ? 'builder-generated' : 'repository-file'
+    if (sourceKind === 'repository-file') {
+      let sourceBytes = null
+      try { sourceBytes = await readFile(path.resolve(root, entry.notice.source)) } catch { sourceBytes = null }
+      if (!sourceBytes) {
+        fail(`sbom-notice-source:${id}`, `${id} notice source ${entry.notice.source} cannot be read`)
+        result.status = 'failed'; result.detail = 'notice source missing'
+      } else if (sha256(sourceBytes) !== entry.notice.sha256) {
+        fail(`sbom-notice-source:${id}`, `${id} notice source ${entry.notice.source} no longer hashes to the SBOM digest`)
+        result.status = 'failed'; result.detail = 'notice source digest drifted'
+      } else {
+        const packagedPath = path.join(packageDir, ...String(entry.notice.packaged).split('/'))
+        let packagedBytes = null
+        try { packagedBytes = await readFile(packagedPath) } catch { packagedBytes = null }
+        if (!packagedBytes) {
+          fail(`sbom-notice:${id}`, `${id} notice is missing at ${entry.notice.packaged}`)
+          result.status = 'failed'; result.detail = 'packaged notice missing'
+        } else if (sha256(packagedBytes) !== entry.notice.sha256) {
+          fail(`sbom-notice:${id}`, `${id} notice at ${entry.notice.packaged} does not match ${entry.notice.source}`)
+          result.status = 'failed'; result.detail = 'packaged notice digest mismatch'
+        } else {
+          pass(`sbom-notice:${id}`, `${id} ${expected} notice ${entry.notice.packaged} equals ${entry.notice.source}`)
+        }
+      }
+    } else {
+      const packagedPath = path.join(packageDir, ...String(entry.notice.packaged).split('/'))
+      const packagedBytes = artifactBound ? await readFile(packagedPath).catch(() => null) : null
+      if (!artifactBound) {
+        skip(`sbom-notice:${id}: ${id} notice ${entry.notice.packaged} is generated by electron-builder; no real unpacked build (app.asar) was given, so it is not checked`)
+        result.status = 'not_checked'; result.detail = 'artifact-only; no real unpacked build'
+      } else if (!packagedBytes) {
+        fail(`sbom-notice:${id}`, `${id} notice ${entry.notice.packaged} is missing from the packaged artifact`)
+        result.status = 'failed'; result.detail = 'packaged notice missing'
+      } else if (sha256(packagedBytes) !== entry.notice.sha256) {
+        fail(`sbom-notice:${id}`, `${id} notice ${entry.notice.packaged} does not match ${entry.notice.source}`)
+        result.status = 'failed'; result.detail = 'packaged notice digest mismatch'
+      } else {
+        pass(`sbom-notice:${id}`, `${id} ${expected} notice ${entry.notice.packaged} equals ${entry.notice.source}`)
+      }
+    }
+    if (entry.corresponding_source) {
+      const offer = path.resolve(root, entry.corresponding_source.split('#')[0])
+      let text = ''
+      try { text = await readFile(offer, 'utf8') } catch { text = '' }
+      if (!text || !text.includes('Symphonia')) {
+        fail(`sbom-source-offer:${id}`, `${id} corresponding-source offer ${entry.corresponding_source} is missing or names no source`)
+        result.status = 'failed'; result.detail = 'corresponding source offer missing'
+      } else if (result.status === 'passed') {
+        pass(`sbom-source-offer:${id}`, `${id} corresponding source offered in ${entry.corresponding_source}`)
+      }
+    }
+    sbomChecks.push(result)
+  }
+  // The SBOM itself must name the component this gate was built around.
+  if (!sbomState.components.some(entry => entry.id === COMPONENT)) {
+    fail('sbom-coverage', `licenses/DISTRIBUTED_COMPONENTS.json does not list ${COMPONENT}`)
   }
   await status()
 }

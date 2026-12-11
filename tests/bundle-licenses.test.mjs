@@ -11,6 +11,11 @@ import { root } from './fixtures.mjs'
 const require = createRequire(import.meta.url)
 const builderConfig = require('../scripts/builder-config.cjs')
 
+// R2-T23: the machine-readable component list every distributed notice and
+// version source is declared in.
+const sbom = JSON.parse(await readFile(path.join(root, 'licenses', 'DISTRIBUTED_COMPONENTS.json'), 'utf8'))
+const repositoryNotices = sbom.components.filter(entry => entry.notice && !entry.notice.builder_generated)
+
 // T24-A checks one dependency that the packager actually puts into the Windows
 // unpacked build: version, license/notice file location and notice digest.
 // Tesseract.js is the first slice because scripts/builder-config.cjs both unpacks
@@ -53,7 +58,15 @@ async function assemble(packageDir) {
   await mkdir(path.dirname(notice), { recursive: true })
   await copyFile(hasRealPackage ? realUnpackedMetadata : path.join(installedDir, 'package.json'), path.join(unpacked, 'package.json'))
   await copyFile(hasRealPackage ? path.join(realResources, ...noticeRelative.split('/')) : path.join(installedDir, 'LICENSE.md'), notice)
-  return { unpacked, notice }
+  // Every other repository-sourced notice the SBOM declares, at its declared path.
+  const extraNotices = []
+  for (const entry of repositoryNotices) {
+    const target = path.join(packageDir, ...entry.notice.packaged.split('/'))
+    await mkdir(path.dirname(target), { recursive: true })
+    await copyFile(hasRealPackage ? path.join(realPackageDir, ...entry.notice.packaged.split('/')) : path.join(root, entry.notice.source), target)
+    extraNotices.push(target)
+  }
+  return { unpacked, notice, extraNotices }
 }
 
 function runChecker(...args) {
@@ -163,6 +176,81 @@ test('T24-A checks an unpacked build in place when ON_PACKAGED_DIR or release/wi
   const result = runChecker('--package-dir', realPackageDir)
   assert.equal(result.status, 0, result.output)
   assert.match(result.output, /^result: passed$/m)
+})
+
+test('R2-T23 the SBOM covers audio MPL, OCR models, Electron/Chromium and the renderer dependencies', async () => {
+  const ids = new Set(sbom.components.map(entry => entry.id))
+  for (const required of ['tesseract.js', '@tesseract.js-data/eng', '@tesseract.js-data/chi_sim', 'symphonia-core', 'symphonia-bundle-mp3', 'electron', 'chromium', 'react', 'react-dom']) {
+    assert.ok(ids.has(required), `licenses/DISTRIBUTED_COMPONENTS.json must list ${required}`)
+  }
+  const mpl = sbom.components.filter(entry => entry.license === 'MPL-2.0')
+  assert.equal(mpl.length, 2, 'both statically linked Symphonia crates must be MPL-2.0')
+  assert.ok(mpl.every(entry => entry.corresponding_source && entry.corresponding_source.includes('CORRESPONDING_SOURCE.md')), 'MPL components must offer corresponding source')
+  for (const entry of sbom.components) {
+    assert.ok(entry.version?.from && entry.version?.file, `${entry.id} must declare where its version comes from`)
+    assert.ok(entry.license, `${entry.id} must declare its license`)
+    assert.ok(entry.source, `${entry.id} must name its source`)
+    assert.ok(entry.distribution?.path, `${entry.id} must declare where it is distributed`)
+    assert.ok(entry.notice?.packaged && entry.notice?.sha256, `${entry.id} must declare a packaged notice and digest`)
+  }
+  await withFixture(async (area) => {
+    const result = runChecker('--package-dir', area, '--out', path.join(area, 'receipt'))
+    assert.equal(result.status, 0, result.output)
+    const receipt = JSON.parse(await readFile(path.join(area, 'receipt', 'receipt.json'), 'utf8'))
+    assert.equal(receipt.artifact_bound, false, 'a reconstruction is not the real artifact')
+    const checked = new Map(receipt.sbom.components.map(component => [component.id, component]))
+    for (const required of ['symphonia-core', '@tesseract.js-data/eng', 'react', 'react-dom']) {
+      assert.equal(checked.get(required)?.status, 'passed', `${required} must be verified against its source and packaged notice`)
+    }
+    for (const generated of ['electron', 'chromium']) {
+      assert.equal(checked.get(generated)?.status, 'not_checked', `${generated} notices are artifact-only`)
+    }
+  })
+})
+
+test('R2-T23 deleting or tampering with any repository notice fails the gate', async () => {
+  for (const entry of repositoryNotices) {
+    await withFixture(async (area, fixture) => {
+      const target = path.join(area, ...entry.notice.packaged.split('/'))
+      const original = await readFile(target)
+      await rm(target)
+      const removed = runChecker('--package-dir', area)
+      assert.equal(removed.status, 1, `${entry.id} deletion must fail:\n${removed.output}`)
+      // tesseract.js keeps its own stable check ids; every SBOM-only component
+      // reports under sbom-notice:<id>.
+      assert.match(removed.output, /FAIL (notice-file|sbom-notice):.*missing/)
+      await writeFile(target, original)
+      const restored = runChecker('--package-dir', area)
+      assert.equal(restored.status, 0, restored.output)
+
+      await writeFile(target, Buffer.concat([original, Buffer.from('tampered\n')]))
+      const changed = runChecker('--package-dir', area)
+      assert.equal(changed.status, 1, `${entry.id} tampering must fail:\n${changed.output}`)
+      assert.match(changed.output, /FAIL (notice-digest|sbom-notice):/)
+    })
+  }
+})
+
+test('R2-T23 reports not_run without a real unpacked artifact and never treats a reconstruction as one', async () => {
+  // No release/win-unpacked and no ON_PACKAGED_DIR: the SBOM cannot be bound to
+  // an artifact, so the run is a not_run, not a pass.
+  const result = runChecker()
+  if (!hasRealPackage) {
+    assert.equal(result.status, 2, result.output)
+    assert.match(result.output, /^result: not_run$/m)
+  } else {
+    assert.equal(result.status, 0, result.output)
+  }
+  await withFixture(async (area) => {
+    const receiptPath = path.join(area, 'receipt')
+    const reconstruction = runChecker('--package-dir', area, '--out', receiptPath)
+    assert.equal(reconstruction.status, 0, reconstruction.output)
+    const receipt = JSON.parse(await readFile(path.join(receiptPath, 'receipt.json'), 'utf8'))
+    assert.equal(receipt.artifact_bound, false)
+    const generated = receipt.sbom.components.filter(component => component.status === 'not_checked')
+    assert.deepEqual(generated.map(component => component.id).sort(), ['chromium', 'electron'])
+    assert.ok(receipt.not_covered.some(line => /SBOM|installer/.test(line)), 'the limits must be on the receipt')
+  })
 })
 
 console.log(`T24-A fixture origin: ${fixtureOrigin}`)

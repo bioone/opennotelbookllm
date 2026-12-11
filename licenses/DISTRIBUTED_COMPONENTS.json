@@ -1,0 +1,228 @@
+{
+  "schema": 1,
+  "recorded_at": "2026-12-11",
+  "scope": "Windows 解包版（release/win-unpacked 或 ON_PACKAGED_DIR）；macOS/Linux 安装物未验（Not Run）",
+  "generator": "scripts/verify-bundled-licenses.mjs 核验；值来自 package-lock.json、Cargo.lock 与打包配置",
+  "components": [
+    {
+      "id": "tesseract.js",
+      "license": "Apache-2.0",
+      "source": "https://www.npmjs.com/package/tesseract.js/v/7.0.0",
+      "version": {
+        "from": "npm-lock",
+        "file": "package-lock.json",
+        "key": "node_modules/tesseract.js",
+        "value": "7.0.0"
+      },
+      "distribution": {
+        "path": "resources/app.asar.unpacked/node_modules/tesseract.js",
+        "kind": "asar-unpacked"
+      },
+      "files": [
+        "resources/app.asar.unpacked/node_modules/tesseract.js/package.json"
+      ],
+      "notice": {
+        "packaged": "resources/licenses/tesseract-Apache-2.0.txt",
+        "source": "node_modules/tesseract.js/LICENSE.md",
+        "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+      },
+      "corresponding_source": null
+    },
+    {
+      "id": "@tesseract.js-data/eng",
+      "license": "MIT",
+      "source": "https://www.npmjs.com/package/@tesseract.js-data/eng/v/1.0.0",
+      "version": {
+        "from": "npm-lock",
+        "file": "package-lock.json",
+        "key": "node_modules/@tesseract.js-data/eng",
+        "value": "1.0.0"
+      },
+      "distribution": {
+        "path": "resources/app.asar.unpacked/node_modules/@tesseract.js-data/eng",
+        "kind": "asar-unpacked"
+      },
+      "files": [
+        "resources/licenses/tesseract-data-MIT.txt"
+      ],
+      "notice": {
+        "packaged": "resources/licenses/tesseract-data-MIT.txt",
+        "source": "licenses/tesseract-data-MIT.txt",
+        "sha256": "9b153898f7e0199b3fe082bc04c4c9c36b7719fdc666f9075f3ee4542d88c5d9"
+      },
+      "corresponding_source": null
+    },
+    {
+      "id": "@tesseract.js-data/chi_sim",
+      "license": "MIT",
+      "source": "https://www.npmjs.com/package/@tesseract.js-data/chi_sim/v/1.0.0",
+      "version": {
+        "from": "npm-lock",
+        "file": "package-lock.json",
+        "key": "node_modules/@tesseract.js-data/chi_sim",
+        "value": "1.0.0"
+      },
+      "distribution": {
+        "path": "resources/app.asar.unpacked/node_modules/@tesseract.js-data/chi_sim",
+        "kind": "asar-unpacked"
+      },
+      "files": [
+        "resources/licenses/tesseract-data-MIT.txt"
+      ],
+      "notice": {
+        "packaged": "resources/licenses/tesseract-data-MIT.txt",
+        "source": "licenses/tesseract-data-MIT.txt",
+        "sha256": "9b153898f7e0199b3fe082bc04c4c9c36b7719fdc666f9075f3ee4542d88c5d9"
+      },
+      "corresponding_source": null
+    },
+    {
+      "id": "symphonia-core",
+      "license": "MPL-2.0",
+      "source": "https://crates.io/crates/symphonia-core/0.6.1",
+      "version": {
+        "from": "cargo-lock",
+        "file": "Cargo.lock",
+        "key": "symphonia-core",
+        "value": "0.6.1",
+        "checksum": "01c412864d599d4750d0c3d684d7e093ec05e5309681ef5252cc1096a437f6e0"
+      },
+      "distribution": {
+        "path": "resources/core/open-notebook-core.exe（静态链接）",
+        "kind": "static-link"
+      },
+      "files": [
+        "resources/licenses/CORRESPONDING_SOURCE.md"
+      ],
+      "notice": {
+        "packaged": "resources/licenses/symphonia-MPL-2.0.txt",
+        "source": "licenses/symphonia-MPL-2.0.txt",
+        "sha256": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30"
+      },
+      "corresponding_source": "licenses/CORRESPONDING_SOURCE.md#mozilla-public-license-20mpl-20-组件"
+    },
+    {
+      "id": "symphonia-bundle-mp3",
+      "license": "MPL-2.0",
+      "source": "https://crates.io/crates/symphonia-bundle-mp3/0.6.1",
+      "version": {
+        "from": "cargo-lock",
+        "file": "Cargo.lock",
+        "key": "symphonia-bundle-mp3",
+        "value": "0.6.1",
+        "checksum": "98ea5ffc8716bff677dfb3b01b420c7b758de901a72b8c330bf2040ab74b4add"
+      },
+      "distribution": {
+        "path": "resources/core/open-notebook-core.exe（静态链接）",
+        "kind": "static-link"
+      },
+      "files": [
+        "resources/licenses/CORRESPONDING_SOURCE.md"
+      ],
+      "notice": {
+        "packaged": "resources/licenses/symphonia-MPL-2.0.txt",
+        "source": "licenses/symphonia-MPL-2.0.txt",
+        "sha256": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30"
+      },
+      "corresponding_source": "licenses/CORRESPONDING_SOURCE.md#mozilla-public-license-20mpl-20-组件"
+    },
+    {
+      "id": "electron",
+      "license": "MIT",
+      "source": "https://github.com/electron/electron/releases/tag/v45.6.1",
+      "version": {
+        "from": "npm-lock",
+        "file": "package-lock.json",
+        "key": "node_modules/electron",
+        "value": "45.6.1"
+      },
+      "distribution": {
+        "path": "安装包根目录（electron-builder 生成）",
+        "kind": "builder-generated"
+      },
+      "files": [
+        "LICENSE.electron.txt"
+      ],
+      "notice": {
+        "packaged": "LICENSE.electron.txt",
+        "source": "node_modules/electron/dist/LICENSE",
+        "sha256": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
+        "builder_generated": true
+      },
+      "corresponding_source": null
+    },
+    {
+      "id": "chromium",
+      "license": "BSD-3-Clause 及随附第三方（见 LICENSES.chromium.html）",
+      "source": "https://github.com/electron/electron/tree/v45.6.1",
+      "version": {
+        "from": "electron-bundled",
+        "file": "node_modules/electron/dist/version",
+        "key": "chromium",
+        "value": "45.6.1"
+      },
+      "distribution": {
+        "path": "安装包根目录（electron-builder 生成）",
+        "kind": "builder-generated"
+      },
+      "files": [
+        "LICENSES.chromium.html"
+      ],
+      "notice": {
+        "packaged": "LICENSES.chromium.html",
+        "source": "node_modules/electron/dist/LICENSES.chromium.html",
+        "sha256": "18dafa1588a758ede0cd0026f2878c8d613a88b99f05930816307b4ec340228e",
+        "builder_generated": true
+      },
+      "corresponding_source": null
+    },
+    {
+      "id": "react",
+      "license": "MIT",
+      "source": "https://www.npmjs.com/package/react/v/19.3.1",
+      "version": {
+        "from": "npm-lock",
+        "file": "package-lock.json",
+        "key": "node_modules/react",
+        "value": "19.3.1"
+      },
+      "distribution": {
+        "path": "resources/app.asar 内的渲染层构建产物",
+        "kind": "bundled-renderer"
+      },
+      "files": [
+        "resources/licenses/react-MIT.txt"
+      ],
+      "notice": {
+        "packaged": "resources/licenses/react-MIT.txt",
+        "source": "node_modules/react/LICENSE",
+        "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+      },
+      "corresponding_source": null
+    },
+    {
+      "id": "react-dom",
+      "license": "MIT",
+      "source": "https://www.npmjs.com/package/react-dom/v/19.3.1",
+      "version": {
+        "from": "npm-lock",
+        "file": "package-lock.json",
+        "key": "node_modules/react-dom",
+        "value": "19.3.1"
+      },
+      "distribution": {
+        "path": "resources/app.asar 内的渲染层构建产物",
+        "kind": "bundled-renderer"
+      },
+      "files": [
+        "resources/licenses/react-dom-MIT.txt"
+      ],
+      "notice": {
+        "packaged": "resources/licenses/react-dom-MIT.txt",
+        "source": "node_modules/react-dom/LICENSE",
+        "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+      },
+      "corresponding_source": null
+    }
+  ]
+}

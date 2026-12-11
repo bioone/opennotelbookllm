@@ -4608,6 +4608,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T22 通过：CSV 67 行/ID 唯一/字段数一致且与单一 JSON 投影一致；JSON 互引存在、DAG 无环；T04-C 按旧 id+title+index 关联；入口文档不再重跑 T03-A 且 exit 0 判据在册；负例篡改 CSV 必失败。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t22.json"
+    },
+    {
+      "ticket": "r2-t23",
+      "command": "npm run test:release && npm run test:guards",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T23 通过：SBOM 9 组件全覆盖（含 MPL×2/OCR 模型/Electron/Chromium/renderer），删除或篡改任一 notice 必失败，无真实解包物返回 Not Run；test:release 18/18、guards 20/20。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t23.json"
     }
   ],
   "checkpoint": {

@@ -44,8 +44,13 @@ test('T23-A packaging config keeps its defaults when no override is set', async 
   assert.equal(coreEntry(config).to, `core/${coreFilename}`)
   // The other bundled notices must stay declared, and the artifact name must stay
   // electron-builder's default so publishing keeps its current file name.
+  // R2-T23: every distributed notice, the SBOM and the corresponding-source
+  // offer travel with the package, in one fixed list.
   assert.deepEqual((config.extraResources || []).map(entry => entry.to).sort(),
-    ['core/' + coreFilename, 'licenses/office_oxide-MIT.txt', 'licenses/tesseract-Apache-2.0.txt'].sort())
+    ['core/' + coreFilename,
+      'licenses/office_oxide-MIT.txt', 'licenses/tesseract-Apache-2.0.txt', 'licenses/tesseract-data-MIT.txt',
+      'licenses/symphonia-MPL-2.0.txt', 'licenses/react-MIT.txt', 'licenses/react-dom-MIT.txt',
+      'licenses/CORRESPONDING_SOURCE.md', 'licenses/DISTRIBUTED_COMPONENTS.json'].sort())
   assert.equal(Object.hasOwn(config, 'artifactName'), false)
   assert.deepEqual(config.nsis, { oneClick: false, allowToChangeInstallationDirectory: true })
 })
@@ -58,7 +63,10 @@ test('T23-A packaging config copies the sidecar ON_CORE_BIN names, not target/re
   // Inside the package the sidecar still lands at resources/core/<file>, so nothing
   // that reads process.resourcesPath changes.
   const other = (config.extraResources || []).filter(entry => !entry.to.startsWith('core/'))
-  assert.deepEqual(other.map(entry => entry.to).sort(), ['licenses/office_oxide-MIT.txt', 'licenses/tesseract-Apache-2.0.txt'])
+  assert.deepEqual(other.map(entry => entry.to).sort(),
+    ['licenses/office_oxide-MIT.txt', 'licenses/tesseract-Apache-2.0.txt', 'licenses/tesseract-data-MIT.txt',
+      'licenses/symphonia-MPL-2.0.txt', 'licenses/react-MIT.txt', 'licenses/react-dom-MIT.txt',
+      'licenses/CORRESPONDING_SOURCE.md', 'licenses/DISTRIBUTED_COMPONENTS.json'].sort())
 })
 
 test('T23-A packaging config names the artifact ON_ARTIFACT_NAME names, and default otherwise', async () => {

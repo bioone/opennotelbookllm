@@ -21,6 +21,14 @@ module.exports = {
     { from: coreSource, to:`core/${coreFilename}` },
     { from: path.join(root, 'licenses', 'office_oxide-MIT.txt'), to: 'licenses/office_oxide-MIT.txt' },
     { from: path.join(root, 'node_modules', 'tesseract.js', 'LICENSE.md'), to: 'licenses/tesseract-Apache-2.0.txt' },
+    // R2-T23: every distributed component's notice and source offer travel with
+    // the package, exactly as licenses/DISTRIBUTED_COMPONENTS.json declares.
+    { from: path.join(root, 'licenses', 'tesseract-data-MIT.txt'), to: 'licenses/tesseract-data-MIT.txt' },
+    { from: path.join(root, 'licenses', 'symphonia-MPL-2.0.txt'), to: 'licenses/symphonia-MPL-2.0.txt' },
+    { from: path.join(root, 'licenses', 'react-MIT.txt'), to: 'licenses/react-MIT.txt' },
+    { from: path.join(root, 'licenses', 'react-dom-MIT.txt'), to: 'licenses/react-dom-MIT.txt' },
+    { from: path.join(root, 'licenses', 'CORRESPONDING_SOURCE.md'), to: 'licenses/CORRESPONDING_SOURCE.md' },
+    { from: path.join(root, 'licenses', 'DISTRIBUTED_COMPONENTS.json'), to: 'licenses/DISTRIBUTED_COMPONENTS.json' },
   ],
   // Icons are build-time inputs, so they are addressed by absolute path rather
   // than through electron-builder's buildResources lookup. brand/tools/make-icons.mjs

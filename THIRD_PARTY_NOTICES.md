@@ -10,4 +10,6 @@
 
 Electron、React、PDF.js、Lucide、Rust crates 与 npm 依赖各自保留自己的许可。完整版本见 `Cargo.lock` 与 `package-lock.json`。本文是项目来源说明，不替代第三方依赖自带的许可和 notices。桌面分发的 Electron/Chromium notices 应随所用平台的打包结果一并保留。
 
+R2-T23：随包分发的机器可读组件清单见 [`licenses/DISTRIBUTED_COMPONENTS.json`](licenses/DISTRIBUTED_COMPONENTS.json)（组件、版本来源、许可、分发位置、notice 与摘要），MPL-2.0 对应源码的获取方式见 [`licenses/CORRESPONDING_SOURCE.md`](licenses/CORRESPONDING_SOURCE.md)；`scripts/verify-bundled-licenses.mjs` 在 `npm run test:release` 中逐组件核验，缺 notice 或 notice 字节被改都会使门禁失败。
+
 扫描件 OCR 使用 [Tesseract.js](https://github.com/naptha/tesseract.js) 及其 WebAssembly 核心（Apache-2.0）。应用随附 [Tesseract 语言训练数据](https://github.com/tesseract-ocr/tessdata_best) 的英文与简体中文模型，并在本机处理图像。桌面包在 `licenses/` 中分发 OCR 的 Apache-2.0 许可。
