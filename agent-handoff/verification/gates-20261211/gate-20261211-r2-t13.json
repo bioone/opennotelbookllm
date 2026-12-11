@@ -1,0 +1,77 @@
+{
+ "ticket": "R2-T13",
+ "feature": "深研遍历未尝试缺口：首个未尝试 gap 优先（A 重复不再挡住 B），预算耗尽不发请求，stop_reason 区分 all_gaps_attempted/no_hits/budget_exhausted；round 记录 gap_id/search_count/stop_reason",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "5868a141a62e0b4e7c166ee685b210967fcd59e2",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/research_reports.rs": "7c7742afddbbfb5b807f6acebf2d5a8efe67666e0389b1440cc32e8fe34c4423",
+  "tests/research-reports.test.mjs": "73386f1255f44081740fd22c880c2d4b11f38c3b4b73928e543836bf8462ca50",
+  "apps/desktop/src/LibraryAsk.tsx": "53d48d7530920b93fd30d220251d858087c64e5203913b9c3766c5e4d7032c41"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T13 tests/research-reports.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：gaps=[A,B] 预算2 → 轮次 [A,B]（A 不重复）、search_count=[1,1]、gap_id 非空、stop_reason=all_gaps_attempted；预算1 → 只查 A 且 budget_exhausted 无额外请求；不可读命中 → no_hits；模型只回已被查的 A → all_gaps_attempted 且仅 1 次检索"
+  },
+  {
+   "step": "research-suite",
+   "command": "node --test tests/research-reports.test.mjs",
+   "exit_code": 0,
+   "assertion": "31 passed / 0 failed（既有 rounds_resolved/budget_exhausted/两轮边界回归；原 no_new_evidence 断言改为 no_hits）"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib",
+   "exit_code": 0,
+   "assertion": "200 passed / 0 failed"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "365 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui-deep-research",
+   "command": "node tests/ui-deep-research.mjs",
+   "exit_code": 0,
+   "assertion": "PASS（两轮补证、编号证据与停机原因在真实 Electron 中可读；新增 all_gaps_attempted/no_hits 标签）"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/chat_research_runtime_probe.mjs",
+   "exit_code": 1,
+   "assertion": "CR08 不再复现：probe 期望 searches_used=1 而实际 2（第二缺口已被检索）；CR09（报告页未入收件箱）仍属 R2-T15 范围"
+  }
+ ],
+ "red_evidence": [
+  "新契约测试在修复前失败：A 重复导致提前停止（与 probe CR08 一致）。",
+  "评审 probe 本会话早前重放输出 'REPRODUCED CR08_CR09: repeated first gap stops early...'；修复后 searches_used 变为 2，该断言不再成立。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib 200 与 integration 365 已跑）",
+  "真实外网补证质量评估（属 T24）"
+ ],
+ "notes": [
+  "attempts: HashMap<gap_text, count>；每轮选第一个未尝试 gap；全部尝试过→all_gaps_attempted（先于预算/轮次判据，使“已尽力”优先于“没额度”）。",
+  "budget 与 MAX_ROUNDS=2 均未扩张；read==0 停止改名为 no_hits（旧报告中的 no_new_evidence 字段仍可读，UI 保留旧标签）。",
+  "round JSON 增加 gap_id（retrieval::hash）、search_count、stop_reason；视图透传，旧数据无这些字段不受影响。"
+ ]
+}

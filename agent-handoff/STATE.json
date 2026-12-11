@@ -4545,6 +4545,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T12 通过：新契约测试、lib 200/200、integration 364/364、guards 20/20、两个 UI 套件 PASS；probe CR07 不再复现。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t12.json"
+    },
+    {
+      "ticket": "r2-t13",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T13 tests/research-reports.test.mjs && node --test tests/research-reports.test.mjs && cargo test -p open-notebook-core --lib && npm run test:integration && npm run test:guards && node tests/ui-deep-research.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T13 通过：research 31/31、lib 200/200、integration 365/365、guards 20/20、ui-deep-research PASS；probe CR08 的提前停止不再复现。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t13.json"
     }
   ],
   "checkpoint": {
