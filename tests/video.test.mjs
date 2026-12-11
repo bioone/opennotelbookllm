@@ -1027,3 +1027,66 @@ test('R2-T19: the speech provider is not called before the deck is checked, and 
     await provider.close()
   }
 })
+
+// R2-T20. A single-scene rebuild must keep the scene's stable page identity:
+// the rebuilt scene's own input and audit come from the same page snapshot,
+// the other scenes keep their clip, audio and audit, and a scene whose page is
+// gone is refused instead of being rebound to whatever page took its position.
+test('R2-T20: a rebuilt scene keeps its stable page identity and the audit of the same generation', { timeout: 60_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const deck = await reviewedDeck(request, app.dataDir)
+    const video = await request('POST', `/api/slides/${deck.id}/video`, {
+      scenes: [
+        { narration: '第一场说明浓度是 42。', subtitle: '浓度 42 mM', narration_audio: await stageNarration(app.dataDir, wav(27_200)) },
+        { narration: '第二场只保留备注。', subtitle: '备注页不随单位改变', narration_audio: await stageNarration(app.dataDir, wav(38_400)) },
+      ],
+    })
+    const first = await request('GET', `/api/videos/${video.id}`)
+    const pageA = first.scenes[0].page
+    const pageB = first.scenes[1].page
+    const sceneB = { sha: first.scenes[1].segment_sha256, built_at: first.scenes[1].built_at }
+
+    // 42 -> 99: adopt the current value, then rebuild only scene 1.
+    const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+    try { db.prepare("UPDATE source_cells SET raw_value='99 mM' WHERE source_id=? AND coordinate='B1'").run(deck.source_id) } finally { db.close() }
+    const flagged = await request('GET', `/api/slides/${deck.id}`)
+    assert.equal(flagged.pages[0].review_state, 'needs_review')
+    await request('PATCH', `/api/slides/${deck.id}/pages/${flagged.pages[0].id}`, { adopt_source_value: true })
+    const adopted = await request('GET', `/api/slides/${deck.id}`)
+    const newHash = adopted.pages[0].content_hash
+    assert.notEqual(newHash, pageA.content_hash)
+
+    const rebuilt = await request('PATCH', `/api/videos/${video.id}/scenes/1`, { narration: first.scenes[0].narration, subtitle: first.scenes[0].subtitle })
+    // The rebuilt scene's input and audit are one generation: the page it was
+    // rebuilt from, with that page's current hash and numbers.
+    assert.equal(rebuilt.scenes[0].page.id, pageA.id)
+    assert.equal(rebuilt.scenes[0].page.content_hash, newHash)
+    assert.match(rebuilt.scenes[0].slide_text, /99/)
+    assert.doesNotMatch(rebuilt.scenes[0].slide_text, /42/)
+    assert.match(JSON.stringify(rebuilt.scenes[0].evidence), /99/)
+    // B keeps its clip, its audio and its audit byte for byte.
+    assert.equal(rebuilt.scenes[1].segment_sha256, sceneB.sha)
+    assert.equal(rebuilt.scenes[1].built_at, sceneB.built_at)
+    assert.deepEqual(rebuilt.scenes[1].page, pageB)
+    assert.equal(rebuilt.scenes[1].rebuilt, false)
+
+    // Deleting A shifts B forward. Rebuilding scene 1 (A) must not silently
+    // become B: its identity is gone, so the request conflicts.
+    await request('DELETE', `/api/slides/${deck.id}/pages/${pageA.id}`)
+    const conflict = await request('PATCH', `/api/videos/${video.id}/scenes/1`, { narration: first.scenes[0].narration, subtitle: first.scenes[0].subtitle }).catch(error => error)
+    assert.equal(conflict.status, 409, JSON.stringify(conflict))
+    assert.match(conflict.message, /页|重新生成/)
+    // The old render and its old audit survive the refused rebuild.
+    const still = await request('GET', `/api/videos/${video.id}`)
+    assert.equal(still.final_sha256, rebuilt.final_sha256)
+    assert.equal(still.scenes[0].page.id, pageA.id)
+    assert.equal(still.scenes[0].page.content_hash, newHash)
+    assert.equal(still.scenes[1].segment_sha256, sceneB.sha)
+    // B can still be rebuilt through its own identity although it sits first now.
+    const bRebuilt = await request('PATCH', `/api/videos/${video.id}/scenes/2`, { narration: first.scenes[1].narration, subtitle: first.scenes[1].subtitle })
+    assert.equal(bRebuilt.scenes[1].page.id, pageB.id)
+    assert.equal(bRebuilt.scenes[1].slide_text, rebuilt.scenes[1].slide_text)
+  } finally { await app.cleanup() }
+})

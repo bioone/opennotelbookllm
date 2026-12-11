@@ -4581,6 +4581,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T18 通过：slides/video 18/18、lib 200/200、integration 369/369、guards 20/20、baseline 11/11、ui-slide-outline（隔离/新deck不覆盖）与 ui-explainer-video（重启重开+视频+PPTX）PASS。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t18.json"
+    },
+    {
+      "ticket": "r2-t20",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T20 tests/video.test.mjs && node --test tests/video.test.mjs tests/slides.test.mjs && cargo test -p open-notebook-core --lib && npm run test:integration && npm run test:guards && npm run test:baseline && node tests/ui-explainer-video.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T20 通过：video/slides 19/19、lib 200/200、integration 370/370、guards 20/20、baseline 11/11、ui-explainer-video PASS；单场重建按稳定页身份与同代审计。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t20.json"
     }
   ],
   "checkpoint": {

@@ -1,0 +1,76 @@
+{
+ "ticket": "R2-T20",
+ "feature": "分场重建按稳定页身份绑定：目标场 input(slide_text) 与 audit 同代同页；非目标场保留旧片段/音频/audit；页被删/重排不按位置重绑（409 且不动旧 render/audit）；缺页身份的旧场显式冲突",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "bbc2f99097ee1b424d805ae5786925dae41eae1e",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/video.rs": "826b210eb9da5816e167fbc82d139b952e428e67aecb168970f8c6f78b6f0630",
+  "tests/video.test.mjs": "1bbb7c6221eb439ed39163b49f8da1d530e2bc520e1e52e1f10c437d5f6f7715"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T20 tests/video.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：42→99 采纳后重建第1场，page.id 不变、content_hash=当前页、slide_text/evidence 含 99 不含 42；第2场 segment_sha/built_at/page 原样且 rebuilt=false；删 A 后重建第1场 409 且旧 final_sha/audit 保留；第2场仍按自身页身份重建成功"
+  },
+  {
+   "step": "video-slides-suites",
+   "command": "node --test tests/video.test.mjs tests/slides.test.mjs",
+   "exit_code": 0,
+   "assertion": "19 passed / 0 failed"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib",
+   "exit_code": 0,
+   "assertion": "200 passed / 0 failed"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "370 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "baseline",
+   "command": "npm run test:baseline",
+   "exit_code": 0,
+   "assertion": "11 passed / 0 failed"
+  },
+  {
+   "step": "ui-explainer-video",
+   "command": "node tests/ui-explainer-video.mjs",
+   "exit_code": 0,
+   "assertion": "PASS（分场轨道/时长核验/场景依据在真实 Electron 入口不变）"
+  }
+ ],
+ "red_evidence": [
+  "R2-T20 契约测试修复前失败：场景视图无 slide_text（无法核对重建输入），删 A 后重建第1场返回 200 并按位置重绑 B 的页与审计。",
+  "评审问题 R2-I18：单场重建保留旧页文本 slide_text，却把 audit 依据按 position 重绑当前页。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib 200 与 integration 370 已跑）",
+  "真实编码器/解码器全链路（沿用既有 explainer 测试夹具与 skip 规则）"
+ ],
+ "notes": [
+  "replace_scene 先读 explainer_scenes 全量 audit；目标场按存储 page_id 在当前 deck 中定位页（不按 position），input(slide_text) 与 audit 均取该页快照；非目标场原样保留存储 audit 与旧 slide_text。",
+  "页不存在（删除/重排/跨 deck）或缺稳定 page_id → 409 冲突，提示重新生成；事务回滚保证旧 render 与旧 audit 一致保留。",
+  "video 详情每场新增 slide_text 字段（供核对重建输入），旧记录缺 audit 时仍按 unknown 显示，不猜测。"
+ ]
+}

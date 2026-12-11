@@ -1684,6 +1684,9 @@ fn load_video(state: &AppState, db: &rusqlite::Connection, render_id: &str, rebu
             "position": row.position,
             "narration": row.narration,
             "subtitle": row.subtitle,
+            // The line the segment was actually built from, so a rebuild can be
+            // checked against the page it and the audit both came from.
+            "slide_text": row.slide_text,
             "segment_sha256": row.segment_sha256,
             "built_at": row.built_at,
             "rebuilt": rebuilt.contains(&row.position),
@@ -2015,8 +2018,40 @@ async fn replace_scene(
         let previous = existing.iter().map(|row| (row.position, row.segment_sha256.clone())).collect::<Vec<_>>();
         let deck = crate::slides::load_deck(&tx, &deck_id)?;
         let pages = deck["pages"].as_array().cloned().unwrap_or_default();
-        let target = pages.iter().find(|page| page["position"].as_i64() == Some(position));
-        if target.is_some_and(|page| page["review_state"].as_str() == Some("needs_review")) {
+        // The stored audit of every scene. A scene is bound to the page it was
+        // built from by id; a delete or reorder must never move that binding.
+        let audits = {
+            let mut stmt = tx.prepare(
+                "SELECT position, page_id, page_hash, review_state, evidence_json FROM explainer_scenes WHERE render_id=?1",
+            )?;
+            stmt.query_map([&render_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        let stored = audits.iter().find(|entry| entry.0 == position);
+        let Some((_, page_id, _, _, _)) = stored else {
+            return Err(crate::jobs::conflict(
+                "这一场没有记录的页身份（早于页身份审计），不能按位置猜测；请重新生成整份讲解视频",
+            ));
+        };
+        if page_id.is_empty() {
+            return Err(crate::jobs::conflict(
+                "这一场没有记录稳定的页身份（早于页身份审计），不能按位置猜测；请重新生成整份讲解视频",
+            ));
+        }
+        let Some(target_page) = pages.iter().find(|page| page["id"].as_str() == Some(page_id.as_str())) else {
+            return Err(crate::jobs::conflict(
+                "这一场绑定的页已不在幻灯片里，不能按新位置重绑；请重新生成整份讲解视频",
+            ));
+        };
+        if target_page["review_state"].as_str() == Some("needs_review") {
             return Err(ApiError::validation(format!(
                 "第 {position} 页的来源数值已变，先完成核对，才能只重建这一场"
             )));
@@ -2034,13 +2069,39 @@ async fn replace_scene(
                 (true, None) => NarrationInput::Drop,
                 (false, _) => NarrationInput::Keep,
             };
-            SceneDraft {
-                position: row.position,
-                narration: if narrating { narration.clone() } else { row.narration },
-                subtitle: if narrating { subtitle.clone() } else { row.subtitle },
-                slide_text: row.slide_text,
-                narration_input,
-                audit: SceneAudit::from_page(pages.iter().find(|page| page["position"].as_i64() == Some(row.position))),
+            if narrating {
+                // The rebuilt scene's input and its audit are the same page
+                // snapshot, so a claim can never cite a page it was not read from.
+                SceneDraft {
+                    position: row.position,
+                    narration: narration.clone(),
+                    subtitle: subtitle.clone(),
+                    slide_text: slide_text(target_page),
+                    narration_input,
+                    audit: SceneAudit::from_page(Some(target_page)),
+                }
+            } else {
+                // Every other scene keeps the page it was built from, even if
+                // the deck has moved on; missing identity stays unknown.
+                let audit = audits
+                    .iter()
+                    .find(|entry| entry.0 == row.position)
+                    .map(|(_, page_id, page_hash, review, evidence_json)| SceneAudit {
+                        page_id: page_id.clone(),
+                        page_hash: page_hash.clone(),
+                        review: review.clone(),
+                        evidence: serde_json::from_str(evidence_json)
+                            .unwrap_or_else(|_| json!({"numbers": [], "evidence": []})),
+                    })
+                    .unwrap_or_else(|| SceneAudit::from_page(None));
+                SceneDraft {
+                    position: row.position,
+                    narration: row.narration,
+                    subtitle: row.subtitle,
+                    slide_text: row.slide_text,
+                    narration_input,
+                    audit,
+                }
             }
         }).collect::<Vec<_>>();
         let notebook_id: String = tx.query_row("SELECT notebook_id FROM video_renders WHERE id=?1", [&render_id], |row| row.get(0))?;
