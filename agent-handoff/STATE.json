@@ -4473,6 +4473,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T04 通过：备份 18/18（含 3 个新增 EPUB 缺件/篡改/round-trip）、import-staging 5/5、video 6/6、baseline 11/11、guards 20/20、ui-workspace PASS；CLI 级同长度篡改与缺件备份均 exit 1 并点位 source 路径。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t04.json"
+    },
+    {
+      "ticket": "r2-t05",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T05 tests/epub-chapters.test.mjs && npm run test:integration && cargo test -p open-notebook-core --lib transfer && npm run test:guards && node tests/ui-portable-copy.mjs && node tests/ui-epub-chapters.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T05 通过：新契约测试、integration 334/334、transfer lib 3/3、guards 20/20、便携复制与 EPUB 桌面入口 PASS；解绑 EPUB 往返不再 400 且 legacy/anchor 引文统一降为快照。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t05.json"
     }
   ],
   "checkpoint": {

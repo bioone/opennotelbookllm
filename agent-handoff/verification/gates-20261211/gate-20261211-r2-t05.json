@@ -1,0 +1,64 @@
+{
+ "ticket": "R2-T05",
+ "feature": "解绑 EPUB 历史引用的可移植往返：章节快照随包导入不再 400；legacy 与 anchor 引文同一成员规则；目标笔记本不自动增员",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "190d30d55f045a92def975358e54e9b9eaa754e5",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/transfer.rs": "aad099baac726a1bcec6da9ff81c4ef66df8a4a5366ad3ed5a13e5c8f10e9ce1",
+  "tests/epub-chapters.test.mjs": "4a1ce1ee013d5f9fbf1ca09439cec6769695f2e883a49513c0fa48ab579c8b94"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T05 tests/epub-chapters.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：真实 EPUB 导入→legacy+anchor 引文→unlink→export(linked=false, chapters 在包内)→import 成功；目标本 0 成员；章节快照在库中可读；两条引文均降为仅快照；整源删除后再导出/导入同样成功"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "334 passed / 0 failed"
+  },
+  {
+   "step": "rust-transfer-lib",
+   "command": "cargo test -p open-notebook-core --lib transfer",
+   "exit_code": 0,
+   "assertion": "3 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui-exchange",
+   "command": "node tests/ui-portable-copy.mjs && node tests/ui-epub-chapters.mjs",
+   "exit_code": 0,
+   "assertion": "两个桌面入口 PASS"
+  }
+ ],
+ "red_evidence": [
+  "新增契约测试在修复前失败于导入 400：'EPUB 章节仅可随 v18 或更新备份中已关联的文档导入'（与评审 probe R2S04-detached-epub 一致）。",
+  "修复后暴露并固定了 legacy 引文的成员泄漏：旧式 chunk 引用会直接绑回未随本导入的来源 id；现在与 anchor 引用共用同一成员规则，解绑来源的引用降为快照。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib transfer 与 integration 334 已跑）",
+  "评审 probe 的 R2S04 步骤未单独重放（probe 在 T02 修复后的 R2S01 断言处即停止）；等价步骤由本票契约测试覆盖"
+ ],
+ "notes": [
+  "无 schema/包版本变化：导出原本就携带 linked=false 与 chapters，本票让导入与本版导出相容。",
+  "章节仍按文本校验（decode 对 content 校验偏移与顺序），只是不再要求成员身份。",
+  "已删除源与无章节源：前者走包内无来源条目的快照路径，后者沿用既有 LegacyContent 导出规则。"
+ ]
+}
