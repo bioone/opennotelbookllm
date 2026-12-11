@@ -430,6 +430,9 @@ fn restore_turn(db: &Connection, source: &RestoredSource<'_>, value: &Value) -> 
 struct RestoredPassage {
     id: String,
     start_char: i64,
+    /// The restored passage's own text. It is the record an excerpt anchor
+    /// refers to, so its hash must still match the anchor's record_hash.
+    content: String,
     /// The excerpt's char offset inside its passage.
     excerpt_offset: usize,
 }
@@ -445,6 +448,7 @@ fn restored_passage(db: &Connection, source_id: &str, excerpt: &str) -> Result<O
             return Ok(Some(RestoredPassage {
                 id: chunk.id,
                 start_char: chunk.start_char,
+                content: chunk.content,
                 excerpt_offset,
             }));
         }
@@ -478,24 +482,29 @@ fn restore_source_anchor(
     let position = json!({"start_char": anchor["start_char"], "record_hash": anchor["record_hash"]});
     crate::transfer::validate_excerpt_anchor(&position, text.chars().count(), record_chars)?;
     if source.current_hash.as_deref() == Some(source_hash) {
-        let owned: String;
-        let record: &str = match (passage, chapter) {
-            (Some(_), _) => text,
-            (None, Some(chapter)) => {
-                // The record is the start of the chapter's own text.
-                let body = crate::epub_chapters::chapter_text(source.original, chapter).ok_or_else(invalid)?;
-                let end = body.char_indices().nth(record_chars).map_or(body.len(), |(offset, _)| offset);
-                owned = body[..end].to_owned();
-                owned.as_str()
-            }
-            (None, None) => {
-                let end = source.original.char_indices().nth(record_chars)
-                    .map_or(source.original.len(), |(offset, _)| offset);
-                owned = source.original[..end].to_owned();
-                owned.as_str()
-            }
+        // The anchor's record is whichever snapshot the citation was written
+        // from: a passage, a chapter head or the document head. Try every
+        // candidate the restored source can offer and require an exact length
+        // and hash match, so neither a passage nor a legacy head citation is
+        // rejected or silently rebound.
+        let head = |text: &str| {
+            let end = text.char_indices().nth(record_chars).map_or(text.len(), |(offset, _)| offset);
+            text[..end].to_owned()
         };
-        if record.chars().count() != record_chars || !excerpt_matches(citation, record) {
+        let mut candidates = Vec::new();
+        if let Some(passage) = passage {
+            candidates.push(passage.content.clone());
+        }
+        if let Some(chapter) = chapter
+            && let Some(body) = crate::epub_chapters::chapter_text(source.original, chapter)
+        {
+            candidates.push(head(body));
+        }
+        candidates.push(head(source.original));
+        let matched = candidates
+            .iter()
+            .any(|record| record.chars().count() == record_chars && excerpt_matches(citation, record));
+        if !matched {
             return Err(invalid());
         }
     }

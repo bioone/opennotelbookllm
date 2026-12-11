@@ -206,13 +206,16 @@ try {
   assert.deepEqual(errors, [])
   console.log('PASS real EPUB spine and same-file fragments, Unicode chapter ranges, scoped source chat, repeated-quote navigation from ordinary chat and saved note, process restart and native portable restore')
 } catch (error) {
+  // R2-T26: report the product failure before best-effort diagnostics, so a
+  // teardown race can never hide the reason the run failed.
+  console.error('EPUB FAILURE:', error.stack || String(error))
   const page = app?.windows()[0]
-  if (page) console.error((await page.locator('body').innerText()).slice(-4500))
+  if (page) { try { console.error((await page.locator('body').innerText({ timeout: 2000 })).slice(-4500)) } catch { /* page already closed */ } }
   if (errors.length) console.error(errors.join('\n'))
   throw error
 } finally {
   try { await app?.close() } finally {
     await provider.close()
-    await rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+    await rm(area, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }).catch(cause => console.error('EPUB CLEANUP:', cause.code || cause.message))
   }
 }
