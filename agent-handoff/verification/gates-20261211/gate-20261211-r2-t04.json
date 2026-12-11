@@ -1,0 +1,64 @@
+{
+ "ticket": "R2-T04",
+ "feature": "EPUB 原件纳入整库备份完整性核验：导出与解包都按已知字节摘要验证，缺件/同长度篡改失败并定位 source；portable 快照无需原件",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "d1ecd1878445e6fdf1ec0597bddd4b1ec8450fd5",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/workspace_backup.rs": "e76fd995037d6632ed16c4e45029596540e49d481e229f5b7247fc8850896b85",
+  "crates/notebook-core/tests/workspace_backup.rs": "a5e8611a51e05d0212365e7237ca21f6dfe32044afb4fc139474a5f2b902e3fc"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "backup-rust",
+   "command": "cargo test -p open-notebook-core --test workspace_backup --test workspace_backup_import_staging --test workspace_backup_video",
+   "exit_code": 0,
+   "assertion": "18 passed（含 3 个新增 EPUB）/ 5 passed / 6 passed，0 failed"
+  },
+  {
+   "step": "probe-equivalent-cli",
+   "command": "node /tmp/r2s03-check.mjs（真实 EPUB 导入 → 健康/篡改/缺件三次 --workspace-backup）",
+   "exit_code": 0,
+   "assertion": "健康 exit 0；同长度翻转一字节 exit 1：'EPUB 原件“chapters.epub”（assets/<id>.epub）的 SHA-256 与资料记录不一致。'；缺件 exit 1：'工作区备份缺少或无法读取已核验的 EPUB 原件…'（均点到具体 source 路径）"
+  },
+  {
+   "step": "baseline",
+   "command": "npm run test:baseline",
+   "exit_code": 0,
+   "assertion": "11 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui-workspace",
+   "command": "node tests/ui-workspace.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：工作区备份与替换恢复保留 PDF、Office 与可播放播客字节"
+  }
+ ],
+ "red_evidence": [
+  "两个新 Rust 测试在修复前失败：export/unpack 对缺件与同长度篡改的 EPUB 都返回 Ok（unwrap_err 失败）。",
+  "round-trip 正例在修复前已通过，保持绿色：真实 EPUB 字节往返一致，portable/legacy 快照无原件仍可恢复。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（备份三个测试二进制已跑）",
+  "npm run test:integration 全量（本次未触及其路径）"
+ ],
+ "notes": [
+  "无 schema 迁移：EPUB 字节身份 epub-bytes-v1 已存在于 sources.identity_key，新增的是备份对它的枚举与核验。",
+  "导出写临时文件后替换，失败不覆盖旧有效备份（既有行为，测试断言旧备份字节不变）。",
+  "解包走同一 verified_managed_originals，因此旧包缺件/篡改同样被拒。"
+ ]
+}

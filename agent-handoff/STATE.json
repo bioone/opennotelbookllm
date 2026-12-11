@@ -4464,6 +4464,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T03 定向与全量回归通过：2 个新契约测试、integration 333/333、rust lib 200/200、guards 20/20、ui-smoke/便携复制/EPUB 桌面全 PASS；评审 probe 已无法复现来源线缺陷。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t03.json"
+    },
+    {
+      "ticket": "r2-t04",
+      "command": "cargo build --locked -p open-notebook-core && cargo test -p open-notebook-core --test workspace_backup --test workspace_backup_import_staging --test workspace_backup_video && npm run test:baseline && npm run test:guards && node tests/ui-workspace.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T04 通过：备份 18/18（含 3 个新增 EPUB 缺件/篡改/round-trip）、import-staging 5/5、video 6/6、baseline 11/11、guards 20/20、ui-workspace PASS；CLI 级同长度篡改与缺件备份均 exit 1 并点位 source 路径。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t04.json"
     }
   ],
   "checkpoint": {
