@@ -4536,6 +4536,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T11 通过：ask 21/21、integration 363/363、guards 20/20、ui-grounded-refusals 与 ui-smoke PASS；probe CR06 不再复现（completed≠failed）。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t11.json"
+    },
+    {
+      "ticket": "r2-t12",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T12 tests/grounded-refusals.test.mjs && cargo test -p open-notebook-core --lib && npm run test:integration && npm run test:guards && node tests/ui-claim-refusal.mjs && node tests/ui-grounded-refusals.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T12 通过：新契约测试、lib 200/200、integration 364/364、guards 20/20、两个 UI 套件 PASS；probe CR07 不再复现。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t12.json"
     }
   ],
   "checkpoint": {

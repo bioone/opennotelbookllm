@@ -1,0 +1,78 @@
+{
+ "ticket": "R2-T12",
+ "feature": "数值校验按具体 claim 与引用绑定：标题/列表/表格/前置/后置/多引用正例通过；换数字/单位/否定仍拒绝；相邻标签互换仍失败",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "9d6a166f8113874cbdd3760d9668a6e7b4363ed3",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/grounded_reply/measurements.rs": "3438f9c1ac3a73e72fc870100f0c2d1add6ec0fa0659c25539cdcf2487e68e68",
+  "crates/notebook-core/src/grounded_reply.rs": "36757001770d78fe1447243c0d6e4f86806b9abb00e5bb77fed982e068d3b08e",
+  "crates/notebook-core/src/evidence.rs": "837192a42a30f8e0275342724289ae07f7f93328fc782f3297443baa5a5a2f54",
+  "tests/grounded-refusals.test.mjs": "83ab5f10729495b3f080683fdd2db6a30ffe2bbb77bab1eaeab26ddddd7b23a9"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T12 tests/grounded-refusals.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：'Group A: [1] 42 ms.\\nGroup B: [2] 58 ms.' 通过并 cited；交换数字后再问 502"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib",
+   "exit_code": 0,
+   "assertion": "200 passed / 0 failed（含新正例：标题+前置引用、列表、表格；换数字/单位/否定/越界仍拒绝；T06 的 legacy_unverified 单测同步修正）"
+  },
+  {
+   "step": "grounded-suite",
+   "command": "node --test tests/grounded-refusals.test.mjs",
+   "exit_code": 0,
+   "assertion": "全部通过（含结构化拒答/冲突/部分/编号越界回归）"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "364 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui",
+   "command": "node tests/ui-claim-refusal.mjs && node tests/ui-grounded-refusals.mjs",
+   "exit_code": 0,
+   "assertion": "两个桌面套件 PASS（未引用/拒答区分与测量负例）"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/chat_research_runtime_probe.mjs",
+   "exit_code": 1,
+   "assertion": "CR07 不再复现：probe 期望 502 而实际保存成功（标题后的前置引用按其自身 claim 校验）"
+  }
+ ],
+ "red_evidence": [
+  "Rust 单测在修复前失败：CR07 形态（标题+前置引用）被拒。",
+  "评审 probe 本会话早前重放输出 'REPRODUCED CR07: valid labeled prefix citation is rejected because a heading precedes its first ref'；修复后不再成立。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib 200 与 integration 364 已跑）",
+  "真实模型多种 Markdown 排版的质量评估（属 T24）"
+ ],
+ "notes": [
+  "移除全文级 leading/trailing 布尔推断：首个标签前的文本只绑定首标签；两标签之间文本绑定这对相邻标签（覆盖 80ms[1] 与 [1] 80ms 两种放置）；末标签之后只绑定末标签。",
+  "互换仍可拒绝：被换到最后一个位置的数字只有一个可选标签，若不属于它即失败；前缀与前段同理。",
+  "数值/单位/否定/越界与引用越界校验保持不变。"
+ ]
+}
