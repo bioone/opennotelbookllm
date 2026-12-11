@@ -4644,6 +4644,15 @@
       "status": "ticket-passed-not-run-real-model",
       "assertion": "R2-T24 骨架通过：七类冻结语料+回执 schema+诚实运行器（无授权 exit 2 写 Not Run，denominator=0，不编造输出）；真实付费模型与 10k/50k/100k 实测如实 Not Run，待授权后同命令即产出真实分数。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t24.json"
+    },
+    {
+      "ticket": "final-acceptance",
+      "command": "cargo test --locked --workspace && npm run test:integration && npm run test:guards && npm run test:baseline && npm run test:desktop && npm run test:ui && npm run test:release && python scripts/check-handoff-consistency.py",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "accepted",
+      "assertion": "全量门禁 0 fail：workspace 38 targets 401 pass、integration 375/375、guards 20/20、baseline 11/11、desktop 23/23、test:ui 33 脚本链 exit 0、test:release 18/18、handoff 一致性通过；development_backlog 26/26 卡 status=verified 且回执含 source_hashes；真实付费模型/安装包/mac-Linux 如实 Not Run。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-final-acceptance.json"
     }
   ],
   "checkpoint": {

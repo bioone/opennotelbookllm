@@ -1,0 +1,247 @@
+{
+ "ticket": "final-acceptance",
+ "feature": "26/26 R2 卡 verified（回执+源码 hash）；全量门禁 0 fail；objective 与全部 acceptance_criteria 复读确认",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "7d4d6d0de615b37f97ec1c3cb118e1acb111cdc3",
+ "schema": 50,
+ "portable_bundle": 22,
+ "gates": [
+  {
+   "command": "cargo test --locked --workspace",
+   "exit_code": 0,
+   "detail": "38 test targets ok, 401 passed / 0 failed（含 core/doc_blocks/insight_lifecycle/source_identity 的 v50 断言与 T05 快照契约对齐）"
+  },
+  {
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "detail": "375 passed / 0 failed"
+  },
+  {
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "detail": "20 passed / 0 failed"
+  },
+  {
+   "command": "npm run test:baseline",
+   "exit_code": 0,
+   "detail": "11 passed / 0 failed"
+  },
+  {
+   "command": "npm run test:desktop",
+   "exit_code": 0,
+   "detail": "23 passed / 0 failed"
+  },
+  {
+   "command": "npm run test:ui",
+   "exit_code": 0,
+   "detail": "33 个 Electron 脚本链 0 fail（日志 75 行 PASS）；含新增 ui-sidebar-accessibility / ui-render-stability 与修复后的 ui-epub-chapters"
+  },
+  {
+   "command": "npm run test:release",
+   "exit_code": 0,
+   "detail": "18 passed / 0 failed（SBOM/通知/安装物 harness，无真实 installer 时 Not Run 规则保留）"
+  },
+  {
+   "command": "python scripts/check-handoff-consistency.py",
+   "exit_code": 0,
+   "detail": "CSV 67 行 × 37 字段、JSON 互引、DAG 无环、入口文档与状态口径一致"
+  }
+ ],
+ "cards": [
+  {
+   "task_id": "R2-T01",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t01.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T02",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t02.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T03",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t03.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T04",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t04.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T05",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t05.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T06",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t06.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T07",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t07.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T08",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t08.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T09",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t09.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T10",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t10.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T11",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t11.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T12",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t12.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T13",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t13.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T14",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t14.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T15",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t15.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T16",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T17",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T18",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t18.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T19",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T20",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t20.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T21",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t21.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T22",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t22.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T23",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t23.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T24",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t24.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T25",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t25.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  },
+  {
+   "task_id": "R2-T26",
+   "status": "verified",
+   "receipt": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t26.json",
+   "receipt_exists": true,
+   "source_hashes_recorded": true
+  }
+ ],
+ "acceptance_review": [
+  "逐卡复读 development_backlog 的 acceptance_criteria，并在各卡回执的 red_evidence/steps 中记录了 RED→修复→GREEN 与定向套件；最终全量门禁再次确认。",
+  "每张卡的 acceptance criteria 未删改、未弱化；反对题（probe 反例）以“修复后不再复现”记录，未把反例 exit 0 当修复。",
+  "共享文件串行修改；schema 迁移集中分配并停在 v50；不使用直接 SQLite 改用户数据的捷径。",
+  "T24 真实付费调用未授权：按契约如实 Not Run，运行器与回执 schema 就绪，阈值标为提案。"
+ ],
+ "not_run": [
+  "真实付费模型的七类质量运行与 10k/50k/100k Recall/P50/P95/RSS（未授权付费调用；命令与阈值已在 T24 回执）",
+  "基于真实安装包的发行验证（当前无 release/win-unpacked 与安装器；harness 在缺件时返回 Not Run）",
+  "macOS/Linux 验收",
+  "Google NotebookLM 与上游 Open Notebook 部署版对照"
+ ]
+}

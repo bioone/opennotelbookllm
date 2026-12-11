@@ -7,7 +7,7 @@
     {
       "task_id": "R2-T01",
       "title": "统一主批量网页导入的 URL 身份",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G03",
@@ -64,12 +64,13 @@
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题",
         "为了本机HTTP夹具能抓取而放宽生产SSRF限制"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t01.json"
     },
     {
       "task_id": "R2-T02",
       "title": "修复网页 JSON 交换身份和快照去重",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G03",
@@ -126,12 +127,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t02.json"
     },
     {
       "task_id": "R2-T03",
       "title": "原子保存网页正文与媒体信息",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G15",
@@ -191,12 +193,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t03.json"
     },
     {
       "task_id": "R2-T04",
       "title": "将 EPUB 原件纳入整库备份完整性核验",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G06",
@@ -249,12 +252,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t04.json"
     },
     {
       "task_id": "R2-T05",
       "title": "修复解绑 EPUB 历史引用的可移植往返",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G03",
@@ -312,12 +316,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t05.json"
     },
     {
       "task_id": "R2-T06",
       "title": "新生成回答统一执行结构化依据验证",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G30",
@@ -374,12 +379,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t06.json"
     },
     {
       "task_id": "R2-T07",
       "title": "让深入研究复用完整模型窗口预算",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G27",
@@ -435,12 +441,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t07.json"
     },
     {
       "task_id": "R2-T08",
       "title": "修复深研证据类型和发布前范围复核",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G20",
@@ -503,12 +510,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t08.json"
     },
     {
       "task_id": "R2-T09",
       "title": "Ask 原结果点击引用走服务器 resolver",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G29",
@@ -567,12 +575,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t09.json"
     },
     {
       "task_id": "R2-T10",
       "title": "单资料对话使用问句相关的长文检索",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G27"
@@ -626,12 +635,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t10.json"
     },
     {
       "task_id": "R2-T11",
       "title": "允许 Ask 最终汇总撤回为证据不足",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G31",
@@ -685,12 +695,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t11.json"
     },
     {
       "task_id": "R2-T12",
       "title": "将数值校验绑定至具体 claim 和引用",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G30",
@@ -746,12 +757,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t12.json"
     },
     {
       "task_id": "R2-T13",
       "title": "深入研究遍历未尝试缺口并记录停机原因",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G36"
@@ -804,12 +816,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t13.json"
     },
     {
       "task_id": "R2-T14",
       "title": "让研究报告可按笔记本找回和重开",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G32",
@@ -874,12 +887,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t14.json"
     },
     {
       "task_id": "R2-T15",
       "title": "把深研发现送入现有候选审阅和交换链",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G36",
@@ -943,12 +957,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t15.json"
     },
     {
       "task_id": "R2-T16",
       "title": "修复历史作品恢复的当前版本 CAS",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G41",
@@ -1007,12 +1022,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json"
     },
     {
       "task_id": "R2-T17",
       "title": "让作品导出固定所见修订",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G41",
@@ -1077,12 +1093,13 @@
       ],
       "created_by_dependency_files": [
         "tests/ui-artifact-history.mjs"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json"
     },
     {
       "task_id": "R2-T18",
       "title": "给幻灯片与叙述视频增加列表和重开入口",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G52",
@@ -1143,12 +1160,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t18.json"
     },
     {
       "task_id": "R2-T19",
       "title": "视频发出 TTS 前完成预检并清理临时文件",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G52",
@@ -1201,12 +1219,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json"
     },
     {
       "task_id": "R2-T20",
       "title": "分场重建使用稳定页身份和同一证据版本",
-      "status": "planned",
+      "status": "verified",
       "priority": "P1",
       "feature_ids": [
         "G52",
@@ -1267,12 +1286,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t20.json"
     },
     {
       "task_id": "R2-T21",
       "title": "结构化作品即时和预约显式选源",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G42",
@@ -1333,12 +1353,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t21.json"
     },
     {
       "task_id": "R2-T22",
       "title": "统一新旧交接入口和机器台账",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G01",
@@ -1397,12 +1418,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t22.json"
     },
     {
       "task_id": "R2-T23",
       "title": "把许可验证扩展到实际安装物清单",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G65"
@@ -1461,12 +1483,13 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t23.json"
     },
     {
       "task_id": "R2-T24",
       "title": "建立真实研究质量与性能基线",
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "feature_ids": [
         "G26",
@@ -1553,10 +1576,11 @@
         "通过直接SQLite改用户数据代替修复真实入口",
         "把mock契约测试解释为真实模型质量",
         "运行历史T03-A任务而忽略当前R2问题"
-      ]
+      ],
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t24.json"
     },
     {
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "prohibited_shortcuts": [
         "把失败改SKIP后报告全部通过",
@@ -1622,10 +1646,11 @@
       ],
       "effort_estimate": "0.5人日",
       "risk": "可访问名称须唯一，不能影响欢迎页入口和取消文件选择",
-      "rollback": "单一UI修订可独立回退，不修改工作区数据"
+      "rollback": "单一UI修订可独立回退，不修改工作区数据",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t25.json"
     },
     {
-      "status": "planned",
+      "status": "verified",
       "priority": "P2",
       "prohibited_shortcuts": [
         "把失败改SKIP后报告全部通过",
@@ -1712,7 +1737,8 @@
       ],
       "effort_estimate": "2–3人日，根因未明时重新估算",
       "risk": "同时修改harness与产品容易掩盖真实布局问题，须单因素对照",
-      "rollback": "测试与产品修复分开提交，保留原始日志和反向用例"
+      "rollback": "测试与产品修复分开提交，保留原始日志和反向用例",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t26.json"
     }
   ]
 }
