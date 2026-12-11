@@ -1,0 +1,65 @@
+{
+ "ticket": "R2-T02",
+ "feature": "网页 JSON 交换身份与快照去重：导入与主入口同一身份规则；同 URL 异正文成为独立可追溯快照，不覆盖目标当前正文",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "134d70f6bd5572be037c422a8ca81830b91f9d6c",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/store.rs": "73b8cc31f89beab1e2f6c53425745aaad65acd0c9274a31765e0cb8c26d64ee1",
+  "crates/notebook-core/src/transfer.rs": "b5d88089aff3ce6f908bc753287d86220df3f7e7fb40ddcdaf6ccb541980c071",
+  "tests/source-library.test.mjs": "266246c67fbb6f3ec4e366fe651b30e21bb0428942597f2d8b6831fc73811585"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "source-library",
+   "command": "node --test tests/source-library.test.mjs",
+   "exit_code": 0,
+   "assertion": "18 passed / 0 failed（含新增 R2-T02 契约测试）"
+  },
+  {
+   "step": "exchange-regression",
+   "command": "node --test tests/source-library.test.mjs tests/portable-copy.test.mjs tests/epub-chapters.test.mjs tests/chat-settings.test.mjs",
+   "exit_code": 0,
+   "assertion": "28 passed / 0 failed"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib store && cargo test -p open-notebook-core --test source_identity",
+   "exit_code": 0,
+   "assertion": "store 16/16、source_identity 6/6"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/source_runtime_repro.mjs",
+   "exit_code": 1,
+   "assertion": "R2S01-json 的缺陷不再复现：probe 在 'expected reviewed bug: portable import collapses web provenance' 断言处失败（actual 2, expected 1）。其余缺陷（R2S02/R2S04/R2S03）按设计仍在，属后续票。"
+  }
+ ],
+ "red_evidence": [
+  "新增契约测试在修复前失败：导入后 sources 只剩 [https://beta.example/paper]，alpha 被按正文折叠（assert.deepEqual 失败）。",
+  "修复后：两地址各自成源、两条消息引文各指自己的来源、同 URL 新正文成为独立快照且目标当前正文不变、重复导入不新增、缺 url 的旧 bundle 可导入、坏 bundle 不留下半个笔记本。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量",
+  "npm run test:integration / test:ui 全量"
+ ],
+ "notes": [
+  "无 schema 迁移、无 bundle 版本升级：身份由既有 url 字段 + 正文版本推导，bundle 保持 v21 兼容。",
+  "新增 PortableWeb 身份 portable-web-v1:<url_sha256>:<content_sha256>：首次到达领取 canonical web-url 身份，之后同地址异正文作为快照；同一快照重复导入仍去重。",
+  "content_version_hash/web_url_digest 统一了写入与比较两处规则。"
+ ]
+}
