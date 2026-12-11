@@ -4491,6 +4491,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T06 通过：四入口 plain 误引均为 legacy_unverified 而非 cited；评审三套件 31/31、integration 335/335、guards 20/20、5 个桌面套件 PASS；probe CR01 不再复现。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t06.json"
+    },
+    {
+      "ticket": "r2-t07",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T07 tests/research-reports.test.mjs && node --test tests/research-reports.test.mjs tests/ask-budget.test.mjs tests/context-acceptance.test.mjs && npm run test:integration && npm run test:guards",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T07 通过：4K/8K/16K×中英×0/1/2 轮接收端零超窗；相关 42/42、integration 356/356、guards 20/20；probe CR02 不再复现（1024≠4096）。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t07.json"
     }
   ],
   "checkpoint": {

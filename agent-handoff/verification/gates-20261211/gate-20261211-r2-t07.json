@@ -1,0 +1,64 @@
+{
+ "ticket": "R2-T07",
+ "feature": "深研复用完整模型窗口预算：输出 reserve 随窗口；每轮重新选择可容纳的完整证据；排除清单与已读列表分离；装不下显式失败",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "e164804d8270bf77b5b524352dd548d45cf81656",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/research_reports.rs": "d4f8931cd6fe956640abb5ea6d24a57211f3bce9339647d60405c1a94f828fa5",
+  "tests/research-reports.test.mjs": "e52c62ee8d11099a99a038ab550033f2f78c1d9dadd472574fc4937aac6d5685"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-matrix",
+   "command": "node --test --test-name-pattern R2-T07 tests/research-reports.test.mjs",
+   "exit_code": 0,
+   "assertion": "21 passed / 0 failed：4K/8K/16K × 中/英 × 0/1/2 轮全部接收端复算 0 次超窗；4K 输出 reserve=1024（非4096）；报告 context_budget/sent_refs/excluded_refs 正确；装不下的证据不发送、不出现在已读列表；4K 下全部装不下时显式 400 且无模型调用、无半条报告"
+  },
+  {
+   "step": "related",
+   "command": "node --test tests/research-reports.test.mjs tests/ask-budget.test.mjs tests/context-acceptance.test.mjs",
+   "exit_code": 0,
+   "assertion": "42 passed / 0 failed（既有 T11-E 报告契约与 Ask/上下文预算回归保持）"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "356 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/chat_research_runtime_probe.mjs",
+   "exit_code": 1,
+   "assertion": "CR02 不再复现：probe 报 '1024 !== 4096'（期望的 4096 固定输出缺陷消失）；CR01 已由 T06 消除；其余缺陷仍按设计复现"
+  }
+ ],
+ "red_evidence": [
+  "新契约矩阵在修复前 21 项全失败（4K 窗口下 max_tokens=4096、且无预算/排除字段）。",
+  "评审 probe 本会话早前重放时输出 'REPRODUCED CR02: deep report requests a 4096 output cap inside a configured 4096 window'；修复后同一断言语境返回 1024。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（integration 356 已跑）",
+  "真实付费模型下的报告质量（属 T24）"
+ ],
+ "notes": [
+  "无 schema 迁移；报告 JSON 新增 context_budget/sent_refs/excluded_refs 与每轮 sent_refs，旧报告字段缺省可读。",
+  "预算规则与 Ask ModelStage 相同：window=context_plan::window(provider.source_chat_context_tokens, kind)，output=window/4（上限8192），输入按 UTF-8 字节+每消息 framing 估算。",
+  "证据选择按 ref 顺序保留能装下的完整条目；不再截断正文，排除项记入 excluded_refs（搜索候选仍保留在 rounds[].found）。"
+ ]
+}
