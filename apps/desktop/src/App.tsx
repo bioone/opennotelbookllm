@@ -540,6 +540,21 @@ export default function App() {
     }
   }
 
+  // R2-T26: a per-message citation handler with a stable identity. Reading the
+  // live callback through the ref keeps the closure fresh while the identity
+  // survives notification-driven re-renders.
+  const onCitationRef = useRef(onCitation)
+  onCitationRef.current = onCitation
+  const citationHandlersRef = useRef(new Map<string, (citation: Citation) => void>())
+  const messageCitationHandler = (message: Message) => {
+    let handler = citationHandlersRef.current.get(message.id)
+    if (!handler) {
+      handler = citation => onCitationRef.current(citation, message)
+      citationHandlersRef.current.set(message.id, handler)
+    }
+    return handler
+  }
+
   const scope = modal && 'scope' in modal ? modal.scope : undefined
   const scopeChanged = Boolean(scope && (scope.notebookId !== activeId || scope.sessionId !== sessionId || library))
     || Boolean((modal?.type === 'data-table' || modal?.type === 'mind-map' || modal?.type === 'quiz') &&
@@ -841,7 +856,7 @@ export default function App() {
                         </div> : <div className="messages">{messages.map(message => <article key={message.id} data-message-id={message.id} className={`message ${message.role}`}>
                           <div className="message-avatar">{message.role === 'assistant' ? <Sparkles size={15} /> : '我'}</div>
                           <div className="message-body"><div className="message-author">{message.role === 'assistant' ? '研究助手' : '你'}</div>
-                            <Markdown citations={message.citations} onCitation={citation => onCitation(citation, message)}>{message.role === 'assistant'
+                            <Markdown citations={message.citations} onCitation={messageCitationHandler(message)}>{message.role === 'assistant'
                               ? committedAnswer(message.content, message.citations.length, message.answer_outcome) : message.content}</Markdown>
                             {message.role === 'assistant' && <AnswerOutcomeNotice outcome={message.answer_outcome} content={message.content}
                               references={message.citations.length} scope="本轮所选材料" />}

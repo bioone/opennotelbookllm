@@ -452,47 +452,54 @@ export function RichMarkdown<C extends Citation | SourceExcerptCitation = Citati
     return { processed: transformed, mathMap: mathEntries }
   }, [children, citations])
 
+  // R2-T26: the custom renderers must keep one identity per content, otherwise
+  // every parent re-render (a notification poll changes App state) hands
+  // ReactMarkdown new component types and remounts the citation buttons and
+  // code blocks instead of updating them. Kept in a memo keyed on the real
+  // inputs, including a stable onCitation from the caller.
+  const components = useMemo(() => ({
+    a: ({ href, children: linkChildren }: { href?: string; children?: ReactNode }) => {
+      if (href && mathMap.has(href)) {
+        const item = mathMap.get(href)!
+        return <span className="math-inline" dangerouslySetInnerHTML={{ __html: latexToMathMl(item.tex, false) }} />
+      }
+      const citation = citations.find(c => href === `#citation-${c.label}`)
+      if (citation) {
+        return (
+          <button
+            className="inline-citation"
+            onClick={() => onCitation?.(citation)}
+            aria-label={`查看引用 ${citation.label}：${citationTitle(citation)}`}
+          >
+            {linkChildren}
+          </button>
+        )
+      }
+      return <a href={href} target="_blank" rel="noopener noreferrer">{linkChildren}</a>
+    },
+    pre: ({ children: preChildren }: { children?: ReactNode }) => <>{preChildren}</>,
+    code: ({ className, children: codeChildren }: { className?: string; children?: ReactNode }) => {
+      const raw = String(codeChildren).replace(/\n$/, '')
+      const langMatch = /language-([A-Za-z0-9_-]+)/.exec(className || '')
+      if (langMatch?.[1] === 'math-block') {
+        const item = mathMap.get(raw.trim())
+        if (item) {
+          return <div className="math-block" dangerouslySetInnerHTML={{ __html: latexToMathMl(item.tex, true) }} />
+        }
+      }
+      if (langMatch || raw.includes('\n')) {
+        return <CodeBlock language={langMatch?.[1] || ''} code={raw} />
+      }
+      return <code className="inline-code">{codeChildren}</code>
+    },
+    img: ({ alt }: { alt?: string }) => <span className="image-placeholder">[图片：{alt || '未载入外部图片'}]</span>,
+  }), [mathMap, citations, onCitation, citationTitle])
+
   return (
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ href, children: linkChildren }) => {
-            if (href && mathMap.has(href)) {
-              const item = mathMap.get(href)!
-              return <span className="math-inline" dangerouslySetInnerHTML={{ __html: latexToMathMl(item.tex, false) }} />
-            }
-            const citation = citations.find(c => href === `#citation-${c.label}`)
-            if (citation) {
-              return (
-                <button
-                  className="inline-citation"
-                  onClick={() => onCitation?.(citation)}
-                  aria-label={`查看引用 ${citation.label}：${citationTitle(citation)}`}
-                >
-                  {linkChildren}
-                </button>
-              )
-            }
-            return <a href={href} target="_blank" rel="noopener noreferrer">{linkChildren}</a>
-          },
-          pre: ({ children: preChildren }) => <>{preChildren}</>,
-          code: ({ className, children: codeChildren }) => {
-            const raw = String(codeChildren).replace(/\n$/, '')
-            const langMatch = /language-([A-Za-z0-9_-]+)/.exec(className || '')
-            if (langMatch?.[1] === 'math-block') {
-              const item = mathMap.get(raw.trim())
-              if (item) {
-                return <div className="math-block" dangerouslySetInnerHTML={{ __html: latexToMathMl(item.tex, true) }} />
-              }
-            }
-            if (langMatch || raw.includes('\n')) {
-              return <CodeBlock language={langMatch?.[1] || ''} code={raw} />
-            }
-            return <code className="inline-code">{codeChildren}</code>
-          },
-          img: ({ alt }) => <span className="image-placeholder">[图片：{alt || '未载入外部图片'}]</span>,
-        }}
+        components={components}
       >
         {processed}
       </ReactMarkdown>
