@@ -4626,6 +4626,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T25 通过：1000/1190/1191/1280 四宽度侧栏导入按钮均有稳定名称“导入笔记本”；空库/有库两态 Tab+Enter 触发原 native picker 且取消不改变工作区；ui-smoke 与 guards 20/20 通过。ui-epub-chapters 为既有失败（改动前后一致），转 R2-T26 归因。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t25.json"
+    },
+    {
+      "ticket": "r2-t26",
+      "command": "node tests/ui-render-stability.mjs && node tests/ui-source-guide.mjs && node tests/ui-doc-blocks.mjs && node tests/ui-mind-maps.mjs && node tests/ui-smoke.mjs && node tests/ui-document-import.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-epub-chapters.mjs && npm run test:integration && npm run test:guards && npm run test:baseline",
+      "platform": "win32-x64 Electron 45.6.1, node v26.13.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T26 通过：等待改状态条件、smoke complete、引用按钮跨 3 轮询同一节点、PNG 中心命中+真实下载；含修复 T10 片段引用导入回归（EPUB 端到端 PASS）；六脚本+稳定性+相关 UI 全绿，integration 372/372、guards 20/20、baseline 11/11、lib 200/200、source-chat 6/6。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t26.json"
     }
   ],
   "checkpoint": {

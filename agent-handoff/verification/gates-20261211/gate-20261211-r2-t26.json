@@ -1,0 +1,104 @@
+{
+ "ticket": "R2-T26",
+ "feature": "UI 就绪断言与可操作性故障隔离：状态条件等待（SourceGuide 输入值/PDF 块加载与条目数）、smoke complete 标记与逐步 status、引用按钮跨三次通知轮询保持同一 DOM 节点（根因：内联 components/onCitation 每次重挂）、PNG 导出 1000/1190/1280 中心命中并真实下载、渲染稳定性诊断报告",
+ "platform": "win32-x64 Electron 45.6.1, node v26.13.1（可见窗口，非 headless）",
+ "recorded_at": "2026-12-11",
+ "head_base": "308bc9d42f7c9c729a1c135f8923eb9d14104b57",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/source_chat/backup.rs": "dd2535b9140e07756543237e51677b2df8a36160bd675ff51e34c9f4e208c84a",
+  "apps/desktop/src/App.tsx": "48b90dec63791af1390ba2d1e343b51996dd552a81888943035f20ef4fb48b1f",
+  "apps/desktop/src/RichMarkdown.tsx": "a1573b2e22d4bd53f49e50225d1c9bcece23d1f11f8a4db11d90a6aae95208d5",
+  "tests/ui-epub-chapters.mjs": "13b11ef21fa12172494739cd7d4ed705f48db5c69d3e65b4435de1f18ec969d9",
+  "tests/ui-source-guide.mjs": "812c4e0701d7efc42a595e82682b177047da4061f91a7b6ac23190aa20083f24",
+  "tests/ui-doc-blocks.mjs": "4bec1e96e9476644e9702cf389a0e638ae05f9b447b4af8a2e9a9c2caaab76dc",
+  "tests/ui-mind-maps.mjs": "a71dfbc8c7921dc615053dde294f28338864cad11a6332783d22b86d95c88b41",
+  "tests/ui-smoke.mjs": "d4b59260512e05c64396366fdf045de064124640a63d0454a9094f32d62cf9f5",
+  "tests/ui-render-stability.mjs": "b625ba76312a057184266f66b83dc983271a0d52b4d4874df0f1e82f7a058974",
+  "package.json": "a77ec3b40081e8e57e11e5fa08700cc1b03f6d94570dbdbce7af7d9e30a71eab"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "stability-red",
+   "command": "node tests/ui-render-stability.mjs（修复前）",
+   "exit_code": 1,
+   "assertion": "RED：citation_connected_after_polls=false（3 次真实 /api/jobs/notifications 轮询后原节点脱离）；中心命中在修复探针后为 true"
+  },
+  {
+   "step": "stability-green",
+   "command": "node tests/ui-render-stability.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：同一引用按钮经 3 次通知轮询后仍连接（hidden=false、rAF p95=6ms、1000/1190/1280 中心命中自身、真实点击打开读者）；报告 test-output/ui-render-stability.json"
+  },
+  {
+   "step": "wait-fixes",
+   "command": "node tests/ui-source-guide.mjs && node tests/ui-doc-blocks.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：SourceGuide 首问/换问等待 inputValue===question；PDF 块面板等待“正在读取块结构…”隐藏且 4 条到位后再断言"
+  },
+  {
+   "step": "six-scripts",
+   "command": "node tests/ui-smoke.mjs && node tests/ui-document-import.mjs && node tests/ui-doc-blocks.mjs && node tests/ui-mind-maps.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-source-guide.mjs",
+   "exit_code": 0,
+   "assertion": "六个脚本全部 PASS；smoke 输出 complete:true 且 41 steps 记录到 test-output/ui-validation.json"
+  },
+  {
+   "step": "export-hit",
+   "command": "node tests/ui-mind-maps.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：1000/1190/1280 下导出 PNG 按钮中心 elementFromPoint 命中自身，随后真实下载 PNG 通过内容校验"
+  },
+  {
+   "step": "epub-regression",
+   "command": "node tests/ui-epub-chapters.mjs",
+   "exit_code": 0,
+   "assertion": "PASS（修复前为导入 400“备份中的资料问答原文位置无效”，即 T10 片段引用导入回归；候选记录精确匹配修复后端到端通过）"
+  },
+  {
+   "step": "markdown-regressions",
+   "command": "node tests/ui-ask-citations.mjs && node tests/ui-claim-refusal.mjs && node tests/ui-deep-research.mjs",
+   "exit_code": 0,
+   "assertion": "PASS（引用/依据不足/报告等 Markdown 渲染未回退）"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "372 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed（新脚本已入 test:ui 链）"
+  },
+  {
+   "step": "baseline",
+   "command": "npm run test:baseline",
+   "exit_code": 0,
+   "assertion": "11 passed / 0 failed"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib && node --test tests/source-chat.test.mjs",
+   "exit_code": 0,
+   "assertion": "lib 200/200、source-chat 6/6"
+  }
+ ],
+ "red_evidence": [
+  "渲染稳定性探针修复前：3 次通知轮询后引用按钮节点脱离（connected=false），根因为 RichMarkdown 内联 components 每次渲染都是新组件类型 + App 每条消息内联 onCitation。",
+  "EPUB 脚本修复前：恢复区导入报 400“备份中的资料问答原文位置无效”（T10 后片段引用 anchor 与 quote 混淆），恢复失败后工作区为空。",
+  "smoke 修复前：ui-validation.json 无 complete 字段，外层超时杀进程与真实完成不可区分。"
+ ],
+ "not_run": [
+  "headless/Linux 与 macOS 视口（Windows x64 可见窗口实测）",
+  "系统缩放/高 DPI 下的命中（未在本次矩阵内）"
+ ],
+ "notes": [
+  "等待缺陷全部改为状态条件：matchMedia 断点、inputValue 相等、加载态隐藏+条目数、scrollIntoViewIfNeeded 后的 elementFromPoint 命中、smoke complete 标记；无 force click、无纯 sleep、无隐藏文本选择器。",
+  "未证实根因前未改布局：PNG 按钮遮挡探针先量 rect/elementFromPoint，确认命中自身后才保留真实下载断言；引用按钮重挂根因确认后只稳定组件类型与回调。",
+  "回归无回退：六个脚本、EPUB、Ask 引用、依据不足、深研、integration、guards、baseline、lib 与 source-chat 全绿。"
+ ]
+}
