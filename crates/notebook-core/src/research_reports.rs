@@ -9,7 +9,7 @@
 //! listed in the report but stay outside the library until a person reviews
 //! and imports them through the existing research inbox. The evidence quotes
 //! are the search results' own text, not a reader's visit.
-use crate::{ApiError, AppState, Result, egress, id, now, providers, retrieval, store};
+use crate::{ApiError, AppState, Result, context_plan, egress, id, now, providers, retrieval, store};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -36,7 +36,6 @@ const MAX_BLOCKS: usize = 12;
 const MAX_BLOCK_CHARS: usize = 5000;
 const MAX_GAPS: usize = 12;
 const MAX_GAP_CHARS: usize = 500;
-const OUTPUT_BUDGET: usize = 4096;
 
 const SYSTEM: &str = "你是研究报告助手。只用给定的材料写研究要点：每条要点必须引用材料编号（citations），\
 不得引用材料以外的内容；材料没有回答的方面写进 gaps。材料为空或无法回答时 blocks 返回空数组。\
@@ -267,6 +266,73 @@ fn parse_answer(raw: &str, refs: &HashSet<usize>) -> Result<(Vec<Value>, Vec<Val
     Ok((checked_blocks, checked_gaps))
 }
 
+/// The synthesis stage's budget, planned the same way the Ask stages plan
+/// theirs: the configured window decides the output reserve, and everything that
+/// is sent must fit in what is left. A fixed output request is what let a 4K
+/// window receive 4096 output tokens plus input.
+struct SynthesisStage {
+    window: usize,
+    output: usize,
+    /// The system prompt, the question and the message framing.
+    fixed: usize,
+}
+
+impl SynthesisStage {
+    fn new(provider: &providers::ProviderSnapshot, question: &str) -> Self {
+        let kind = provider["kind"].as_str().unwrap_or_default();
+        let window = context_plan::window(provider["source_chat_context_tokens"].as_u64(), kind);
+        let output = context_plan::output_reserve(window);
+        let fixed = SYSTEM.len()
+            + answer_prompt(question, &[]).to_string().len()
+            + 2 * context_plan::MESSAGE_FRAMING;
+        Self { window, output, fixed }
+    }
+
+    fn input_limit(&self) -> usize {
+        self.window.saturating_sub(self.output)
+    }
+
+    fn over_budget(&self, detail: &str) -> ApiError {
+        ApiError::validation(format!(
+            "研究报告中{detail}，超出 {} token 的上下文窗口（输入按 UTF-8 字节估算）。请缩短问题、减少资料范围，或调大该报告模型的上下文窗口。",
+            self.window
+        ))
+    }
+
+    fn budget(&self) -> Value {
+        json!({
+            "window": self.window,
+            "output": self.output,
+            "input_limit": self.input_limit(),
+        })
+    }
+}
+
+/// What one synthesis actually sends: complete evidence items, in ref order,
+/// that fit after the system prompt, the question and the output reserve.
+/// Material that does not fit is left out here and reported as excluded; a
+/// stage in which nothing fits stops explicitly instead of sending an
+/// over-window request or pretending the material was read.
+fn fit_evidence(stage: &SynthesisStage, question: &str, evidence: &[Value]) -> Result<Vec<Value>> {
+    let mut remaining = stage
+        .input_limit()
+        .checked_sub(stage.fixed)
+        .ok_or_else(|| stage.over_budget("问题与系统提示"))?;
+    let mut sent = Vec::new();
+    for item in evidence {
+        let entry = answer_prompt(question, std::slice::from_ref(item))["evidence"][0].clone();
+        let cost = entry.to_string().len() + usize::from(!sent.is_empty());
+        if cost <= remaining {
+            remaining -= cost;
+            sent.push(item.clone());
+        }
+    }
+    if sent.is_empty() && !evidence.is_empty() {
+        return Err(stage.over_budget("证据条目均无法容纳在剩余输入预算内"));
+    }
+    Ok(sent)
+}
+
 /// What the model is given: the question and every piece of evidence with the
 /// number its citations must use.
 fn answer_prompt(question: &str, evidence: &[Value]) -> Value {
@@ -291,13 +357,17 @@ fn answer_prompt(question: &str, evidence: &[Value]) -> Value {
 async fn synthesize(
     state: &AppState,
     provider: &providers::ProviderSnapshot,
+    stage: &SynthesisStage,
     question: &str,
     evidence: &[Value],
-) -> Result<(Vec<Value>, Vec<Value>)> {
-    let refs: HashSet<usize> = evidence.iter().filter_map(|item| item["ref"].as_u64().map(|n| n as usize)).collect();
-    let messages = vec![json!({ "role": "user", "content": answer_prompt(question, evidence).to_string() })];
-    let (answer, _) = providers::source_chat(state, provider, SYSTEM, &messages, OUTPUT_BUDGET).await?;
-    parse_answer(&answer, &refs)
+) -> Result<(Vec<Value>, Vec<Value>, Vec<usize>)> {
+    let sent = fit_evidence(stage, question, evidence)?;
+    let sent_refs: Vec<usize> = sent.iter().filter_map(|item| item["ref"].as_u64().map(|n| n as usize)).collect();
+    let refs: HashSet<usize> = sent_refs.iter().copied().collect();
+    let messages = vec![json!({ "role": "user", "content": answer_prompt(question, &sent).to_string() })];
+    let (answer, _) = providers::source_chat(state, provider, SYSTEM, &messages, stage.output).await?;
+    let (blocks, gaps) = parse_answer(&answer, &refs)?;
+    Ok((blocks, gaps, sent_refs))
 }
 
 fn load_report(db: &Connection, report_id: &str) -> Result<Value> {
@@ -381,7 +451,9 @@ async fn start_report(
     }
 
     let provider = providers::snapshot(&state, provider_id).await?;
-    let (mut blocks, mut gaps) = synthesize(&state, &provider, &question, &evidence).await?;
+    let stage = SynthesisStage::new(&provider, &question);
+    let (mut blocks, mut gaps, first_sent) = synthesize(&state, &provider, &stage, &question, &evidence).await?;
+    let mut sent_refs: std::collections::BTreeSet<usize> = first_sent.iter().copied().collect();
     let mut rounds = Vec::new();
     let mut searches_used = 0usize;
     let mut searched: HashSet<String> = HashSet::new();
@@ -438,16 +510,36 @@ async fn start_report(
         if read == 0 {
             break "no_new_evidence";
         }
-        let (next_blocks, next_gaps) = synthesize(&state, &provider, &question, &evidence).await?;
+        let (next_blocks, next_gaps, sent) = synthesize(&state, &provider, &stage, &question, &evidence).await?;
+        sent_refs.extend(sent.iter().copied());
+        if let Some(last) = rounds.last_mut() {
+            last["sent_refs"] = json!(sent);
+        }
         blocks = next_blocks;
         gaps = next_gaps;
     };
 
+    // The stored material is exactly what the model was shown: an item that
+    // never fit must not read as if it had been read.
+    let sent_refs: Vec<usize> = sent_refs.into_iter().collect();
+    let sent_set: HashSet<usize> = sent_refs.iter().copied().collect();
+    let excluded_refs: Vec<usize> = evidence
+        .iter()
+        .filter_map(|item| item["ref"].as_u64().map(|n| n as usize))
+        .filter(|reference| !sent_set.contains(reference))
+        .collect();
+    let evidence: Vec<Value> = evidence
+        .into_iter()
+        .filter(|item| item["ref"].as_u64().is_some_and(|n| sent_set.contains(&(n as usize))))
+        .collect();
     let report = json!({
         "blocks": blocks,
         "evidence": evidence,
         "rounds": rounds,
         "unresolved": gaps,
+        "context_budget": stage.budget(),
+        "sent_refs": sent_refs,
+        "excluded_refs": excluded_refs,
         "model": { "connection_id": provider["id"], "chat_model": provider["chat_model"] },
     });
     let report_id = id();

@@ -9,6 +9,7 @@ import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { mockProvider, startCore } from './fixtures.mjs'
+import { budgetProvider, outputReserve } from './budget-fixture.mjs'
 
 const SYSTEM_MARK = '你是研究报告助手'
 const QUESTION = '传感器在两种条件下的响应时间和工作电压是多少？'
@@ -171,4 +172,116 @@ test('T11-E: a recording that is not a recording is refused before any work', { 
   await assert.rejects(start({ budget: 0 }), /预算/)
   await assert.rejects(request('POST', '/api/notebooks/unknown/research-reports', { question: QUESTION, budget: 1 }), { status: 404 })
   assert.equal(chatCalls().length, 0, 'refused input never reaches the model')
+})
+
+// R2-T07. The synthesis stage plans its own budget the way every other model
+// stage does: the configured window decides the output reserve, and every piece
+// of evidence that is sent must fit in what is left. The fixture endpoint is
+// the receiver, so "never over the window" is measured on the request that
+// arrived rather than asserted by the test about itself. Material that does not
+// fit is reported as excluded and stays out of the read list; a window in which
+// nothing fits ends the run explicitly instead of sending an over-budget body.
+const MATRIX_WINDOWS = [4096, 8192, 16384]
+const MATRIX_ROUNDS = [0, 1, 2]
+
+async function budgetFixture(t, { window, language, rounds, library = [] }) {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const script = language === 'zh'
+    ? { question: '响应时间是多少？', lib: '干燥条件下中位响应时间 80 ms。', gap: '湿润条件下的响应时间', web: '35 °C 湿润条件下中位响应时间 0.12 s。' }
+    : { question: 'What is the response time?', lib: 'The median response time is 80 ms in dry conditions.', gap: 'the wet-condition response time', web: 'In wet conditions the median response time is 0.12 s.' }
+  const provider = await budgetProvider({ window, reply: body => {
+    const system = String(body.messages[0]?.content || '')
+    assert.ok(system.startsWith(SYSTEM_MARK), `only the report may call this fixture, got: ${system.slice(0, 40)}`)
+    const input = JSON.parse(body.messages.at(-1).content)
+    const web = input.evidence.filter(item => item.kind === 'web').length
+    if (web < rounds) {
+      return JSON.stringify({ blocks: [{ text: script.lib, citations: [input.evidence[0].ref] }], gaps: [{ kind: 'unsupported', text: `${script.gap} ${web + 1}` }] })
+    }
+    return JSON.stringify({ blocks: [{ text: script.lib, citations: [input.evidence[0].ref] }], gaps: [] })
+  } })
+  t.after(provider.close)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: '窗口预算' })
+  for (const entry of library.length ? library : [{ title: '干燥记录', content: script.lib }]) {
+    await request('POST', '/api/sources', { notebook_id: book.id, title: entry.title, kind: 'text', content: entry.content })
+  }
+  await request('POST', '/api/providers', {
+    name: '报告模型', kind: 'openai', base_url: provider.base_url, chat_model: 'report-fixture', is_default: true,
+    source_chat_context_tokens: window,
+  })
+  const recording = {
+    id: `r2t07-${window}-${rounds}`,
+    // A recording must carry one or two queries; with no gap the first is
+    // simply never played.
+    queries: Array.from({ length: Math.max(1, rounds) }, (_, index) => ({ q: `${script.gap} ${index + 1}`, hits: [hit(`https://example.org/round-${index + 1}`, `round ${index + 1}`, script.web)] })),
+  }
+  return { app, request, provider, book, script, recording, start: body => request('POST', `/api/notebooks/${book.id}/research-reports`, { question: script.question, provider_id: undefined, recording, ...body }) }
+}
+
+test('R2-T07: the report synthesis stays inside the configured window in every size, language and round count', { timeout: 180_000 }, async t => {
+  for (const window of MATRIX_WINDOWS) {
+    for (const language of ['zh', 'en']) {
+      for (const rounds of MATRIX_ROUNDS) {
+        await t.test(`${window} · ${language} · ${rounds} round(s)`, async () => {
+          const fx = await budgetFixture(t, { window, language, rounds })
+          const report = await fx.start({ budget: Math.max(1, rounds) })
+          assert.equal(fx.provider.rejections.length, 0, JSON.stringify(fx.provider.rejections))
+          const calls = fx.provider.chatCalls()
+          assert.equal(calls.length, rounds + 1)
+          for (const call of calls) {
+            assert.equal(call.body.max_tokens, outputReserve(window), 'the output reserve follows the configured window')
+            assert.ok(call.bytes + call.body.max_tokens <= window, `${call.bytes} + ${call.body.max_tokens} > ${window}`)
+          }
+          assert.equal(calls[0].body.max_tokens, Math.min(Math.floor(window / 4), 8192))
+          if (window === 4096) assert.notEqual(calls[0].body.max_tokens, 4096, 'a 4K window must not ask for 4096 output tokens')
+          assert.equal(report.rounds.length, rounds)
+          assert.deepEqual(report.context_budget, { window, output: outputReserve(window), input_limit: window - outputReserve(window) })
+          assert.deepEqual(report.sent_refs, report.evidence.map(item => item.ref))
+          assert.deepEqual(report.excluded_refs, [])
+          assert.ok(report.evidence.every(item => item.kind === 'library' || item.kind === 'web'))
+        })
+      }
+    }
+  }
+})
+
+test('R2-T07: evidence that does not fit is excluded from the read list and never sent', { timeout: 60_000 }, async t => {
+  const library = Array.from({ length: 8 }, (_, index) => ({
+    title: `record ${index + 1}`,
+    content: `ONLY_RECORD_${index + 1} ${'the dry-condition response time is 80 ms. '.repeat(28)}`,
+  }))
+  const fx = await budgetFixture(t, { window: 4096, language: 'en', rounds: 0, library })
+  const report = await fx.start({ budget: 1 })
+  assert.equal(fx.provider.rejections.length, 0)
+  assert.ok(report.evidence.length >= 1 && report.evidence.length < library.length, `expected a partial read list, got ${report.evidence.length}`)
+  assert.deepEqual(report.sent_refs, report.evidence.map(item => item.ref))
+  assert.equal(report.excluded_refs.length, library.length - report.evidence.length)
+  assert.deepEqual([...new Set([...report.sent_refs, ...report.excluded_refs])].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8])
+  const sent = new Set(report.evidence.map(item => item.ref))
+  for (const ref of report.excluded_refs) {
+    assert.ok(!sent.has(ref))
+    assert.ok(!report.evidence.some(item => item.ref === ref), 'an unsent record must not appear in the read list')
+  }
+  // Hits are relevance-ranked, so a ref is not the record's number: compare by
+  // the source titles the report kept against the bodies that were sent.
+  const marker = title => `ONLY_RECORD_${title.split(' ')[1]} `
+  const sentTitles = new Set(report.evidence.map(item => item.source_title))
+  const excludedTitles = library.map(entry => entry.title).filter(title => !sentTitles.has(title))
+  assert.equal(excludedTitles.length, report.excluded_refs.length)
+  const bodies = JSON.stringify(fx.provider.chatCalls().map(call => call.body))
+  for (const title of excludedTitles) {
+    assert.ok(!bodies.includes(marker(title)), `excluded ${title} must never be sent`)
+  }
+  for (const title of sentTitles) {
+    assert.ok(bodies.includes(marker(title)), `sent ${title} reached the model`)
+  }
+})
+
+test('R2-T07: a window in which nothing fits ends explicitly instead of fabricating a report', { timeout: 30_000 }, async t => {
+  const fx = await budgetFixture(t, { window: 4096, language: 'zh', rounds: 0, library: [{ title: '超大记录', content: '响应时间观测数据'.repeat(400) }] })
+  await assert.rejects(fx.start({ budget: 1 }), /窗口|预算/)
+  assert.equal(fx.provider.chatCalls().length, 0, 'nothing may be sent when nothing fits')
+  const reports = await fx.request('GET', `/api/notebooks/${fx.book.id}/research-reports`).catch(() => [])
+  assert.deepEqual(Array.isArray(reports) ? reports : reports.items ?? [], [], 'no half report may be stored')
 })
