@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
-import { binary, root, startCore } from './fixtures.mjs'
+import { binary, root, startCore, mockProvider } from './fixtures.mjs'
 import { wav } from './audio-fixtures.mjs'
 
 const cells = [
@@ -938,4 +938,92 @@ test('T15-E: a page whose numbers moved blocks the build until it is checked', {
     assert.equal(rebuilt.scenes[0].page.content_hash, adopted.pages[0].content_hash)
     assert.deepEqual(rebuilt.scenes[0].evidence.numbers, [{ label: '数值', value: '99', unit: 'mM', source_cell: '测量!B1' }])
   } finally { await app.cleanup() }
+})
+
+// R2-T19. Speaking a narration is a paid external call, so nothing may reach
+// the provider before the render's own inputs are known to be buildable, and a
+// build that fails or is overtaken by an edit must leave no staged file behind.
+test('R2-T19: the speech provider is not called before the deck is checked, and a failed build leaves no staged file', { timeout: 120_000 }, async () => {
+  let duringSpeech = null
+  let failOnAttempt = null
+  let attempts = 0
+  const provider = await mockProvider({
+    reply: () => '## 结论\n\n浓度是 42 mM。[1]\n',
+    speechAudio: async () => {
+      attempts += 1
+      if (failOnAttempt === attempts) throw new Error('fixture speech failed')
+      if (duringSpeech) {
+        const action = duringSpeech
+        duringSpeech = null
+        await action()
+      }
+      return wav(16_000)
+    },
+  })
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await request('POST', '/api/providers', { name: 'speech-fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'speech-fixture', is_default: true })
+    const speechAttempts = () => provider.calls.filter(call => call.path.endsWith('/audio/speech')).length
+    const staging = path.join(app.dataDir, 'assets', 'videos', 'narration-staging')
+    const staged = () => readdir(staging).catch(() => [])
+    const lines = [
+      { narration: '第一场说明浓度是 42。', subtitle: '浓度 42 mM' },
+      { narration: '第二场只保留备注。', subtitle: '备注页不随单位改变' },
+    ]
+
+    // A deck that does not exist costs nothing.
+    await assert.rejects(request('POST', `/api/slides/${randomUUID()}/video`, { scenes: lines, speak: true }), /幻灯片/)
+    assert.equal(speechAttempts(), 0, 'a missing deck must not reach the speech provider')
+
+    const deck = await reviewedDeck(request, app.dataDir)
+
+    // A request that does not cover the deck costs nothing.
+    await assert.rejects(request('POST', `/api/slides/${deck.id}/video`, { scenes: [lines[0]], speak: true }), /每一页/)
+    assert.equal(speechAttempts(), 0, 'a scene-count mismatch must not reach the speech provider')
+
+    // A page waiting for a source re-check costs nothing.
+    const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+    try { db.prepare("UPDATE source_cells SET raw_value='99 mM' WHERE source_id=(SELECT source_id FROM slide_decks WHERE id=?) AND coordinate='B1'").run(deck.id) } finally { db.close() }
+    const flagged = await request('GET', `/api/slides/${deck.id}`)
+    assert.equal(flagged.pages[0].review_state, 'needs_review')
+    await assert.rejects(request('POST', `/api/slides/${deck.id}/video`, { scenes: lines, speak: true }), /第 1 页/)
+    assert.equal(speechAttempts(), 0, 'an unreviewed page must not reach the speech provider')
+
+    // A line the core would refuse costs nothing.
+    const adopted = await request('PATCH', `/api/slides/${deck.id}/pages/${flagged.pages[0].id}`, { adopt_source_value: true })
+    assert.equal(adopted.pages[0].review_state, 'ready')
+    await assert.rejects(
+      request('POST', `/api/slides/${deck.id}/video`, { scenes: [lines[0], { narration: '第二场。', subtitle: '带 --> 的非法字幕' }], speak: true }),
+      /时间码|字幕/,
+    )
+    assert.equal(speechAttempts(), 0, 'an invalid line must not reach the speech provider')
+
+    // The second utterance fails: the first staged file must not survive it.
+    const beforeFailure = new Set(await staged())
+    failOnAttempt = attempts + 2
+    await assert.rejects(request('POST', `/api/slides/${deck.id}/video`, { scenes: lines, speak: true }))
+    assert.equal(speechAttempts(), 2, 'both utterances were attempted')
+    const failedLeftover = (await staged()).filter(key => !beforeFailure.has(key))
+    assert.deepEqual(failedLeftover, [], 'a failed build must not leave its staged narration behind')
+
+    // A page that moves while the provider is speaking refuses the publish and
+    // cleans the staging; the render that already exists keeps its bytes.
+    const existing = await request('POST', `/api/slides/${deck.id}/video`, {
+      scenes: [
+        { ...lines[0], narration_audio: await stageNarration(app.dataDir, wav(27_200)) },
+        { ...lines[1], narration_audio: await stageNarration(app.dataDir, wav(38_400)) },
+      ],
+    })
+    const page = (await request('GET', `/api/slides/${deck.id}`)).pages[1]
+    const beforeOvertaken = new Set(await staged())
+    duringSpeech = () => request('PATCH', `/api/slides/${deck.id}/pages/${page.id}`, { title: 'DURING_SPEECH_EDIT' })
+    await assert.rejects(request('POST', `/api/slides/${deck.id}/video`, { scenes: lines, speak: true }), /变化/)
+    const overtakenLeftover = (await staged()).filter(key => !beforeOvertaken.has(key))
+    assert.deepEqual(overtakenLeftover, [], 'a build overtaken by an edit must clean its staged narration')
+    assert.equal((await request('GET', `/api/videos/${existing.id}`)).final_sha256, existing.final_sha256, 'the render that already existed must keep its bytes')
+  } finally {
+    await app.cleanup()
+    await provider.close()
+  }
 })

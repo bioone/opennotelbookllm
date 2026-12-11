@@ -1734,10 +1734,14 @@ fn timeline_source(measured: i64, estimated: i64) -> &'static str {
     }
 }
 
-fn drafts_from_deck(db: &rusqlite::Connection, deck_id: &str, inputs: &[SceneInput], synthesized: &[Option<String>]) -> Result<Vec<SceneDraft>> {
+/// The pages a narrated build will speak against, validated before any paid
+/// call: the deck exists, the request covers every reviewed page, and no page is
+/// waiting for a re-check. Shared by the pre-flight check and the publish
+/// transaction so both use the same rules.
+fn checked_pages(db: &rusqlite::Connection, deck_id: &str, scenes: usize) -> Result<Vec<Value>> {
     let deck = crate::slides::load_deck(db, deck_id)?;
     let pages = deck["pages"].as_array().cloned().unwrap_or_default();
-    if pages.len() < 2 || inputs.len() != pages.len() {
+    if pages.len() < 2 || scenes != pages.len() {
         return Err(ApiError::validation("需要为每一页已审核幻灯片提供一段旁白和字幕"));
     }
     let pending = pending_pages(&pages);
@@ -1747,6 +1751,27 @@ fn drafts_from_deck(db: &rusqlite::Connection, deck_id: &str, inputs: &[SceneInp
             pending.iter().map(i64::to_string).collect::<Vec<_>>().join("、")
         )));
     }
+    Ok(pages)
+}
+
+/// The identity a publish must still agree with: stable page id, content hash
+/// and review state. An edit that lands while the provider is speaking keeps the
+/// page id but moves the hash, so the old words can never be recorded against
+/// the new page.
+fn page_snapshot(pages: &[Value]) -> Vec<(String, String, String)> {
+    pages
+        .iter()
+        .map(|page| {
+            (
+                page["id"].as_str().unwrap_or_default().to_owned(),
+                page["content_hash"].as_str().unwrap_or_default().to_owned(),
+                page["review_state"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn drafts_from_pages(pages: Vec<Value>, inputs: &[SceneInput], synthesized: &[Option<String>]) -> Result<Vec<SceneDraft>> {
     inputs.iter().zip(pages).enumerate().map(|(index, (input, page))| {
         check_line(&input.narration, &input.subtitle)?;
         Ok(SceneDraft {
@@ -1882,17 +1907,55 @@ fn duration_check(encoded: &EncoderState, planned_ms: u32) -> Value {
     }
 }
 
+/// Removes this call's synthesized narration from the staging directory on every
+/// exit path — success, error and cancellation — so a failed or overtaken build
+/// cannot leave paid audio lying around. Caller-supplied keys are not listed
+/// here: those files are the caller's, not this call's.
+struct StagedNarration {
+    directory: PathBuf,
+    keys: Vec<String>,
+}
+
+impl Drop for StagedNarration {
+    fn drop(&mut self) {
+        for key in &self.keys {
+            let _ = std::fs::remove_file(self.directory.join(key));
+        }
+    }
+}
+
 async fn create_video(State(state): State<AppState>, Path(deck_id): Path<String>, Json(body): Json<CreateBody>) -> Result<Json<Value>> {
-    // Narration that was asked to be spoken is synthesized before the write
-    // lock, like every other encoder input.
+    // The deck is checked before the first paid call: a request that cannot be
+    // built must not spend money to find out. The page snapshot it returns is
+    // compared again inside the publish transaction, so an edit that lands while
+    // the provider is speaking refuses the publish instead of recording the old
+    // words against the new page.
+    let mut baseline: Vec<(String, String, String)> = Vec::new();
+    if body.speak {
+        let check_state = state.clone();
+        let check_deck = deck_id.clone();
+        let check_scenes = body.scenes.iter().map(|scene| (scene.narration.clone(), scene.subtitle.clone())).collect::<Vec<_>>();
+        baseline = check_state
+            .db_read(move |db| {
+                let pages = checked_pages(db, &check_deck, check_scenes.len())?;
+                for (narration, subtitle) in &check_scenes {
+                    check_line(narration, subtitle)?;
+                }
+                Ok(page_snapshot(&pages))
+            })
+            .await?;
+    }
     let mut synthesized: Vec<Option<String>> = vec![None; body.scenes.len()];
+    // Holds this call's staged keys and removes them when it leaves scope, on
+    // success and on every error path alike.
+    let mut cleanup: Option<StagedNarration> = None;
     if body.speak {
         let provider = providers::snapshot(&state, None).await?;
         providers::check_speech_provider(&provider)?;
         let directory = narration_staging_dir(&state);
         std::fs::create_dir_all(&directory).map_err(|_| ApiError::internal("无法创建旁白暂存目录"))?;
+        let mut guard = StagedNarration { directory, keys: Vec::new() };
         for (index, scene) in body.scenes.iter().enumerate() {
-            check_line(&scene.narration, &scene.subtitle)?;
             if requested_narration(scene).is_some() {
                 continue;
             }
@@ -1905,9 +1968,11 @@ async fn create_video(State(state): State<AppState>, Path(deck_id): Path<String>
                 return Err(ApiError::provider("语音合成返回了无法识别的音频格式"));
             };
             let key = format!("{}.{ext}", id());
-            std::fs::write(directory.join(&key), &bytes).map_err(|_| ApiError::internal("无法保存合成旁白"))?;
-            synthesized[index] = Some(key);
+            std::fs::write(guard.directory.join(&key), &bytes).map_err(|_| ApiError::internal("无法保存合成旁白"))?;
+            synthesized[index] = Some(key.clone());
+            guard.keys.push(key);
         }
+        cleanup = Some(guard);
     }
     let keys = synthesized.clone();
     let files = state.clone();
@@ -1915,20 +1980,20 @@ async fn create_video(State(state): State<AppState>, Path(deck_id): Path<String>
         let tx = db.transaction()?;
         let notebook_id: String = tx.query_row("SELECT notebook_id FROM slide_decks WHERE id=?1", [&deck_id], |row| row.get(0))
             .optional()?.ok_or_else(|| ApiError::missing("幻灯片"))?;
-        let scenes = drafts_from_deck(&tx, &deck_id, &body.scenes, &keys)?;
+        let pages = checked_pages(&tx, &deck_id, body.scenes.len())?;
+        if body.speak && page_snapshot(&pages) != baseline {
+            return Err(crate::jobs::conflict("幻灯片在旁白合成期间发生了变化，请重新核对后再生成讲解视频"));
+        }
+        let scenes = drafts_from_pages(pages, &body.scenes, &keys)?;
         let render_id = id();
         let detail = publish(&files, &tx, &render_id, &deck_id, &notebook_id, scenes, &[])?;
         tx.commit()?;
         Ok(detail)
     }).await?;
-    if body.speak {
-        // The staged copies have been taken into each scene; the staging file
-        // itself is no longer needed.
-        let directory = narration_staging_dir(&state);
-        for key in synthesized.iter().flatten() {
-            let _ = std::fs::remove_file(directory.join(key));
-        }
-    }
+    // The staged copies have been taken into each scene; the guard removes what
+    // is left of this call's staging here, after a successful publish and on
+    // every earlier return above.
+    drop(cleanup.take());
     Ok(Json(detail))
 }
 
