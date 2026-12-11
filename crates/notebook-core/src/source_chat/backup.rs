@@ -6,7 +6,7 @@ use super::{
 use crate::{
     ApiError, Result, citation_resolve::excerpt_matches, epub_chapters::Chapter,
     grounded_reply::{Outcome, PARTIAL_NOTE, REFUSAL},
-    id, optional_text, required, retrieval,
+    id, optional_text, required, retrieval, store,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
@@ -312,12 +312,21 @@ fn restore_turn(db: &Connection, source: &RestoredSource<'_>, value: &Value) -> 
                 if label == 1 && (source.version >= 6 || source.original.starts_with(&text)) =>
             {
                 result["kind"] = json!("source_excerpt");
+                // The passage the excerpt was read from is part of the citation
+                // identity: rebind it in the restored source, so a restored turn
+                // matches the one it was exported from and keeps its locator.
+                let passage = restored_passage(db, source.new, &text)?;
+                if let Some(passage) = &passage {
+                    result["chunk_id"] = json!(passage.id);
+                    result["start_char"] = json!(passage.start_char + passage.excerpt_offset as i64);
+                }
                 if let Some(anchor) = anchor {
                     result["source_content_hash"] = restore_source_anchor(
                         source,
                         cite,
                         anchor,
                         &text,
+                        passage.as_ref(),
                         chapter.as_ref().map(|(chapter, _)| chapter),
                     )?;
                 }
@@ -417,11 +426,38 @@ fn restore_turn(db: &Connection, source: &RestoredSource<'_>, value: &Value) -> 
 
 /// `chapter` is set when the excerpt was read from one chapter. Its record is
 /// that chapter's text, which begins at the chapter's position in the source.
+/// One passage of the restored source that contains the cited excerpt.
+struct RestoredPassage {
+    id: String,
+    start_char: i64,
+    /// The excerpt's char offset inside its passage.
+    excerpt_offset: usize,
+}
+
+/// Finds the restored passage whose text contains the cited excerpt. A citation
+/// that is not contained in any passage (an older whole-document snapshot)
+/// keeps no passage identity and is compared against the document head, as
+/// before.
+fn restored_passage(db: &Connection, source_id: &str, excerpt: &str) -> Result<Option<RestoredPassage>> {
+    for chunk in store::source_chunks(db, source_id)? {
+        if let Some(offset) = chunk.content.find(excerpt) {
+            let excerpt_offset = chunk.content[..offset].chars().count();
+            return Ok(Some(RestoredPassage {
+                id: chunk.id,
+                start_char: chunk.start_char,
+                excerpt_offset,
+            }));
+        }
+    }
+    Ok(None)
+}
+
 fn restore_source_anchor(
     source: &RestoredSource<'_>,
     citation: &Value,
     anchor: &Value,
     text: &str,
+    passage: Option<&RestoredPassage>,
     chapter: Option<&Chapter>,
 ) -> Result<Value> {
     let invalid = || ApiError::validation("备份中的资料问答原文位置无效");
@@ -435,25 +471,31 @@ fn restore_source_anchor(
     if anchor.as_object().is_none_or(|fields| fields.len() != 3) {
         return Err(invalid());
     }
+    // The stored anchor is relative to the snapshot. A passage citation's
+    // snapshot is the passage excerpt itself, already found in the restored
+    // source; an older whole-document snapshot is compared against the head of
+    // the document (or the chapter) it was taken from.
     let position = json!({"start_char": anchor["start_char"], "record_hash": anchor["record_hash"]});
     crate::transfer::validate_excerpt_anchor(&position, text.chars().count(), record_chars)?;
     if source.current_hash.as_deref() == Some(source_hash) {
-        let record: Option<&str> = match chapter {
-            None => {
-                let end = source.original.char_indices().nth(record_chars)
-                    .map_or(source.original.len(), |(offset, _)| offset);
-                Some(&source.original[..end])
-            }
-            Some(chapter) => {
+        let owned: String;
+        let record: &str = match (passage, chapter) {
+            (Some(_), _) => text,
+            (None, Some(chapter)) => {
                 // The record is the start of the chapter's own text.
                 let body = crate::epub_chapters::chapter_text(source.original, chapter).ok_or_else(invalid)?;
                 let end = body.char_indices().nth(record_chars).map_or(body.len(), |(offset, _)| offset);
-                Some(&body[..end])
+                owned = body[..end].to_owned();
+                owned.as_str()
+            }
+            (None, None) => {
+                let end = source.original.char_indices().nth(record_chars)
+                    .map_or(source.original.len(), |(offset, _)| offset);
+                owned = source.original[..end].to_owned();
+                owned.as_str()
             }
         };
-        if !record.is_some_and(|record| {
-            record.chars().count() == record_chars && excerpt_matches(citation, record)
-        }) {
+        if record.chars().count() != record_chars || !excerpt_matches(citation, record) {
             return Err(invalid());
         }
     }

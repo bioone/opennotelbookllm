@@ -6,7 +6,7 @@ use crate::{
     ApiError, AppState, Result,
     epub_chapters::{self, Chapter, MAX_CHAPTERS},
     grounded_reply::{self, Outcome, VerifiedQuote},
-    live_chat, now, providers, required, retrieval,
+    live_chat, now, providers, required, retrieval, store,
 };
 use axum::{
     Json,
@@ -15,6 +15,7 @@ use axum::{
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 const QUESTION_HEADER: &str = "\n问题：";
 const EVIDENCE_HEADER: &str = "本次唯一资料的证据：\n";
@@ -205,11 +206,44 @@ fn chapter_evidence(
     })
 }
 
+/// How many source passages one single-source prompt may carry, before the
+/// insight labels that follow them.
+const MAX_SOURCE_PASSAGES: usize = 12;
+/// The smallest excerpt worth sending when several passages share the budget.
+const MIN_EXCERPT_BYTES: usize = 200;
+
+/// The passage text to send when the whole chunk does not fit: a window around
+/// the first place the question's own words appear, plus the excerpt's char
+/// offset inside the chunk. The excerpt is always a verbatim substring of the
+/// chunk, so a citation can be checked byte for byte.
+fn clip_around(text: &str, question: &str, limit: usize) -> (String, usize) {
+    if limit == 0 {
+        return (String::new(), 0);
+    }
+    if text.len() <= limit {
+        return (text.to_owned(), 0);
+    }
+    let tokens = retrieval::tokens(question);
+    let lower = text.to_lowercase();
+    let hit = tokens.iter().filter_map(|token| lower.find(token.as_str())).min();
+    let (start_byte, start_char) = match hit {
+        Some(byte) => {
+            let count = lower[..byte.min(lower.len())].chars().count();
+            let start = text.char_indices().nth(count).map_or(0, |(index, _)| index);
+            (start, count)
+        }
+        None => (0, 0),
+    };
+    let end = text.floor_char_boundary((start_byte + limit).min(text.len())).max(start_byte);
+    (text[start_byte..end].to_owned(), start_char)
+}
+
 fn evidence(
     db: &Connection,
     source: &str,
     budget: usize,
     chapter: Option<&ChapterScope>,
+    question: &str,
 ) -> Result<Evidence> {
     if let Some(scope) = chapter {
         return chapter_evidence(db, source, budget, scope);
@@ -219,28 +253,111 @@ fn evidence(
         params![source, INPUT_CEILING as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
     ).optional()?.ok_or_else(|| ApiError::missing("可用资料"))?;
     let has_raw = !raw.trim().is_empty();
-    let raw_labels = usize::from(has_raw);
     let raw_header = has_raw
         .then(|| evidence_header(1, "SOURCE", &title))
         .unwrap_or_default();
-    let raw_overhead = raw_header.len() + raw_labels * END_EVIDENCE.len();
-    let raw_over = has_raw && (raw_capped || raw_overhead + raw.len() > budget);
-    // If the original alone exceeds the budget, give whole insights up to a quarter;
-    // space they do not consume goes back to the original. No other source is queried.
+    let raw_over = has_raw && (raw_capped || raw_header.len() + END_EVIDENCE.len() + raw.len() > budget);
+    // If the original alone exceeds the budget, give whole insights up to a
+    // quarter; space they do not consume goes back to the original. No other
+    // source is queried.
     let insight_budget = if !has_raw {
         budget
     } else if raw_over {
         budget / 4
     } else {
-        budget - raw_overhead - raw.len()
+        budget - raw_header.len() - END_EVIDENCE.len() - raw.len()
     };
+    // A document too long for the window is read where the question points, not
+    // from the first bytes on: the stored passages are ranked against the
+    // question and whole passages are taken while they fit, each with one
+    // neighbour for context when there is room. The selection must be
+    // deterministic: the publish transaction rebuilds the same evidence and
+    // compares its scope.
+    let mut passages: Vec<(String, Option<i64>, String, i64)> = Vec::new();
+    if raw_over && !question.trim().is_empty() {
+        let chunks = store::source_chunks(db, source)?;
+        // The document's title is part of every stored passage, so ranking the
+        // full chunks would let a title word match all of them equally. Only a
+        // passage whose own text carries a question word is a candidate; with
+        // none, the head fallback below reports the truncation instead of
+        // picking an arbitrary middle passage.
+        let tokens = retrieval::tokens(question);
+        let content_hits: Vec<retrieval::Chunk> = chunks
+            .iter()
+            .filter(|chunk| {
+                let lower = chunk.content.to_lowercase();
+                tokens.iter().any(|token| lower.contains(token.as_str()))
+            })
+            .cloned()
+            .collect();
+        let ranked = if content_hits.is_empty() {
+            Vec::new()
+        } else {
+            retrieval::bm25(&content_hits, question, content_hits.len())
+        };
+        let index_of = |hit: &retrieval::Chunk| chunks.iter().position(|chunk| chunk.id == hit.id);
+        // The best match comes first, and the last match in the document is
+        // reserved next: a phrase repeated through the body must not crowd the
+        // document's own end out of the window. The rest follow by rank.
+        let mut order: Vec<usize> = Vec::new();
+        if let Some(first) = ranked.first().and_then(index_of) {
+            order.push(first);
+        }
+        if let Some(last) = ranked.iter().rev().find_map(index_of)
+            && !order.contains(&last)
+        {
+            order.push(last);
+        }
+        for hit in &ranked {
+            if let Some(index) = index_of(hit)
+                && !order.contains(&index)
+            {
+                order.push(index);
+            }
+        }
+        let mut left = budget.saturating_sub(insight_budget);
+        // Every excerpt is worth at least a couple of sentences, so a large
+        // candidate list must not shave the budget into fragments.
+        let slots = (left / MIN_EXCERPT_BYTES).clamp(2, MAX_SOURCE_PASSAGES);
+        order.truncate(slots);
+        let mut taken: HashSet<usize> = HashSet::new();
+        for (position, index) in order.iter().enumerate() {
+            if !taken.insert(*index) {
+                continue;
+            }
+            let chunk = &chunks[*index];
+            let label = passages.len() + 1;
+            let header = evidence_header(label, "SOURCE", &title);
+            let Some(available) = left.checked_sub(header.len() + END_EVIDENCE.len()) else {
+                break;
+            };
+            let remaining = order.len() - position;
+            let share = (available / remaining.max(1)).max(1);
+            let (excerpt, relative) = if chunk.content.len() <= share {
+                (chunk.content.clone(), 0usize)
+            } else {
+                clip_around(&chunk.content, question, share)
+            };
+            if excerpt.trim().is_empty() || !chunk.content.contains(&excerpt) {
+                continue;
+            }
+            left -= header.len() + excerpt.len() + END_EVIDENCE.len();
+            passages.push((
+                excerpt,
+                chunk.page,
+                chunk.id.clone(),
+                chunk.start_char + relative as i64,
+            ));
+        }
+    }
+    let raw_labels = if passages.is_empty() { usize::from(has_raw) } else { passages.len() };
     let mut insight_text = String::new();
-    let mut snapshots = vec![];
+    let mut insight_snapshots = vec![];
     let mut omitted = false;
     let mut stmt = db.prepare("SELECT id,title,content FROM source_insights WHERE source_id=?1 ORDER BY created_at DESC,id DESC")?;
     let mut rows = stmt.query([source])?;
     while let Some(row) = rows.next()? {
-        if snapshots.len() + raw_labels >= MAX_CITATIONS {
+        if raw_labels + insight_snapshots.len() >= MAX_CITATIONS {
             omitted = true;
             break;
         }
@@ -249,7 +366,7 @@ fn evidence(
         if text.trim().is_empty() {
             continue;
         }
-        let label = snapshots.len() + raw_labels + 1;
+        let label = raw_labels + insight_snapshots.len() + 1;
         let header = evidence_header(label, "INSIGHT", &insight_title);
         if insight_text.len() + header.len() + text.len() + END_EVIDENCE.len() > insight_budget {
             omitted = true;
@@ -258,30 +375,49 @@ fn evidence(
         insight_text.push_str(&header);
         insight_text.push_str(&text);
         insight_text.push_str(END_EVIDENCE);
-        snapshots.push(json!({"label":label,"kind":"insight","source_id":source,"source_title":title,
+        insight_snapshots.push(json!({"label":label,"kind":"insight","source_id":source,"source_title":title,
             "insight_id":insight_id,"insight_title":insight_title,"page":null,"content":text,"content_hash":retrieval::hash(&text)}));
     }
-    let mut rendered = raw_header;
-    let mut truncated = raw_capped || omitted;
-    if has_raw {
-        let text = prefix(
-            &raw,
-            budget.saturating_sub(raw_overhead + insight_text.len()),
-        );
-        if text.trim().is_empty() {
+    let mut rendered = String::new();
+    let mut snapshots = Vec::new();
+    let mut truncated;
+    if !passages.is_empty() {
+        // Every sent passage is its own snapshot, so a citation names the
+        // passage it was written for instead of the head of the document.
+        for (index, (excerpt, page, chunk_id, start_char)) in passages.iter().enumerate() {
+            let label = index + 1;
+            rendered.push_str(&evidence_header(label, "SOURCE", &title));
+            rendered.push_str(excerpt);
+            rendered.push_str(END_EVIDENCE);
+            snapshots.push(json!({"label":label,"kind":"source_excerpt","source_id":source,"source_title":title,
+                "chunk_id":chunk_id,"page":page,"start_char":start_char,
+                "content":excerpt,"content_hash":retrieval::hash(excerpt)}));
+        }
+        // A ranked selection of an oversized document never covers it whole.
+        truncated = true;
+    } else {
+        rendered.push_str(&raw_header);
+        truncated = raw_capped || omitted;
+        if has_raw {
+            let text = prefix(
+                &raw,
+                budget.saturating_sub(raw_header.len() + END_EVIDENCE.len() + insight_text.len()),
+            );
+            if text.trim().is_empty() {
+                return Err(no_window());
+            }
+            truncated |= text.len() < raw.len();
+            rendered.push_str(text);
+            rendered.push_str(END_EVIDENCE);
+            snapshots.push(
+                json!({"label":1,"kind":"source_excerpt","source_id":source,"source_title":title,
+                "page":null,"content":text,"content_hash":retrieval::hash(text)}),
+            );
+        } else if truncated && insight_snapshots.is_empty() {
             return Err(no_window());
         }
-        truncated |= text.len() < raw.len();
-        rendered.push_str(text);
-        rendered.push_str(END_EVIDENCE);
-        snapshots.insert(
-            0,
-            json!({"label":1,"kind":"source_excerpt","source_id":source,"source_title":title,
-            "page":null,"content":text,"content_hash":retrieval::hash(text)}),
-        );
-    } else if truncated && snapshots.is_empty() {
-        return Err(no_window());
     }
+    snapshots.extend(insight_snapshots);
     rendered.push_str(&insight_text);
     let scope = retrieval::hash(&(revision + &serde_json::to_string(&(&snapshots, truncated))?));
     Ok(Evidence {
@@ -431,6 +567,9 @@ async fn run(
     let (checked, expected) = (target.clone(), identity.clone());
     // Each database step owns its copy of the scope; neither borrows the request.
     let live_chapter = chapter.clone();
+    // A copy: the first database step runs in its own task, and the original
+    // question still belongs to the turn below.
+    let question_for_evidence = question.clone();
     let receipt = turn_id.clone();
     let (current, mut messages) = state
         .db(move |db| {
@@ -446,7 +585,7 @@ async fn run(
             if session(db, &checked.source, &checked.sid)?.turn_count >= MAX_TURNS {
                 return Err(ApiError::validation("此会话已达回合上限，请新建资料对话"));
             }
-            let current = evidence(db, &checked.source, budget.evidence, chapter.clone().as_ref())?;
+            let current = evidence(db, &checked.source, budget.evidence, chapter.clone().as_ref(), &question_for_evidence)?;
             let messages = conversation(db, &checked.sid, &current.scope, budget.history)?;
             Ok((current, messages))
         })
@@ -504,7 +643,7 @@ async fn run(
             let _guard = guard;
             let tx = db.transaction()?;
             target.verify(&tx, &identity)?;
-            let live = evidence(&tx, &target.source, budget.evidence, live_chapter.as_ref())?;
+            let live = evidence(&tx, &target.source, budget.evidence, live_chapter.as_ref(), &question)?;
             if live.scope != current.scope
                 || live.source_content_hash != current.source_content_hash
                 || live.version_id != current.version_id

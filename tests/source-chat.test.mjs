@@ -135,7 +135,12 @@ test('a completed source-chat transcript restores transactionally, and a plain r
     const url = sessions(notebook, source)
     const active = await request('POST', url, { title: 'Cliff chat', provider_id: config.id })
     const { turn } = await request('POST', `${url}/${active.id}/messages`, { message: 'Cliff reading?' })
-    assert(turn.context_truncated && Buffer.byteLength(turn.citations[0].content) > 20_000)
+    // R2-T10: an oversized document is read where the question points; the
+    // citations are the passages that were sent, not a whole-document blob.
+    assert.equal(turn.context_truncated, true)
+    assert.ok(turn.citations.length >= 1)
+    assert.ok(turn.citations.every(item => Buffer.byteLength(item.content) <= 5_000))
+    assert.ok(turn.citations[0].content.includes('cliff measurement'))
     // A plain-text reply carries the unverified marker, so the bundle is v16.
     assert.equal(turn.answer_outcome, 'legacy_unverified')
     const bundle = await request('GET', `/api/notebooks/${notebook.id}/export`)
@@ -161,7 +166,14 @@ test('a completed source-chat transcript restores transactionally, and a plain r
     assert.deepEqual((await clean.core.request('GET', mappedUrl)).map(s => s.id), [active.id])
     const detail = await clean.core.request('GET', `${mappedUrl}/${active.id}`)
     assert.equal(detail.session.provider_id, null)
-    assert.deepEqual(detail.turns, [{ ...turn, citations: turn.citations.map(c => ({ ...c, source_id: mapped.id })) }])
+    // The passage locator is rebound to the restored source's own chunk; the
+    // quoted snapshot and its position are the identity that must survive.
+    const withoutChunk = citation => { const { chunk_id, ...rest } = citation; return rest }
+    assert.deepEqual(
+      detail.turns.map(item => ({ ...item, citations: item.citations.map(citation => ({ ...withoutChunk(citation), source_id: mapped.id })) })),
+      [{ ...turn, citations: turn.citations.map(citation => ({ ...withoutChunk(citation), source_id: mapped.id })) }],
+    )
+    assert.ok(detail.turns[0].citations[0].chunk_id, 'the restored citation names its passage in the restored source')
 
     const before = await clean.core.request('GET', '/api/notebooks')
     const tampered = structuredClone(bundle)
@@ -285,4 +297,53 @@ test('source chat insight snapshots survive backup after deletion without a fals
     await restore(live)
     assert.equal((await clean.core.request('GET', restoredInsight)).content, insight.content)
   } finally { await app.cleanup(); await clean.cleanup(); await provider.close() }
+})
+
+// R2-T10. A single-source question must reach the passage it names, wherever
+// that passage sits in a document too long for the window: the head, the
+// middle or the tail. The source stays isolated (another source's same-word
+// text never enters the prompt), and reading only part of the document is
+// still reported as truncated rather than passed off as the whole.
+test('R2-T10: a single-source question reaches the matching passage wherever it sits', { timeout: 60_000 }, async () => {
+  const app = await startCore()
+  const provider = await mockProvider({ reply: () => JSON.stringify({ outcome: 'insufficient', answer: '', evidence: [] }) })
+  try {
+    const { request, notebook, add } = await seed(app.core)
+    const build = (language, position) => {
+      // The filler must not contain the question's own words, or the ranking
+      // could not tell the marker passage from the rest.
+      const unit = language === 'en'
+        ? 'Routine setup details and background notes for the station. '
+        : '常规观测记录与背景说明。'
+      const filler = unit.repeat(1200)
+      const marker = language === 'en'
+        ? 'The final calibration code is TAIL_7843.'
+        : '最终校准代码 TAIL_中文_7843。'
+      const half = Math.floor(filler.length / 2)
+      if (position === 'head') return `${marker} ${filler}`
+      if (position === 'middle') return `${filler.slice(0, half)}${marker}${filler.slice(half)}`
+      return `${filler}${marker}`
+    }
+    const question = language => language === 'en' ? 'What is the final calibration code?' : '最终校准代码是什么？'
+    for (const window of [4096, 8192]) {
+      for (const language of ['en', 'zh']) {
+        for (const position of ['head', 'middle', 'tail']) {
+          const source = await add(`锚点 ${language} ${position}`, build(language, position))
+          if (position === 'head') {
+            await add('同名干扰', language === 'en' ? `${'The final calibration code is TAIL_7843.'.repeat(30)} OTHER_SOURCE_SENTINEL` : `${'最终校准代码 TAIL_中文_7843。'.repeat(30)} OTHER_SOURCE_SENTINEL`)
+          }
+          await request('PATCH', `/api/sources/${source.id}`, { title: `锚点 ${language} ${position}` })
+          const config = await useProvider(request, provider, { source_chat_context_tokens: window })
+          const url = sessions(notebook, source)
+          const active = await request('POST', url, { title: `${language} ${position}`, provider_id: config.id })
+          const { turn } = await request('POST', `${url}/${active.id}/messages`, { message: question(language) })
+          const body = provider.calls.at(-1).body
+          assert.ok(JSON.stringify(body.messages).includes(language === 'en' ? 'TAIL_7843' : 'TAIL_中文_7843'),
+            `${language}/${position}@${window} must reach the model: ${JSON.stringify(body.messages.at(-1).content).slice(0, 200)}`)
+          assert.ok(!JSON.stringify(body.messages).includes('OTHER_SOURCE_SENTINEL'), 'another source must stay out of the prompt')
+          assert.equal(turn.context_truncated, true, 'a partially read document must report truncation')
+        }
+      }
+    }
+  } finally { await app.cleanup(); await provider.close() }
 })
