@@ -4482,6 +4482,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T05 通过：新契约测试、integration 334/334、transfer lib 3/3、guards 20/20、便携复制与 EPUB 桌面入口 PASS；解绑 EPUB 往返不再 400 且 legacy/anchor 引文统一降为快照。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t05.json"
+    },
+    {
+      "ticket": "r2-t06",
+      "command": "cargo build --locked -p open-notebook-core && npm run typecheck && npm run build:web && node --test --test-name-pattern R2-T06 tests/grounded-refusals.test.mjs && node --test tests/grounded-refusals.test.mjs tests/streaming.test.mjs tests/source-chat.test.mjs && npm run test:integration && npm run test:guards && node tests/ui-claim-refusal.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-chat-settings.mjs && node tests/ui-citation-return.mjs && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T06 通过：四入口 plain 误引均为 legacy_unverified 而非 cited；评审三套件 31/31、integration 335/335、guards 20/20、5 个桌面套件 PASS；probe CR01 不再复现。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t06.json"
     }
   ],
   "checkpoint": {

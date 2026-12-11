@@ -1,0 +1,91 @@
+{
+ "ticket": "R2-T06",
+ "feature": "新生成回答统一执行结构化依据验证：纯文本一律标 legacy_unverified（不再 cited）；结构化答案/拒答/越界编号回归保持；旧bundle文本可读并保留未验证状态",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "f7b0abaecd7af8d5e0607a219d5b6d9ff169328f",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/grounded_reply.rs": "0a2f7cfd54c977212d33345c651742abaa02d2a124b016157a143e5ba6fe7b5a",
+  "crates/notebook-core/src/evidence.rs": "7291b200e225a7fb2f6e794e5c9706f0096a0390816e90f5a011727342478cb6",
+  "crates/notebook-core/src/source_chat.rs": "31feb397b699abeb0e7e5cba5628a63fc077fdf2334237a7e71abb4b4bbd3c94",
+  "crates/notebook-core/src/source_chat/answer.rs": "3fb9e5aeb5e6a3f9587dd6dff7e491d50598dcfec6a9a3a1c51fda3ed29e1a1a",
+  "crates/notebook-core/src/source_chat/backup.rs": "21d782035896088c87047f40110f1203577c95debf38046f6a0b413644d05d4b",
+  "crates/notebook-core/src/transfer.rs": "13447d2cf04f7eee83b3578fc2a877815bc5db5b77fd75474a682837e55d795d",
+  "apps/desktop/src/types.ts": "592d1c78932a40619782319eff21864380f045db96ecf4ff9a953849606a8af9",
+  "apps/desktop/src/AnswerOutcomeNotice.tsx": "38cf1a956c0ac19c270896dbee2ee0000828bb0d8c7f5189d70d49defc316b75",
+  "tests/grounded-refusals.test.mjs": "c851c5c2fd9ca899ae1dbaa9db7b8d03c2bfee355ef369102f77e6d645fb56ef",
+  "tests/source-chat.test.mjs": "f80405d9a53027216a4eba17ccf996f0d1e52bba479c3d1a48d7696fa8172e8f",
+  "tests/claim-outcome.test.mjs": "cbbba8111721fdf56ac5d7a5fe2c723bc6ee21aeed6d54d0dc76506095f6c529",
+  "tests/source-insights.test.mjs": "fcec578a505ea3edb0086123b311f65f7414d9024537ac91a6c1812343574783"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "typecheck",
+   "command": "npm run typecheck",
+   "exit_code": 0
+  },
+  {
+   "step": "buildweb",
+   "command": "npm run build:web",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T06 tests/grounded-refusals.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：42ms 证据→900ms[1] 在 notebook/source × buffered/streamed 四入口都得到 legacy_unverified（非 cited）且文本与快照可读；同会话结构化答案仍 cited；旧bundle(删 outcome)导入后助手回答全部 legacy_unverified 且 900ms 文本可读"
+  },
+  {
+   "step": "review-named-suites",
+   "command": "node --test tests/grounded-refusals.test.mjs tests/streaming.test.mjs tests/source-chat.test.mjs",
+   "exit_code": 0,
+   "assertion": "31 passed / 0 failed"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "335 passed / 0 failed（claim-outcome/source-insights 按新契约更新后）"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui",
+   "command": "node tests/ui-claim-refusal.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-chat-settings.mjs && node tests/ui-citation-return.mjs && node tests/ui-smoke.mjs（重建 dist 后）",
+   "exit_code": 0,
+   "assertion": "全部 PASS：未验证/未引用/拒答三类桌面显示、流式拒答保护、引用返回与长会话"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/chat_research_runtime_probe.mjs",
+   "exit_code": 1,
+   "assertion": "CR01 不再复现：probe 在 'Expected cited' 处报 actual 'legacy_unverified'（评审时该反例为 committed as cited）；其余缺陷（CR02/CR03/CR05–CR09）仍按设计复现，属 T07/T08/T09/T11/T12/T13 等"
+  }
+ ],
+ "red_evidence": [
+  "评审 probe chat-research-runtime 在本会话早前重放时输出 'REPRODUCED CR01: plain text numerical misquote is committed as cited'；修复后同一 probe 在 CR01 断言处失败（legacy_unverified ≠ cited）。",
+  "新契约测试先按评审语义写成：修复前面向旧二进制会在四入口看到 cited（probe 已给出该证据），修复后四入口一致 legacy_unverified。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（integration 335 与针对套件已跑）",
+  "npm run test:ui 全量（跑了 5 个相关桌面套件）"
+ ],
+ "notes": [
+  "设计取舍：将 plain-text 兼容分支从 'cited' 降级为显式 legacy_unverified（回答与快照仍可读），而不是整条拒绝——评审给出的三条验证命令（grounded-refusals/streaming/source-chat）要求既有源对话转写继续可用。",
+  "legacy_unverified 由读者赋值，模型 envelope 声称该状态会被拒绝；format-repair 重试未实现（提示词已强制 JSON-only），属可选优化。",
+  "source chat 存储新增 legacy_unverified 状态；含此状态的 bundle 计为 v16+（旧读取器不会误读）。",
+  "旧bundle导入（v<16 或无 answer_outcome）自动补 legacy_unverified 计数状态。"
+ ]
+}
