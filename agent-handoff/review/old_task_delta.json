@@ -1,0 +1,751 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-10",
+  "old_backlog_path": "../project/agent-handoff/review/development_backlog.json",
+  "current_backlog_path": "development_backlog.json",
+  "row_count": 24,
+  "scope_note": "All 24 prior parent tasks are retained with their original titles. Verified increments are credited without declaring blanket parent-task completion. Old Txx IDs and new R2-Txx IDs are different namespaces. Historical duplicate T04-C requires title/index disambiguation.",
+  "rows": [
+    {
+      "old_task_id": "T01",
+      "old_title": "锁定可复现的桌面基线",
+      "old_feature_ids": [
+        "G01",
+        "G06",
+        "G09",
+        "G25",
+        "G61"
+      ],
+      "old_acceptance": "新快照有唯一 CI 凭证，能从安装包创建本、导入 PDF、提问、点回并保存；mock/真实模型分列。",
+      "review_classification": "部分基线已实跑",
+      "verified_subitems": "锁版依赖、Web/Rust构建及真实核心和Electron运行已有回执；文本/Markdown导入与保存子场景已执行。",
+      "residuals_or_unverified_scope": "完整UI门禁仍有失败与超时；未以实际安装包和真实模型完成原父任务验收。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I20",
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T22",
+        "R2-T26"
+      ],
+      "evidence_refs": [
+        "evidence/verification_summary.json",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T02",
+      "old_title": "模型能力与外发策略",
+      "old_feature_ids": [
+        "G17",
+        "G39",
+        "G65",
+        "G66"
+      ],
+      "old_acceptance": "offline 模式零外部连接；Hybrid 在运行前说明所发材料，缺能力给明确恢复操作。",
+      "review_classification": "策略实现，外部边界待验",
+      "verified_subitems": "多供应商配置、默认local_only、通道检查与只读MCP授权已有实现及受控测试。",
+      "residuals_or_unverified_scope": "本环境非环回测试前提失败不能算阻断策略通过；真实能力、费用及所有外发入口仍需验证。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I06",
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T07",
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "13_SECURITY_PERFORMANCE_REVIEW.md",
+        "evidence/verification_summary.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T03",
+      "old_title": "原件身份和不可变来源版本",
+      "old_feature_ids": [
+        "G03",
+        "G06",
+        "G09",
+        "G12",
+        "G23",
+        "G29"
+      ],
+      "old_acceptance": "不同像素原件可各自打开；共享内容不覆盖出处；旧快照仍可阅读。",
+      "review_classification": "身份子项已修，跨入口残留",
+      "verified_subitems": "PDF与图像原件字节身份、来源版本及旧快照回查已有进展；单条网页URL身份已修。",
+      "residuals_or_unverified_scope": "主批量和JSON入口仍折叠不同URL；EPUB备份核验与解绑交换仍有缺口。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I01",
+        "R2-I03",
+        "R2-I04"
+      ],
+      "current_task_ids": [
+        "R2-T01",
+        "R2-T02",
+        "R2-T04",
+        "R2-T05"
+      ],
+      "evidence_refs": [
+        "supporting/source-review.md",
+        "supporting/source-issues.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T04",
+      "old_title": "结构化解析与 PDF 锚点",
+      "old_feature_ids": [
+        "G09",
+        "G10",
+        "G11",
+        "G18",
+        "G19",
+        "G24",
+        "G29"
+      ],
+      "old_acceptance": "能回定位原句；缺 bbox 诚实降级；复杂表格过不了门槛时显示待核。",
+      "review_classification": "解析与定位有界接通",
+      "verified_subitems": "PDF页文本、geometry、文档块、Office与EPUB解析已实现，部分解析/定位场景有运行证据。",
+      "residuals_or_unverified_scope": "复杂版面和表格质量未获金标证明；PDF相关UI失败需按渲染/加载就绪条件修测试。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T24",
+        "R2-T26"
+      ],
+      "evidence_refs": [
+        "supporting/source-review.md",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T05",
+      "old_title": "标识媒体材料与 STT 阶段",
+      "old_feature_ids": [
+        "G16",
+        "G17",
+        "G24",
+        "G65"
+      ],
+      "old_acceptance": "描述不被称为转录；重复交接不重复发送，失效字幕留清晰解释。",
+      "review_classification": "媒体阶段已建，生命周期未齐",
+      "verified_subitems": "STT预处理与阶段、字幕/简介区分、时间点和媒体来源结构已存在。",
+      "residuals_or_unverified_scope": "主导入、刷新、交换会丢失或混代媒体信息；真实STT与YouTube完整链未验。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I02",
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T03",
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "supporting/source-review.md",
+        "supporting/source-issues.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T06",
+      "old_title": "统一上下文预算与长文路由",
+      "old_feature_ids": [
+        "G25",
+        "G27",
+        "G28",
+        "G31",
+        "G33"
+      ],
+      "old_acceptance": "约定模型无超预算请求；末页唯一答案可检索；整篇总结显示已读章节。",
+      "review_classification": "普通Chat/Ask已修，其他入口残留",
+      "verified_subitems": "普通Chat/Ask完整请求预算、输出预留、范围兼容历史及部分长文候选处理已接通。",
+      "residuals_or_unverified_scope": "深研固定4096输出旁路；单资料仍截头；完整综述coverage与真实小模型质量未完成。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I06",
+        "R2-I09",
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T07",
+        "R2-T10",
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "supporting/chat-research-delta.md",
+        "probes/chat_research_runtime_probe.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T07",
+      "old_title": "按范围检索与混合排序",
+      "old_feature_ids": [
+        "G25",
+        "G26",
+        "G27",
+        "G30",
+        "G35"
+      ],
+      "old_acceptance": "10k 场景候选读取随选集收敛；质量不劣于基线；无外本内容参与模型输入。",
+      "review_classification": "范围与检索子项有证据",
+      "verified_subitems": "选源在候选读取前过滤，普通Chat/Ask范围传播与检索回放已有实现和测试。",
+      "residuals_or_unverified_scope": "不得由局部回放推出质量不劣于基线；单资料与新研究入口、长文召回及统一性能基线仍待补齐。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I07",
+        "R2-I09",
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T08",
+        "R2-T10",
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "supporting/chat-research-review.md",
+        "09_RETRIEVAL_CONTEXT_CITATION.md"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T08",
+      "old_title": "统一可核对回答、拒答与笔记引用",
+      "old_feature_ids": [
+        "G20",
+        "G26",
+        "G29",
+        "G30",
+        "G31",
+        "G32",
+        "G41"
+      ],
+      "old_acceptance": "普通回答→笔记→重新打开→精确原文可通；无据不造引用，错引标识。",
+      "review_classification": "原答回存已修，依据校验仍破口",
+      "verified_subitems": "普通/Ask/source回答回存origin、原答与编辑分离、历史快照resolver有实质进展，受控UI包含重启与回查。",
+      "residuals_or_unverified_scope": "新文本兼容绕过验证；Ask原结果点击旁路为静态确认；干净拒答、合法引用与深研出处仍有问题。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I05",
+        "R2-I07",
+        "R2-I08",
+        "R2-I10",
+        "R2-I11"
+      ],
+      "current_task_ids": [
+        "R2-T06",
+        "R2-T08",
+        "R2-T09",
+        "R2-T11",
+        "R2-T12"
+      ],
+      "evidence_refs": [
+        "supporting/chat-research-delta.md",
+        "probes/chat_research_runtime_probe.json",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T09",
+      "old_title": "作品版本与有据报告",
+      "old_feature_ids": [
+        "G41",
+        "G42",
+        "G43",
+        "G44",
+        "G50",
+        "G59"
+      ],
+      "old_acceptance": "Report 可编辑、导出、复核；失败不覆盖现有作品，人工修改可恢复。",
+      "review_classification": "作品修订存在，历史操作未闭环",
+      "verified_subitems": "作品章节、编辑、数据库修订和导出路径已实现。",
+      "residuals_or_unverified_scope": "真实桌面复现历史恢复CAS错误与所见版本导出错接；结构化作品缺少显式选源入口。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I14",
+        "R2-I15",
+        "R2-I19"
+      ],
+      "current_task_ids": [
+        "R2-T16",
+        "R2-T17",
+        "R2-T21"
+      ],
+      "evidence_refs": [
+        "supporting/studio-review.md",
+        "supporting/studio-ui-probe-result.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T10",
+      "old_title": "长任务 checkpoint 与任务中心",
+      "old_feature_ids": [
+        "G34",
+        "G36",
+        "G40",
+        "G50",
+        "G62"
+      ],
+      "old_acceptance": "对确定性步骤断点恢复；远程状态未知可见；取消后不发布结果。",
+      "review_classification": "部分任务恢复与通知已验",
+      "verified_subitems": "普通聊天停流、任务状态/重试及预约、重启后一次执行、未读通知有受控运行证据。",
+      "residuals_or_unverified_scope": "job_steps恢复明确限于DIGEST_JOB；研究/媒体的恢复、未知外部副作用与费用状态未统一。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I13",
+        "R2-I17"
+      ],
+      "current_task_ids": [
+        "R2-T14",
+        "R2-T15",
+        "R2-T19"
+      ],
+      "evidence_refs": [
+        "10_AGENT_AND_RESEARCH_RUNTIME.md",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T11",
+      "old_title": "Web 发现、候选审阅与有界研究",
+      "old_feature_ids": [
+        "G15",
+        "G35",
+        "G36",
+        "G37",
+        "G40"
+      ],
+      "old_acceptance": "可区分发现/已读/已导入，报告逐项有据，达到预算停止。",
+      "review_classification": "候选与有界研究已接通但未闭合",
+      "verified_subitems": "搜索候选read/review/approve链与有限两轮报告编排存在，生产HTTP探针已执行。",
+      "residuals_or_unverified_scope": "默认发现偏搜索摘要；预算、类型/范围、首缺口饥饿、报告找回及候选回存仍有问题。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I06",
+        "R2-I07",
+        "R2-I12",
+        "R2-I13"
+      ],
+      "current_task_ids": [
+        "R2-T07",
+        "R2-T08",
+        "R2-T13",
+        "R2-T14",
+        "R2-T15"
+      ],
+      "evidence_refs": [
+        "supporting/chat-research-review.md",
+        "probes/chat_research_runtime_probe.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T12",
+      "old_title": "单元格级表格与科研比较表",
+      "old_feature_ids": [
+        "G13",
+        "G30",
+        "G45"
+      ],
+      "old_acceptance": "关键数字、单位、行列和出处全匹配金标，无据填空。",
+      "review_classification": "固定表格场景闭环已验",
+      "verified_subitems": "真实UI完成XLSX范围建表、编辑、重载、原单元格定位、历史及数据/证据工作表下载。",
+      "residuals_or_unverified_scope": "固定fixture的数值和单位契约不能替代跨论文自动抽取、缺值与条件对齐的金标质量验收。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "evidence/ui-independent-results.json",
+        "../project/tests/ui-data-tables.mjs"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T13",
+      "old_title": "从资料生成可核验播客",
+      "old_feature_ids": [
+        "G17",
+        "G50",
+        "G51",
+        "G59"
+      ],
+      "old_acceptance": "最终音频可从头到尾播放与跳转；改一句只重合成一句；异常情形不标正常完成。",
+      "review_classification": "播客播放链有界实现",
+      "verified_subitems": "简报提纲、有限带引文台词、确认TTS、播放/重开与语音插问已有受控链。",
+      "residuals_or_unverified_scope": "主要依赖手输简报、最多六句；来源驱动长播客、逐句重合成及真实声音质量未形成完整验收。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "supporting/studio-review.md",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T14",
+      "old_title": "可编辑幻灯片和信息图",
+      "old_feature_ids": [
+        "G56",
+        "G57",
+        "G58",
+        "G59"
+      ],
+      "old_acceptance": "编辑页后其他页内容不变，0 文本溢出；图与讲稿引用可回查。",
+      "review_classification": "信息图与页编辑子项已验",
+      "verified_subitems": "信息图SVG/PNG、编辑数值后重排及重开有UI证据；幻灯片大纲、单页编辑与PPTX存在。",
+      "residuals_or_unverified_scope": "幻灯片生成受固定两页限制，已有deck缺正常重开；复杂内容与跨媒介版本一致性未完成。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I16",
+        "R2-I18",
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T18",
+        "R2-T20",
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "supporting/studio-review.md",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T15",
+      "old_title": "叙述视频、短片与科学动画",
+      "old_feature_ids": [
+        "G52",
+        "G53",
+        "G55",
+        "G59"
+      ],
+      "old_acceptance": "分镜可审；两种视频模板和一类参数动画能稳定导出并恢复；测 RTF。",
+      "review_classification": "短片有界闭环已验，其他模板残留",
+      "verified_subitems": "短视频真实编码、播放、下载与重启一致性通过；叙述视频具备画面、字幕和旁白链。",
+      "residuals_or_unverified_scope": "无效deck先调用TTS且遗留文件，分场审计混代，deck重开缺失；通用科研参数动画未实现。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I16",
+        "R2-I17",
+        "R2-I18",
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T18",
+        "R2-T19",
+        "R2-T20",
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "supporting/studio-review.md",
+        "supporting/studio-http-probe-result.json",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T16",
+      "old_title": "导图、卡片、测验和学习记录",
+      "old_feature_ids": [
+        "G46",
+        "G47",
+        "G48",
+        "G49"
+      ],
+      "old_acceptance": "单卡可编辑复习，测验有反馈与可审答案，导图节点可回原文。",
+      "review_classification": "学习活动的受控子项已验",
+      "verified_subitems": "三类测验判分/重启、学习概览进度及活动恢复通过；手工卡片和导图节点编辑/引文可用。",
+      "residuals_or_unverified_scope": "通用自动出卡与间隔重复未完成；导图PNG点击门禁待归因；真实题目与学习质量未测。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T24",
+        "R2-T26"
+      ],
+      "evidence_refs": [
+        "evidence/ui-independent-results.json",
+        "supporting/studio-review.md"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T17",
+      "old_title": "建立论断支持的盲评门禁",
+      "old_feature_ids": [
+        "G26",
+        "G29",
+        "G30",
+        "G31",
+        "G44"
+      ],
+      "old_acceptance": "评估可重复运行、能检出正确数字错条件，标注一致性和失败案例有报告。",
+      "review_classification": "评分框架已建，盲评未运行",
+      "verified_subitems": "14份来源、45题及评分/标签框架存在，17项评测框架测试通过。",
+      "residuals_or_unverified_scope": "真实模型同题输出、盲审、标注一致性与三方质量成绩均未完成；不能将固定回答当盲评。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "14_EVALUATION_AND_BENCHMARK.md",
+        "evidence/eval-regression.log",
+        "../project/tests/eval/claims-zh-v1.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T18",
+      "old_title": "高级实时和电影式媒体可行性",
+      "old_feature_ids": [
+        "G51",
+        "G54",
+        "G63"
+      ],
+      "old_acceptance": "每项单独出可行性/质量/成本，不能用动态幻灯通过电影式验收。",
+      "review_classification": "受控可行性实现，真实服务未验",
+      "verified_subitems": "电影式分镜/审核/取消及播客语音互动有UI mock证据，官方视频接口已单独核实。",
+      "residuals_or_unverified_scope": "真实供应商账户、质量、延迟与费用未测；移动实时语音客户端缺失。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "11_STUDIO_AND_ARTIFACT_ENGINE.md",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T19",
+      "old_title": "全链路可观测与性能基线",
+      "old_feature_ids": [
+        "G08",
+        "G26",
+        "G40",
+        "G62",
+        "G66"
+      ],
+      "old_acceptance": "环境和误差有记录，能从一次慢问答区分模型、检索或渲染。",
+      "review_classification": "观测基础存在，性能基线未建",
+      "verified_subitems": "任务回执、部分usage/预算记录、检索回放与测试环境信息已存在。",
+      "residuals_or_unverified_scope": "缺真实端到端性能分解、P95/RSS/GPU和成本校准；通用Notebook使用统计仍未实现。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "13_SECURITY_PERFORMANCE_REVIEW.md",
+        "14_EVALUATION_AND_BENCHMARK.md",
+        "evidence/verification_summary.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T20",
+      "old_title": "工作区、来源导航与桌面易用性",
+      "old_feature_ids": [
+        "G01",
+        "G02",
+        "G21",
+        "G22",
+        "G61",
+        "G64"
+      ],
+      "old_acceptance": "无鼠标可完成 PDF→引文→笔记；返回保留原滚动与选择，多来源列表不全量渲染。",
+      "review_classification": "工作区子项已验，易用性仍有残留",
+      "verified_subitems": "三栏工作区、来源标签及部分导航/引用/笔记动作有真实桌面证据。",
+      "residuals_or_unverified_scope": "窄窗导入按钮无可访问名称已复现；完整键盘任务、报告/deck重开和部分UI稳定性未闭合。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I13",
+        "R2-I16",
+        "R2-I22",
+        "R2-I23"
+      ],
+      "current_task_ids": [
+        "R2-T14",
+        "R2-T18",
+        "R2-T25",
+        "R2-T26"
+      ],
+      "evidence_refs": [
+        "12_UI_UX_REDESIGN.md",
+        "supporting/ui-review-findings.json",
+        "evidence/ui-independent-results.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T21",
+      "old_title": "数据可携带、授权同步与协作边界",
+      "old_feature_ids": [
+        "G03",
+        "G04",
+        "G05",
+        "G06",
+        "G07",
+        "G08",
+        "G14",
+        "G67"
+      ],
+      "old_acceptance": "首增量恢复后所有授权原件/作品可读；云与移动各有单独上线门槛。",
+      "review_classification": "可携带子项有实现，云协作未实施",
+      "verified_subitems": "单本复制/JSON交换、独立副本与备份恢复有实现及部分运行证据。",
+      "residuals_or_unverified_scope": "URL身份与EPUB恢复/解绑交换仍有缺陷；Drive同步、多人协作、公开目录及移动采集仍未实现。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I01",
+        "R2-I03",
+        "R2-I04"
+      ],
+      "current_task_ids": [
+        "R2-T01",
+        "R2-T02",
+        "R2-T04",
+        "R2-T05"
+      ],
+      "evidence_refs": [
+        "supporting/source-review.md",
+        "evidence/ui-independent-results.json",
+        "feature_matrix.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T22",
+      "old_title": "受限分析、外部技能和交互站点",
+      "old_feature_ids": [
+        "G38",
+        "G39",
+        "G60",
+        "G65"
+      ],
+      "old_acceptance": "工具输入/输出可追踪，文档中的自然语言不能触发权限扩大。",
+      "review_classification": "只读MCP子项有实现，分析与站点缺失",
+      "verified_subitems": "外部客户端读取本产品的MCP grant、范围、撤销与审计有代码及契约测试。",
+      "residuals_or_unverified_scope": "该方向不同于Chat调用外部Apps；G38隔离代码执行与G60交互站点仍是自述范围内缺项。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [],
+      "current_task_ids": [],
+      "evidence_refs": [
+        "13_SECURITY_PERFORMANCE_REVIEW.md",
+        "feature_matrix.json",
+        "../project/crates/notebook-core/src/mcp.rs"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T23",
+      "old_title": "三端安装、备份和升级放行",
+      "old_feature_ids": [
+        "G06",
+        "G61",
+        "G64",
+        "G65"
+      ],
+      "old_acceptance": "每一项宣称支持的平台有独立验收；未覆盖的 CPU/系统显式列出。",
+      "review_classification": "源码运行可复现，平台发行未验收",
+      "verified_subitems": "Linux隔离环境可构建并运行真实桌面；workspace恢复四类正例通过。",
+      "residuals_or_unverified_scope": "Windows NSIS测试在非Windows被阻断，不能证明安装器成功或损坏；三端签名/安装/升级未验，EPUB原件漏验。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I03",
+        "R2-I21",
+        "R2-I22"
+      ],
+      "current_task_ids": [
+        "R2-T04",
+        "R2-T23",
+        "R2-T24"
+      ],
+      "evidence_refs": [
+        "13_SECURITY_PERFORMANCE_REVIEW.md",
+        "evidence/verification_summary.json",
+        "evidence/release-ready.log"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    },
+    {
+      "old_task_id": "T24",
+      "old_title": "发行许可证与锁文件供应链清单",
+      "old_feature_ids": [
+        "G06",
+        "G52",
+        "G54",
+        "G65"
+      ],
+      "old_acceptance": "可从发行包查到 notices、修改信息与所需源码方式；无未知结果被自动视为许可通过。",
+      "review_classification": "局部许可门禁已验，安装物清单未齐",
+      "verified_subitems": "锁文件及Tesseract版本/notice负例和不夹带FFmpeg门禁已有运行记录。",
+      "residuals_or_unverified_scope": "实际完整安装物SBOM、第三方声明、修改信息和MPL供源验收未完成。",
+      "parent_task_acceptance": "not_declared_complete_by_this_review",
+      "current_issue_ids": [
+        "R2-I21"
+      ],
+      "current_task_ids": [
+        "R2-T23"
+      ],
+      "evidence_refs": [
+        "19_OPEN_SOURCE_LICENSE_REVIEW.md",
+        "issue_register.json"
+      ],
+      "evidence_policy": "Runtime statements cover the bounded scenarios in referenced receipts; mock model success is not real-model quality. Absence of a new repair ticket does not close roadmap work.",
+      "reviewed_on": "2026-12-10"
+    }
+  ]
+}

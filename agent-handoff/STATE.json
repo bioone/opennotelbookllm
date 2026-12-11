@@ -4599,6 +4599,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T21 通过：artifacts/jobs 12/12、lib 200/200、integration 372/372、guards 20/20、baseline 11/11、ui-artifact-history（选源生成/空选禁用）与 ui-job-notifications/ui-smoke PASS。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t21.json"
+    },
+    {
+      "ticket": "r2-t22",
+      "command": "python scripts/check-handoff-consistency.py",
+      "platform": "win32-x64, python 3.x",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T22 通过：CSV 67 行/ID 唯一/字段数一致且与单一 JSON 投影一致；JSON 互引存在、DAG 无环；T04-C 按旧 id+title+index 关联；入口文档不再重跑 T03-A 且 exit 0 判据在册；负例篡改 CSV 必失败。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t22.json"
     }
   ],
   "checkpoint": {

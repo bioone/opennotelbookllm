@@ -1,0 +1,65 @@
+{
+ "ticket": "R2-T22",
+ "feature": "交接入口与机器台账统一：review2 作为唯一任务依据（新基线 JSON）、CSV 由单一 JSON 投影生成（67 行/ID 唯一/字段数一致）、JSON 互引与 DAG 无环门禁、T03-A 标历史不重跑、exit 0 判据在册",
+ "platform": "win32-x64, python 3.x",
+ "recorded_at": "2026-12-11",
+ "head_base": "ff7401acbf1b2ac727502bb18cd230dc5fc45b7e",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "scripts/check-handoff-consistency.py": "343bcdf43c1fcac635436c364f5ee08f7224bac7bef3552aea87e3da726656f7",
+  "AGENT_START_HERE.md": "9888e98a0de121a88710bb8a89dfd46426cf6f746ef58dc3f4679e30ae525175",
+  "AGENTS.md": "be82ac79b4b8fc61d128e49054e3e9efc37d5272841807c3e5f9111e3051dab4",
+  "agent-handoff/QUEUE.md": "e898a33c92dcd512186a15f804f6be3ef0cbded54e74c1a27ec7891388a7246f",
+  "agent-handoff/review/feature_matrix.json": "1699b2bb9855839088fbdef7c6dc999470bfc40422ac326fc486dd5d8a17509c",
+  "agent-handoff/review/feature_matrix.csv": "b0c13dcae1e222020fba0c99670070d98d8c8613c685954cb0ad549014d964db",
+  "agent-handoff/review/development_backlog.json": "86ba0a6c812aedcfa29c4cbb8b1b0373b1af6aa39ec600839f8d08284bf38029",
+  "agent-handoff/review/issue_register.json": "3c0705deb396cb8be3c1b7f566ac891850221c135fcfed05e06ad0de829aa168",
+  "agent-handoff/review/evaluation_plan.json": "25d39c57791728ac421634dd4a37b886dbf726ef699422373414d8873538efae",
+  "agent-handoff/review/task_dependency_graph.json": "413cecf495ffc83626b3218cf936e6c06a0f3d67ad1d905da79b6e5b71668669",
+  "agent-handoff/review/id_aliases.json": "6a81966d51f399ec40179cdef50dd8c2ba88db97b30cd9fb0ca84b0ea09ecc78",
+  "agent-handoff/review/old_task_delta.json": "e8a7426e1e7353dbece066e20956fbe01c8cc4cd34cf4edc8c739298d54d98ef",
+  "agent-handoff/review/feature_metrics.json": "2b51fd3e9a71da47a916c34b0e8431385ac46a8e32b2e7b286a5b518d66005d8"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "gate-red",
+   "command": "python scripts/check-handoff-consistency.py（修复前）",
+   "exit_code": 1,
+   "assertion": "RED：缺少 feature_matrix.json/id_aliases.json；AGENT_START_HERE 仍要求从 T03-A 开始、未写 exit 0 判据、未指向 R2 台账与门禁脚本、版本仍 v48/v21"
+  },
+  {
+   "step": "gate-green",
+   "command": "python scripts/check-handoff-consistency.py",
+   "exit_code": 0,
+   "assertion": "PASS：CSV 67 行 × 37 字段、feature_id 唯一、与 JSON 投影逐格一致；任务/问题/功能/评测编号互引全部存在；DAG 无环；T04-C 旧 id+title+index 政策与 old_task_delta row_count=24 一致；入口文档不再重跑 T03-A、exit 0 判据与 schema v50/bundle v22 在册"
+  },
+  {
+   "step": "gate-negative",
+   "command": "篡改 feature_matrix.csv 多加一列 → 运行门禁 → 还原后重跑",
+   "exit_code": 1,
+   "assertion": "负例 exit 1（结构不一致必被发现）；从 JSON 重新生成后 exit 0"
+  },
+  {
+   "step": "history-preserved",
+   "command": "git mv 旧台账 → agent-handoff/review/history-20261210/",
+   "exit_code": 0,
+   "assertion": "旧 development_backlog/issue_register/evaluation_plan/task_dependency_graph/feature_matrix.csv 完整保留在 history-20261210/（只读参考），新基线另建、未覆盖原源包清单"
+  }
+ ],
+ "red_evidence": [
+  "门禁脚本首次运行 exit 1：feature_matrix.json/id_aliases.json 缺失、旧 CSV 每行 28 值与 25 列表头不一致且含裸 CR 断行、AGENT_START_HERE 仍指示从 T03-A 开始。",
+  "评审问题 R2-I20：交接 CSV 结构损坏、任务 ID 重复、旧启动指令并存。"
+ ],
+ "not_run": [
+  "cargo/npm 全量（本票只改文档与台账，未触碰运行时代码）",
+  "test-output/stage0/update-matrix.mjs 旧生成器未改（历史产物）；其重跑若破坏 CSV 会被本门禁拦下"
+ ],
+ "notes": [
+  "单源：feature_matrix.json（schema 2.0，67 行）→ feature_matrix.csv（标准 UTF-8 无 BOM、CRLF、规范引号）；门禁逐格重投影比对，杜绝手改漂移。",
+  "新基线 JSON：development_backlog（R2-T01…R2-T26，状态限 planned/in_progress/blocked/verified）、issue_register（R2-I，含 legacy_alias）、evaluation_plan（R2-E）、task_dependency_graph（nodes=26、无环）、id_aliases（R2S/CR→R2-I 与 T04-C 政策）、old_task_delta、feature_metrics。",
+  "入口：AGENT_START_HERE.md/AGENTS.md 指向门禁脚本与 R2 台账；QUEUE.md 标为 2026-12-09 历史只读；STATE.json 的运行台账继续逐票追加。",
+  "T04-C 按旧 id+title+index 关联、禁止按 id 覆盖（id_aliases.historical_duplicate_ticket_policy + old_task_delta.scope_note 均验证）。"
+ ]
+}

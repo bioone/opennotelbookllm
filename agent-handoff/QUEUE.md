@@ -1,3 +1,5 @@
+> **历史文档（2026-12-09 首轮队列，只读参考）**：当前任务以 R2 基线为准——`agent-handoff/review/development_backlog.json`（R2-T01 … R2-T26）、`feature_matrix.json`（67 项功能）与 `task_dependency_graph.json`；一致性检查用 `python scripts/check-handoff-consistency.py`。下表仅为追溯保留。
+
 # 24 项父任务各自的首个可验收增量
 
 “父级前置”逐项取自 [完整研发清单](review/development_backlog.json)，决定完整能力何时可以集成和验收。“首张票”只交付一条可观察行为，完成后保留父任务为进行中。使用独立夹具、假服务或既有兼容路径提前开发时，应分别记录“子票测试已通过”和“等待父级集成”。每行最后的 E 编号指向[原评测计划](review/evaluation_plan.json)；本表的通过条件仅覆盖其中的第一小项。

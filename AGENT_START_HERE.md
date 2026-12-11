@@ -1,12 +1,12 @@
 # Open Notebook RS 开发交接 · 从真实 PDF 导入开始
 
-> **状态更新（2026-12-10）**：本文档写于最初交接时，运行命令与红绿判据仍然有效，但“第一项产品改动 T03-A”早已完成。**当前状态以 [`agent-handoff/STATE.json`](agent-handoff/STATE.json) 为准**：SQLite schema v48、备份 bundle v21、范围内 48 项功能 **46 接通 / 0 部分 / 2 未实现**（G38 代码执行、G60 交互站点，启动前需主事人决策）。每一步的十步门禁证据在 `../test-output/gate-20261210-*/summary.json`，逐轮 regrade 记录在 [`../test-output/regrade/regrade-20261210.md`](../test-output/regrade/regrade-20261210.md)；发布验收 E01–E24 未做（需真实付费模型、当前提交的安装包与 macOS/Linux）。
+> **状态更新（2026-12-11，R2 基线）**：本仓库当前按 `../opennotebook-review2-agent-package-2026-12-10.zip` 的 review/ 作为唯一任务依据：`agent-handoff/review/feature_matrix.json` 与 `feature_matrix.csv`（67 项功能）、`development_backlog.json`（R2-T01 … R2-T26）、`issue_register.json`、`evaluation_plan.json`、`task_dependency_graph.json`、`id_aliases.json`。本次交接时的实现状态：**SQLite schema v50、备份 bundle v22**，STEP 证据逐票在 `agent-handoff/verification/gates-20261211/`，运行台账在 [`agent-handoff/STATE.json`](agent-handoff/STATE.json)。**T03-A 等旧队列（T01–T24）是历史参考，已由 R2 卡取代；新 Agent 不要从 T03-A 重新开始。**机器可跑的一致性门禁：`python scripts/check-handoff-consistency.py`。判据提醒：评审反例脚本**退出码 0 表示缺陷仍存在**（脚本自身反向断言失败才会非 0），exit 0 绝不算修复通过；只有对应契约测试修复前 RED、修复后 GREEN 并有回执才算。
 
-你接手的是一款本地优先的研究笔记桌面应用。用户在 Notebook 中组织来源，向选定材料提问，沿引用回到原文，把答案保存为笔记，随后生成可编辑成果。沿用当前 Rust 核心、SQLite、Electron 和 React。此包已包含工作树、两把依赖锁、评审、任务和验收输入；从本文件所在目录运行命令。当前准备好的第一项产品改动是 **T03-A，同文异图 PDF 的原件身份**。
+你接手的是一款本地优先的研究笔记桌面应用。用户在 Notebook 中组织来源，向选定材料提问，沿引用回到原文，把答案保存为笔记，随后生成可编辑成果。沿用当前 Rust 核心、SQLite、Electron 和 React。此包已包含工作树、两把依赖锁、评审、任务和验收输入；从本文件所在目录运行命令。首轮交接的 T03-A 已完成并封存为历史；当前待办以 R2 台账为准。
 
 ## 可直接发给开发 Agent 的指令
 
-> 读取根目录 AGENT_START_HERE.md 和 agent-handoff/STATE.json，在此仓库直接改代码。用随包基线确认运行环境，然后从 T03-A 开始。先用两份真实 PDF 建立失败用例，再修导入、迁移和恢复，运行验收并记录结果。之后按队列推进能独立验证的票。每张票完成或遇到具体阻塞时，更新 STATE.json，写明改了什么、跑了什么、还差什么，以及下一位从哪条命令继续。
+> 读取根目录 AGENT_START_HERE.md 和 agent-handoff/STATE.json，在此仓库直接改代码。用随包基线确认运行环境，先跑 `python scripts/check-handoff-consistency.py` 核对台账，再从 `agent-handoff/review/development_backlog.json` 里第一张未 verified 的 R2 卡开始（T03-A 是历史，不再重跑）。先用两份真实 PDF 建立失败用例，再修导入、迁移和恢复，运行验收并记录结果。之后按队列推进能独立验证的票。每张票完成或遇到具体阻塞时，更新 STATE.json，写明改了什么、跑了什么、还差什么，以及下一位从哪条命令继续。
 
 ## 第一次打开仓库
 

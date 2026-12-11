@@ -1,0 +1,29 @@
+{
+  "denominator_all": 67,
+  "denominator_project_declared_scope": 48,
+  "self_report_connected_in_48": 46,
+  "self_report_unimplemented_in_48": [
+    "G38",
+    "G60"
+  ],
+  "self_report_out_of_scope": 19,
+  "review_levels": {
+    "L0": 10,
+    "L2": 28,
+    "L3": 20,
+    "L4": 9
+  },
+  "some_implementation_L1_plus": 57,
+  "code_chain_L3_plus": 29,
+  "review_bounded_runtime_L4_plus": 9,
+  "some_runtime_evidence_including_failures": 56,
+  "L5": 0,
+  "weights": "all 67 rows weight 1; no subjective product score",
+  "warnings": [
+    "46/48=95.8% describes project self-reported connected labels only",
+    "runtime evidence may include defect reproduction or partial steps; it is not completion",
+    "L4 concerns stated bounded local contracts; mock providers explicitly excluded from real model quality",
+    "L5 and cross-product quality scores are not measured",
+    "Comics newly observed 2026-12-10 is not added to the original 67 denominator"
+  ]
+}

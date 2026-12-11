@@ -1,492 +1,219 @@
 {
-  "direction": "from prerequisite to dependent",
+  "schema_version": "2.0",
   "nodes": [
-    {
-      "task_id": "T01",
-      "phase": 0,
-      "feature_ids": [
-        "G01",
-        "G06",
-        "G09",
-        "G25",
-        "G61"
-      ]
-    },
-    {
-      "task_id": "T02",
-      "phase": 0,
-      "feature_ids": [
-        "G17",
-        "G39",
-        "G65",
-        "G66"
-      ]
-    },
-    {
-      "task_id": "T03",
-      "phase": 1,
-      "feature_ids": [
-        "G03",
-        "G06",
-        "G09",
-        "G12",
-        "G23",
-        "G29"
-      ]
-    },
-    {
-      "task_id": "T04",
-      "phase": 1,
-      "feature_ids": [
-        "G09",
-        "G10",
-        "G11",
-        "G18",
-        "G19",
-        "G24",
-        "G29"
-      ]
-    },
-    {
-      "task_id": "T05",
-      "phase": 1,
-      "feature_ids": [
-        "G16",
-        "G17",
-        "G24",
-        "G65"
-      ]
-    },
-    {
-      "task_id": "T06",
-      "phase": 2,
-      "feature_ids": [
-        "G25",
-        "G27",
-        "G28",
-        "G31",
-        "G33"
-      ]
-    },
-    {
-      "task_id": "T07",
-      "phase": 2,
-      "feature_ids": [
-        "G25",
-        "G26",
-        "G27",
-        "G30",
-        "G35"
-      ]
-    },
-    {
-      "task_id": "T08",
-      "phase": 2,
-      "feature_ids": [
-        "G20",
-        "G26",
-        "G29",
-        "G30",
-        "G31",
-        "G32",
-        "G41"
-      ]
-    },
-    {
-      "task_id": "T09",
-      "phase": 4,
-      "feature_ids": [
-        "G41",
-        "G42",
-        "G43",
-        "G44",
-        "G50",
-        "G59"
-      ]
-    },
-    {
-      "task_id": "T10",
-      "phase": 3,
-      "feature_ids": [
-        "G34",
-        "G36",
-        "G40",
-        "G50",
-        "G62"
-      ]
-    },
-    {
-      "task_id": "T11",
-      "phase": 3,
-      "feature_ids": [
-        "G15",
-        "G35",
-        "G36",
-        "G37",
-        "G40"
-      ]
-    },
-    {
-      "task_id": "T12",
-      "phase": 4,
-      "feature_ids": [
-        "G13",
-        "G30",
-        "G45"
-      ]
-    },
-    {
-      "task_id": "T13",
-      "phase": 4,
-      "feature_ids": [
-        "G17",
-        "G50",
-        "G51",
-        "G59"
-      ]
-    },
-    {
-      "task_id": "T14",
-      "phase": 5,
-      "feature_ids": [
-        "G56",
-        "G57",
-        "G58",
-        "G59"
-      ]
-    },
-    {
-      "task_id": "T15",
-      "phase": 5,
-      "feature_ids": [
-        "G52",
-        "G53",
-        "G55",
-        "G59"
-      ]
-    },
-    {
-      "task_id": "T16",
-      "phase": 4,
-      "feature_ids": [
-        "G46",
-        "G47",
-        "G48",
-        "G49"
-      ]
-    },
-    {
-      "task_id": "T17",
-      "phase": 2,
-      "feature_ids": [
-        "G26",
-        "G29",
-        "G30",
-        "G31",
-        "G44"
-      ]
-    },
-    {
-      "task_id": "T18",
-      "phase": 5,
-      "feature_ids": [
-        "G51",
-        "G54",
-        "G63"
-      ]
-    },
-    {
-      "task_id": "T19",
-      "phase": 0,
-      "feature_ids": [
-        "G08",
-        "G26",
-        "G40",
-        "G62",
-        "G66"
-      ]
-    },
-    {
-      "task_id": "T20",
-      "phase": 5,
-      "feature_ids": [
-        "G01",
-        "G02",
-        "G21",
-        "G22",
-        "G61",
-        "G64"
-      ]
-    },
-    {
-      "task_id": "T21",
-      "phase": 5,
-      "feature_ids": [
-        "G03",
-        "G04",
-        "G05",
-        "G06",
-        "G07",
-        "G08",
-        "G14",
-        "G67"
-      ]
-    },
-    {
-      "task_id": "T22",
-      "phase": 5,
-      "feature_ids": [
-        "G38",
-        "G39",
-        "G60",
-        "G65"
-      ]
-    },
-    {
-      "task_id": "T23",
-      "phase": 6,
-      "feature_ids": [
-        "G06",
-        "G61",
-        "G64",
-        "G65"
-      ]
-    },
-    {
-      "task_id": "T24",
-      "phase": 0,
-      "feature_ids": [
-        "G06",
-        "G52",
-        "G54",
-        "G65"
-      ]
-    }
+    "R2-T01",
+    "R2-T02",
+    "R2-T03",
+    "R2-T04",
+    "R2-T05",
+    "R2-T06",
+    "R2-T07",
+    "R2-T08",
+    "R2-T09",
+    "R2-T10",
+    "R2-T11",
+    "R2-T12",
+    "R2-T13",
+    "R2-T14",
+    "R2-T15",
+    "R2-T16",
+    "R2-T17",
+    "R2-T18",
+    "R2-T19",
+    "R2-T20",
+    "R2-T21",
+    "R2-T22",
+    "R2-T23",
+    "R2-T24",
+    "R2-T25",
+    "R2-T26"
   ],
   "edges": [
     {
-      "from": "T01",
-      "to": "T02"
+      "from": "R2-T01",
+      "to": "R2-T02",
+      "type": "must_finish_first"
     },
     {
-      "from": "T01",
-      "to": "T03"
+      "from": "R2-T01",
+      "to": "R2-T03",
+      "type": "must_finish_first"
     },
     {
-      "from": "T03",
-      "to": "T04"
+      "from": "R2-T02",
+      "to": "R2-T03",
+      "type": "must_finish_first"
     },
     {
-      "from": "T02",
-      "to": "T05"
+      "from": "R2-T02",
+      "to": "R2-T05",
+      "type": "must_finish_first"
     },
     {
-      "from": "T03",
-      "to": "T05"
+      "from": "R2-T07",
+      "to": "R2-T08",
+      "type": "must_finish_first"
     },
     {
-      "from": "T01",
-      "to": "T06"
+      "from": "R2-T06",
+      "to": "R2-T12",
+      "type": "must_finish_first"
     },
     {
-      "from": "T01",
-      "to": "T07"
+      "from": "R2-T08",
+      "to": "R2-T13",
+      "type": "must_finish_first"
     },
     {
-      "from": "T03",
-      "to": "T07"
+      "from": "R2-T08",
+      "to": "R2-T14",
+      "type": "must_finish_first"
     },
     {
-      "from": "T03",
-      "to": "T08"
+      "from": "R2-T13",
+      "to": "R2-T15",
+      "type": "must_finish_first"
     },
     {
-      "from": "T04",
-      "to": "T08"
+      "from": "R2-T14",
+      "to": "R2-T15",
+      "type": "must_finish_first"
     },
     {
-      "from": "T06",
-      "to": "T08"
+      "from": "R2-T16",
+      "to": "R2-T17",
+      "type": "must_finish_first"
     },
     {
-      "from": "T08",
-      "to": "T09"
+      "from": "R2-T19",
+      "to": "R2-T20",
+      "type": "must_finish_first"
     },
     {
-      "from": "T10",
-      "to": "T09"
+      "from": "R2-T17",
+      "to": "R2-T21",
+      "type": "must_finish_first"
     },
     {
-      "from": "T01",
-      "to": "T10"
+      "from": "R2-T03",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T02",
-      "to": "T11"
+      "from": "R2-T06",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T07",
-      "to": "T11"
+      "from": "R2-T08",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T08",
-      "to": "T11"
+      "from": "R2-T09",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T10",
-      "to": "T11"
+      "from": "R2-T10",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T04",
-      "to": "T12"
+      "from": "R2-T11",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T09",
-      "to": "T12"
+      "from": "R2-T12",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T02",
-      "to": "T13"
+      "from": "R2-T15",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T09",
-      "to": "T13"
+      "from": "R2-T17",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T10",
-      "to": "T13"
+      "from": "R2-T20",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T09",
-      "to": "T14"
+      "from": "R2-T26",
+      "to": "R2-T24",
+      "type": "must_finish_first"
     },
     {
-      "from": "T12",
-      "to": "T14"
+      "from": "R2-T09",
+      "to": "R2-T26",
+      "type": "must_finish_first"
     },
     {
-      "from": "T13",
-      "to": "T15"
-    },
-    {
-      "from": "T14",
-      "to": "T15"
-    },
-    {
-      "from": "T09",
-      "to": "T16"
-    },
-    {
-      "from": "T01",
-      "to": "T17"
-    },
-    {
-      "from": "T13",
-      "to": "T18"
-    },
-    {
-      "from": "T15",
-      "to": "T18"
-    },
-    {
-      "from": "T01",
-      "to": "T19"
-    },
-    {
-      "from": "T01",
-      "to": "T20"
-    },
-    {
-      "from": "T08",
-      "to": "T20"
-    },
-    {
-      "from": "T03",
-      "to": "T21"
-    },
-    {
-      "from": "T09",
-      "to": "T21"
-    },
-    {
-      "from": "T02",
-      "to": "T22"
-    },
-    {
-      "from": "T09",
-      "to": "T22"
-    },
-    {
-      "from": "T10",
-      "to": "T22"
-    },
-    {
-      "from": "T12",
-      "to": "T22"
-    },
-    {
-      "from": "T01",
-      "to": "T23"
-    },
-    {
-      "from": "T03",
-      "to": "T23"
-    },
-    {
-      "from": "T19",
-      "to": "T23"
-    },
-    {
-      "from": "T24",
-      "to": "T23"
-    },
-    {
-      "from": "T01",
-      "to": "T24"
+      "from": "R2-T25",
+      "to": "R2-T26",
+      "type": "must_finish_first"
     }
   ],
-  "topological_waves": [
-    [
-      "T01"
+  "parallel_lanes": {
+    "source": [
+      "R2-T01",
+      "R2-T02",
+      "R2-T03",
+      "R2-T05"
     ],
-    [
-      "T02",
-      "T03",
-      "T06",
-      "T10",
-      "T17",
-      "T19",
-      "T24"
+    "backup": [
+      "R2-T04"
     ],
-    [
-      "T04",
-      "T05",
-      "T07",
-      "T23"
+    "chat": [
+      "R2-T06",
+      "R2-T12",
+      "R2-T10"
     ],
-    [
-      "T08"
+    "ask": [
+      "R2-T09",
+      "R2-T11"
     ],
-    [
-      "T09",
-      "T11",
-      "T20"
+    "research": [
+      "R2-T07",
+      "R2-T08",
+      "R2-T13",
+      "R2-T14",
+      "R2-T15"
     ],
-    [
-      "T12",
-      "T13",
-      "T16",
-      "T21"
+    "artifact_ui": [
+      "R2-T16",
+      "R2-T17",
+      "R2-T21"
     ],
-    [
-      "T14",
-      "T22"
+    "slides_media": [
+      "R2-T18",
+      "R2-T19",
+      "R2-T20"
     ],
-    [
-      "T15"
+    "handoff_release": [
+      "R2-T22",
+      "R2-T23"
     ],
-    [
-      "T18"
+    "evaluation": [
+      "R2-T24"
+    ],
+    "ui_reliability": [
+      "R2-T25",
+      "R2-T26"
     ]
+  },
+  "shared_file_constraints": [
+    "research_reports.rs 同时只由一个工作分支修改，按T07→T08→T13/14→T15集成",
+    "transfer.rs 的T02/T03/T05/T15串行集成",
+    "ArtifactEditor.tsx 的T16→T17→T21按顺序合并",
+    "video.rs 的T19→T20串行",
+    "迁移编号由集成者统一分配；不得并行各占v49",
+    "App.tsx 的T09/T18/T21/T25协调集成，T26行为调查先以短场景执行"
   ]
 }

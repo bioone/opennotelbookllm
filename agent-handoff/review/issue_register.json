@@ -1,705 +1,2609 @@
-[
-  {
-    "issue_id": "I01",
-    "task_ids": [
-      "T01"
-    ],
-    "feature_ids": [
-      "G01",
-      "G06",
-      "G09",
-      "G25",
-      "G61"
-    ],
-    "evaluation_ids": [
-      "E01"
-    ],
-    "type": "质量或发行证据缺口",
-    "priority": "P0",
-    "finding": "历史清单与上传源码不完全匹配，Linux 无本轮锁版桌面运行",
-    "evidence": [
-      "README.md",
-      "SOURCE-MANIFEST.sha256",
-      ".github/workflows/desktop-build.yml",
-      "docs/validation.md"
-    ],
-    "evidence_status": "source-manifest.log",
-    "impact": "旧测试环境漂移",
-    "resolution": "CI 为实际 ZIP/commit、lock、工具链、夹具和安装包写哈希。现有单元、集成、UI、packaged 分开存日志和退出状态；补仅构建离线恢复样例。",
-    "status": "open"
+{
+  "schema_version": "2.0",
+  "review_date": "2026-12-10",
+  "source_zip_sha256": "be2f6b65a3c8d93e7fce0662ef68d49d72ceff32896875012a1c068eaaec67d0",
+  "counts": {
+    "confirmed_defects_including_handoff": 21,
+    "release_or_quality_evidence_gaps": 2,
+    "P1": 13,
+    "P2": 10,
+    "P0": 0
   },
-  {
-    "issue_id": "I02",
-    "task_ids": [
-      "T02"
-    ],
-    "feature_ids": [
-      "G17",
-      "G39",
-      "G65",
-      "G66"
-    ],
-    "evaluation_ids": [
-      "E02"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P0",
-    "finding": "来源、STT/TTS/embedding 会依赖不同供应商；本机工作区标签无法说明数据目的地",
-    "evidence": [
-      "crates/notebook-core/src/providers.rs:11 (validate_base_url)",
-      "crates/notebook-core/src/source_imports/files.rs:101 (handoff)",
-      "apps/desktop/src/App.tsx:739 (ProviderForm)",
-      "apps/desktop/electron/key-vault.cjs"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "旧配置默认为何种信任",
-    "resolution": "按 chat/embed/stt/tts 分配 endpoint 与 capability，统一 dispatch 先判工作区网络策略、允许的 origin 与输入种类；仅持久化配置标识，钥匙沿用 vault。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I03",
-    "task_ids": [
-      "T03"
-    ],
-    "feature_ids": [
-      "G03",
-      "G06",
-      "G09",
-      "G12",
-      "G23",
-      "G29"
-    ],
-    "evaluation_ids": [
-      "E03"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P0",
-    "finding": "kind+pages 去重可能合并不同图形原件；原版导入仅在 created 保存文件",
-    "evidence": [
-      "crates/notebook-core/src/store.rs:219 (insert_library_source_with_id)",
-      "crates/notebook-core/src/source_imports.rs:519 (run)",
-      "crates/notebook-core/src/transfer.rs:122 (import)",
-      "crates/notebook-core/src/workspace_backup.rs:103 (export)",
-      "crates/notebook-core/src/source_imports/assets.rs"
-    ],
-    "evidence_status": "pdf-identity-experiment.json（独立算法试验）",
-    "impact": "旧 UNIQUE 约束和引用迁移",
-    "resolution": "分开 raw_sha256、提取哈希、来源 origin；给共享正文建立不同来源/版本。回填 v10、建立引用投影、加 backup manifest，保留无原件状态。",
-    "status": "open",
-    "progress": "2026-12-09：T03-A/B/C/D/E 均为 verified（原件字节身份 pdf-bytes-v1、v10 回填、来源历史版本、无原件状态保留）。本条保持 open，待父任务 T03 的完整验收关闭；状态见 agent-handoff/STATE.json。"
-  },
-  {
-    "issue_id": "I04",
-    "task_ids": [
-      "T04"
-    ],
-    "feature_ids": [
-      "G09",
-      "G10",
-      "G11",
-      "G18",
-      "G19",
-      "G24",
-      "G29"
-    ],
-    "evaluation_ids": [
-      "E04"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P0",
-    "finding": "页文本丢几何、图表、读序，单段 OCR 无结构",
-    "evidence": [
-      "apps/desktop/electron/extract.mjs:74 (extractFile)",
-      "apps/desktop/electron/ocr.mjs:87 (createRecognizer)",
-      "crates/notebook-doc-import/src/lib.rs:56 (extract)",
-      "crates/notebook-core/src/document_worker.rs:48 (read_document)",
-      "crates/notebook-core/src/retrieval.rs:30 (chunk_pages)",
-      "apps/desktop/src/PdfViewer.tsx:29 (PdfViewer)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "OCR 定位与旋转坐标不一",
-    "resolution": "发出 Page/Block/Quad 结构与坐标约定，入库版本、标题树及子块；先原生 PDF 和 OCR 行，图表格建立候选裁片。保留旧 pages 投影。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I05",
-    "task_ids": [
-      "T05"
-    ],
-    "feature_ids": [
-      "G16",
-      "G17",
-      "G24",
-      "G65"
-    ],
-    "evaluation_ids": [
-      "E05"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P1",
-    "finding": "字幕失败后可能退成描述；STT 在提取交接内发请求，缺分段级结果契约",
-    "evidence": [
-      "crates/notebook-core/src/providers.rs:977 (fetch_web_source)",
-      "crates/notebook-core/src/source_imports/files.rs:101 (handoff)",
-      "crates/notebook-core/src/document_worker.rs:26 (read_subtitle)",
-      "apps/desktop/src/SourceImports.tsx"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "外部字幕页面变化、模型时长限制",
-    "resolution": "记录 transcript/description/web_text 的 provenance，保留 cue 起止；转录按模型限制分段，领取步骤后才外发。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I06",
-    "task_ids": [
-      "T06"
-    ],
-    "feature_ids": [
-      "G25",
-      "G27",
-      "G28",
-      "G31",
-      "G33"
-    ],
-    "evaluation_ids": [
-      "E06"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P0",
-    "finding": "Notebook 最低 50k 字符、小模型易超窗；单来源读取前缀",
-    "evidence": [
-      "crates/notebook-core/src/notebook_chat.rs:30 (run)",
-      "crates/notebook-core/src/source_chat/answer.rs:111 (evidence)",
-      "crates/notebook-core/src/retrieval.rs:284 (context_with_budget)",
-      "crates/notebook-core/src/evidence.rs:100 (chat_evidence)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "估算误差与模型限额漂移",
-    "resolution": "给最终请求减去系统/问题/历史/工具/输出占用；按任务选择全文、定向检索或章节覆盖。复用 ScopeStamp，披露截断与所读章节。",
-    "status": "closed_with_documented_boundaries",
-    "progress": "2026-12-09：T06-A/B/C/D/E 均为 verified，父任务 T06 为 closed_doD_with_documented_boundaries，回执 agent-handoff/verification/e06/receipt.json。边界：预算是 UTF-8 字节估算而非 tokenizer；全部走本机模拟端点；覆盖章节未随回答落库。"
-  },
-  {
-    "issue_id": "I07",
-    "task_ids": [
-      "T07"
-    ],
-    "feature_ids": [
-      "G25",
-      "G26",
-      "G27",
-      "G30",
-      "G35"
-    ],
-    "evaluation_ids": [
-      "E07"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P0",
-    "finding": "BM25 查询时重分词，向量按 fingerprint 扫后过滤；Ask 的 hybrid 与普通聊天定义不同",
-    "evidence": [
-      "crates/notebook-core/src/api.rs:367 (rank_chunks)",
-      "crates/notebook-core/src/retrieval.rs:185 (bm25)",
-      "crates/notebook-core/src/library_search.rs:450 (search)",
-      "crates/notebook-core/src/ask.rs:400 (run)",
-      "crates/notebook-core/src/record_index.rs"
-    ],
-    "evidence_status": "library-search-materialization.json（候选 SQL 微测）",
-    "impact": "中文分词损失、切换期间漏索引",
-    "resolution": "先下推范围和字段投影，复用稀疏/向量候选融合；以固定分词数据比较 FTS5；按 generation 原子切换，保留精确对照。",
-    "status": "open",
-    "progress": "2026-12-09：T07-A/C/D 为 verified（选源过滤下推 SQL、混合检索）。是否以固定分词数据比较 FTS5 尚无记录，本条保持 open。"
-  },
-  {
-    "issue_id": "I08",
-    "task_ids": [
-      "T08"
-    ],
-    "feature_ids": [
-      "G20",
-      "G26",
-      "G29",
-      "G30",
-      "G31",
-      "G32",
-      "G41"
-    ],
-    "evaluation_ids": [
-      "E08"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P0",
-    "finding": "普通聊天可发布无引事实，Ask 的结构化引用未延续到普通笔记；PDF 只到页",
-    "evidence": [
-      "crates/notebook-core/src/evidence.rs:279 (citations)",
-      "crates/notebook-core/src/retrieval.rs:322 (parse_citation_labels)",
-      "crates/notebook-core/src/ask/grounding.rs:120 (parse_reply)",
-      "crates/notebook-core/src/ask/save.rs:85 (format_note)",
-      "apps/desktop/src/App.tsx:460 (answerToNote)",
-      "apps/desktop/src/PdfViewer.tsx:29 (PdfViewer)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "过严验证误拒答",
-    "resolution": "共用 AnswerOutcome 与 claim-evidence，接受独立 insufficient；数字/单位检查；保存到笔记时存关系；citation reader 显示快照、原文、高亮和变更。",
-    "status": "open",
-    "progress": "2026-12-09：T08-A/B/C/D/E/F 均为 verified（保存回答的证据快照、从笔记引文回到经核对的来源）。本条保持 open，待父任务 T08 的完整验收关闭。"
-  },
-  {
-    "issue_id": "I09",
-    "task_ids": [
-      "T09"
-    ],
-    "feature_ids": [
-      "G41",
-      "G42",
-      "G43",
-      "G44",
-      "G50",
-      "G59"
-    ],
-    "evaluation_ids": [
-      "E09"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P1",
-    "finding": "模板生成文字笔记；跨作品没有统一的依据、对象、版本与重渲染",
-    "evidence": [
-      "crates/notebook-core/src/api.rs:957 (run_transformation)",
-      "crates/notebook-core/src/transformations.rs:148 (compose_prompt)",
-      "crates/notebook-core/src/store.rs:406 (create_note)",
-      "crates/notebook-core/src/ask/save.rs:85 (format_note)",
-      "apps/desktop/src/App.tsx:890 (NoteDialog)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "首版 schema 过度泛化",
-    "resolution": "先接 Report/FAQ/StudyGuide，单节或题独立 id；run、模型/提示版本、evidence_id 和人工修订一起写。Markdown 继续作为导出视图。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I10",
-    "task_ids": [
-      "T10"
-    ],
-    "feature_ids": [
-      "G34",
-      "G36",
-      "G40",
-      "G50",
-      "G62"
-    ],
-    "evaluation_ids": [
-      "E10"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P0",
-    "finding": "后台任务真实存在；重启标失败，外部副作用和局部重算不能区分",
-    "evidence": [
-      "crates/notebook-core/src/jobs.rs:445 (Ticket)",
-      "crates/notebook-core/src/store.rs:6 (initialize)",
-      "crates/notebook-core/src/ask.rs:400 (run)",
-      "crates/notebook-core/src/podcast.rs:440 (generate_speech)",
-      "apps/desktop/src/job-status.ts"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "供应商幂等能力不一",
-    "resolution": "扩充 recipe 和实际 step receipt，领取/重试/取消/发布同事务边界，事件游标，连接关闭可继续观察。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I11",
-    "task_ids": [
-      "T11"
-    ],
-    "feature_ids": [
-      "G15",
-      "G35",
-      "G36",
-      "G37",
-      "G40"
-    ],
-    "evaluation_ids": [
-      "E11"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P1",
-    "finding": "当前库内 Ask 与 URL 导入没有相连的外部搜索、逐项审核及缺口追加步骤",
-    "evidence": [
-      "crates/notebook-core/src/ask.rs:400 (run)",
-      "crates/notebook-core/src/providers.rs:977 (fetch_web_source)",
-      "crates/notebook-core/src/source_imports.rs:519 (run)",
-      "apps/desktop/src/LibraryAsk.tsx"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "检索许可、网页风格变化",
-    "resolution": "先用录制 SearchProvider 做 Fast Research；Deep 只允许有预算的 plan/search/read/propose，外部候选审阅后入库。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I12",
-    "task_ids": [
-      "T12"
-    ],
-    "feature_ids": [
-      "G13",
-      "G30",
-      "G45"
-    ],
-    "evaluation_ids": [
-      "E12"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P1",
-    "finding": "XLSX 文字化，缺 CSV/schema/单位/可引用数据表",
-    "evidence": [
-      "crates/notebook-doc-import/src/xlsx.rs:22 (extract)",
-      "crates/notebook-doc-import/src/lib.rs:56 (extract)",
-      "crates/notebook-core/src/document_worker.rs:48 (read_document)",
-      "crates/notebook-core/src/api.rs:957 (run_transformation)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "日期区域格式与扫描表歧义",
-    "resolution": "先 CSV+XLSX 保留 sheet/坐标、原值/解析值/单位与空值原因，聚合记录输入行，生成后核验每格。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I13",
-    "task_ids": [
-      "T13"
-    ],
-    "feature_ids": [
-      "G17",
-      "G50",
-      "G51",
-      "G59"
-    ],
-    "evaluation_ids": [
-      "E13"
-    ],
-    "type": "源码确认的行为缺口",
-    "priority": "P1",
-    "finding": "手输简报、六句内稿、脚本异常可降级发布且未验证音频解码",
-    "evidence": [
-      "crates/notebook-core/src/podcast.rs:197 (create_episode)",
-      "crates/notebook-core/src/podcast.rs:440 (generate_speech)",
-      "crates/notebook-core/src/providers.rs:473 (synthesize_speech)",
-      "apps/desktop/src/PodcastStudio.tsx:38 (PodcastStudio)",
-      "tests/podcast.test.mjs"
-    ],
-    "evidence_status": "podcast_fixture_decode.json（fixture 解码试验）",
-    "impact": "本机 TTS 自然度与音频授权",
-    "resolution": "从 EvidenceSet 规划章节/说话人，先校验可编辑台词再 TTS；独立语音 provider/词典；每段缓存、解码、测时、拼接并记录时间线。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I14",
-    "task_ids": [
-      "T14"
-    ],
-    "feature_ids": [
-      "G56",
-      "G57",
-      "G58",
-      "G59"
-    ],
-    "evaluation_ids": [
-      "E14"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P1",
-    "finding": "只有幻灯输入与 Markdown；无布局对象、单页改写、导出格式",
-    "evidence": [
-      "apps/desktop/src/App.tsx:116 (App)",
-      "crates/notebook-doc-import/src/lib.rs:56 (extract)",
-      "crates/notebook-core/src/api.rs:17 (router)",
-      "apps/desktop/src/RichMarkdown.tsx"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "Office/PDF 字体度量不同",
-    "resolution": "用布局模板、约束求解/文本测量；页、图、轴、数据和证据各有 id；PPTX/PDF/PNG/SVG 的输出按对象能力分级。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I15",
-    "task_ids": [
-      "T15"
-    ],
-    "feature_ids": [
-      "G52",
-      "G53",
-      "G55",
-      "G59"
-    ],
-    "evaluation_ids": [
-      "E15"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P2",
-    "finding": "缺分镜与时间轴、字幕、局部渲染和成片验证",
-    "evidence": [
-      "crates/notebook-core/src/podcast.rs:440 (generate_speech)",
-      "crates/notebook-core/src/api.rs:17 (router)",
-      "apps/desktop/src/App.tsx:116 (App)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "编码器字体现实分发成本",
-    "resolution": "基于 slide/scene IR、旁白、ASS/VTT 字幕与授权原图，分段合成；动画首期用允许的图元/关键帧，CPU 渲染限额。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I16",
-    "task_ids": [
-      "T16"
-    ],
-    "feature_ids": [
-      "G46",
-      "G47",
-      "G48",
-      "G49"
-    ],
-    "evaluation_ids": [
-      "E16"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P2",
-    "finding": "文本学习指南已有，缺题目对象、评分、跳源与复习状态",
-    "evidence": [
-      "crates/notebook-core/src/transformations.rs:14 (BUILTINS)",
-      "apps/desktop/src/App.tsx:116 (App)",
-      "crates/notebook-core/src/api.rs:957 (run_transformation)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "模型生成歧义选项",
-    "resolution": "区分 MapNode、Flashcard、Question；将练习成绩归到用户进度，不污染来源版本。按题验证唯一答案、证据、干扰项。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I17",
-    "task_ids": [
-      "T17"
-    ],
-    "feature_ids": [
-      "G26",
-      "G29",
-      "G30",
-      "G31",
-      "G44"
-    ],
-    "evaluation_ids": [
-      "E17"
-    ],
-    "type": "质量或发行证据缺口",
-    "priority": "P1",
-    "finding": "仓库通过/失败与引用编号不能说明语义正确率",
-    "evidence": [
-      "crates/notebook-core/src/evidence.rs:279 (citations)",
-      "crates/notebook-core/src/ask/grounding.rs:120 (parse_reply)",
-      "tests/note-evidence.test.mjs",
-      "docs/validation.md"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "LLM-as-judge 偏好",
-    "resolution": "冻结金标与裁判说明；独立评审员标支持、相反、不可判；保留模型与人工分歧。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I18",
-    "task_ids": [
-      "T18"
-    ],
-    "feature_ids": [
-      "G51",
-      "G54",
-      "G63"
-    ],
-    "evaluation_ids": [
-      "E18"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P3",
-    "finding": "未见实时交互播客、移动语音或 Cinematic 端到端产品",
-    "evidence": [
-      "apps/desktop/src/PodcastStudio.tsx:22 (PodcastPlayer)",
-      "crates/notebook-core/src/podcast.rs:75 (routes)",
-      "apps/desktop/src/App.tsx:116 (App)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "云模型成本、版权、实时延迟",
-    "resolution": "按三个可独立关闭的实验线验收：实时语音打断/继续、播客角色有据应答、镜头生成引用与一致性。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I19",
-    "task_ids": [
-      "T19"
-    ],
-    "feature_ids": [
-      "G08",
-      "G26",
-      "G40",
-      "G62",
-      "G66"
-    ],
-    "evaluation_ids": [
-      "E19"
-    ],
-    "type": "质量或发行证据缺口",
-    "priority": "P1",
-    "finding": "无绑定快照的本机硬件基线、任务成本与质量分层证据",
-    "evidence": [
-      "crates/notebook-core/src/lib.rs",
-      "crates/notebook-core/src/providers.rs:244 (request_chat)",
-      "crates/notebook-core/src/library_search.rs:450 (search)",
-      "crates/notebook-core/src/live_chat.rs:64 (stream_chat)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "平台计数器不全",
-    "resolution": "每运行只记录匿名 id、模型、规模、阶段时延/内存/调用量/缓存命中与读取行数；建立冷暖启动、1k/10k/50k 对照。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I20",
-    "task_ids": [
-      "T20"
-    ],
-    "feature_ids": [
-      "G01",
-      "G02",
-      "G21",
-      "G22",
-      "G61",
-      "G64"
-    ],
-    "evaluation_ids": [
-      "E20"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P1",
-    "finding": "侧栏动作密集，读者在模态中核证；首页/来源 Guide 和聚焦状态分散",
-    "evidence": [
-      "apps/desktop/src/App.tsx:116 (App)",
-      "apps/desktop/src/App.tsx:859 (SourceDialog)",
-      "apps/desktop/src/SourceLibrary.tsx:12 (SourceLibrary)",
-      "apps/desktop/src/styles.css:72 (workspace-grid)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "过早重写 App 破坏状态",
-    "resolution": "保留选源与可操作三栏，按工作目的组织导航，阅读器可并排；Source Guide 与手动标签/自动建议可区分，增加可操作键盘提示。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I21",
-    "task_ids": [
-      "T21"
-    ],
-    "feature_ids": [
-      "G03",
-      "G04",
-      "G05",
-      "G06",
-      "G07",
-      "G08",
-      "G14",
-      "G67"
-    ],
-    "evaluation_ids": [
-      "E21"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P3",
-    "finding": "本地备份已存在；邀请、实时协作、公共库和移动采集缺整链",
-    "evidence": [
-      "crates/notebook-core/src/transfer.rs:6 (export)",
-      "crates/notebook-core/src/workspace_backup.rs:103 (export)",
-      "crates/notebook-core/src/store.rs:6 (initialize)",
-      "apps/desktop/src/App.tsx:412 (importNotebook)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "已离线分发的副本无法远程回收",
-    "resolution": "第一增量仅做可复制的带作品清单；云分享/Drive/移动列独立后续里程碑，先确定密钥、撤权、版本冲突及离线副本语义。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I22",
-    "task_ids": [
-      "T22"
-    ],
-    "feature_ids": [
-      "G38",
-      "G39",
-      "G60",
-      "G65"
-    ],
-    "evaluation_ids": [
-      "E22"
-    ],
-    "type": "新增产品能力或设计差距",
-    "priority": "P3",
-    "finding": "现 MCP 是只读服务，缺受控执行与输出隔离",
-    "evidence": [
-      "crates/notebook-core/src/mcp.rs:63 (dispatch)",
-      "crates/notebook-core/src/api.rs:17 (router)",
-      "apps/desktop/electron/main.cjs:88 (registerBridge)"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "操作系统隔离实现成本",
-    "resolution": "先实现限定聚合/只读查询工具，再单独评估隔离执行。站点预览使用无 preload、无原件句柄、无业务凭据的隔离上下文。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I23",
-    "task_ids": [
-      "T23"
-    ],
-    "feature_ids": [
-      "G06",
-      "G61",
-      "G64",
-      "G65"
-    ],
-    "evaluation_ids": [
-      "E23"
-    ],
-    "type": "质量或发行证据缺口",
-    "priority": "P1",
-    "finding": "Windows 有打包与 smoke 配置；跨 OS 签名更新、系统凭据与大工作区恢复缺本轮证明",
-    "evidence": [
-      ".github/workflows/desktop-build.yml",
-      "scripts/builder-config.cjs",
-      "crates/notebook-core/src/workspace_backup.rs:179 (unpack)",
-      "apps/desktop/electron/workspace-backup.cjs"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "签名身份和真机成本",
-    "resolution": "按 OS/arch 生成签名候选，在干净用户账户执行安装、升级、回滚、恢复与真实对话；分别验 OS 凭据与无网首启。",
-    "status": "open"
-  },
-  {
-    "issue_id": "I24",
-    "task_ids": [
-      "T24"
-    ],
-    "feature_ids": [
-      "G06",
-      "G52",
-      "G54",
-      "G65"
-    ],
-    "evaluation_ids": [
-      "E24"
-    ],
-    "type": "质量或发行证据缺口",
-    "priority": "P1",
-    "finding": "仓库 notices 与最终安装包所带完整许可/源码获取说明需核验",
-    "evidence": [
-      "THIRD_PARTY_NOTICES.md",
-      "licenses/",
-      "scripts/builder-config.cjs",
-      "Cargo.lock",
-      "package-lock.json"
-    ],
-    "evidence_status": "本轮静态审计；动态证据见第18章及附件",
-    "impact": "双许可或权重单独条款",
-    "resolution": "分别以实际链接的 Rust crate 与 Electron 分发文件生成 SBOM；把许可/源代码获取信息随包分发并验证，再评估新增媒体 codec/权重。",
-    "status": "open"
-  }
-]
+  "issues": [
+    {
+      "issue_id": "R2-I01",
+      "legacy_alias": "R2S01",
+      "title": "批量网页导入和单本 JSON 导入仍按正文去重，折叠不同 URL 的来源",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G03",
+        "G15",
+        "G23"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "apps/desktop/src/SourceImports.tsx",
+          "lines": [
+            10,
+            171,
+            180
+          ],
+          "function": "submit",
+          "package_source_path": "project/apps/desktop/src/SourceImports.tsx"
+        },
+        {
+          "file": "crates/notebook-core/src/source_imports.rs",
+          "lines": [
+            562,
+            604,
+            711,
+            831,
+            839
+          ],
+          "function": "fetch_web_item / run",
+          "package_source_path": "project/crates/notebook-core/src/source_imports.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/transfer.rs",
+          "lines": [
+            362,
+            384,
+            392,
+            394
+          ],
+          "function": "import",
+          "package_source_path": "project/crates/notebook-core/src/transfer.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/store.rs",
+          "lines": [
+            970,
+            981
+          ],
+          "function": "insert_library_source_with_id",
+          "package_source_path": "project/crates/notebook-core/src/store.rs"
+        }
+      ],
+      "detail": {
+        "id": "R2S01",
+        "severity": "P1",
+        "title": "批量网页导入和单本 JSON 导入仍按正文去重，折叠不同 URL 的来源",
+        "confidence": "confirmed",
+        "locations": [
+          {
+            "file": "apps/desktop/src/SourceImports.tsx",
+            "lines": [
+              10,
+              171,
+              180
+            ],
+            "function": "submit"
+          },
+          {
+            "file": "crates/notebook-core/src/source_imports.rs",
+            "lines": [
+              562,
+              604,
+              711,
+              831,
+              839
+            ],
+            "function": "fetch_web_item / run"
+          },
+          {
+            "file": "crates/notebook-core/src/transfer.rs",
+            "lines": [
+              362,
+              384,
+              392,
+              394
+            ],
+            "function": "import"
+          },
+          {
+            "file": "crates/notebook-core/src/store.rs",
+            "lines": [
+              970,
+              981
+            ],
+            "function": "insert_library_source_with_id"
+          }
+        ],
+        "input": "两个不同 requested URL 提供完全相同的 pages；或先由单条 API 创建两个 URL 来源，再单本 JSON export/import。",
+        "causal_chain": [
+          "单条 API 使用 SourceIdentity::web_url，得到两个 source ID。",
+          "批量主 UI 使用 /api/source-imports；fetch_web_item 只带 final page.url，原始 requested URL 未保留。",
+          "batch 发布 asset=None 固定 LegacyContent；JSON import 对普通 web 也选择 LegacyContent。",
+          "store 仅按 identity_key 查重；相同 kind+pages 的来源变成一条，后一 URL/标题丢失。"
+        ],
+        "impact": "错误来源归属、共享同一 source/chunk 目标、后续刷新只读取被留下的 URL；用户两个 completed 回执不能证明两个来源都保留。",
+        "evidence": {
+          "static": "主 UI→批量 plan→发布 identity→store，以及 export→import 全链核对。",
+          "sql_projection": {
+            "status": "REPRODUCED",
+            "receipt": "probes/source_regression_receipt.json",
+            "result": "direct_api=2,batch_import=1,portable_import=1"
+          },
+          "production_execution": {
+            "status": "PARTIALLY_REPRODUCED",
+            "receipt": "probes/source_runtime_offline.json",
+            "reproduced": [
+              "R2S01-json: original API sources 2; imported sources 1"
+            ],
+            "not_executed": [
+              "真实 batch 抓取因 DNS 无法解析网页域名失败，网络回执明确 SKIPPED；不把静态推断升级成实跑。"
+            ]
+          }
+        },
+        "fix_card": {
+          "slice_a": "结构化携带 requested_url/final_url；批量使用单条 API 相同的 WebUrl 身份。保留取消/过期票据门与发布事务。",
+          "slice_b": "JSON 按来源 provenance 保留各 snapshot；不同 URL 不合并，同 URL不同正文不得覆盖既有当前来源；仅在身份和内容均匹配时共享。",
+          "acceptance": [
+            "单条/批量/JSON：不同 URL 同正文都保留两源；每个引用映射正确。",
+            "同 URL 不同正文的交换保留快照，既有工作区当前正文不被无声覆盖。",
+            "重定向 requested/final 分开，规范化规则跨入口一致。",
+            "取消、失败不发布 source/chunks 或半条回执。"
+          ],
+          "tests": [
+            "真实 POST /api/source-imports 的网页身份回归",
+            "transfer::export/import 同文异 URL 往返"
+          ]
+        },
+        "old_task_relation": [
+          "T03-B partial, not closed",
+          "T03-A PDF-byte identity independently fixed"
+        ]
+      },
+      "task_ids": [
+        "R2-T01",
+        "R2-T02"
+      ],
+      "evaluation_ids": [
+        "R2-E01",
+        "R2-E02"
+      ]
+    },
+    {
+      "issue_id": "R2-I02",
+      "legacy_alias": "R2S02",
+      "title": "网页媒体信息未与正文同步：主导入/交换丢失，刷新可把旧字幕和时间点配给新正文",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G15",
+        "G16",
+        "G24"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/source_imports.rs",
+          "lines": [
+            587,
+            607
+          ],
+          "function": "fetch_web_item",
+          "package_source_path": "project/crates/notebook-core/src/source_imports.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/providers.rs",
+          "lines": [
+            825,
+            849
+          ],
+          "function": "fetch_web / WebContent",
+          "package_source_path": "project/crates/notebook-core/src/providers.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/jobs.rs",
+          "lines": [
+            618,
+            620,
+            791,
+            826
+          ],
+          "function": "Work::Refresh / run_refresh",
+          "package_source_path": "project/crates/notebook-core/src/jobs.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/source_library.rs",
+          "lines": [
+            63,
+            118
+          ],
+          "function": "apply_web_text",
+          "package_source_path": "project/crates/notebook-core/src/source_library.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/transfer.rs",
+          "lines": [
+            82,
+            173,
+            286,
+            837
+          ],
+          "function": "export / import",
+          "package_source_path": "project/crates/notebook-core/src/transfer.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/api.rs",
+          "lines": [
+            422,
+            465
+          ],
+          "function": "create_source",
+          "package_source_path": "project/crates/notebook-core/src/api.rs"
+        }
+      ],
+      "detail": {
+        "id": "R2S02",
+        "severity": "P1",
+        "title": "网页媒体信息未与正文同步：主导入/交换丢失，刷新可把旧字幕和时间点配给新正文",
+        "confidence": "confirmed",
+        "locations": [
+          {
+            "file": "crates/notebook-core/src/source_imports.rs",
+            "lines": [
+              587,
+              607
+            ],
+            "function": "fetch_web_item"
+          },
+          {
+            "file": "crates/notebook-core/src/providers.rs",
+            "lines": [
+              825,
+              849
+            ],
+            "function": "fetch_web / WebContent"
+          },
+          {
+            "file": "crates/notebook-core/src/jobs.rs",
+            "lines": [
+              618,
+              620,
+              791,
+              826
+            ],
+            "function": "Work::Refresh / run_refresh"
+          },
+          {
+            "file": "crates/notebook-core/src/source_library.rs",
+            "lines": [
+              63,
+              118
+            ],
+            "function": "apply_web_text"
+          },
+          {
+            "file": "crates/notebook-core/src/transfer.rs",
+            "lines": [
+              82,
+              173,
+              286,
+              837
+            ],
+            "function": "export / import"
+          },
+          {
+            "file": "crates/notebook-core/src/api.rs",
+            "lines": [
+              422,
+              465
+            ],
+            "function": "create_source"
+          }
+        ],
+        "input": "caption 来源有 cues/note；主批量导入、JSON 往返；或刷新后返回 description/普通页面/新的 cues。",
+        "causal_chain": [
+          "WebContent 包含 text/url/media_kind/cues/media_note。",
+          "batch plan 丢弃所有媒体字段。",
+          "refresh 包装只返回 text/url；apply_web_text 不更新或清空任何媒体列，即便正文改变。",
+          "JSON export 携带媒体字段但 import 不读取，插入后皆 NULL。",
+          "单条重复导入则可能仅更新 media 而保留去重前正文。"
+        ],
+        "impact": "字幕/简介标签和逐句跳转与正文不一致；交换后丢失字幕来源语义与时间点。",
+        "evidence": {
+          "static": "媒体提取结构→四条入库路径→UI 使用链已核对。",
+          "sql_projection": {
+            "status": "REPRODUCED",
+            "receipt": "probes/source_regression_receipt.json",
+            "result": "实际生产 UPDATE SQL 更新为新简介后 media_kind 仍 caption、cues 仍旧句子。"
+          },
+          "production_execution": {
+            "status": "PARTIALLY_REPRODUCED",
+            "receipt": "probes/source_runtime_offline.json",
+            "reproduced": [
+              "R2S02-json: final_url/media_kind/media_cues/media_note 从有值变 NULL"
+            ],
+            "fixture_note": "源媒体列按现有测试方式用 SQLite 种入；export/import 均真实生产 API。",
+            "not_executed": [
+              "真实 batch 因 DNS 失败跳过；网络 refresh 未触发，只记录静态/SQL 证据。"
+            ]
+          }
+        },
+        "fix_card": {
+          "next_slice": "为批量和刷新保留完整 WebContent，原子发布正文版本及媒体元数据；即便正文哈希不变也处理 cues/kind 变化。",
+          "followup": "重复导入和 JSON 使用一致的内容-元数据快照规则，验证合法字段和兼容格式。",
+          "acceptance": [
+            "caption→新 caption；caption→description；caption→普通网页；缺时间点字幕。",
+            "正文相同但 cue 改变时正确更新；普通页面/简介清除旧 cues。",
+            "失败/取消/过期票据保持上一份正文与配套元数据一致。",
+            "单条重复导入、批量、刷新和 JSON 往返均检查 text、kind、cues、note、URL、version 同代。"
+          ],
+          "tests": [
+            "真实入口集成测试，不能只 SQL 写入后 GET",
+            "metadata/body 的同事务发布回归"
+          ]
+        },
+        "old_task_relation": [
+          "T05-A/B only read-side tests do not close ingestion/refresh/transfer behavior"
+        ]
+      },
+      "task_ids": [
+        "R2-T03"
+      ],
+      "evaluation_ids": [
+        "R2-E03"
+      ]
+    },
+    {
+      "issue_id": "R2-I03",
+      "legacy_alias": "R2S03",
+      "title": "整库备份及恢复没有核验已验证 EPUB 原件的存在与字节摘要",
+      "priority": "P2",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G06",
+        "G19"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/workspace_backup.rs",
+          "lines": [
+            553,
+            589,
+            728,
+            800,
+            947,
+            957
+          ],
+          "function": "verified_managed_originals / export / validate_staged_database",
+          "package_source_path": "project/crates/notebook-core/src/workspace_backup.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/workspace_backup.rs",
+          "lines": [
+            305,
+            355
+          ],
+          "function": "collect",
+          "package_source_path": "project/crates/notebook-core/src/workspace_backup.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/source_imports.rs",
+          "lines": [
+            740,
+            752,
+            878,
+            890
+          ],
+          "function": "EPUB prepare / publish",
+          "package_source_path": "project/crates/notebook-core/src/source_imports.rs"
+        }
+      ],
+      "detail": {
+        "id": "R2S03",
+        "severity": "P2",
+        "title": "整库备份及恢复没有核验已验证 EPUB 原件的存在与字节摘要",
+        "confidence": "confirmed",
+        "locations": [
+          {
+            "file": "crates/notebook-core/src/workspace_backup.rs",
+            "lines": [
+              553,
+              589,
+              728,
+              800,
+              947,
+              957
+            ],
+            "function": "verified_managed_originals / export / validate_staged_database"
+          },
+          {
+            "file": "crates/notebook-core/src/workspace_backup.rs",
+            "lines": [
+              305,
+              355
+            ],
+            "function": "collect"
+          },
+          {
+            "file": "crates/notebook-core/src/source_imports.rs",
+            "lines": [
+              740,
+              752,
+              878,
+              890
+            ],
+            "function": "EPUB prepare / publish"
+          }
+        ],
+        "input": "真实导入有效 EPUB 后，删除 assets/<source_id>.epub；另一个子例仅翻转原件最后一个字节，保持相同长度。",
+        "causal_chain": [
+          "导入写入 epub-bytes-v1:<sha256> 与受管 .epub。",
+          "verified_managed_originals 仅包含 PDF、图片，不查询 EPUB_BYTES_PREFIX。",
+          "目录枚举不能发现缺失 EPUB；其余普通文件拷贝仅检查长度。",
+          "恢复再次使用遗漏 EPUB 的 expected-originals 集合，不核验已验证身份。"
+        ],
+        "impact": "整库备份/恢复成功但原件缺失或摘要不匹配；文字/章节可读不代表受管原件已被完整保留。",
+        "evidence": {
+          "static": "导入身份与原件发布、backup collect/writer、unpack validator 交叉核对。",
+          "sql_projection": {
+            "status": "REPRODUCED",
+            "receipt": "probes/source_regression_receipt.json",
+            "result": "1 verified EPUB row; 0 expected originals"
+          },
+          "production_execution": {
+            "status": "REPRODUCED",
+            "receipt": "probes/source_runtime_offline.json",
+            "reproduced": [
+              "R2S03-missing-epub: actual backup=0/unpack=0, restored original absent",
+              "R2S03-changed-epub: actual backup=0/unpack=0, same length, restored SHA-256 mismatches stored identity"
+            ],
+            "fixture_note": "EPUB 先经当前核心 --extract-document 和 /api/source-imports 文件发布。没有伪造已验证身份行。"
+          }
+        },
+        "fix_card": {
+          "next_slice": "将 VerifiedEpub 纳入受管原件统一描述与摘要核验集合，导出要求文件存在并对同一复制字节流核验；恢复执行相同契约。",
+          "acceptance": [
+            "正常真实 EPUB 整库往返保留精确字节。",
+            "缺失/同长度替换使导出或恢复失败，错误指出对应来源。",
+            "PortableEpub 无原件快照不被误判。",
+            "失败不覆盖既有有效备份或替换当前工作区，PDF/PNG/JPEG 回归保持。"
+          ],
+          "tests": [
+            "实际 CLI 缺失原件回归",
+            "实际 CLI 同长度字节修改回归",
+            "正常 EPUB+PDF+图片混合备份"
+          ]
+        },
+        "old_task_relation": [
+          "new EPUB support did not extend workspace-original verification"
+        ]
+      },
+      "task_ids": [
+        "R2-T04"
+      ],
+      "evaluation_ids": [
+        "R2-E04"
+      ]
+    },
+    {
+      "issue_id": "R2-I04",
+      "legacy_alias": "R2S04",
+      "title": "带历史旧式引用的已解绑 EPUB 导出后，被同版本导入器拒绝",
+      "priority": "P2",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G03",
+        "G06",
+        "G19",
+        "G59"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/transfer.rs",
+          "lines": [
+            29,
+            77,
+            110,
+            115,
+            372,
+            381
+          ],
+          "function": "export old citation path / chapters import validation",
+          "package_source_path": "project/crates/notebook-core/src/transfer.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/notebook_chat.rs",
+          "lines": [
+            225,
+            228
+          ],
+          "function": "legacy response branch",
+          "package_source_path": "project/crates/notebook-core/src/notebook_chat.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/evidence.rs",
+          "lines": [
+            551,
+            562
+          ],
+          "function": "citations",
+          "package_source_path": "project/crates/notebook-core/src/evidence.rs"
+        }
+      ],
+      "detail": {
+        "id": "R2S04",
+        "severity": "P2",
+        "title": "带历史旧式引用的已解绑 EPUB 导出后，被同版本导入器拒绝",
+        "confidence": "confirmed",
+        "locations": [
+          {
+            "file": "crates/notebook-core/src/transfer.rs",
+            "lines": [
+              29,
+              77,
+              110,
+              115,
+              372,
+              381
+            ],
+            "function": "export old citation path / chapters import validation"
+          },
+          {
+            "file": "crates/notebook-core/src/notebook_chat.rs",
+            "lines": [
+              225,
+              228
+            ],
+            "function": "legacy response branch"
+          },
+          {
+            "file": "crates/notebook-core/src/evidence.rs",
+            "lines": [
+              551,
+              562
+            ],
+            "function": "citations"
+          }
+        ],
+        "input": "有效 EPUB，已保存不含 excerpt_anchor 的 chunk 引文；从笔记本解除来源关联但保留全局来源和消息，然后 export/import。",
+        "causal_chain": [
+          "旧式引文导出只检验 chunk/source/hash 存在，未要求 notebook membership。",
+          "all_sources 包含已解绑 EPUB；source_detail 携带章节，export 写 linked=false 且章节非空。",
+          "import 强制有 chapters 的来源必须 linked=true；同版本自导出文件被400拒绝，整本回滚。"
+        ],
+        "impact": "一次正常解除关联可使整个笔记本的 JSON 交换不可导入；引文快照仍在却阻断其他资料的恢复。",
+        "evidence": {
+          "static": "export→source_detail→chapter guard→current legacy citation path 已核对。",
+          "sql_projection": {
+            "status": "NOT_USED"
+          },
+          "production_execution": {
+            "status": "REPRODUCED",
+            "receipt": "probes/source_runtime_offline.json",
+            "reproduced": [
+              "R2S04-detached-epub: HTTP400 EPUB 章节仅可随 v18 或更新备份中已关联的文档导入"
+            ],
+            "fixture_note": "EPUB 提取、文件导入、unlink、export/import 为真实接口；历史已保存消息用 SQLite fixture 种入以避免模型调用。"
+          }
+        },
+        "fix_card": {
+          "next_slice": "统一所有 source citation 的导出可见性规则；无当前成员关系的旧引用导出为独立原文快照。若保留脱离关联章节，则导入必须按未关联快照接受，禁止自动重新关联。",
+          "acceptance": [
+            "当前版本导出的合法 bundle 可由当前版本导入。",
+            "已解绑 EPUB 的旧式 chunk 与 excerpt_anchor 两种引用均保留原文/摘要但不重新关联来源。",
+            "已删除源、普通文档、有/无章节输入分别验证。",
+            "导入失败回滚且已有目标笔记本不受影响。"
+          ],
+          "tests": [
+            "真实 EPUB import/unlink/export/import round-trip",
+            "legacy chunk citation 与 anchored citation 对照"
+          ]
+        },
+        "old_task_relation": [
+          "T08 compatibility persistence path; new EPUB interaction"
+        ]
+      },
+      "task_ids": [
+        "R2-T05"
+      ],
+      "evaluation_ids": [
+        "R2-E05"
+      ]
+    },
+    {
+      "issue_id": "R2-I05",
+      "legacy_alias": "CR01",
+      "title": "新回答的纯文本兼容分支可以绕过引文/数值验证",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G30",
+        "G31"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/grounded_reply.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/grounded_reply.rs",
+          "start_line": 167,
+          "end_line": 173,
+          "package_source_path": "project/crates/notebook-core/src/grounded_reply.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/grounded_reply.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/grounded_reply.rs",
+          "start_line": 356,
+          "end_line": 356,
+          "package_source_path": "project/crates/notebook-core/src/grounded_reply.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/notebook_chat.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/notebook_chat.rs",
+          "start_line": 225,
+          "end_line": 233,
+          "package_source_path": "project/crates/notebook-core/src/notebook_chat.rs"
+        },
+        {
+          "file": "apps/desktop/src/AnswerOutcomeNotice.tsx",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/AnswerOutcomeNotice.tsx",
+          "start_line": 5,
+          "end_line": 30,
+          "package_source_path": "project/apps/desktop/src/AnswerOutcomeNotice.tsx"
+        }
+      ],
+      "detail": {
+        "id": "CR01",
+        "temporary_ticket_id": "C01",
+        "severity": "P1",
+        "title": "新回答的纯文本兼容分支可以绕过引文/数值验证",
+        "feature_ids": [
+          "G30",
+          "G31"
+        ],
+        "old_task_refs": [
+          "T08-C"
+        ],
+        "source_refs": [
+          {
+            "file": "crates/notebook-core/src/grounded_reply.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/grounded_reply.rs",
+            "start_line": 167,
+            "end_line": 173
+          },
+          {
+            "file": "crates/notebook-core/src/grounded_reply.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/grounded_reply.rs",
+            "start_line": 356,
+            "end_line": 356
+          },
+          {
+            "file": "crates/notebook-core/src/notebook_chat.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/notebook_chat.rs",
+            "start_line": 225,
+            "end_line": 233
+          },
+          {
+            "file": "apps/desktop/src/AnswerOutcomeNotice.tsx",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/AnswerOutcomeNotice.tsx",
+            "start_line": 5,
+            "end_line": 30
+          }
+        ],
+        "evidence_level": "real_core_http_reproduction_plus_source_audit",
+        "runtime_status": "defect_reproduced",
+        "evidence": "`grounded_reply.rs:167–173` 对非结构化输出只解析 `[n]` 后返回 `outcome=None`。`notebook_chat.rs:225–233` 随后走旧 `evidence::citations/answer_outcome`，后者 `evidence.rs:470–471` 有编号就记为 `Cited/CitationsPresent`。单资料聊天在 `source_chat/answer.rs:483–493` 也接受此分支。最直接的反例已经写进项目自身单测：`grounded_reply.rs:356` 明确断言 `resolve(\"Legacy 900 ms [1]\", &[\"42 ms\"]).is_ok()`。桌面 `AnswerOutcomeNotice.tsx:8,29–30` 将两类都看作 cited 并不显示区别。",
+        "reproduction": "送入唯一证据“42 ms”；模型用正常文本回答“响应时间 900 ms [1]”，而非 JSON。该输出即使违反当前 system 的 JSON 要求仍可发布，且获得可点击引文。结构化同样错误会被拒，两个路径可靠性不一致。这是代码刻意保留的兼容行为，不是误读；问题在于兼容面被应用到**本轮新生成**，用户又看不出未验证状态。",
+        "implementation_card": {
+          "id": "C01",
+          "depends_on": [],
+          "plan": "在 `grounded_reply::resolve` 区分 `new_generation` 与 `legacy_import`。新生成要求结构化 envelope，失败至多进行一次受原预算约束的格式修复，仍失败则保留可重试错误，不能把 raw 正文记为 grounded。历史消息与导入继续可读，但显式 `validation=legacy_unverified`，UI 与保存笔记保留该状态。流式在完成验证前不预览可疑纯文本。此卡不需要先做语义模型评判器。",
+          "acceptance": "buffered/streamed notebook/source 四入口对同一 42→900 反例均不得发布有据答案；旧 bundle 的旧文本仍能阅读但有未验证标识。保留编号越界与多片段 quote 校验。建议命令：`node --test tests/grounded-refusals.test.mjs tests/streaming.test.mjs tests/source-chat.test.mjs`，并将 Rust 现有 `Legacy…is_ok()` 改为只验证迁移解析器。"
+        },
+        "source_was_modified": false,
+        "runtime_receipt": "work/review2/probes/chat_research_runtime_probe.json",
+        "runtime_probe_ids": [
+          "CR01"
+        ],
+        "runtime_evidence": [
+          {
+            "saved_answer": "The response is 900 ms [1].",
+            "citation": "The response is 42 ms.",
+            "outcome": {
+              "kind": "cited",
+              "reason": "citations_present",
+              "citation_count": 1,
+              "evidence_items": 1,
+              "matched_items": 0,
+              "relevance_measured": false
+            }
+          }
+        ]
+      },
+      "task_ids": [
+        "R2-T06"
+      ],
+      "evaluation_ids": [
+        "R2-E06"
+      ]
+    },
+    {
+      "issue_id": "R2-I06",
+      "legacy_alias": "CR02",
+      "title": "深研固定请求 4096 输出 token，绕过前轮 T06 的窗口预算",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G27",
+        "G36",
+        "G66"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/research_reports.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+          "start_line": 29,
+          "end_line": 39,
+          "package_source_path": "project/crates/notebook-core/src/research_reports.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/research_reports.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+          "start_line": 291,
+          "end_line": 300,
+          "package_source_path": "project/crates/notebook-core/src/research_reports.rs"
+        }
+      ],
+      "detail": {
+        "id": "CR02",
+        "temporary_ticket_id": "C02",
+        "severity": "P1",
+        "title": "深研固定请求 4096 输出 token，绕过 T06 的窗口预算",
+        "feature_ids": [
+          "G27",
+          "G36",
+          "G66"
+        ],
+        "old_task_refs": [
+          "T06-A",
+          "T06-D"
+        ],
+        "source_refs": [
+          {
+            "file": "crates/notebook-core/src/research_reports.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+            "start_line": 29,
+            "end_line": 39
+          },
+          {
+            "file": "crates/notebook-core/src/research_reports.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+            "start_line": 291,
+            "end_line": 300
+          }
+        ],
+        "evidence_level": "real_core_http_reproduction_plus_source_audit",
+        "runtime_status": "defect_reproduced",
+        "evidence": "`research_reports.rs:39` 固定 `OUTPUT_BUDGET=4096`；`291–300` 直接 `providers::source_chat(..., OUTPUT_BUDGET)`。该文件没有 `context_plan` 预算检查。它可积累 8×1200 字符库内证据及两轮各 4×2400 字符网页证据（`29–34,364–380,413–427`）。",
+        "reproduction": "provider 配置 4096 窗口。仅输出上限已经占满窗口，任意系统词/问题都会使输入+预留大于窗口；实际供应商可能拒绝、截断或留下不足输出，各家行为不同，不能假设其中一种。8K 配置对上述中等中文材料同样会超过字节估算口径。现有报告 fixture 没有“接收端复算并拒绝超窗”这一保护。",
+        "implementation_card": {
+          "id": "C02",
+          "depends_on": [],
+          "plan": "复用 `ask.rs::ModelStage` 的完整请求预算或提取共同 `BudgetedCompletion`。在第一轮与每轮新增证据时计算 serialized JSON+system+framing+output；根据 provider 窗口预留合理输出、选择完整 evidence 项或明确报容量不足。产物记录每轮实际发送 ref、预算、被排除项及 usage；禁止静默把缺失证据称为已读。无需新模型连接协议。",
+          "acceptance": "4K/8K/16K × 中英 × 0/1/2 轮，用 `budget-fixture.mjs` 的接收端约束适配报告端，整请求不得超窗；故意收紧接收窗口的反向用例必须拒收。报告预算不足不得留下假完成报告。命令：`node --test tests/research-reports.test.mjs tests/ask-budget.test.mjs`。"
+        },
+        "source_was_modified": false,
+        "runtime_receipt": "work/review2/probes/chat_research_runtime_probe.json",
+        "runtime_probe_ids": [
+          "CR02"
+        ],
+        "runtime_evidence": [
+          {
+            "configured_window": 4096,
+            "actual_requested_output": 4096,
+            "measured_input_bytes_with_framing": 641,
+            "total_estimate": 4737,
+            "endpoint_enforced_limit": false,
+            "note": "Captured the real outbound request; loopback intentionally accepts it so the violation can be inspected."
+          }
+        ]
+      },
+      "task_ids": [
+        "R2-T07"
+      ],
+      "evaluation_ids": [
+        "R2-E07"
+      ]
+    },
+    {
+      "issue_id": "R2-I07",
+      "legacy_alias": "CR03",
+      "title": "深研把不同来源类型压成 source_id，丢失可验证出处，发布时也不复核",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G20",
+        "G25",
+        "G29",
+        "G30",
+        "G36",
+        "G44"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/library_search.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/library_search.rs",
+          "start_line": 386,
+          "end_line": 405,
+          "package_source_path": "project/crates/notebook-core/src/library_search.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/research_reports.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+          "start_line": 272,
+          "end_line": 288,
+          "package_source_path": "project/crates/notebook-core/src/research_reports.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/research_reports.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+          "start_line": 364,
+          "end_line": 380,
+          "package_source_path": "project/crates/notebook-core/src/research_reports.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/research_reports.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+          "start_line": 459,
+          "end_line": 467,
+          "package_source_path": "project/crates/notebook-core/src/research_reports.rs"
+        }
+      ],
+      "detail": {
+        "id": "CR03",
+        "temporary_ticket_id": "C03",
+        "severity": "P1",
+        "title": "深研把不同来源类型压成 source_id，丢失可验证出处，发布时也不复核",
+        "feature_ids": [
+          "G25",
+          "G29",
+          "G30",
+          "G36"
+        ],
+        "old_task_refs": [
+          "T07-A",
+          "T08-B"
+        ],
+        "source_refs": [
+          {
+            "file": "crates/notebook-core/src/library_search.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/library_search.rs",
+            "start_line": 386,
+            "end_line": 405
+          },
+          {
+            "file": "crates/notebook-core/src/research_reports.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+            "start_line": 272,
+            "end_line": 288
+          },
+          {
+            "file": "crates/notebook-core/src/research_reports.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+            "start_line": 364,
+            "end_line": 380
+          },
+          {
+            "file": "crates/notebook-core/src/research_reports.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+            "start_line": 459,
+            "end_line": 467
+          }
+        ],
+        "evidence_level": "real_core_http_reproduction_plus_source_audit",
+        "runtime_status": "defect_reproduced",
+        "evidence": "`library_search.rs:386–397` 会产生 source、note、insight 三种结构。`research_reports.rs:364–380` 却统一取 `source_id.or(id)`，统一 `kind=library`，没有 note_id/insight_id/version_id/page/anchor；一个 insight 的父 source ID 还会提前进入 seen_sources，令同一来源的原文被跳过。库内标题保存成 `source_title`，而 `answer_prompt:276–280` 给模型读取的是 `item[\"title\"]`，因此所有库内标题是 null。`hash` 哈希完整 content，但只保存截取 excerpt，长记录不能仅凭产物复算该哈希。发布 `459–467` 仅 INSERT；没有普通 chat/Ask 的版本与成员复核。",
+        "reproduction": "检索返回 insight(i1, source=s1)、source(s1)、note(n1)。投影后 source(s1) 被去重，note 被记录成 source_id=n1，所有发给模型的 library title 都为 null。另在模型首轮暂停时更新或取消关联该来源，释放模型后，报告仍会发布最初摘录且没有来源版本说明。报告作为历史快照保留并非错误，但不能给出无法核验的 current/source 身份。",
+        "implementation_card": {
+          "id": "C03",
+          "depends_on": [],
+          "plan": "将 Ask 的 `Evidence`/`CitationAnchor` 提取为共享 evidence DTO；保留原始 kind、record_id、source_id、notebook scope、version/revision、page、excerpt span 与 `excerpt_hash`，另可保留 `record_hash`。去重键使用 `(kind, record_id, excerpt range)`，不是单个父 source。所有报告 round 按发送的 evidence snapshot 记录；发布前复核范围，变更时失败或保存为明确历史快照，不能冒充当前版本。修复 title 投影。",
+          "acceptance": "同一来源原文+两条洞见+独立笔记四项不能被误去重；标题、kind 和定位往返不丢。模型暂停期间编辑/解除关联/重解析均不产生错误 current 定位。引用校验器能核对实际存下的 excerpt_hash；补齐 source/note/insight 三种集成测试。命令：`node --test tests/research-reports.test.mjs tests/note-evidence.test.mjs tests/citation-locator.test.mjs`。"
+        },
+        "source_was_modified": false,
+        "runtime_receipt": "work/review2/probes/chat_research_runtime_probe.json",
+        "runtime_probe_ids": [
+          "CR03",
+          "CR03_NOTE"
+        ],
+        "runtime_evidence": [
+          {
+            "report_published": true,
+            "source_unlinked_before_publish": true,
+            "report_id": "6a22251e-dcee-4673-9fe6-e31ad7e50995",
+            "stop_reason": "library_sufficient",
+            "sent_library_title": null,
+            "stored_evidence": {
+              "ref": 1,
+              "kind": "library",
+              "source_id": "67b6a9cb-c806-419a-bd7b-3d32f87ead19",
+              "chunk_id": "b387bce8-1eb7-46fa-b6a2-77d28764721b",
+              "source_title": "Calibration response",
+              "excerpt": "Dry calibration response 42 ms.",
+              "hash": "f61e7b6abc5dfbea59aacfa659ed3875f3724874df100765579defe96161e8c2"
+            }
+          },
+          {
+            "original_kind": "note",
+            "note_id": "09268364-140c-4738-a3a2-e749c969432a",
+            "persisted": {
+              "ref": 1,
+              "kind": "library",
+              "source_id": "09268364-140c-4738-a3a2-e749c969432a",
+              "chunk_id": null,
+              "source_title": "Calibration memo",
+              "excerpt": "Calibration response 42 ms.",
+              "hash": "4325e38a6bec3014e432960180f40ef73cbba0b43b55a09f5f6fbcf0b420aea6"
+            }
+          }
+        ]
+      },
+      "task_ids": [
+        "R2-T08"
+      ],
+      "evaluation_ids": [
+        "R2-E08"
+      ]
+    },
+    {
+      "issue_id": "R2-I08",
+      "legacy_alias": "CR04",
+      "title": "Ask 原结果的“打开资料”没有走版本/摘录核验",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G29",
+        "G32"
+      ],
+      "evidence_level": "source_chain_confirmed",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "apps/desktop/src/LibraryAsk.tsx",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/LibraryAsk.tsx",
+          "start_line": 204,
+          "end_line": 219,
+          "package_source_path": "project/apps/desktop/src/LibraryAsk.tsx"
+        },
+        {
+          "file": "apps/desktop/src/App.tsx",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/App.tsx",
+          "start_line": 225,
+          "end_line": 227,
+          "package_source_path": "project/apps/desktop/src/App.tsx"
+        },
+        {
+          "file": "apps/desktop/src/App.tsx",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/App.tsx",
+          "start_line": 1521,
+          "end_line": 1535,
+          "package_source_path": "project/apps/desktop/src/App.tsx"
+        }
+      ],
+      "detail": {
+        "id": "CR04",
+        "temporary_ticket_id": "C04",
+        "severity": "P1",
+        "title": "Ask 原结果的“打开资料”没有走版本/摘录核验",
+        "feature_ids": [
+          "G29",
+          "G32"
+        ],
+        "old_task_refs": [
+          "T08-B",
+          "T08-E",
+          "T08-F"
+        ],
+        "source_refs": [
+          {
+            "file": "apps/desktop/src/LibraryAsk.tsx",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/LibraryAsk.tsx",
+            "start_line": 204,
+            "end_line": 219
+          },
+          {
+            "file": "apps/desktop/src/App.tsx",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/App.tsx",
+            "start_line": 225,
+            "end_line": 227
+          },
+          {
+            "file": "apps/desktop/src/App.tsx",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/App.tsx",
+            "start_line": 1521,
+            "end_line": 1535
+          }
+        ],
+        "evidence_level": "static_source_and_counterexample",
+        "runtime_status": "static_only_ui_trace",
+        "evidence": "`LibraryAsk.tsx:204–219` 展示保存摘录后只传 sourceId/chunkId 或 insightId；`App.tsx:225–227` 直接打开当前 SourceDialog，没有 citation、version、origin、scope。`App.tsx:1521–1535` 如果旧 chunk 不存在，则无法定位，并且 PDF 页最终回退为 1。相比之下，保存为笔记的链有 `citation_resolve.rs:371–407` 成员/版本/摘录验证。",
+        "reproduction": "Ask 使用网页 v1 并完成，随后重新抓取为 v2；在旧 Ask 结果点击“打开资料”。结果旁仍显示 v1 快照，阅读器直接展示 v2；未执行 resolver、也没有这一点击所需的版本差异状态。笔记/洞见更新也类似。这里不声称 UI 显示了“verified”徽章，问题是核证动作没有绑定它声称打开的证据。",
+        "implementation_card": {
+          "id": "C04",
+          "depends_on": [],
+          "plan": "增加只接受已完成 Ask job/ref 的 `GET /api/search/ask/{id}/citations/{ref}/resolve`；由服务器读取 committed citation 并复用 resolver。UI 先保留快照，再按 `snapshot_only/current_text_match/verified_original` 提供当前或历史版本动作。不要由前端提交 arbitrary citation 作为证据。向 `Blocks` 传 job id 与 resolver 结果，不只传实体 ID。",
+          "acceptance": "同一网页 v1→v2、洞见修改、笔记修改、来源解除关联后，旧 Ask 引文不能直接跳到无说明的新内容；正常未变版本仍可定位。未保存成笔记也可核证。命令：`node --test tests/ask.test.mjs tests/citation-locator.test.mjs` 与 `node tests/ui-ask.mjs`，增加版本变更场景。"
+        },
+        "source_was_modified": false
+      },
+      "task_ids": [
+        "R2-T09"
+      ],
+      "evaluation_ids": [
+        "R2-E09"
+      ]
+    },
+    {
+      "issue_id": "R2-I09",
+      "legacy_alias": "CR05",
+      "title": "单资料对话仍固定截头，T06 长文改善没有覆盖该入口",
+      "priority": "P2",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G27"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/source_chat/answer.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/source_chat/answer.rs",
+          "start_line": 208,
+          "end_line": 220,
+          "package_source_path": "project/crates/notebook-core/src/source_chat/answer.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/source_chat/answer.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/source_chat/answer.rs",
+          "start_line": 264,
+          "end_line": 295,
+          "package_source_path": "project/crates/notebook-core/src/source_chat/answer.rs"
+        }
+      ],
+      "detail": {
+        "id": "CR05",
+        "temporary_ticket_id": "C05",
+        "severity": "P2",
+        "title": "单资料对话仍固定截头，T06 长文改善没有覆盖该入口",
+        "feature_ids": [
+          "G27"
+        ],
+        "old_task_refs": [
+          "T06-B"
+        ],
+        "source_refs": [
+          {
+            "file": "crates/notebook-core/src/source_chat/answer.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/source_chat/answer.rs",
+            "start_line": 208,
+            "end_line": 220
+          },
+          {
+            "file": "crates/notebook-core/src/source_chat/answer.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/source_chat/answer.rs",
+            "start_line": 264,
+            "end_line": 295
+          }
+        ],
+        "evidence_level": "real_core_http_reproduction_plus_source_audit",
+        "runtime_status": "defect_reproduced",
+        "evidence": "`source_chat/answer.rs:208–220` 的 evidence 函数没有 question 参数，SQL 先读 `substr(content,1,INPUT_CEILING)`；`267–281` 再把剩余预算给 raw prefix。章节模式只是选择章节之后同类局部读入，不是通用问句检索。`notebook_chat.rs:97–117` 的 outline/rank/tail 机制没有进入此函数。",
+        "reproduction": "唯一资料前部为无关说明、尾页唯一出现 `TAIL_7843`。通过“资料对话”询问尾页代码，4K/8K 小模型只会收到头部，模型表现再好也不能回答。相同文档经 notebook 检索入口可以获得尾部补入。该问题在首轮已存在；这次不能因为 T06 notebook 测试通过而关闭它。",
+        "implementation_card": {
+          "id": "C05",
+          "depends_on": [],
+          "plan": "为 source_chat 加 question-aware chunk 检索，强制 `source_id`/chapter 范围先过滤后排名；复用预算与覆盖报告，保留原单资料隔离。需要 source_excerpt fallback 时明确显示已送范围。为新的引用保存不可变 version 与 chunk/anchor，以便原答回存仍能核证。",
+          "acceptance": "头/中/尾各埋唯一信息，4K/8K × 中英，对单资料入口执行 query-aware 检索；越界另一来源的关键字不能进入提示。断言实际发送证据，而不只断言假模型返回预设答案。命令：`node --test tests/source-chat.test.mjs tests/context-acceptance.test.mjs`。"
+        },
+        "source_was_modified": false,
+        "runtime_receipt": "work/review2/probes/chat_research_runtime_probe.json",
+        "runtime_probe_ids": [
+          "CR05"
+        ],
+        "runtime_evidence": [
+          {
+            "source_contains_tail_answer": true,
+            "actual_request_contains_tail_answer": false,
+            "context_truncated": true,
+            "model_outcome": "insufficient",
+            "note": "Only the sent-evidence omission is under test; the mock refusal is not a model-quality result."
+          }
+        ]
+      },
+      "task_ids": [
+        "R2-T10"
+      ],
+      "evaluation_ids": [
+        "R2-E10"
+      ]
+    },
+    {
+      "issue_id": "R2-I10",
+      "legacy_alias": "CR06",
+      "title": "Ask 最终模型发现证据不适用时，不能保存一次干净的拒答",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G31",
+        "G32"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/ask/grounding.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/ask/grounding.rs",
+          "start_line": 363,
+          "end_line": 391,
+          "package_source_path": "project/crates/notebook-core/src/ask/grounding.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/ask.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/ask.rs",
+          "start_line": 676,
+          "end_line": 692,
+          "package_source_path": "project/crates/notebook-core/src/ask.rs"
+        }
+      ],
+      "detail": {
+        "id": "CR06",
+        "temporary_ticket_id": "C06",
+        "severity": "P1",
+        "title": "Ask 最终模型发现证据不适用时，不能保存一次干净的拒答",
+        "feature_ids": [
+          "G31"
+        ],
+        "old_task_refs": [
+          "T08-C"
+        ],
+        "source_refs": [
+          {
+            "file": "crates/notebook-core/src/ask/grounding.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/ask/grounding.rs",
+            "start_line": 363,
+            "end_line": 391
+          },
+          {
+            "file": "crates/notebook-core/src/ask.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/ask.rs",
+            "start_line": 676,
+            "end_line": 692
+          }
+        ],
+        "evidence_level": "real_core_http_reproduction_plus_source_audit",
+        "runtime_status": "defect_reproduced",
+        "evidence": "`ask/grounding.rs:371–375` 只要最终 blocks/conflicts 都空就报错，哪怕 gaps 有合理 unsupported。`ask.rs:676–683` 的 no_evidence 仅由之前分项回答的 allowed 是否为空决定。当前拒答 fixture 的 `tests/grounded-refusal-fixture.mjs:25–34` 让每个 individual 一开始就空，完全绕过“最终审阅撤回错误分项”场景。",
+        "reproduction": "问湿润条件，individual 给出带 ref 的干燥条件数据；synthesis 正确返回 `{\"blocks\":[],\"gaps\":[{\"kind\":\"unsupported\",\"text\":\"原文只报告干燥条件\"}],\"conflicts\":[]}`。系统把合理拒答当无效响应，任务失败，用户得不到可保存的范围说明。更好的汇总模型反而让流程失败。",
+        "implementation_card": {
+          "id": "C06",
+          "depends_on": [],
+          "plan": "Synthesis schema 明确 outcome；允许无支持块但有合理缺口的 insufficient，最终状态按**最终有效 blocks/conflicts**判断。原始 individual 留作审计而非自动当作最终支持；未锚定的冲突删除后也必须重新计算状态，不可无条件恢复为 answered。对格式错误和证据不足分别返回可诊断类型。",
+          "acceptance": "非空 individual→纯 unsupported synthesis 应 completed/no_evidence 并可保存笔记；部分有效块+gap 应 partial；空乱码仍 failed，不能混淆。命令：`node --test tests/ask.test.mjs tests/grounded-refusals.test.mjs`。"
+        },
+        "source_was_modified": false,
+        "runtime_receipt": "work/review2/probes/chat_research_runtime_probe.json",
+        "runtime_probe_ids": [
+          "CR06"
+        ],
+        "runtime_evidence": [
+          {
+            "status": "failed",
+            "error": "Ask 汇总模型返回了无效的结构化回答或引文；请更换模型或重试",
+            "requested_final_outcome": "pure supported refusal/gap"
+          }
+        ]
+      },
+      "task_ids": [
+        "R2-T11"
+      ],
+      "evaluation_ids": [
+        "R2-E11"
+      ]
+    },
+    {
+      "issue_id": "R2-I11",
+      "legacy_alias": "CR07",
+      "title": "数值校验用第一条引用决定整篇格式，合法前置引用被误拒",
+      "priority": "P2",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G30",
+        "G31"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/grounded_reply/measurements.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/grounded_reply/measurements.rs",
+          "start_line": 240,
+          "end_line": 254,
+          "package_source_path": "project/crates/notebook-core/src/grounded_reply/measurements.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/grounded_reply.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/grounded_reply.rs",
+          "start_line": 325,
+          "end_line": 356,
+          "package_source_path": "project/crates/notebook-core/src/grounded_reply.rs"
+        }
+      ],
+      "detail": {
+        "id": "CR07",
+        "temporary_ticket_id": "C07",
+        "severity": "P2",
+        "title": "数值校验用第一条引用决定整篇格式，合法前置引用被误拒",
+        "feature_ids": [
+          "G30"
+        ],
+        "old_task_refs": [
+          "T08-C"
+        ],
+        "source_refs": [
+          {
+            "file": "crates/notebook-core/src/grounded_reply/measurements.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/grounded_reply/measurements.rs",
+            "start_line": 240,
+            "end_line": 254
+          },
+          {
+            "file": "crates/notebook-core/src/grounded_reply.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/grounded_reply.rs",
+            "start_line": 325,
+            "end_line": 356
+          }
+        ],
+        "evidence_level": "real_core_http_reproduction_plus_source_audit",
+        "runtime_status": "defect_reproduced",
+        "evidence": "`grounded_reply/measurements.rs:240–254` 用第一条 `[n]` 之前是否只有空白推断全篇的 leading/trailing 风格；只要有标题就选择后置关联。它不是逐句/逐块 claim 绑定。",
+        "reproduction": "两个证据分别为 `80 ms`、`120 ms`，答案 `甲组：[1] 80 ms。\\n乙组：[2] 120 ms。`。第一引用前有“甲组：”，leading=false，于是中间的 `80 ms` 被配给 `[2]`，合法回答被当作数值不符拒绝。现有 `grounded_reply.rs:329–330` 只测纯后置和首字符就是 `[1]` 的纯前置格式，未覆盖这种普通标题。",
+        "implementation_card": {
+          "id": "C07",
+          "depends_on": [],
+          "plan": "用结构化 claim blocks 携带 refs，数值校验在块内完成，然后再渲染引用。若短期保留自由 Markdown，就约定唯一受支持的 citation placement 并在格式修复中规范化，不能把全篇一个布尔量当语义定位器。",
+          "acceptance": "标题+前置、列表、表格、后置和相邻多引用都应有正例；换值/换单位有负例。不能只通过放宽全部数值检查来修正。命令：`cargo test --locked -p open-notebook-core --lib grounded_reply`（有 Rust 环境时）以及相应 `tests/grounded-refusals.test.mjs`。"
+        },
+        "source_was_modified": false,
+        "runtime_receipt": "work/review2/probes/chat_research_runtime_probe.json",
+        "runtime_probe_ids": [
+          "CR07"
+        ],
+        "runtime_evidence": [
+          {
+            "valid_evidence": [
+              "Group A response is 80 ms.",
+              "Group B response is 120 ms."
+            ],
+            "rejected": {
+              "status": 502,
+              "message": "回答中的数值或单位与该处引用的原文不符，本次回答未保存"
+            }
+          }
+        ]
+      },
+      "task_ids": [
+        "R2-T12"
+      ],
+      "evaluation_ids": [
+        "R2-E12"
+      ]
+    },
+    {
+      "issue_id": "R2-I12",
+      "legacy_alias": "CR08",
+      "title": "深研重复第一个缺口就提前停止，未搜索的第二缺口被饿死",
+      "priority": "P2",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G36"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/research_reports.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+          "start_line": 390,
+          "end_line": 444,
+          "package_source_path": "project/crates/notebook-core/src/research_reports.rs"
+        },
+        {
+          "file": "tests/research-reports.test.mjs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/tests/research-reports.test.mjs",
+          "start_line": 55,
+          "end_line": 64,
+          "package_source_path": "project/tests/research-reports.test.mjs"
+        }
+      ],
+      "detail": {
+        "id": "CR08",
+        "temporary_ticket_id": "C08",
+        "severity": "P2",
+        "title": "深研重复第一个缺口就提前停止，未搜索的第二缺口被饿死",
+        "feature_ids": [
+          "G36"
+        ],
+        "old_task_refs": [
+          "T11-E"
+        ],
+        "source_refs": [
+          {
+            "file": "crates/notebook-core/src/research_reports.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+            "start_line": 390,
+            "end_line": 444
+          },
+          {
+            "file": "tests/research-reports.test.mjs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/tests/research-reports.test.mjs",
+            "start_line": 55,
+            "end_line": 64
+          }
+        ],
+        "evidence_level": "real_core_http_reproduction_plus_source_audit",
+        "runtime_status": "defect_reproduced",
+        "evidence": "`research_reports.rs:400–403` 永远选择 `gaps[0]`；如果曾搜过就 `no_new_evidence`，没有选择尚未搜索的 gap。预算和两轮上限检查在此前，但不会推动其它缺口。",
+        "reproduction": "第一轮搜湿度数据，返回有用但仍不足的材料；模型最终 gaps 仍按原顺序为“湿度数据”“工作电压”。预算 2、仅用 1 次；系统因第一个 gap 重复而停止，电压从未检索。当前 fixture 每轮恰好只给一个、且下一轮自动换成另一个缺口（`research-reports.test.mjs:55–64`），掩盖此分支。",
+        "implementation_card": {
+          "id": "C08",
+          "depends_on": [],
+          "plan": "从 gaps 中选首个未尝试且可操作的问题，保存 stable gap id、attempt、resolution；只有全部未解缺口都已尝试/无新材料或真实预算耗尽时停止。维持最多两轮的产品边界即可，不要求变成无限 Agent。实际 stop_reason 区分 all_gaps_attempted、no_hits、budget/rounds_exhausted。",
+          "acceptance": "有序 gaps `[A,B]`，A 搜完仍在，应在剩余配额搜 B；重复 A 不重搜；超过轮次不额外联网；每轮回执可重查。命令：`node --test tests/research-reports.test.mjs`。"
+        },
+        "source_was_modified": false,
+        "runtime_receipt": "work/review2/probes/chat_research_runtime_probe.json",
+        "runtime_probe_ids": [
+          "CR08_CR09"
+        ],
+        "runtime_evidence": [
+          {
+            "searches_used": 1,
+            "budget": 2,
+            "stop_reason": "no_new_evidence",
+            "unresolved": [
+              {
+                "kind": "unsupported",
+                "text": "wet response"
+              },
+              {
+                "kind": "unsupported",
+                "text": "voltage range"
+              }
+            ],
+            "report_web_evidence": 1,
+            "research_inbox": {
+              "runs": 0,
+              "candidates": 0
+            }
+          }
+        ]
+      },
+      "task_ids": [
+        "R2-T13"
+      ],
+      "evaluation_ids": [
+        "R2-E13"
+      ]
+    },
+    {
+      "issue_id": "R2-I13",
+      "legacy_alias": "CR09",
+      "title": "深研报告生成之后的找回与入库链没有接通",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G32",
+        "G36",
+        "G37",
+        "G40",
+        "G44",
+        "G59",
+        "G61"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "file": "crates/notebook-core/src/research_reports.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+          "start_line": 69,
+          "end_line": 73,
+          "package_source_path": "project/crates/notebook-core/src/research_reports.rs"
+        },
+        {
+          "file": "crates/notebook-core/src/research_reports.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+          "start_line": 413,
+          "end_line": 469,
+          "package_source_path": "project/crates/notebook-core/src/research_reports.rs"
+        },
+        {
+          "file": "apps/desktop/src/LibraryAsk.tsx",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/LibraryAsk.tsx",
+          "start_line": 244,
+          "end_line": 310,
+          "package_source_path": "project/apps/desktop/src/LibraryAsk.tsx"
+        },
+        {
+          "file": "crates/notebook-core/src/research_candidates.rs",
+          "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_candidates.rs",
+          "start_line": 423,
+          "end_line": 505,
+          "package_source_path": "project/crates/notebook-core/src/research_candidates.rs"
+        }
+      ],
+      "detail": {
+        "id": "CR09",
+        "temporary_ticket_id": "C09",
+        "severity": "P1",
+        "title": "深研报告生成之后的找回与入库链没有接通",
+        "feature_ids": [
+          "G29",
+          "G35",
+          "G36",
+          "G40"
+        ],
+        "old_task_refs": [
+          "T11-E"
+        ],
+        "source_refs": [
+          {
+            "file": "crates/notebook-core/src/research_reports.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+            "start_line": 69,
+            "end_line": 73
+          },
+          {
+            "file": "crates/notebook-core/src/research_reports.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_reports.rs",
+            "start_line": 413,
+            "end_line": 469
+          },
+          {
+            "file": "apps/desktop/src/LibraryAsk.tsx",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/apps/desktop/src/LibraryAsk.tsx",
+            "start_line": 244,
+            "end_line": 310
+          },
+          {
+            "file": "crates/notebook-core/src/research_candidates.rs",
+            "absolute_path": "/workspace/scratch/6573f7c2286d/work/current/opennotelbookllm-main/crates/notebook-core/src/research_candidates.rs",
+            "start_line": 423,
+            "end_line": 505
+          }
+        ],
+        "evidence_level": "real_core_http_reproduction_plus_source_audit",
+        "runtime_status": "defect_reproduced",
+        "evidence": "API `research_reports.rs:69–73` 只有 POST 和按 id GET，没有按 notebook 的列表；UI `LibraryAsk.tsx:248–259` 仅 `useState(report)` 加 POST，没有恢复 GET。`306` 告诉用户“报告里的网页要入库，请到研究收件箱审阅”，但报告实现 `413–469` 只累加 JSON 并写 `research_reports`，没有写 `research_runs/research_candidates`；研究收件箱实际操作依赖候选 run/candidate id（`research_candidates.rs:423–505`）。",
+        "reproduction": "新工作区创建深研报告后切换页面或重启；数据库仍有报告，但正常 UI 没有 ID/列表可再打开。按提示进入研究收件箱，刚才报告发现的网页不在候选列表。手工重搜同一问题不是该报告的证据回存，会得到另一轮结果。这里是入口/闭环缺失，不能夸大为 SQLite 数据已删除。",
+        "implementation_card": {
+          "id": "C09",
+          "depends_on": [
+            "C03"
+          ],
+          "plan": "先交付 `GET /api/notebooks/{id}/research-reports`、恢复读取与来源快照视图；再加显式“将本报告候选送入收件箱”，服务端用 stored report evidence 创建带 report_id/round_id/excerpt provenance 的候选，继续按现有 read/approve 契约入库，不自动发布。同步把报告包装为 jobs 或最少持久请求回执，以支持用户离开后的恢复。报告 JSON 导入导出须由迁移代理一并核对，不能仅靠 UI 状态。",
+          "acceptance": "报告生成→退出/重启→按本找回同一 id→展开同一摘录→送入收件箱→读后批准→回链该报告；幂等重试不重复候选、不产生新网络证据冒充旧证据；仅送入收件箱不自动入库。命令：`node --test tests/research-reports.test.mjs tests/research.test.mjs` 与 `node tests/ui-deep-research.mjs`，UI 用例至少重启一次。"
+        },
+        "source_was_modified": false,
+        "runtime_receipt": "work/review2/probes/chat_research_runtime_probe.json",
+        "runtime_probe_ids": [
+          "CR08_CR09"
+        ],
+        "runtime_evidence": [
+          {
+            "searches_used": 1,
+            "budget": 2,
+            "stop_reason": "no_new_evidence",
+            "unresolved": [
+              {
+                "kind": "unsupported",
+                "text": "wet response"
+              },
+              {
+                "kind": "unsupported",
+                "text": "voltage range"
+              }
+            ],
+            "report_web_evidence": 1,
+            "research_inbox": {
+              "runs": 0,
+              "candidates": 0
+            }
+          }
+        ],
+        "runtime_boundary": "Candidate absence confirmed by read-only SQLite; UI reopening remains static-only."
+      },
+      "task_ids": [
+        "R2-T14",
+        "R2-T15"
+      ],
+      "evaluation_ids": [
+        "R2-E14",
+        "R2-E15"
+      ]
+    },
+    {
+      "issue_id": "R2-I14",
+      "legacy_alias": "STUDIO-01",
+      "title": "历史作品恢复按钮必然提交过期基准",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G41",
+        "G42",
+        "G43",
+        "G44",
+        "G59"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "path": "apps/desktop/src/ArtifactEditor.tsx",
+          "start_line": 118,
+          "end_line": 129,
+          "reason": "restore 回调错误基准",
+          "package_source_path": "project/apps/desktop/src/ArtifactEditor.tsx"
+        },
+        {
+          "path": "apps/desktop/src/ArtifactEditor.tsx",
+          "start_line": 176,
+          "end_line": 225,
+          "reason": "按钮只在历史版本出现",
+          "package_source_path": "project/apps/desktop/src/ArtifactEditor.tsx"
+        },
+        {
+          "path": "crates/notebook-core/src/artifacts.rs",
+          "start_line": 1241,
+          "end_line": 1259,
+          "reason": "后端要求 base 等于 current_revision_id",
+          "package_source_path": "project/crates/notebook-core/src/artifacts.rs"
+        },
+        {
+          "path": "tests/artifacts.test.mjs",
+          "start_line": 72,
+          "end_line": 74,
+          "reason": "现有 API 测试正确地传了 R2，不能覆盖 UI 错误",
+          "package_source_path": "project/tests/artifacts.test.mjs"
+        }
+      ],
+      "detail": {
+        "id": "STUDIO-01",
+        "priority": "P1",
+        "kind": "deterministic_ui_contract_bug",
+        "title": "历史作品恢复按钮必然提交过期基准",
+        "confidence": "high",
+        "evidence_level": "real_electron_ipc_core_sqlite_reproduction",
+        "trigger": "生成作品 R1，编辑形成 R2，打开历史 R1 后点击“恢复此版本”。",
+        "observed": "UI 把 target 和 base 都发成 R1；服务端以当前 R2 做 CAS，必返回 409。恢复按钮仅在非当前版本出现。",
+        "evidence": [
+          {
+            "path": "apps/desktop/src/ArtifactEditor.tsx",
+            "start_line": 118,
+            "end_line": 129,
+            "reason": "restore 回调错误基准"
+          },
+          {
+            "path": "apps/desktop/src/ArtifactEditor.tsx",
+            "start_line": 176,
+            "end_line": 225,
+            "reason": "按钮只在历史版本出现"
+          },
+          {
+            "path": "crates/notebook-core/src/artifacts.rs",
+            "start_line": 1241,
+            "end_line": 1259,
+            "reason": "后端要求 base 等于 current_revision_id"
+          },
+          {
+            "path": "tests/artifacts.test.mjs",
+            "start_line": 72,
+            "end_line": 74,
+            "reason": "现有 API 测试正确地传了 R2，不能覆盖 UI 错误"
+          }
+        ],
+        "fix": "target 使用 detail.revision.id；base 使用 detail.artifact.current_revision_id，保留 CAS；冲突时提示重新读取当前头，不自动用新 head 重放。",
+        "red_tests": [
+          "tests/ui-artifact-history.mjs",
+          "tests/artifacts.test.mjs"
+        ],
+        "acceptance": [
+          "Given R1/R2，When UI 恢复 R1，Then 追加 R3、正文等于 R1、R1/R2仍存在。",
+          "Given 读取 R1时head=R2且他处追加R3，When 恢复，Then409且不生成R4；明确刷新后方可再操作。"
+        ],
+        "commands": [
+          "node /workspace/scratch/6573f7c2286d/work/review2/parts/studio-handler-probe.mjs --red",
+          "cargo build -p open-notebook-core",
+          "node --test tests/artifacts.test.mjs",
+          "npm run build:web",
+          "node tests/ui-artifact-history.mjs"
+        ],
+        "fix_scope": [
+          "apps/desktop/src/ArtifactEditor.tsx",
+          "tests/ui-artifact-history.mjs",
+          "package.json"
+        ],
+        "do_not": [
+          "移除服务端CAS校验",
+          "覆盖或删除已有修订"
+        ],
+        "agent_ticket": "R2-ST01",
+        "runtime_evidence": [
+          "studio-ui-probe-result.json",
+          "studio-http-probe-result.json"
+        ]
+      },
+      "task_ids": [
+        "R2-T16"
+      ],
+      "evaluation_ids": [
+        "R2-E16"
+      ]
+    },
+    {
+      "issue_id": "R2-I15",
+      "legacy_alias": "STUDIO-02",
+      "title": "查看历史作品时导出静默使用最新版本",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G41",
+        "G42",
+        "G43",
+        "G44",
+        "G59"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "path": "apps/desktop/src/ArtifactEditor.tsx",
+          "start_line": 132,
+          "end_line": 158,
+          "reason": "两个导出请求未绑定所见修订",
+          "package_source_path": "project/apps/desktop/src/ArtifactEditor.tsx"
+        },
+        {
+          "path": "apps/desktop/src/ArtifactEditor.tsx",
+          "start_line": 219,
+          "end_line": 225,
+          "reason": "历史视图仍提供同样导出按钮",
+          "package_source_path": "project/apps/desktop/src/ArtifactEditor.tsx"
+        },
+        {
+          "path": "crates/notebook-core/src/artifacts.rs",
+          "start_line": 1324,
+          "end_line": 1333,
+          "reason": "Markdown 导出读取当前版本",
+          "package_source_path": "project/crates/notebook-core/src/artifacts.rs"
+        },
+        {
+          "path": "crates/notebook-core/src/artifacts.rs",
+          "start_line": 1440,
+          "end_line": 1449,
+          "reason": "HTML 导出读取当前版本",
+          "package_source_path": "project/crates/notebook-core/src/artifacts.rs"
+        }
+      ],
+      "detail": {
+        "id": "STUDIO-02",
+        "priority": "P1",
+        "kind": "deterministic_wrong_revision_export",
+        "title": "查看历史作品时导出静默使用最新版本",
+        "confidence": "high",
+        "evidence_level": "real_electron_ipc_core_sqlite_reproduction",
+        "trigger": "当前 R2、界面正在查看 R1，点击“导出 Markdown”或“导出 HTML”。",
+        "observed": "两个回调均不传 revision；服务端 load_artifact_detail(..., None) 固定读取当前 R2。历史页面导出的正文、引用及清单可与所见不同。",
+        "evidence": [
+          {
+            "path": "apps/desktop/src/ArtifactEditor.tsx",
+            "start_line": 132,
+            "end_line": 158,
+            "reason": "两个导出请求未绑定所见修订"
+          },
+          {
+            "path": "apps/desktop/src/ArtifactEditor.tsx",
+            "start_line": 219,
+            "end_line": 225,
+            "reason": "历史视图仍提供同样导出按钮"
+          },
+          {
+            "path": "crates/notebook-core/src/artifacts.rs",
+            "start_line": 1324,
+            "end_line": 1333,
+            "reason": "Markdown 导出读取当前版本"
+          },
+          {
+            "path": "crates/notebook-core/src/artifacts.rs",
+            "start_line": 1440,
+            "end_line": 1449,
+            "reason": "HTML 导出读取当前版本"
+          }
+        ],
+        "fix": "增加指定修订的导出路径或可选 revision_id；验证修订属于 artifact，UI总是传所见ID。保留原无参当前版接口兼容；输出包含 revision_id/number。",
+        "red_tests": [
+          "tests/artifact-export.test.mjs",
+          "tests/ui-artifact-history.mjs",
+          "tests/route-parity.test.mjs"
+        ],
+        "acceptance": [
+          "R1内容OLD、R2内容NEW；历史页两个导出均包含OLD/R1且不含NEW/R2对应正文。",
+          "导出时并发追加R3仍导出已指定R1。",
+          "其他作品revision和不存在revision被拒，不能回退到current。"
+        ],
+        "commands": [
+          "cargo build -p open-notebook-core",
+          "node --test tests/artifact-export.test.mjs tests/route-parity.test.mjs",
+          "npm run build:web",
+          "node tests/ui-artifact-history.mjs"
+        ],
+        "fix_scope": [
+          "crates/notebook-core/src/artifacts.rs",
+          "apps/desktop/src/ArtifactEditor.tsx",
+          "apps/desktop/electron/policy.cjs",
+          "docs/contract.md",
+          "tests/artifact-export.test.mjs",
+          "tests/ui-artifact-history.mjs"
+        ],
+        "do_not": [
+          "以禁用历史导出来掩盖已经提供的版本导出能力",
+          "跨作品读取修订"
+        ],
+        "agent_ticket": "R2-ST02",
+        "runtime_evidence": [
+          "studio-ui-probe-result.json",
+          "studio-http-probe-result.json"
+        ]
+      },
+      "task_ids": [
+        "R2-T17"
+      ],
+      "evaluation_ids": [
+        "R2-E17"
+      ]
+    },
+    {
+      "issue_id": "R2-I16",
+      "legacy_alias": "STUDIO-03",
+      "title": "幻灯片与其叙述视频落库后没有桌面重开路径",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G52",
+        "G56",
+        "G57",
+        "G59",
+        "G61"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "path": "apps/desktop/src/App.tsx",
+          "start_line": 930,
+          "end_line": 937,
+          "reason": "幻灯片仅有从表格生成，与测验历史列表不同",
+          "package_source_path": "project/apps/desktop/src/App.tsx"
+        },
+        {
+          "path": "apps/desktop/src/App.tsx",
+          "start_line": 1068,
+          "end_line": 1070,
+          "reason": "未传deckId或renderId",
+          "package_source_path": "project/apps/desktop/src/App.tsx"
+        },
+        {
+          "path": "apps/desktop/src/SlideEditor.tsx",
+          "start_line": 43,
+          "end_line": 48,
+          "reason": "每次挂载清空deck/video状态",
+          "package_source_path": "project/apps/desktop/src/SlideEditor.tsx"
+        },
+        {
+          "path": "crates/notebook-core/src/slides.rs",
+          "start_line": 35,
+          "end_line": 47,
+          "reason": "只有创建/按ID读/编辑/导出，没有列表",
+          "package_source_path": "project/crates/notebook-core/src/slides.rs"
+        },
+        {
+          "path": "crates/notebook-core/src/slides.rs",
+          "start_line": 558,
+          "end_line": 565,
+          "reason": "deck已持久化",
+          "package_source_path": "project/crates/notebook-core/src/slides.rs"
+        }
+      ],
+      "detail": {
+        "id": "STUDIO-03",
+        "priority": "P1",
+        "kind": "product_lifecycle_gap",
+        "title": "幻灯片与其叙述视频落库后没有桌面重开路径",
+        "confidence": "high",
+        "evidence_level": "real_electron_ipc_core_sqlite_reproduction",
+        "trigger": "“从表格生成”创建并编辑幻灯片/叙述视频，关闭弹窗后再打开幻灯片。",
+        "observed": "App只提供新建入口，SlideEditor 每次 deck/video 初始化为null；API有按ID读取而无列表路由；用户无法从工作室重新打开已有作品。数据库内容未证明丢失，但常规桌面入口丢失。",
+        "evidence": [
+          {
+            "path": "apps/desktop/src/App.tsx",
+            "start_line": 930,
+            "end_line": 937,
+            "reason": "幻灯片仅有从表格生成，与测验历史列表不同"
+          },
+          {
+            "path": "apps/desktop/src/App.tsx",
+            "start_line": 1068,
+            "end_line": 1070,
+            "reason": "未传deckId或renderId"
+          },
+          {
+            "path": "apps/desktop/src/SlideEditor.tsx",
+            "start_line": 43,
+            "end_line": 48,
+            "reason": "每次挂载清空deck/video状态"
+          },
+          {
+            "path": "crates/notebook-core/src/slides.rs",
+            "start_line": 35,
+            "end_line": 47,
+            "reason": "只有创建/按ID读/编辑/导出，没有列表"
+          },
+          {
+            "path": "crates/notebook-core/src/slides.rs",
+            "start_line": 558,
+            "end_line": 565,
+            "reason": "deck已持久化"
+          }
+        ],
+        "fix": "添加笔记本级slide_decks列表及其已有视频摘要，将ID进入ModalState，SlideEditor支持initialDeckId读取；关闭/重启后可重新加载原deck、旁白与已有render。列表只读，不能以再次生成替代重开。",
+        "red_tests": [
+          "tests/slides.test.mjs",
+          "tests/ui-slide-outline.mjs",
+          "tests/ui-explainer-video.mjs"
+        ],
+        "acceptance": [
+          "创建D1、修改第二页、关闭重开，D1及其页ID/哈希/编辑正文均保留；数据库deck总数不增加。",
+          "重启桌面后从列表打开D1，导出PPTX并播放之前的V1；读取失败明确可重试，不生成新deck。",
+          "删除一页后保留页以page_id关联旁白；视频最小页数不足时禁用生成并给出理由。"
+        ],
+        "commands": [
+          "cargo build -p open-notebook-core",
+          "node --test tests/slides.test.mjs tests/video.test.mjs",
+          "npm run build:web",
+          "node tests/ui-slide-outline.mjs",
+          "node tests/ui-explainer-video.mjs"
+        ],
+        "fix_scope": [
+          "crates/notebook-core/src/slides.rs",
+          "crates/notebook-core/src/api.rs",
+          "crates/notebook-core/src/video.rs",
+          "apps/desktop/src/App.tsx",
+          "apps/desktop/src/SlideEditor.tsx",
+          "apps/desktop/src/types.ts",
+          "apps/desktop/electron/policy.cjs"
+        ],
+        "do_not": [
+          "创建重复deck伪装恢复",
+          "以position作为长期页身份"
+        ],
+        "agent_ticket": "R2-ST03",
+        "runtime_evidence": [
+          "studio-ui-probe-result.json"
+        ]
+      },
+      "task_ids": [
+        "R2-T18"
+      ],
+      "evaluation_ids": [
+        "R2-E18"
+      ]
+    },
+    {
+      "issue_id": "R2-I17",
+      "legacy_alias": "STUDIO-04",
+      "title": "叙述视频在核对幻灯片前先发TTS，失败路径遗留暂存音频",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G52",
+        "G66"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "path": "crates/notebook-core/src/video.rs",
+          "start_line": 1885,
+          "end_line": 1910,
+          "reason": "收费调用/落临时文件发生在deck校验之前",
+          "package_source_path": "project/crates/notebook-core/src/video.rs"
+        },
+        {
+          "path": "crates/notebook-core/src/video.rs",
+          "start_line": 1914,
+          "end_line": 1930,
+          "reason": "后置查deck/页状态；清理仅位于成功结果之后",
+          "package_source_path": "project/crates/notebook-core/src/video.rs"
+        },
+        {
+          "path": "crates/notebook-core/src/video.rs",
+          "start_line": 1737,
+          "end_line": 1764,
+          "reason": "真正页数/ready和逐句验证",
+          "package_source_path": "project/crates/notebook-core/src/video.rs"
+        }
+      ],
+      "detail": {
+        "id": "STUDIO-04",
+        "priority": "P1",
+        "kind": "side_effect_before_validation",
+        "title": "叙述视频在核对幻灯片前先发TTS，失败路径遗留暂存音频",
+        "confidence": "high",
+        "evidence_level": "real_core_http_and_sqlite_reproduction",
+        "trigger": "POST /api/slides/{id}/video、speak=true，给不存在deck、页数不匹配、已needs_review的deck，或第二条旁白无效/服务异常。",
+        "observed": "先循环synthesize_speech并写narration-staging；后做deck查找与drafts_from_deck校验。前面成功的远程TTS已发生，任意?提前返回会跳过成功末尾清理。",
+        "evidence": [
+          {
+            "path": "crates/notebook-core/src/video.rs",
+            "start_line": 1885,
+            "end_line": 1910,
+            "reason": "收费调用/落临时文件发生在deck校验之前"
+          },
+          {
+            "path": "crates/notebook-core/src/video.rs",
+            "start_line": 1914,
+            "end_line": 1930,
+            "reason": "后置查deck/页状态；清理仅位于成功结果之后"
+          },
+          {
+            "path": "crates/notebook-core/src/video.rs",
+            "start_line": 1737,
+            "end_line": 1764,
+            "reason": "真正页数/ready和逐句验证"
+          }
+        ],
+        "fix": "预检所有输入、deck存在、页ID/哈希/ready、编码工具，再允许首次TTS；冻结deck快照并在发布时复核。使用临时目录/RAII守卫保证所有error与取消路径清理本次新文件，保留旧可播放render。",
+        "red_tests": [
+          "tests/video.test.mjs",
+          "tests/ui-explainer-video.mjs"
+        ],
+        "acceptance": [
+          "不存在deck/页数错误/needs_review/任一旁白无效时，mock /audio/speech命中计数为0。",
+          "第一条TTS成功第二条失败后，narration-staging新增文件为0，旧render字节SHA不变。",
+          "TTS过程中源页改变，最终不发布新render，所有本次临时文件回收，明确说明已有请求不可撤回。"
+        ],
+        "commands": [
+          "cargo build -p open-notebook-core",
+          "node --test tests/video.test.mjs",
+          "npm run build:web",
+          "node tests/ui-explainer-video.mjs"
+        ],
+        "fix_scope": [
+          "crates/notebook-core/src/video.rs",
+          "tests/video.test.mjs"
+        ],
+        "do_not": [
+          "先发TTS再依靠事务回滚掩盖已发生外部操作",
+          "失败时删除前一次有效成片"
+        ],
+        "agent_ticket": "R2-ST04",
+        "runtime_evidence": "studio-http-probe-result.json"
+      },
+      "task_ids": [
+        "R2-T19"
+      ],
+      "evaluation_ids": [
+        "R2-E19"
+      ]
+    },
+    {
+      "issue_id": "R2-I18",
+      "legacy_alias": "STUDIO-05",
+      "title": "单场重建保留旧页文本，却把审计依据重绑为当前页",
+      "priority": "P1",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G52",
+        "G57",
+        "G59"
+      ],
+      "evidence_level": "production_core_or_electron_defect_reproduced",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "path": "crates/notebook-core/src/video.rs",
+          "start_line": 1946,
+          "end_line": 1979,
+          "reason": "existing旧scene与current page按position重绑，slide_text旧值保留",
+          "package_source_path": "project/crates/notebook-core/src/video.rs"
+        },
+        {
+          "path": "crates/notebook-core/src/video.rs",
+          "start_line": 1802,
+          "end_line": 1824,
+          "reason": "先无条件更新audit，再按旧输入sha跳过片段重建",
+          "package_source_path": "project/crates/notebook-core/src/video.rs"
+        },
+        {
+          "path": "crates/notebook-core/src/slides.rs",
+          "start_line": 861,
+          "end_line": 880,
+          "reason": "删页将后页position前移",
+          "package_source_path": "project/crates/notebook-core/src/slides.rs"
+        },
+        {
+          "path": "apps/desktop/src/SlideEditor.tsx",
+          "start_line": 117,
+          "end_line": 139,
+          "reason": "删页未同步lines；重建仅传position",
+          "package_source_path": "project/apps/desktop/src/SlideEditor.tsx"
+        }
+      ],
+      "detail": {
+        "id": "STUDIO-05",
+        "priority": "P1",
+        "kind": "evidence_identity_mismatch",
+        "title": "单场重建保留旧页文本，却把审计依据重绑为当前页",
+        "confidence": "high",
+        "evidence_level": "real_core_http_and_sqlite_reproduction",
+        "trigger": "已有两页视频后改幻灯片数字/标题，或删除第一页使后页position前移，再调用单场重建。",
+        "observed": "replace_scene保留每行旧row.slide_text，但SceneAudit::from_page按当前position取新page；publish即使片段SHA相同也先更新explainer_scenes审计。已保存画面/分镜载荷与新的page_hash/evidence可能不是同一输入。此处不推断成片必然显示旧数字，因为画面目前主要取字幕；确定性问题是记录的渲染输入与审计版本分离。",
+        "evidence": [
+          {
+            "path": "crates/notebook-core/src/video.rs",
+            "start_line": 1946,
+            "end_line": 1979,
+            "reason": "existing旧scene与current page按position重绑，slide_text旧值保留"
+          },
+          {
+            "path": "crates/notebook-core/src/video.rs",
+            "start_line": 1802,
+            "end_line": 1824,
+            "reason": "先无条件更新audit，再按旧输入sha跳过片段重建"
+          },
+          {
+            "path": "crates/notebook-core/src/slides.rs",
+            "start_line": 861,
+            "end_line": 880,
+            "reason": "删页将后页position前移"
+          },
+          {
+            "path": "apps/desktop/src/SlideEditor.tsx",
+            "start_line": 117,
+            "end_line": 139,
+            "reason": "删页未同步lines；重建仅传position"
+          }
+        ],
+        "fix": "以稳定page_id和固定page_hash绑定每个scene；只重建目标页时从该页生成新slide_text并把同一快照用于audit；非目标场保留其旧审计。源页删除/错位应显式失效，不重新指向当前位置的另一个页。",
+        "red_tests": [
+          "tests/video.test.mjs",
+          "tests/ui-explainer-video.mjs",
+          "tests/ui-slide-outline.mjs"
+        ],
+        "acceptance": [
+          "将页A的42mM改成99mM并重建A，新增pkg里的slide_text与审计page_hash/evidence来自同一99版本。",
+          "仅重建A，未改B的segment SHA、audio SHA和audit保持不变。",
+          "删A后B前移，旧场A不能无提示绑定B；返回明确冲突或引导用户重新生成。",
+          "失败/取消时旧render与旧audit作为同一版本保留。"
+        ],
+        "commands": [
+          "cargo build -p open-notebook-core",
+          "node --test tests/video.test.mjs tests/slides.test.mjs",
+          "npm run build:web",
+          "node tests/ui-explainer-video.mjs"
+        ],
+        "fix_scope": [
+          "crates/notebook-core/src/video.rs",
+          "apps/desktop/src/SlideEditor.tsx",
+          "tests/video.test.mjs",
+          "tests/ui-explainer-video.mjs"
+        ],
+        "do_not": [
+          "用新页哈希修饰未重新验证的旧载荷",
+          "以数值位置代替页身份"
+        ],
+        "agent_ticket": "R2-ST05",
+        "runtime_evidence": "studio-http-probe-result.json"
+      },
+      "task_ids": [
+        "R2-T20"
+      ],
+      "evaluation_ids": [
+        "R2-E20"
+      ]
+    },
+    {
+      "issue_id": "R2-I19",
+      "legacy_alias": "STUDIO-06",
+      "title": "结构化作品固定全本上下文，超限后UI无法按错误提示缩小范围",
+      "priority": "P2",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G42",
+        "G43",
+        "G44",
+        "G62"
+      ],
+      "evidence_level": "source_chain_confirmed",
+      "scope_note": "缺陷复现成功不表示验收通过。证据只涵盖所列场景；真实收费供应商未调用。",
+      "source_refs": [
+        {
+          "path": "apps/desktop/src/ArtifactSchedule.tsx",
+          "start_line": 7,
+          "end_line": 8,
+          "reason": "即时/预约公用请求未含source_ids",
+          "package_source_path": "project/apps/desktop/src/ArtifactSchedule.tsx"
+        },
+        {
+          "path": "apps/desktop/src/ArtifactEditor.tsx",
+          "start_line": 188,
+          "end_line": 203,
+          "reason": "仅类型/模型设置无范围入口",
+          "package_source_path": "project/apps/desktop/src/ArtifactEditor.tsx"
+        },
+        {
+          "path": "apps/desktop/src/App.tsx",
+          "start_line": 882,
+          "end_line": 882,
+          "reason": "按钮受fullSourceIds控制",
+          "package_source_path": "project/apps/desktop/src/App.tsx"
+        },
+        {
+          "path": "crates/notebook-core/src/artifacts.rs",
+          "start_line": 651,
+          "end_line": 695,
+          "reason": "使用未限定chunks和旧context预算",
+          "package_source_path": "project/crates/notebook-core/src/artifacts.rs"
+        },
+        {
+          "path": "crates/notebook-core/src/store.rs",
+          "start_line": 1333,
+          "end_line": 1345,
+          "reason": "None表示全本",
+          "package_source_path": "project/crates/notebook-core/src/store.rs"
+        },
+        {
+          "path": "crates/notebook-core/src/retrieval.rs",
+          "start_line": 335,
+          "end_line": 348,
+          "reason": "超预算报错要求缩小范围",
+          "package_source_path": "project/crates/notebook-core/src/retrieval.rs"
+        }
+      ],
+      "detail": {
+        "id": "STUDIO-06",
+        "priority": "P2",
+        "kind": "scope_usability_gap",
+        "title": "结构化作品固定全本上下文，超限后UI无法按错误提示缩小范围",
+        "confidence": "high",
+        "evidence_level": "source_chain",
+        "trigger": "一本笔记本总上下文超过固定50000字符预算，其中一份小资料可独立生成；打开结构化作品。",
+        "observed": "artifactRequest只含kind/provider_id，后端None选源解释为全本；弹窗无资料选择器，错误提示却要求缩小范围。主栏勾选是对话设置，不能据此定性为越权；生成按钮又依赖fullSourceIds，造成范围语义不一致。",
+        "evidence": [
+          {
+            "path": "apps/desktop/src/ArtifactSchedule.tsx",
+            "start_line": 7,
+            "end_line": 8,
+            "reason": "即时/预约公用请求未含source_ids"
+          },
+          {
+            "path": "apps/desktop/src/ArtifactEditor.tsx",
+            "start_line": 188,
+            "end_line": 203,
+            "reason": "仅类型/模型设置无范围入口"
+          },
+          {
+            "path": "apps/desktop/src/App.tsx",
+            "start_line": 882,
+            "end_line": 882,
+            "reason": "按钮受fullSourceIds控制"
+          },
+          {
+            "path": "crates/notebook-core/src/artifacts.rs",
+            "start_line": 651,
+            "end_line": 695,
+            "reason": "使用未限定chunks和旧context预算"
+          },
+          {
+            "path": "crates/notebook-core/src/store.rs",
+            "start_line": 1333,
+            "end_line": 1345,
+            "reason": "None表示全本"
+          },
+          {
+            "path": "crates/notebook-core/src/retrieval.rs",
+            "start_line": 335,
+            "end_line": 348,
+            "reason": "超预算报错要求缩小范围"
+          }
+        ],
+        "fix": "明确显示本次资料范围，并复用StudioSourcePicker传入显式source_ids；预约幂等签名须包含规范化source_ids，冻结已选集合；空选为错误，不能退回全本。长文分层生成可另票，不必混入此次修复。",
+        "red_tests": [
+          "tests/ui-artifact-history.mjs",
+          "tests/artifacts.test.mjs",
+          "tests/job-notifications.test.mjs"
+        ],
+        "acceptance": [
+          "全本超50000字符、A只有200字；UI仅选择A后生成成功，捕获模型请求不含B的专属标记。",
+          "即时/预约界面都显示相同范围；切换选择产生不同预约签名，同范围重复提交保持幂等。",
+          "清空范围按钮禁用；陈旧/已移除source ID显式拒绝。"
+        ],
+        "commands": [
+          "cargo build -p open-notebook-core",
+          "node --test tests/artifacts.test.mjs tests/job-notifications.test.mjs",
+          "npm run build:web",
+          "node tests/ui-artifact-history.mjs"
+        ],
+        "fix_scope": [
+          "apps/desktop/src/ArtifactEditor.tsx",
+          "apps/desktop/src/ArtifactSchedule.tsx",
+          "apps/desktop/src/App.tsx",
+          "tests/artifacts.test.mjs"
+        ],
+        "do_not": [
+          "把对话选源推断成所有Studio任务既有授权范围",
+          "悄悄从空范围退回全本"
+        ],
+        "agent_ticket": "R2-ST06"
+      },
+      "task_ids": [
+        "R2-T21"
+      ],
+      "evaluation_ids": [
+        "R2-E21"
+      ]
+    },
+    {
+      "issue_id": "R2-I20",
+      "legacy_alias": "HANDOFF-01",
+      "title": "交接 CSV 结构损坏、任务 ID 重复和旧启动指令并存",
+      "priority": "P2",
+      "kind": "confirmed_handoff_defect",
+      "status": "open_in_project_snapshot; corrected_in_outer_package",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G01",
+        "G59",
+        "G61"
+      ],
+      "evidence_level": "standard_csv_parser_and_source_records",
+      "source_refs": [
+        {
+          "file": "agent-handoff/review/feature_matrix.csv",
+          "function": "CSV rows",
+          "package_source_path": "project/agent-handoff/review/feature_matrix.csv"
+        },
+        {
+          "file": "agent-handoff/STATE.json",
+          "function": "tickets, two T04-C",
+          "package_source_path": "project/agent-handoff/STATE.json"
+        },
+        {
+          "file": "AGENT_START_HERE.md",
+          "function": "old T03-A startup",
+          "package_source_path": "project/AGENT_START_HERE.md"
+        },
+        {
+          "file": "docs/feature-parity.md",
+          "function": "stale schema/bundle/status text",
+          "package_source_path": "project/docs/feature-parity.md"
+        }
+      ],
+      "detail": {
+        "observed": "68个25字段记录与68个4字段记录交错；标准DictReader把67功能读成135条数据记录。STATE内T04-C同时用于视觉问答和EPUB，AGENT_START_HERE保留先做T03-A的旧执行入口。",
+        "impact": "Agent可错误重复已修工作、覆盖同ID票、把旧等级或connected当新验收。",
+        "acceptance": [
+          "标准CSV恰有67个唯一G编号，所有行字段数一致",
+          "新任务ID唯一，ID引用无悬空，状态转换有证据",
+          "入口明确区分2026-12-07历史review与本次新review；当前SQLite v48、bundle v21与源码一致"
+        ]
+      },
+      "task_ids": [
+        "R2-T22"
+      ],
+      "evaluation_ids": [
+        "R2-E22"
+      ]
+    },
+    {
+      "issue_id": "R2-I21",
+      "legacy_alias": "RELEASE-GAP",
+      "title": "第三方许可门禁仍只覆盖单一组件，不能证明完整安装物的声明与源码供给",
+      "priority": "P2",
+      "kind": "release_evidence_gap",
+      "status": "open",
+      "confidence": "confirmed_scope_gap",
+      "feature_ids": [
+        "G65"
+      ],
+      "evidence_level": "packaging_config_and_executed_fixture_tests",
+      "source_refs": [
+        {
+          "file": "scripts/builder-config.cjs",
+          "function": "extraResources",
+          "package_source_path": "project/scripts/builder-config.cjs"
+        },
+        {
+          "file": "tests/bundle-licenses.test.mjs",
+          "function": "component=tesseract.js; reconstruction fallback",
+          "package_source_path": "project/tests/bundle-licenses.test.mjs"
+        },
+        {
+          "file": "THIRD_PARTY_NOTICES.md",
+          "function": "component attribution",
+          "package_source_path": "project/THIRD_PARTY_NOTICES.md"
+        }
+      ],
+      "detail": {
+        "observed": "打包配置显式复制office_oxide和Tesseract许可；根LICENSE/完整NOTICES/MPL源码访问说明未列入该清单。T24-A针对Tesseract测试，不覆盖整个依赖树；当前机器没有真实Windows安装包。",
+        "qualification": "这是可定位的发布证据缺口，不是对未检查安装包作侵权认定。",
+        "acceptance": [
+          "实际解包物清单覆盖renderer bundle、native、WASM、OCR权重与Rust依赖",
+          "声明可从应用界面或安装目录读取",
+          "MPL覆盖组件的对应源码取得方式与真实版本对应",
+          "保留本机外部FFmpeg的边界；若决定随包分发，另核构建配置及许可证"
+        ]
+      },
+      "task_ids": [
+        "R2-T23"
+      ],
+      "evaluation_ids": [
+        "R2-E23"
+      ]
+    },
+    {
+      "issue_id": "R2-I22",
+      "legacy_alias": "EVAL-GAP",
+      "title": "真实研究质量、桌面门禁稳定性和跨产品实测证据尚未完成",
+      "priority": "P2",
+      "kind": "quality_evidence_gap",
+      "status": "open",
+      "confidence": "confirmed_scope_gap",
+      "feature_ids": [
+        "G09",
+        "G19",
+        "G21",
+        "G26",
+        "G27",
+        "G29",
+        "G30",
+        "G31",
+        "G35",
+        "G36",
+        "G45",
+        "G46",
+        "G47",
+        "G48",
+        "G49",
+        "G50",
+        "G51",
+        "G52",
+        "G53",
+        "G54",
+        "G56",
+        "G58",
+        "G61",
+        "G64",
+        "G66"
+      ],
+      "evidence_level": "test_fixture_inspection_and_execution_records",
+      "source_refs": [
+        {
+          "file": "tests/eval/gold-scale.test.mjs",
+          "function": "gold corpus/scorer contracts",
+          "package_source_path": "project/tests/eval/gold-scale.test.mjs"
+        },
+        {
+          "file": "tests/grounded-refusal-fixture.mjs",
+          "function": "question-triggered responses",
+          "package_source_path": "project/tests/grounded-refusal-fixture.mjs"
+        },
+        {
+          "file": "tests/research-reports.test.mjs",
+          "function": "fixed gaps by evidence count",
+          "package_source_path": "project/tests/research-reports.test.mjs"
+        },
+        {
+          "file": "agent-handoff/verification/gates-20261210/gate-20261210-batch4.json",
+          "function": "self-reported gate totals",
+          "package_source_path": "project/agent-handoff/verification/gates-20261210/gate-20261210-batch4.json"
+        }
+      ],
+      "detail": {
+        "observed": "本轮17个评分器/金标框架测试通过，未运行真实小模型、Google NotebookLM或部署后的Open Notebook同题对照。现有mock可证明协议与状态，不提供真实claim准确率、单位条件一致性、教学质量或费用结果。",
+        "acceptance": [
+          "固定语料哈希、模型版本、输入范围和预算，保存真实输出及usage",
+          "分列schema、provenance、claim支持、拒答P/R、Recall@K、定位、延迟、成本",
+          "盲审真实样本，报告分母与失败，不把fixture答案当模型输出",
+          "Google/Open Notebook未运行项目保持Not Run，不填推测分数"
+        ]
+      },
+      "task_ids": [
+        "R2-T24",
+        "R2-T26"
+      ],
+      "evaluation_ids": [
+        "R2-E24",
+        "R2-E26"
+      ]
+    },
+    {
+      "issue_id": "R2-I23",
+      "legacy_alias": "UI-01",
+      "title": "1190px及以下侧栏导入按钮失去可访问名称",
+      "priority": "P2",
+      "kind": "confirmed_defect",
+      "status": "open",
+      "confidence": "confirmed",
+      "feature_ids": [
+        "G03",
+        "G06",
+        "G19",
+        "G61",
+        "G64"
+      ],
+      "evidence_level": "real_electron_dom_accessibility_with_breakpoint_controls",
+      "source_refs": [
+        {
+          "path": "apps/desktop/src/App.tsx",
+          "start_line": 774,
+          "end_line": 774,
+          "reason": "按钮无aria-label/title，唯一可访问文本来自span",
+          "package_source_path": "project/apps/desktop/src/App.tsx"
+        },
+        {
+          "path": "apps/desktop/src/styles.css",
+          "start_line": 500,
+          "end_line": 506,
+          "reason": "max-width1190隐藏sidebar-action直接span",
+          "package_source_path": "project/apps/desktop/src/styles.css"
+        },
+        {
+          "path": "apps/desktop/src/App.tsx",
+          "start_line": 803,
+          "end_line": 803,
+          "reason": "欢迎页导入已有笔记本仍用同一importNotebook处理器",
+          "package_source_path": "project/apps/desktop/src/App.tsx"
+        },
+        {
+          "path": "tests/ui-epub-chapters.mjs",
+          "start_line": 185,
+          "end_line": 190,
+          "reason": "原失败入口为按精确名称找侧栏导入；当时视口未记录，精确几何以诊断探针为准",
+          "package_source_path": "project/tests/ui-epub-chapters.mjs"
+        }
+      ],
+      "detail": {
+        "id": "UI-01",
+        "priority": "P2",
+        "kind": "confirmed_accessible_name_loss",
+        "title": "1190px及以下侧栏导入按钮失去可访问名称",
+        "confidence": "high",
+        "evidence_level": "real_electron_dom_accessibility_with_breakpoint_controls",
+        "trigger": "真实Electron空工作区；viewport设为1000×720或1190×720（DPR 1），侧栏进入紧凑布局。",
+        "observed": "按钮可见、enabled、中心elementFromPoint命中，span display:none，SVG aria-hidden=true；ariaSnapshot为“- button”，getByRole(button,{name:导入笔记本,exact:true})计数0。1191×720和1280×720恢复名称且计数1。",
+        "impact": "屏幕阅读器和按可访问名称操作的自动化无法识别侧栏导入入口；无title也缺少鼠标悬停说明。欢迎页“导入已有笔记本”仍可用，所以不声称EPUB或笔记本导入全坏。",
+        "evidence": [
+          {
+            "path": "apps/desktop/src/App.tsx",
+            "start_line": 774,
+            "end_line": 774,
+            "reason": "按钮无aria-label/title，唯一可访问文本来自span",
+            "package_source_path": "project/apps/desktop/src/App.tsx"
+          },
+          {
+            "path": "apps/desktop/src/styles.css",
+            "start_line": 500,
+            "end_line": 506,
+            "reason": "max-width1190隐藏sidebar-action直接span",
+            "package_source_path": "project/apps/desktop/src/styles.css"
+          },
+          {
+            "path": "apps/desktop/src/App.tsx",
+            "start_line": 803,
+            "end_line": 803,
+            "reason": "欢迎页导入已有笔记本仍用同一importNotebook处理器",
+            "package_source_path": "project/apps/desktop/src/App.tsx"
+          },
+          {
+            "path": "tests/ui-epub-chapters.mjs",
+            "start_line": 185,
+            "end_line": 190,
+            "reason": "原失败入口为按精确名称找侧栏导入；当时视口未记录，精确几何以诊断探针为准",
+            "package_source_path": "project/tests/ui-epub-chapters.mjs"
+          }
+        ],
+        "runtime_evidence": [
+          "../evidence/ui-independent/compact-sidebar-probe.json",
+          "../evidence/ui-independent/compact-sidebar-probe.log"
+        ],
+        "reproduction_command": "node /workspace/scratch/6573f7c2286d/work/review2/evidence/ui-independent/compact-sidebar-probe.mjs",
+        "probe_behavior": "现有诊断脚本断言现状，exit0意为缺名现状按预期复现；不是修复后应该继续通过的Red门禁。开发时将<=1190的named count预期改成1作为Red测试。",
+        "fix": "在现有侧栏导入button补aria-label=\"导入笔记本\"，title同名可提供图标提示，继续使用原importNotebook回调。不要仅改测试改用CSS选择器来绕过产品缺名。",
+        "agent_ticket": "R2-UI01",
+        "fix_scope": [
+          "apps/desktop/src/App.tsx",
+          "tests/ui-sidebar-accessibility.mjs",
+          "package.json"
+        ],
+        "red_tests": [
+          "tests/ui-sidebar-accessibility.mjs"
+        ],
+        "acceptance": [
+          "Given宽度1000/1190/1191/1280且应用加载完成，When读取侧栏无障碍树，Then导入按钮始终有“导入笔记本”名称，角色定位唯一可用。",
+          "Given空库和已有一本笔记本两种状态，When键盘Tab聚焦并Enter激活侧栏导入按钮，Then调用原native file picker；取消选择不改变工作区。",
+          "Given空库，Then欢迎页“导入已有笔记本”仍可访问；已有EPUB便携导入原测试完成至末尾PASS。",
+          "不使用force click、隐藏文本选择器或单纯延长timeout作为缺名修复。"
+        ],
+        "commands": [
+          "npm run build:web",
+          "node tests/ui-sidebar-accessibility.mjs",
+          "node tests/ui-epub-chapters.mjs"
+        ],
+        "limitations": [
+          "未在真实屏幕阅读器或macOS/Windows上运行；本结论来自真实Chromium无障碍角色快照及CSS断点对照。"
+        ]
+      },
+      "task_ids": [
+        "R2-T25"
+      ],
+      "evaluation_ids": [
+        "R2-E25"
+      ]
+    }
+  ]
+}
