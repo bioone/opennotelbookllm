@@ -98,6 +98,10 @@ enum Input {
         /// only a staged PDF has an original whose digest is its identity.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         staged: Option<String>,
+        /// Where the fetch landed, kept beside the requested address once the
+        /// bytes are staged for extraction. Review information, never identity.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        final_url: Option<String>,
     },
     File {
         name: String,
@@ -533,15 +537,32 @@ struct EpubExtraction {
     digest: String,
 }
 
-/// One item's contribution to a run: what to publish, and the staged original
-/// when the bytes on disk are the identity.
-type ItemPlan = (
-    String,
-    Vec<store::Page>,
-    &'static str,
-    Option<String>,
-    Option<assets::Asset>,
-);
+/// One item's contribution to a run: what to publish, the requested address and
+/// where a fetch landed, and the staged original when the bytes on disk are the
+/// identity.
+struct ItemPlan {
+    title: String,
+    pages: Vec<store::Page>,
+    kind: &'static str,
+    /// The address stored on the source. For a web item this is the address the
+    /// user asked for, which is its identity.
+    url: Option<String>,
+    /// Where a web fetch actually landed after redirects. Kept beside the
+    /// requested address, never substituted for it.
+    final_url: Option<String>,
+    asset: Option<assets::Asset>,
+}
+
+/// What one fetched web address is, before anything is published.
+/// `requested_url` decides identity and is what a refresh replays; `final_url`
+/// is review information. The portable exchange and the refresh path read the
+/// same fields.
+struct WebSourceSnapshot {
+    title: String,
+    text: String,
+    requested_url: String,
+    final_url: String,
+}
 
 /// A title for an address that yielded no title of its own.
 fn web_title(url: &str) -> String {
@@ -564,7 +585,7 @@ async fn fetch_web_item(
     ticket: &jobs::Ticket,
     url: &str,
     title: Option<String>,
-) -> Result<Option<ItemPlan>> {
+) -> Result<Option<WebSourceSnapshot>> {
     if !ticket.phase(state, "fetch", 0, 1).await? {
         return Ok(None);
     }
@@ -597,17 +618,16 @@ async fn fetch_web_item(
                         .filter(|t| !t.trim().is_empty())
                 })
                 .unwrap_or_else(|| web_title(&page.url));
-            Ok(Some((
+            Ok(Some(WebSourceSnapshot {
                 title,
-                one_page(page.text),
-                "web",
-                Some(page.url),
-                None,
-            )))
+                text: page.text,
+                requested_url: url.to_owned(),
+                final_url: page.url,
+            }))
         }
         providers::ImportBody::StagedPdf { name, url: landing } => {
             let title = Some(title.unwrap_or_else(|| web_title(&landing)));
-            park_for_extraction(state, ticket, name, landing, title).await?;
+            park_for_extraction(state, ticket, name, url, landing, title).await?;
             Ok(None)
         }
     }
@@ -623,15 +643,17 @@ async fn park_for_extraction(
     state: &AppState,
     ticket: &jobs::Ticket,
     asset: String,
-    url: String,
+    requested_url: &str,
+    landing: String,
     title: Option<String>,
 ) -> Result<()> {
     let job = ticket.id.clone();
     let ticket = ticket.clone();
     let stored = serde_json::to_string(&Input::Web {
-        url,
+        url: requested_url.to_owned(),
         title,
         staged: Some(asset.clone()),
+        final_url: Some(landing),
     })?;
     state
         .db(move |db| {
@@ -709,28 +731,36 @@ async fn run(
         .await?;
     let Some(input) = input else { return Ok(()) };
     let ExtractedInput { pages: file_pages, geometry, cells, image_digest, epub } = extracted;
-    let (title, pages, kind, url, asset) = match input {
-        Input::Text { title, content } => (title, one_page(content), "text", None, None),
-        Input::Web { url, title, staged } => match staged {
+    let ItemPlan { title, pages, kind, url, final_url, asset } = match input {
+        Input::Text { title, content } => ItemPlan { title, pages: one_page(content), kind: "text", url: None, final_url: None, asset: None },
+        Input::Web { url, title, staged, final_url } => match staged {
             // The bytes are already staged, so the pages arrived with the file
             // handoff. Never fetch again here: the identity this run is about to
             // build is the digest of those staged bytes.
-            Some(asset) => (
-                title.unwrap_or_else(|| web_title(&url)),
-                file_pages.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?,
-                "pdf",
-                Some(url),
-                Some(assets::Asset::parse(&asset)?),
-            ),
+            Some(asset) => ItemPlan {
+                title: title.unwrap_or_else(|| web_title(&url)),
+                pages: file_pages.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?,
+                kind: "pdf",
+                url: Some(url),
+                final_url,
+                asset: Some(assets::Asset::parse(&asset)?),
+            },
             None => match fetch_web_item(state, ticket, &url, title).await? {
-                Some(plan) => plan,
+                Some(snapshot) => ItemPlan {
+                    title: snapshot.title,
+                    pages: one_page(snapshot.text),
+                    kind: "web",
+                    url: Some(snapshot.requested_url),
+                    final_url: Some(snapshot.final_url),
+                    asset: None,
+                },
                 None => return Ok(()),
             },
         },
         Input::File { name, asset, title } => {
             let asset = assets::Asset::parse(&asset)?;
             let pages = file_pages.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?;
-            (title.unwrap_or(name), pages, asset.kind, None, Some(asset))
+            ItemPlan { title: title.unwrap_or(name), pages, kind: asset.kind, url: None, final_url: None, asset: Some(asset) }
         }
         Input::UnreadableFile { .. } => return Err(ApiError::internal("无可处理的文件")),
     };
@@ -828,7 +858,13 @@ async fn run(
             };
             (identity, Some(snapshot))
         }
-        None => (store::SourceIdentity::LegacyContent, None),
+        None => match url.as_deref() {
+            // A fetched web page is identified by the address the user asked
+            // for: two addresses that serve the same words stay two sources,
+            // and the text hash only marks a version.
+            Some(address) if kind == "web" => (store::SourceIdentity::web_url(address)?, None),
+            _ => (store::SourceIdentity::LegacyContent, None),
+        },
     } };
     state.db(move |db| {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -836,6 +872,7 @@ async fn run(
             let job = ticket.id;
             let db = &tx;
             let new_id = asset.as_ref().map(|asset| asset.source_id.clone());
+            let provenance = (url.clone(), final_url.clone());
             let (source, created) = match epub.as_ref() {
                 Some(book) => store::insert_epub_source_with_id(db, None, &title, pages, new_id, identity, &book.chapters)?,
                 None => store::insert_library_source_with_id(db, None, &title, kind, pages, url, new_id, identity)?,
@@ -843,6 +880,12 @@ async fn run(
             let source_id = source["id"]
                 .as_str()
                 .ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))?;
+            if let Some(address) = provenance.1.as_deref() {
+                db.execute(
+                    "UPDATE sources SET final_url=?1 WHERE id=?2",
+                    params![address, source_id],
+                )?;
+            }
             for notebook in notebooks {
                 store::attach_source(db, &notebook, source_id)?;
             }
@@ -882,7 +925,7 @@ async fn run(
                 (Some(asset), Some(snapshot)) if created => Some(asset.publish(&directory, snapshot)?),
                 _ => None,
             };
-            let result = json!({"source_id":source_id,"created":created}).to_string();
+            let result = json!({"source_id":source_id,"created":created,"url":provenance.0,"final_url":provenance.1}).to_string();
             db.execute("UPDATE jobs SET source_id=?1,status='completed',phase='done',result=?2,updated_at=?3 WHERE id=?4",
                 params![source_id,result,now(),job])?;
             tx.commit()?;

@@ -1080,36 +1080,82 @@ fn extract_youtube_player_json(html: &str) -> Option<Value> {
     None
 }
 
+/// Test-only transport seam, debug builds only.
+///
+/// `ON_WEB_FIXTURE_MAP` names a JSON object of `requested address -> loopback
+/// address`. This exists because the production fetcher refuses every
+/// non-public address, which is exactly the guard an offline test would have to
+/// bypass; the seam moves the fetch to a server the test itself started instead
+/// of weakening that guard. An unmapped address is untouched, a mapped target
+/// that is not loopback or `localhost` is ignored, and a release build has no
+/// code for any of it.
+#[cfg(debug_assertions)]
+fn web_fixture_target(url: &Url) -> Option<Url> {
+    let path = std::env::var("ON_WEB_FIXTURE_MAP").ok()?;
+    let raw = std::fs::read_to_string(path).ok()?;
+    let entries: std::collections::HashMap<String, String> = serde_json::from_str(&raw).ok()?;
+    let target = Url::parse(entries.get(url.as_str())?).ok()?;
+    let loopback = match target.host()? {
+        url::Host::Ipv4(ip) => ip.is_loopback(),
+        url::Host::Ipv6(ip) => ip.is_loopback(),
+        url::Host::Domain(name) => name.eq_ignore_ascii_case("localhost"),
+    };
+    (loopback && matches!(target.scheme(), "http" | "https")).then_some(target)
+}
+
 /// Opens a user-named public address and returns the response, the landing
 /// address and its declared content type.
 ///
-/// Redirects are followed by hand with the resolved addresses pinned onto the
-/// client, so a redirect cannot walk the request onto a private host.
+/// Redirects are followed by hand in this loop with the resolved addresses
+/// pinned onto the client, so a redirect cannot walk the request onto a private
+/// host.
+///
+/// A test-only transport seam sits in front of the resolution: in debug builds,
+/// `ON_WEB_FIXTURE_MAP` may name a JSON object of `requested address -> loopback
+/// address`. A mapped address is fetched from the loopback target instead of the
+/// public resolution path; an unmapped address keeps the production path, and a
+/// mapped target that is not loopback is ignored. Release builds contain no such
+/// code. See `web_fixture_target`.
 async fn open_public_response(address: &str) -> Result<(reqwest::Response, Url, String)> {
     let mut url = Url::parse(address).map_err(|_| ApiError::validation("网页地址无效"))?;
     for _ in 0..6 {
         validate_web_url(&url)?;
-        let host = url
-            .host_str()
-            .ok_or_else(|| ApiError::validation("网页地址缺少域名"))?;
-        let addresses = tokio::net::lookup_host((host, url.port_or_known_default().unwrap_or(443)))
-            .await
-            .map_err(|_| ApiError::provider("无法解析网页域名"))?
-            .collect::<Vec<SocketAddr>>();
-        if addresses.is_empty() || addresses.iter().any(|a| !public_address(a.ip())) {
-            return Err(ApiError::validation(
-                "网页资料不能访问本机或内网地址；请将正文粘贴为文本资料",
-            ));
-        }
-        let client = reqwest::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .resolve_to_addrs(host, &addresses)
-            .timeout(std::time::Duration::from_secs(30))
-            .build()
-            .map_err(|_| ApiError::internal("网页客户端初始化失败"))?;
+        #[cfg(debug_assertions)]
+        let fixture = web_fixture_target(&url);
+        #[cfg(not(debug_assertions))]
+        let fixture: Option<Url> = None;
+        let (client, request_url) = if let Some(target) = fixture {
+            let client = reqwest::Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .map_err(|_| ApiError::internal("网页客户端初始化失败"))?;
+            (client, target)
+        } else {
+            let host = url
+                .host_str()
+                .ok_or_else(|| ApiError::validation("网页地址缺少域名"))?;
+            let addresses = tokio::net::lookup_host((host, url.port_or_known_default().unwrap_or(443)))
+                .await
+                .map_err(|_| ApiError::provider("无法解析网页域名"))?
+                .collect::<Vec<SocketAddr>>();
+            if addresses.is_empty() || addresses.iter().any(|a| !public_address(a.ip())) {
+                return Err(ApiError::validation(
+                    "网页资料不能访问本机或内网地址；请将正文粘贴为文本资料",
+                ));
+            }
+            let client = reqwest::Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .resolve_to_addrs(host, &addresses)
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .map_err(|_| ApiError::internal("网页客户端初始化失败"))?;
+            (client, url.clone())
+        };
         let response = client
-            .get(url.clone())
+            .get(request_url)
             .header("User-Agent", "OpenNotebookRust/0.1")
             .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
             .send()

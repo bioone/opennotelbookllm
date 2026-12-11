@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { randomUUID, createHash } from 'node:crypto'
 import { once } from 'node:events'
 import path from 'node:path'
@@ -735,4 +735,105 @@ test('T11-D: a web item whose PDF is already staged publishes by byte identity w
   assert.equal(await readFile(path.join(assets, `${done.source_id}.pdf`)).then(b => b.equals(bytes)), true)
   assert.deepEqual(await readdir(stage), [])
   assert.deepEqual(await readdir(assets), [`${done.source_id}.pdf`])
+})
+
+// R2-T01. Two addresses that serve the same words are two provenances, not
+// one source: identity is the canonical requested URL, the final address is
+// review information kept beside it, and a repeat import of the same address
+// still deduplicates. The fetch reaches a loopback fixture through the
+// debug-only transport map, so the production public-address guard is never
+// weakened: an address that is not in the map (including a plain loopback one)
+// still goes through the real resolution path and is refused.
+test('R2-T01: two web addresses with the same body stay two sources with requested/final provenance', { timeout: 30_000 }, async t => {
+  const body = 'The exact same fixture text is published by two distinct sources.'
+  const server = createServer((req, res) => {
+    if (req.url === '/redirect') {
+      res.writeHead(302, { location: 'https://fixture-alpha.example/landing' })
+      res.end()
+      return
+    }
+    if (req.url === '/landing' || req.url === '/body') {
+      res.setHeader('content-type', 'text/html; charset=utf-8')
+      res.end(`<html><head><title>同一个标题</title></head><body><p>${body}</p></body></html>`)
+      return
+    }
+    res.writeHead(404)
+    res.end()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const mapPath = path.join(os.tmpdir(), `on-web-fixture-${randomUUID()}.json`)
+  await writeFile(mapPath, JSON.stringify({
+    'https://fixture-alpha.example/paper': `${origin}/redirect`,
+    'https://fixture-alpha.example/landing': `${origin}/landing`,
+    'https://fixture-beta.example/body': `${origin}/body`,
+  }))
+  const previous = process.env.ON_WEB_FIXTURE_MAP
+  process.env.ON_WEB_FIXTURE_MAP = mapPath
+  const app = await startCore()
+  t.after(async () => {
+    await app.cleanup()
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+    if (previous === undefined) delete process.env.ON_WEB_FIXTURE_MAP
+    else process.env.ON_WEB_FIXTURE_MAP = previous
+    await rm(mapPath, { force: true })
+  })
+  const request = app.core.request.bind(app.core)
+
+  const [alpha, beta] = await request('POST', '/api/source-imports', {
+    items: [
+      { kind: 'web', url: 'https://fixture-alpha.example/paper' },
+      { kind: 'web', url: 'https://fixture-beta.example/body' },
+    ], embed: false,
+  })
+  const [firstDone, secondDone] = await Promise.all([alpha, beta].map(job => finished(request, job)))
+  assert.equal(firstDone.status, 'completed', firstDone.error)
+  assert.equal(secondDone.status, 'completed', secondDone.error)
+
+  const sources = (await request('GET', '/api/sources')).items
+  assert.equal(sources.length, 2, JSON.stringify(sources.map(source => [source.title, source.url, source.final_url])))
+  const first = sources.find(source => source.url === 'https://fixture-alpha.example/paper')
+  const second = sources.find(source => source.url === 'https://fixture-beta.example/body')
+  assert.ok(first && second, 'the requested address is the stored provenance')
+  assert.notEqual(first.id, second.id, 'the same body under two addresses is two sources')
+  assert.equal(first.content_hash, second.content_hash, 'the body is the same, only the provenance differs')
+  assert.equal(first.final_url, 'https://fixture-alpha.example/landing', 'the redirect landing is kept apart from the requested address')
+  assert.equal(second.final_url, 'https://fixture-beta.example/body')
+  assert.equal(firstDone.result.url, 'https://fixture-alpha.example/paper')
+  assert.equal(firstDone.result.final_url, 'https://fixture-alpha.example/landing')
+
+  // Each source owns its own searchable chunks; the shared body did not collapse them.
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try {
+    const chunked = db.prepare('SELECT s.url, COUNT(c.id) AS n FROM sources s LEFT JOIN chunks c ON c.source_id=s.id GROUP BY s.id ORDER BY s.url').all()
+    assert.deepEqual(chunked.map(row => [row.url, row.n > 0]), [
+      ['https://fixture-alpha.example/paper', true],
+      ['https://fixture-beta.example/body', true],
+    ])
+  } finally { db.close() }
+
+  // The same address stays the same source.
+  const [again] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'web', url: 'https://fixture-alpha.example/paper' }], embed: false,
+  })
+  const repeated = await finished(request, again)
+  assert.equal(repeated.status, 'completed', repeated.error)
+  assert.equal(repeated.result.created, false)
+  assert.equal((await request('GET', '/api/sources')).items.length, 2)
+
+  // A failed sibling publishes nothing, and the fixture map does not weaken the
+  // real guard: an unmapped loopback address is still refused by the fetcher.
+  const [repeat, denied] = await request('POST', '/api/source-imports', {
+    items: [
+      { kind: 'web', url: 'https://fixture-beta.example/body' },
+      { kind: 'web', url: 'http://127.0.0.1:9/local' },
+    ], embed: false,
+  })
+  const [repeatDone, deniedDone] = await Promise.all([finished(request, repeat), finished(request, denied)])
+  assert.equal(repeatDone.status, 'completed', repeatDone.error)
+  assert.equal(deniedDone.status, 'failed')
+  assert.match(deniedDone.error, /本机或内网/)
+  assert.equal((await request('GET', '/api/sources')).items.length, 2, 'a denied sibling publishes nothing')
 })
