@@ -1,6 +1,6 @@
 use crate::{
     ApiError, Result, citation_resolve::excerpt_matches, id, insights, now, optional_text,
-    required, retrieval, store,
+    required, retrieval, source_library, store,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
@@ -439,6 +439,19 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             )?
         };
         let new_source_id = inserted["id"].as_str().unwrap_or_default().to_owned();
+        // The media snapshot travels with the body it captions: the kind, the
+        // timings and the fallback note are restored as one object, and a track
+        // whose text is not in this body is refused instead of imported.
+        if let Some(address) = optional_text(source, "final_url", 8192)? {
+            tx.execute(
+                "UPDATE sources SET final_url=?1 WHERE id=?2",
+                params![address, new_source_id],
+            )?;
+        }
+        let media = source_library::WebMedia::from_bundle(source)?;
+        if fresh || !media.is_empty() {
+            media.write(&tx, &new_source_id, &content)?;
+        }
         if let Some(guide) = item.get("guide").filter(|value| !value.is_null()) {
             if version < 20 {
                 return Err(ApiError::validation("来源指南需要 v20 或更新的备份"));

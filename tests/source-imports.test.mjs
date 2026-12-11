@@ -837,3 +837,108 @@ test('R2-T01: two web addresses with the same body stay two sources with request
   assert.match(deniedDone.error, /本机或内网/)
   assert.equal((await request('GET', '/api/sources')).items.length, 2, 'a denied sibling publishes nothing')
 })
+
+// R2-T03. A fetched video page carries its media with its body: the caption
+// track, its timings and the fallback note are committed in the same publish,
+// and a refresh that finds a description or an ordinary page clears the old
+// track instead of leaving it beside the new text. A failed refresh keeps the
+// last complete snapshot, body and media together.
+test('R2-T03: a batch web import commits the caption track with the body, and a refresh replaces or clears it', { timeout: 60_000 }, async t => {
+  const vtt = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n第一句字幕。\n\n00:00:04.000 --> 00:00:06.000\n第二句字幕。\n'
+  let mode = 'caption'
+  const server = createServer((req, res) => {
+    if (req.url === '/watch') {
+      if (mode === 'fail') { res.writeHead(500); res.end('fixture failure'); return }
+      res.setHeader('content-type', 'text/html; charset=utf-8')
+      if (mode === 'caption') {
+        res.end('<html><body><script>var ytInitialPlayerResponse = {"videoDetails":{"title":"夹具视频","shortDescription":"简介文本。"},"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"languageCode":"zh-Hans","baseUrl":"https://youtube.com/captions?v=fixture&fmt=vtt"}]}}};</script></body></html>')
+      } else if (mode === 'description') {
+        res.end('<html><body><script>var ytInitialPlayerResponse = {"videoDetails":{"title":"夹具视频","shortDescription":"只有简介，没有字幕。"}};</script></body></html>')
+      } else {
+        res.end('<html><head><title>普通页面</title></head><body><p>这是一张普通页面。MODE_ORDINARY</p></body></html>')
+      }
+      return
+    }
+    if (req.url === '/captions') {
+      res.setHeader('content-type', 'text/vtt; charset=utf-8')
+      res.end(vtt)
+      return
+    }
+    res.writeHead(404)
+    res.end()
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const mapPath = path.join(os.tmpdir(), `on-web-fixture-${randomUUID()}.json`)
+  await writeFile(mapPath, JSON.stringify({
+    'https://youtube.com/watch?v=fixture': `${origin}/watch`,
+    'https://youtube.com/captions?v=fixture&fmt=vtt': `${origin}/captions`,
+  }))
+  const previous = process.env.ON_WEB_FIXTURE_MAP
+  process.env.ON_WEB_FIXTURE_MAP = mapPath
+  const app = await startCore()
+  t.after(async () => {
+    await app.cleanup()
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+    if (previous === undefined) delete process.env.ON_WEB_FIXTURE_MAP
+    else process.env.ON_WEB_FIXTURE_MAP = previous
+    await rm(mapPath, { force: true })
+  })
+  const request = app.core.request.bind(app.core)
+  const refresh = async sourceId => {
+    const receipt = await request('POST', `/api/sources/${sourceId}/reprocess`, {})
+    return finished(request, receipt)
+  }
+
+  const [receipt] = await request('POST', '/api/source-imports', {
+    items: [{ kind: 'web', url: 'https://youtube.com/watch?v=fixture' }], embed: false,
+  })
+  const done = await finished(request, receipt)
+  assert.equal(done.status, 'completed', done.error)
+  const sourceId = done.source_id || done.result.source_id
+  const caption = await request('GET', `/api/sources/${sourceId}`)
+  assert.equal(caption.source.media_kind, 'caption')
+  assert.deepEqual(caption.source.media_cues, [
+    { start_ms: 1000, end_ms: 3000, text: '第一句字幕。' },
+    { start_ms: 4000, end_ms: 6000, text: '第二句字幕。' },
+  ])
+  assert.equal(caption.source.media_note, null)
+  assert.ok(caption.content.includes('第一句字幕。'))
+
+  // The new caption replaces the old track, timings included.
+  mode = 'caption'
+  const again = await refresh(sourceId)
+  assert.equal(again.status, 'completed', again.error)
+
+  // A description: the timings are gone, and the kind says what arrived.
+  mode = 'description'
+  const described = await refresh(sourceId)
+  assert.equal(described.status, 'completed', described.error)
+  const afterDescription = await request('GET', `/api/sources/${sourceId}`)
+  assert.equal(afterDescription.source.media_kind, 'description')
+  assert.equal(afterDescription.source.media_cues, null)
+  assert.ok(afterDescription.content.includes('只有简介'))
+
+  // An ordinary page: the media columns are cleared with the body.
+  mode = 'ordinary'
+  const ordinary = await refresh(sourceId)
+  assert.equal(ordinary.status, 'completed', ordinary.error)
+  const afterOrdinary = await request('GET', `/api/sources/${sourceId}`)
+  assert.equal(afterOrdinary.source.media_kind, null)
+  assert.equal(afterOrdinary.source.media_cues, null)
+  assert.equal(afterOrdinary.source.media_note, null)
+  assert.ok(afterOrdinary.content.includes('MODE_ORDINARY'))
+
+  // Back to a real caption, then a failed fetch: the last complete snapshot
+  // (body and media together) stays readable.
+  mode = 'caption'
+  const recovered = await refresh(sourceId)
+  assert.equal(recovered.status, 'completed', recovered.error)
+  const before = await request('GET', `/api/sources/${sourceId}`)
+  mode = 'fail'
+  const failed = await refresh(sourceId)
+  assert.equal(failed.status, 'failed')
+  assert.deepEqual(await request('GET', `/api/sources/${sourceId}`), before, 'a failed refresh must not mix generations')
+})

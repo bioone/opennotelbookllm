@@ -2,8 +2,8 @@ use crate::{
     ApiError, AppState, Result, anchors, citation_resolve, egress, evidence, id, insights, note_origins,
     now,
     optional_text,
-    providers, record_index::Kind, required, retrieval, source_selection, store, transfer,
-    transformations,
+    providers, record_index::Kind, required, retrieval, source_library, source_selection, store,
+    transfer, transformations,
 };
 use axum::{
     Json, Router,
@@ -370,7 +370,7 @@ async fn create_source(
     }
     let url = optional_text(&body, "url", 8192)?;
     let mut final_url: Option<String> = None;
-    let mut media: Option<(Option<providers::MediaKind>, Vec<notebook_subtitles::Cue>, Option<String>)> = None;
+    let mut media: Option<source_library::WebMedia> = None;
     let pages = if body.get("pages").is_some() {
         let pages: Vec<store::Page> = serde_json::from_value(body["pages"].clone())
             .map_err(|_| ApiError::validation("pages 必须是包含 page 与 text 的列表"))?;
@@ -395,7 +395,7 @@ async fn create_source(
         // provenance a refresh replays and the identity a second import matches.
         // Where the fetch actually landed is review information, not identity.
         final_url = Some(fetched.url.clone());
-        media = Some((fetched.media_kind, fetched.cues, fetched.media_note));
+        media = Some(source_library::WebMedia::from_content(&fetched));
         vec![store::Page {
             page: None,
             text: fetched.text,
@@ -419,6 +419,16 @@ async fn create_source(
                     }
                     _ => store::SourceIdentity::LegacyContent,
                 };
+                // The body the request carries, kept for the media check: a
+                // snapshot that did not create the row may only be written when
+                // it is the same generation as the stored text, or the cues and
+                // the landing address would be paired with other words.
+                let incoming = store::content_version_hash(&kind, &pages)?;
+                let body = pages
+                    .iter()
+                    .map(|page| page.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
                 let (source, created) = store::insert_library_source_with_identity(
                     &tx,
                     notebook_id.as_deref(),
@@ -429,43 +439,23 @@ async fn create_source(
                     identity,
                 )?;
                 let source_id = source["id"].as_str().unwrap_or_default();
-                if let Some(address) = final_url.as_deref() {
-                    tx.execute(
-                        "UPDATE sources SET final_url=?1 WHERE id=?2",
-                        rusqlite::params![address, source_id],
-                    )?;
-                }
-                // A video's caption/description distinction must survive so the
-                // reader can say which one it is, and only a caption track may
-                // offer per-sentence time jumping. The note explains any fallback
-                // in the video's own words instead of reading as a transcript.
-                if let Some((kind, cues, note)) = media.as_ref() {
-                    tx.execute(
-                        "UPDATE sources SET media_kind=?1,media_cues=?2,media_note=?3 WHERE id=?4",
-                        rusqlite::params![
-                            kind.map(|value| value.as_str()),
-                            if cues.is_empty() {
-                                None
-                            } else {
-                                Some(
-                                    serde_json::to_string(
-                                        &cues
-                                            .iter()
-                                            .map(|cue| {
-                                                serde_json::json!({
-                                                    "start_ms": cue.start_ms,
-                                                    "end_ms": cue.end_ms,
-                                                    "text": cue.text,
-                                                })
-                                            })
-                                            .collect::<Vec<_>>(),
-                                    )?,
-                                )
-                            },
-                            note,
-                            source_id
-                        ],
-                    )?;
+                let same_body = created || source["content_hash"].as_str() == Some(incoming.as_str());
+                if same_body {
+                    if let Some(address) = final_url.as_deref() {
+                        tx.execute(
+                            "UPDATE sources SET final_url=?1 WHERE id=?2",
+                            rusqlite::params![address, source_id],
+                        )?;
+                    }
+                    // A video's caption/description distinction must survive so
+                    // the reader can say which one it is, and only a caption
+                    // track may offer per-sentence time jumping. The note
+                    // explains any fallback in the video's own words instead of
+                    // reading as a transcript. Writing an empty snapshot clears
+                    // the previous generation's track.
+                    if let Some(media) = media.as_ref() {
+                        media.write(&tx, source_id, &body)?;
+                    }
                 }
                 let _ = created;
                 let source_id = source["id"].as_str().unwrap_or_default().to_owned();

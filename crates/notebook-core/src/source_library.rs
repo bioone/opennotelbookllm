@@ -1,5 +1,5 @@
 //! Global library. Notebook membership remains a separate many-to-many relation.
-use crate::{ApiError, AppState, Result, api, id, now, required, retrieval, store};
+use crate::{ApiError, AppState, Result, api, id, now, providers, required, retrieval, store};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -59,14 +59,170 @@ pub(crate) fn web_revision(db: &Connection, source_id: &str) -> Result<WebRevisi
     })
 }
 
+/// The media side of one web snapshot: what kind of track the page carried, its
+/// cues, and the note that explains a fallback in the page's own words. An
+/// absent kind means the page carried no media, which is different from
+/// "unknown": a refresh that finds an ordinary page must clear the old caption
+/// instead of leaving it beside the new text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WebMedia {
+    pub kind: Option<providers::MediaKind>,
+    pub cues: Vec<notebook_subtitles::Cue>,
+    pub note: Option<String>,
+}
+
+impl WebMedia {
+    pub(crate) fn from_content(content: &providers::WebContent) -> Self {
+        Self {
+            kind: content.media_kind,
+            cues: content.cues.clone(),
+            note: content.media_note.clone(),
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.kind.is_none() && self.cues.is_empty() && self.note.is_none()
+    }
+
+    /// Reads one source entry of a notebook bundle. Coordinates, the order and
+    /// the non-empty text of every cue are validated before anything is written;
+    /// cues without a kind are read as a caption, which is what a cue means.
+    pub(crate) fn from_bundle(source: &Value) -> Result<Self> {
+        let mut kind = match source.get("media_kind").and_then(Value::as_str) {
+            None => None,
+            Some("caption") => Some(providers::MediaKind::Caption),
+            Some("description") => Some(providers::MediaKind::Description),
+            Some(other) => return Err(ApiError::validation(format!("未知的媒体类型：{other}"))),
+        };
+        let cues = match source.get("media_cues") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(items)) => items
+                .iter()
+                .map(|item| {
+                    Ok(notebook_subtitles::Cue {
+                        start_ms: item["start_ms"]
+                            .as_u64()
+                            .ok_or_else(|| ApiError::validation("字幕时间点无效"))?,
+                        end_ms: item["end_ms"]
+                            .as_u64()
+                            .ok_or_else(|| ApiError::validation("字幕时间点无效"))?,
+                        text: item["text"]
+                            .as_str()
+                            .ok_or_else(|| ApiError::validation("字幕必须有文字"))?
+                            .to_owned(),
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?,
+            Some(_) => return Err(ApiError::validation("字幕字段必须是时间点列表")),
+        };
+        if kind.is_none() && !cues.is_empty() {
+            kind = Some(providers::MediaKind::Caption);
+        }
+        let media = Self {
+            kind,
+            cues,
+            note: source.get("media_note").and_then(Value::as_str).map(str::to_owned),
+        };
+        media.validate()?;
+        Ok(media)
+    }
+
+    /// Coordinates, order and text, plus the rule that only a caption carries
+    /// timed cues. The body check is separate because a track must be readable
+    /// in the text it claims to caption.
+    fn validate(&self) -> Result<()> {
+        if self.kind != Some(providers::MediaKind::Caption) && !self.cues.is_empty() {
+            return Err(ApiError::validation("只有字幕轨可以带时间点；说明页不能提供逐句跳转"));
+        }
+        let mut ceiling = 0u64;
+        for cue in &self.cues {
+            if cue.text.trim().is_empty() || cue.text.contains('\0') {
+                return Err(ApiError::validation("字幕必须有文字"));
+            }
+            if cue.start_ms > cue.end_ms || cue.end_ms > notebook_subtitles::MAX_TIMESTAMP_MS {
+                return Err(ApiError::validation("字幕时间点无效"));
+            }
+            if cue.start_ms < ceiling {
+                return Err(ApiError::validation("字幕时间点必须按顺序且不重叠"));
+            }
+            ceiling = cue.end_ms;
+        }
+        if let Some(note) = &self.note
+            && (note.trim().is_empty() || note.chars().count() > 2_000 || note.contains('\0'))
+        {
+            return Err(ApiError::validation("媒体说明无效或过长"));
+        }
+        Ok(())
+    }
+
+    /// Every cue's text must be readable in the body it captions, so a restored
+    /// or refreshed track can never be paired with unrelated text.
+    fn validate_in(&self, body: &str) -> Result<()> {
+        self.validate()?;
+        if self.cues.is_empty() {
+            return Ok(());
+        }
+        let body: String = body.chars().filter(|c| !c.is_whitespace()).collect();
+        for cue in &self.cues {
+            let text: String = cue.text.chars().filter(|c| !c.is_whitespace()).collect();
+            if !body.contains(&text) {
+                return Err(ApiError::validation("字幕文字必须出现在它所标注的正文中"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes the media columns, clearing what this snapshot does not carry, so
+    /// a new body can never be read beside the previous generation's cues. The
+    /// body is what the cues are checked against before the write.
+    pub(crate) fn write(&self, tx: &Connection, source_id: &str, body: &str) -> Result<()> {
+        self.validate_in(body)?;
+        let cues = if self.cues.is_empty() {
+            None
+        } else {
+            Some(serde_json::to_string(
+                &self
+                    .cues
+                    .iter()
+                    .map(|cue| {
+                        json!({"start_ms": cue.start_ms, "end_ms": cue.end_ms, "text": cue.text})
+                    })
+                    .collect::<Vec<_>>(),
+            )?)
+        };
+        tx.execute(
+            "UPDATE sources SET media_kind=?1,media_cues=?2,media_note=?3 WHERE id=?4",
+            params![
+                self.kind.map(providers::MediaKind::as_str),
+                cues,
+                self.note,
+                source_id
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+/// One fetched page as it is committed: the body, the landing address and the
+/// media snapshot travel together, so the store can never hold a body beside
+/// another generation's cues.
+pub(crate) struct WebSnapshot {
+    pub text: String,
+    /// Where the fetch landed. `None` leaves the stored address alone; the live
+    /// refresh always carries one.
+    pub final_url: Option<String>,
+    pub media: WebMedia,
+}
+
 /// Called inside the transaction that marks the refresh receipt completed.
-pub(crate) fn apply_web_text(
+pub(crate) fn apply_web_snapshot(
     tx: &Connection,
     source_id: &str,
     expected: &WebRevision,
-    text: String,
-    final_url: Option<String>,
+    snapshot: WebSnapshot,
 ) -> Result<bool> {
+    let WebSnapshot { text, final_url, media } = snapshot;
+    media.validate()?;
     let pages = [store::Page { page: None, text }];
     api::validate_pages(&pages)?;
     let encoded = serde_json::to_string(&pages)?;
@@ -79,19 +235,23 @@ pub(crate) fn apply_web_text(
     if web_revision(tx, source_id)? != *expected {
         return Err(conflict("资料在刷新期间发生变化，请重新打开后再试"));
     }
+    let body = pages[0].text.as_str();
     // A web source is identified by its provenance, so a refresh never changes
     // identity_key and never merges with another address that happens to serve
     // the same words. Only the body hash moves.
     if hash == expected.hash {
-        if final_url.is_some() {
+        // The body did not move: the media that arrived with it is committed
+        // against the same body, and the landing address is refreshed.
+        if let Some(address) = final_url.as_deref() {
             tx.execute(
                 "UPDATE sources SET final_url=?1 WHERE id=?2",
-                params![final_url, source_id],
+                params![address, source_id],
             )?;
         }
+        media.write(tx, source_id, body)?;
         return Ok(false);
     }
-    let chunks = match archived_web_chunks(tx, source_id, &hash, &encoded, &pages[0].text)? {
+    let chunks = match archived_web_chunks(tx, source_id, &hash, &encoded, body)? {
         Some(chunks) => chunks,
         None => {
             let source = store::source(tx, source_id)?;
@@ -110,7 +270,8 @@ pub(crate) fn apply_web_text(
     )?;
     // identity_key is left alone: it names the address, not the words.
     tx.execute("UPDATE sources SET content=?1,pages=?2,content_hash=?3,updated_at=?4,evidence_revision=?5,status='ready',final_url=COALESCE(?6,final_url) WHERE id=?7",
-        params![pages[0].text, encoded, hash, now(), id(), final_url, source_id])?;
+        params![body, encoded, hash, now(), id(), final_url, source_id])?;
+    media.write(tx, source_id, body)?;
     // Each refresh is an immutable revision, so an answer written against an
     // earlier revision can still be read back exactly.
     store::record_version(tx, source_id, "web", &hash, &encoded, &chunks)?;

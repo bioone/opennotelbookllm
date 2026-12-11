@@ -6,7 +6,7 @@ pub(crate) use assets::{image_original_path, verified_image};
 
 use crate::{
     ApiError, AppState, Result, api, egress, epub_chapters, id, insights, jobs, now, providers,
-    retrieval, store,
+    retrieval, source_library, store,
 };
 use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -538,8 +538,8 @@ struct EpubExtraction {
 }
 
 /// One item's contribution to a run: what to publish, the requested address and
-/// where a fetch landed, and the staged original when the bytes on disk are the
-/// identity.
+/// where a fetch landed, the media snapshot that belongs to the body, and the
+/// staged original when the bytes on disk are the identity.
 struct ItemPlan {
     title: String,
     pages: Vec<store::Page>,
@@ -550,18 +550,21 @@ struct ItemPlan {
     /// Where a web fetch actually landed after redirects. Kept beside the
     /// requested address, never substituted for it.
     final_url: Option<String>,
+    media: source_library::WebMedia,
     asset: Option<assets::Asset>,
 }
 
 /// What one fetched web address is, before anything is published.
 /// `requested_url` decides identity and is what a refresh replays; `final_url`
-/// is review information. The portable exchange and the refresh path read the
-/// same fields.
+/// is review information; `media` is the caption track or description that
+/// belongs to `text`. The portable exchange and the refresh path read the same
+/// fields.
 struct WebSourceSnapshot {
     title: String,
     text: String,
     requested_url: String,
     final_url: String,
+    media: source_library::WebMedia,
 }
 
 /// A title for an address that yielded no title of its own.
@@ -606,6 +609,7 @@ async fn fetch_web_item(
     .map_err(|_| ApiError::provider("网页导入超时，请检查链接后重试"))??;
     match fetched {
         providers::ImportBody::Text(page) => {
+            let media = source_library::WebMedia::from_content(&page);
             let title = title
                 .or_else(|| {
                     page.title
@@ -618,11 +622,14 @@ async fn fetch_web_item(
                         .filter(|t| !t.trim().is_empty())
                 })
                 .unwrap_or_else(|| web_title(&page.url));
+            let text = page.text;
+            let final_url = page.url;
             Ok(Some(WebSourceSnapshot {
                 title,
-                text: page.text,
+                text,
                 requested_url: url.to_owned(),
-                final_url: page.url,
+                final_url,
+                media,
             }))
         }
         providers::ImportBody::StagedPdf { name, url: landing } => {
@@ -731,8 +738,16 @@ async fn run(
         .await?;
     let Some(input) = input else { return Ok(()) };
     let ExtractedInput { pages: file_pages, geometry, cells, image_digest, epub } = extracted;
-    let ItemPlan { title, pages, kind, url, final_url, asset } = match input {
-        Input::Text { title, content } => ItemPlan { title, pages: one_page(content), kind: "text", url: None, final_url: None, asset: None },
+    let ItemPlan { title, pages, kind, url, final_url, media, asset } = match input {
+        Input::Text { title, content } => ItemPlan {
+            title,
+            pages: one_page(content),
+            kind: "text",
+            url: None,
+            final_url: None,
+            media: source_library::WebMedia::default(),
+            asset: None,
+        },
         Input::Web { url, title, staged, final_url } => match staged {
             // The bytes are already staged, so the pages arrived with the file
             // handoff. Never fetch again here: the identity this run is about to
@@ -743,6 +758,7 @@ async fn run(
                 kind: "pdf",
                 url: Some(url),
                 final_url,
+                media: source_library::WebMedia::default(),
                 asset: Some(assets::Asset::parse(&asset)?),
             },
             None => match fetch_web_item(state, ticket, &url, title).await? {
@@ -752,6 +768,7 @@ async fn run(
                     kind: "web",
                     url: Some(snapshot.requested_url),
                     final_url: Some(snapshot.final_url),
+                    media: snapshot.media,
                     asset: None,
                 },
                 None => return Ok(()),
@@ -760,7 +777,15 @@ async fn run(
         Input::File { name, asset, title } => {
             let asset = assets::Asset::parse(&asset)?;
             let pages = file_pages.ok_or_else(|| ApiError::internal("文件解析结果未提交"))?;
-            ItemPlan { title: title.unwrap_or(name), pages, kind: asset.kind, url: None, final_url: None, asset: Some(asset) }
+            ItemPlan {
+                title: title.unwrap_or(name),
+                pages,
+                kind: asset.kind,
+                url: None,
+                final_url: None,
+                media: source_library::WebMedia::default(),
+                asset: Some(asset),
+            }
         }
         Input::UnreadableFile { .. } => return Err(ApiError::internal("无可处理的文件")),
     };
@@ -873,6 +898,12 @@ async fn run(
             let db = &tx;
             let new_id = asset.as_ref().map(|asset| asset.source_id.clone());
             let provenance = (url.clone(), final_url.clone());
+            let incoming = store::content_version_hash(&kind, &pages)?;
+            let body = pages
+                .iter()
+                .map(|page| page.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n\n");
             let (source, created) = match epub.as_ref() {
                 Some(book) => store::insert_epub_source_with_id(db, None, &title, pages, new_id, identity, &book.chapters)?,
                 None => store::insert_library_source_with_id(db, None, &title, kind, pages, url, new_id, identity)?,
@@ -880,11 +911,18 @@ async fn run(
             let source_id = source["id"]
                 .as_str()
                 .ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))?;
-            if let Some(address) = provenance.1.as_deref() {
-                db.execute(
-                    "UPDATE sources SET final_url=?1 WHERE id=?2",
-                    params![address, source_id],
-                )?;
+            // A deduplicated import may carry a body the workspace already has,
+            // or an older one. Only the same generation may write the landing
+            // address and the media, or the cues would caption other words.
+            let same_body = created || source["content_hash"].as_str() == Some(incoming.as_str());
+            if same_body && (provenance.1.is_some() || !media.is_empty()) {
+                if let Some(address) = provenance.1.as_deref() {
+                    db.execute(
+                        "UPDATE sources SET final_url=?1 WHERE id=?2",
+                        params![address, source_id],
+                    )?;
+                }
+                media.write(db, source_id, &body)?;
             }
             for notebook in notebooks {
                 store::attach_source(db, &notebook, source_id)?;

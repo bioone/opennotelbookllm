@@ -7,7 +7,7 @@ const NEW: &str = "The refreshed report records improved visibility.";
 
 // The live route uses the public-only fetcher; this test deliberately supplies
 // the transport for an isolated HTTP fixture, never a runtime allowlist override.
-async fn fixture_fetch(url: String) -> Result<(String, String)> {
+async fn fixture_fetch(url: String) -> Result<providers::WebContent> {
     let text = reqwest::Client::builder()
         .no_proxy()
         .build()
@@ -22,7 +22,14 @@ async fn fixture_fetch(url: String) -> Result<(String, String)> {
         .await
         .unwrap();
     // No redirect here, so the address that was requested is also where it landed.
-    Ok((text, url))
+    Ok(providers::WebContent {
+        text,
+        url,
+        title: None,
+        media_kind: None,
+        cues: Vec::new(),
+        media_note: None,
+    })
 }
 
 fn replace_web_text(
@@ -32,7 +39,16 @@ fn replace_web_text(
     text: String,
 ) -> Result<Value> {
     let tx = db.transaction()?;
-    let changed = apply_web_text(&tx, source_id, expected, text, None)?;
+    let changed = apply_web_snapshot(
+        &tx,
+        source_id,
+        expected,
+        WebSnapshot {
+            text,
+            final_url: None,
+            media: WebMedia::default(),
+        },
+    )?;
     let source = store::source(&tx, source_id)?;
     tx.commit()?;
     Ok(json!({"changed":changed,"source":source}))
@@ -388,7 +404,14 @@ async fn a_revision_of_the_same_address_keeps_the_source_id_and_records_the_fina
         .unwrap();
 
     let updated = crate::jobs::fixture_refresh(&state, src.clone(), |url| async move {
-        Ok((NEW.to_owned(), format!("{url}?landed=1")))
+        Ok(providers::WebContent {
+            text: NEW.to_owned(),
+            url: format!("{url}?landed=1"),
+            title: None,
+            media_kind: None,
+            cues: Vec::new(),
+            media_note: None,
+        })
     })
     .await
     .unwrap();

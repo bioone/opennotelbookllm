@@ -614,9 +614,10 @@ async fn execute(state: &AppState, ticket: &Ticket, work: Work) -> Result<()> {
         Work::Refresh(expected) => {
             // The address is the one stored with the source the user asked to
             // refresh, which is their own earlier naming act, not the
-            // application's own choice.
+            // application's own choice. The fetch keeps the whole page answer:
+            // the media snapshot travels with the body it belongs to.
             run_refresh(state, ticket, expected, |url| async move {
-                providers::fetch_web(state, egress::Directed::UserNamedFetch, &url).await
+                providers::fetch_web_source(state, egress::Directed::UserNamedFetch, &url).await
             })
             .await
         }
@@ -795,14 +796,14 @@ async fn run_refresh<F, Fut>(
 ) -> Result<()>
 where
     F: FnOnce(String) -> Fut,
-    Fut: std::future::Future<Output = Result<(String, String)>>,
+    Fut: std::future::Future<Output = Result<providers::WebContent>>,
 {
     if !ticket.phase(state, "fetch", 0, 1).await? {
         return Ok(());
     }
     // Public-only fetch, no model or app credentials. A failure leaves the stored
-    // version untouched: the previous text and its URL stay readable.
-    let (text, final_url) = tokio::time::timeout(
+    // version untouched: the previous text, its media and its URL stay readable.
+    let fetched = tokio::time::timeout(
         std::time::Duration::from_secs(60),
         fetch(expected.url.clone()),
     )
@@ -811,12 +812,16 @@ where
     if !ticket.phase(state, "publish", 1, 1).await? {
         return Ok(());
     }
+    let media = source_library::WebMedia::from_content(&fetched);
+    let snapshot = source_library::WebSnapshot {
+        text: fetched.text,
+        final_url: Some(fetched.url),
+        media,
+    };
     let source_id = ticket.source().source_id.clone();
     ticket
         .publish(state, move |db| {
-            let changed = source_library::apply_web_text(
-                db, &source_id, &expected, text, Some(final_url),
-            )?;
+            let changed = source_library::apply_web_snapshot(db, &source_id, &expected, snapshot)?;
             Ok(Some(json!({ "changed": changed })))
         })
         .await
@@ -832,7 +837,7 @@ pub(crate) async fn fixture_refresh<F, Fut>(
 ) -> Result<Value>
 where
     F: FnOnce(String) -> Fut,
-    Fut: std::future::Future<Output = Result<(String, String)>>,
+    Fut: std::future::Future<Output = Result<providers::WebContent>>,
 {
     let target = Target {
         source_id,

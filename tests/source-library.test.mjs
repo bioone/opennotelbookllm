@@ -503,3 +503,58 @@ test('R2-T02: a notebook bundle keeps web addresses apart and restores a moved b
   await assert.rejects(request('POST', '/api/import', { bundle: broken }), /正文与页面内容不一致/)
   assert.equal((await request('GET', '/api/notebooks')).length, notebooks, 'a failed import must not leave a notebook')
 })
+
+// R2-T03. A caption track's kind, timings and fallback note travel with the
+// body through the notebook exchange. The import validates the coordinates and
+// the order, and refuses a track whose text is not in the body it claims to
+// caption, so restored cues can never be paired with unrelated text.
+test('R2-T03: the caption track and its timings survive the notebook exchange, and a bad track is refused', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  const clean = await startCore()
+  t.after(app.cleanup)
+  t.after(clean.cleanup)
+  const request = app.core.request.bind(app.core)
+  const target = clean.core.request.bind(clean.core)
+  const book = await request('POST', '/api/notebooks', { name: '媒体交换' })
+  const body = '[00:01] 第一句。\n[00:04] 第二句。'
+  const source = await create(request, book, { title: '视频资料', kind: 'web', url: 'https://video.example/watch?v=fixture', content: body })
+  const cues = [
+    { start_ms: 1000, end_ms: 3000, text: '第一句。' },
+    { start_ms: 4000, end_ms: 6000, text: '第二句。' },
+  ]
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.prepare('UPDATE sources SET final_url=?, media_kind=?, media_cues=?, media_note=? WHERE id=?').run(
+      'https://video.example/landing', 'caption', JSON.stringify(cues), '字幕来自夹具。', source.id,
+    )
+  } finally { db.close() }
+  const bundle = await request('GET', `/api/notebooks/${book.id}/export`)
+
+  // A clean workspace restores the whole snapshot, not only the text.
+  const imported = await target('POST', '/api/import', { bundle })
+  const restored = (await target('GET', workspace(imported))).sources[0]
+  const detail = await target('GET', endpoint(restored))
+  assert.equal(detail.source.final_url, 'https://video.example/landing')
+  assert.equal(detail.source.media_kind, 'caption')
+  assert.deepEqual(detail.source.media_cues, cues, 'the time points must arrive intact')
+  assert.equal(detail.source.media_note, '字幕来自夹具。')
+  assert.equal(detail.content, body)
+
+  // Timings that run backwards are refused, not imported.
+  const backwards = structuredClone(bundle)
+  backwards.sources.find(item => item.source.id === source.id).source.media_cues = [{ start_ms: 6000, end_ms: 1000, text: '倒置。' }]
+  await assert.rejects(target('POST', '/api/import', { bundle: backwards }), /时间点/)
+
+  // A cue whose text is not in the body it claims to caption is refused.
+  const mismatched = structuredClone(bundle)
+  mismatched.sources.find(item => item.source.id === source.id).source.media_cues = [{ start_ms: 0, end_ms: 1000, text: '不在正文里的句子。' }]
+  await assert.rejects(target('POST', '/api/import', { bundle: mismatched }), /正文/)
+
+  // Only a caption track may carry timed cues.
+  const described = structuredClone(bundle)
+  described.sources.find(item => item.source.id === source.id).source.media_kind = 'description'
+  await assert.rejects(target('POST', '/api/import', { bundle: described }), /字幕/)
+
+  // No refused import left a second notebook behind.
+  assert.equal((await target('GET', '/api/notebooks')).length, 1)
+})

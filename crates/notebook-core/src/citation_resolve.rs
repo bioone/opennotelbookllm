@@ -828,7 +828,19 @@ mod locator_tests {
         let source_id = source["id"].as_str().unwrap();
         let tx = db.transaction().unwrap();
         let prior = crate::source_library::web_revision(&tx, source_id).unwrap();
-        assert!(crate::source_library::apply_web_text(&tx, source_id, &prior, "甲🧪旧报乙".into(), None).unwrap());
+        assert!(
+            crate::source_library::apply_web_snapshot(
+                &tx,
+                source_id,
+                &prior,
+                crate::source_library::WebSnapshot {
+                    text: "甲🧪旧报乙".into(),
+                    final_url: None,
+                    media: crate::source_library::WebMedia::default(),
+                },
+            )
+            .unwrap()
+        );
         tx.commit().unwrap();
         let version: String = db.query_row("SELECT version_id FROM sources WHERE id=?1", [source_id], |r| r.get(0)).unwrap();
         assert_eq!(store::source_version(&db, &version).unwrap().unwrap()["kind"], "web");
