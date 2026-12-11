@@ -1,0 +1,73 @@
+{
+ "ticket": "R2-T01",
+ "feature": "统一主批量网页导入的 URL 身份：A/B 不同地址同正文各自独立，requested/final 分离保存",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "f051f5424ea486ee23b3d94ae13c94ac5ccb2adc",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/providers.rs": "0253aa0bcefb357b86460329cc013e2b1afcf1be46af554931254b394f9868c1",
+  "crates/notebook-core/src/source_imports.rs": "c46868bc208b97dcb827bce01dc3e9f14d4ae5f20a478619ce07c33992baf2ad",
+  "tests/source-imports.test.mjs": "266d712f4a1fe0c03241c0e8d76a869957bfc436651b29ed2f0e07e5853f4d52"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "release-containment",
+   "command": "cargo build --release --locked -p open-notebook-core && strings target/release/open-notebook-core.exe | grep -c ON_WEB_FIXTURE_MAP",
+   "exit_code": 0,
+   "assertion": "release 构建通过；夹具挡板字符串在 release 二进制中出现 0 次（debug-only，经 cfg(debug_assertions) 排除）"
+  },
+  {
+   "step": "source-imports",
+   "command": "node --test tests/source-imports.test.mjs",
+   "exit_code": 0,
+   "assertion": "18 passed / 0 failed（含新增 R2-T01 契约测试）"
+  },
+  {
+   "step": "adjacent",
+   "command": "node --test tests/source-library.test.mjs tests/egress-directed.test.mjs tests/jobs.test.mjs",
+   "exit_code": 0,
+   "assertion": "26 passed / 0 failed"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib providers && cargo test -p open-notebook-core --lib source_imports",
+   "exit_code": 0,
+   "assertion": "providers 20/20、source_imports 3/3"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/source_runtime_repro.mjs",
+   "exit_code": 0,
+   "assertion": "R2S01-json/R2S02-json/R2S04/R2S03 仍按设计复现（属 T02/T03/T04/T05，未到）；batch 抓取用例需公网（SKIPPED_NOT_REQUESTED），其身份行为已由离线夹具测试覆盖"
+  }
+ ],
+ "red_evidence": [
+  "新增契约测试在修复前失败：sources 只剩 1 条、且 url 为落地地址（断言输出 [['同一个标题','https://fixture-beta.example/body',null]]，1 !== 2）。",
+  "同一测试在夹具挡板下同时断言：未映射的 loopback 地址仍被 SSRF 策略拒绝（/本机或内网/），失败兄弟项不发布任何来源。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量",
+  "npm run test:integration / test:ui 全量",
+  "公网 example.com 抓取（评审 probe 的 REVIEW_WEB_FETCH 用例，需外网）"
+ ],
+ "notes": [
+  "测试挡板 ON_WEB_FIXTURE_MAP：debug-only、映射目标必须 loopback、未映射地址保持生产策略；release 二进制无此代码。",
+  "无 schema 迁移；POST /api/source-imports 兼容字段不变，job result 增加 url/final_url 溯源字段。",
+  "抓取 PDF 的 requested/final 也一并分离（park_for_extraction 现在同时保存两者）。",
+  "改动未提交；head_base 是工作树基线。"
+ ]
+}
