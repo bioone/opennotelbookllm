@@ -24,6 +24,15 @@ function model(body) {
   assert(!all.includes(withheld))
   assert(!all.includes(invented), 'canonical refusal also protects subsequent prompt history')
   if (prompt.includes('UNSUPPORTED_QUESTION')) return structured('insufficient', invented)
+  if (prompt.includes('LABEL_PREFIX')) {
+    const first = citation(prompt, calibration)
+    const second = citation(prompt, conflicting)
+    const swapped = prompt.includes('SWAPPED_LABELS')
+    const body = swapped
+      ? `Group A: [${first.ref}] 58 ms.\nGroup B: [${second.ref}] 42 ms.`
+      : `Group A: [${first.ref}] 42 ms.\nGroup B: [${second.ref}] 58 ms.`
+    return structured('answered', body, [first, second])
+  }
   if (prompt.includes('PLAIN_MISQUOTE')) return 'The alarm delay was 900 ms [1].'
   if (prompt.includes('INVALID_PROOF')) {
     const valid = citation(prompt, calibration)
@@ -297,4 +306,19 @@ test('a long legacy source excerpt saves and round-trips as the exact note snaps
   assert.equal(target.open_current, false)
   assert.equal(target.citation.content, content)
   assert.equal(provider.calls.length, 1)
+})
+
+// R2-T12. A heading or a list marker before the first label must not flip how
+// the whole answer's numbers are attributed: every claim is checked against the
+// label it actually sits beside. Swapping two labels' numbers still fails.
+test('R2-T12: a prefix label after a heading is checked at its own claim, and swapped numbers still fail', { timeout: 30_000 }, async t => {
+  const { request, record, second, session } = await setup(t)
+  const ask = question => request('POST', '/api/chat', { session_id: session.id, message: question, source_ids: [record.id, second.id], mode: 'context' })
+  const answered = await ask('LABEL_PREFIX: compare the recorded delays')
+  assert.equal(answered.outcome.kind, 'cited')
+  assert.match(answered.message.content, /Group A: \[1\] 42 ms/)
+  assert.match(answered.message.content, /Group B: \[2\] 58 ms/)
+  assert.equal(answered.message.citations.length, 2)
+
+  await assert.rejects(ask('LABEL_PREFIX SWAPPED_LABELS: compare the recorded delays'), error => error.status === 502)
 })

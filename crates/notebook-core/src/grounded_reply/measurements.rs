@@ -238,17 +238,16 @@ pub(super) fn verify(answer: &str, quotes: &[VerifiedQuote], excerpts: &[&str]) 
         Ok(())
     };
     let first = groups.first().ok_or_else(invalid)?;
-    let leading = answer[..first.start].trim().is_empty();
+    // Text before the first label can only be supported by that label; text
+    // between two labels can sit on either side of the numbers ("80 ms [1]"
+    // or "[1] 80 ms"), so both bracketing labels are available to it. There is
+    // no whole-answer leading/trailing guess: a heading before the first label
+    // must not flip how later claims are attributed.
     check(&answer[..first.start], &first.refs)?;
     for pair in groups.windows(2) {
-        check(
-            &answer[pair[0].end..pair[1].start],
-            if leading {
-                &pair[0].refs
-            } else {
-                &pair[1].refs
-            },
-        )?;
+        let mut refs = pair[0].refs.clone();
+        refs.extend(pair[1].refs.iter().copied());
+        check(&answer[pair[0].end..pair[1].start], &refs)?;
     }
     let last = groups.last().expect("there is a first group");
     check(&answer[last.end..], &last.refs)

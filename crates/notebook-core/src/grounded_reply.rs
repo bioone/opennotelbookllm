@@ -337,6 +337,14 @@ mod tests {
         let reply = |answer: &str| resolve(&envelope("answered", answer, &refs), &evidence);
         assert!(reply("Experiment 2024: A 0.042 s [1]. B 0.9 s [2].").is_ok());
         assert!(reply("[1] A: 0.042 s. [2] B: 900 ms.").is_ok());
+        // A heading before the first label must not flip the placement of the
+        // whole answer: each claim is checked where its own label sits.
+        assert!(reply("Group A: [1] 0.042 s.\nGroup B: [2] 900 ms.").is_ok());
+        assert!(reply("- A: 0.042 s [1]\n- B: 900 ms [2]").is_ok());
+        assert!(reply("| A | 0.042 s [1] |\n| B | 900 ms [2] |").is_ok());
+        // Numbers whose labels are swapped still fail: the last claim has no
+        // other label to borrow.
+        assert!(reply("[1] 900 ms. [2] 0.042 s.").is_err());
         assert!(reply("A 900 ms [1]. B 42 ms [2].").is_err());
         assert!(reply("A 42 mV [1]. B 900 ms [2].").is_err());
         assert!(reply("A 0.042000000000000001 s [1]. B 0.9 s [2].").is_err());

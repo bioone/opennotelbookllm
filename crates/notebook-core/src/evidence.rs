@@ -577,10 +577,13 @@ mod outcome_tests {
     }
 
     #[test]
-    fn a_cited_answer_is_not_a_refusal_and_a_foreign_label_is_an_error() {
-        let cited = answer_outcome("读数见资料。[1]", &[evidence(Some(2.0))], true).unwrap();
-        assert_eq!(cited.kind, AnswerKind::Cited);
-        assert_eq!(cited.citation_count, 1);
+    fn a_labeled_plain_answer_is_unverified_and_a_foreign_label_is_an_error() {
+        // R2-T06: a plain-text reply with labels is readable but never cited.
+        let plain = answer_outcome("读数见资料。[1]", &[evidence(Some(2.0))], true).unwrap();
+        assert_eq!(plain.kind, AnswerKind::LegacyUnverified);
+        assert_eq!(plain.reason, AnswerReason::CitationsPresent);
+        assert_eq!(plain.citation_count, 1);
+        assert!(!plain.refuses());
         assert!(answer_outcome("读数见资料。[2]", &[evidence(Some(2.0))], true).is_err());
     }
 }
