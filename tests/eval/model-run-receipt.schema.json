@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennotebook.local/eval/model-run-receipt.schema.json",
+  "title": "R2-T24 real-model run receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "ticket", "status", "recorded_at", "platform", "corpus",
+    "model", "prompt_strategy", "budget", "grader", "cases", "summary",
+    "performance", "cost", "not_run"
+  ],
+  "properties": {
+    "schema": { "const": 1 },
+    "ticket": { "const": "R2-T24" },
+    "status": { "enum": ["passed", "failed", "not_run"] },
+    "recorded_at": { "type": "string", "minLength": 10 },
+    "platform": { "type": "object", "required": ["os", "arch", "node"], "additionalProperties": true },
+    "corpus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set_id", "version", "file", "sha256", "case_count"],
+      "properties": {
+        "set_id": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 },
+        "file": { "const": "tests/eval/review2-cases.jsonl" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "case_count": { "type": "integer", "minimum": 7 }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider_kind", "base_url_host", "chat_model", "version_note"],
+      "properties": {
+        "provider_kind": { "type": "string" },
+        "base_url_host": { "type": "string", "description": "host only; never the full URL or a key" },
+        "chat_model": { "type": "string" },
+        "version_note": { "type": "string" }
+      }
+    },
+    "prompt_strategy": { "type": "string" },
+    "budget": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["context_mode", "retrieval", "max_output"],
+      "properties": {
+        "context_mode": { "type": "string" },
+        "retrieval": { "type": "string" },
+        "max_output": { "type": "string" }
+      }
+    },
+    "grader": { "type": "string", "minLength": 1 },
+    "cases": {
+      "type": "array",
+      "minItems": 7,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "class", "status", "question_sha256", "output", "usage", "labels", "checks"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^R2Q-" },
+          "class": {
+            "enum": ["support", "no_evidence", "unit", "condition_conflict", "tail", "source_update", "withdrawal"]
+          },
+          "status": { "enum": ["passed", "failed", "not_run"] },
+          "question_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "output": { "type": ["string", "null"], "description": "the model's actual answer; null only when status is not_run" },
+          "usage": {
+            "type": ["object", "null"],
+            "additionalProperties": true,
+            "properties": {
+              "prompt_tokens": { "type": ["integer", "null"] },
+              "completion_tokens": { "type": ["integer", "null"] }
+            }
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["primary", "second"],
+            "properties": {
+              "primary": { "enum": ["supported", "contradicted", "insufficient", "not_run"] },
+              "second": { "enum": ["supported", "contradicted", "insufficient", "not_run"] }
+            }
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["correct_citation", "correct_conclusion"],
+            "properties": {
+              "correct_citation": { "type": ["boolean", "null"] },
+              "correct_conclusion": { "type": ["boolean", "null"] },
+              "failure": { "type": ["string", "null"] },
+              "retries": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by_class", "citation_accuracy", "conclusion_accuracy", "denominator", "confidence_interval"],
+      "properties": {
+        "by_class": { "type": "object", "additionalProperties": true },
+        "citation_accuracy": { "type": ["number", "null"] },
+        "conclusion_accuracy": { "type": ["number", "null"] },
+        "denominator": { "type": "integer", "minimum": 0 },
+        "confidence_interval": { "type": ["string", "null"] }
+      }
+    },
+    "performance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "sizes", "method", "proposed_thresholds"],
+      "properties": {
+        "status": { "enum": ["measured", "not_run"] },
+        "sizes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["chunks", "status"],
+            "properties": {
+              "chunks": { "type": "integer" },
+              "status": { "enum": ["measured", "not_run"] },
+              "recall": { "type": ["number", "null"] },
+              "p50_ms": { "type": ["number", "null"] },
+              "p95_ms": { "type": ["number", "null"] },
+              "rss_mb": { "type": ["number", "null"] },
+              "reason": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "method": { "type": "string" },
+        "proposed_thresholds": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "estimated", "actual", "note"],
+      "properties": {
+        "currency": { "type": "string" },
+        "estimated": { "type": ["number", "null"] },
+        "actual": { "type": ["number", "null"] },
+        "note": { "type": "string" }
+      }
+    },
+    "not_run": { "type": "array", "items": { "type": "string" } }
+  }
+}

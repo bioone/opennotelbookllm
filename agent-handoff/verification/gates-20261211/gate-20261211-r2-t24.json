@@ -1,0 +1,46 @@
+{
+ "ticket": "R2-T24",
+ "feature": "真实研究质量与性能基线骨架：冻结 10 题覆盖七类（支持/无证据/单位/条件冲突/尾部/来源更新/撤回）、回执 schema（source hash/model 版本/prompt 策略/预算/输出/usage/评分器/人工标签）、运行器（未授权=Not Run，绝不把 mock 计分）、10k/50k/100k 性能提案阈值、产品对照表",
+ "platform": "win32-x64 node v26.13.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "c791c8dccd3a9a775e1371634c714466bb0bf9f4",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "tests/eval/review2-cases.jsonl": "1d1d93f30996e2d092d985a898f06b30674931e5b70e03176565c53bbd770feb",
+  "tests/eval/model-run-receipt.schema.json": "b6e730a6f25abfdc2c6c96b1473aee337a81775283764137859d6d17163f5536",
+  "tests/eval/compare-products.md": "4c3dde00e2ecedf0d8c79f7a112262c9693e66b49e1f775b383c892595338191",
+  "tests/eval/run-model-baseline.mjs": "462b834384d4af2226f882ff611d618bc607ddbb69a1fcdeb769a86ad5e5db27",
+  "tests/eval/model-baseline.test.mjs": "0f8a8b4996592223037a77f8987665df6b495db487a0aac41d699ec2f1858e56"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "eval-tests",
+   "command": "node --test tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs tests/eval/model-baseline.test.mjs",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed：语料七类齐全、source hash 可复算、ID 唯一；schema 必须字段齐全；运行器无授权时 exit 2 且回执 status=not_run、denominator=0、cases output/usage=null、performance 10k/50k/100k 全 not_run"
+  },
+  {
+   "step": "runner-not-run",
+   "command": "node tests/eval/run-model-baseline.mjs",
+   "exit_code": 2,
+   "assertion": "NOT RUN real-model baseline：无授权供应商，写 gate-20261211-r2-t24-model-run.json（status not_run，未产生任何真实分数）"
+  }
+ ],
+ "red_evidence": [
+  "R2-T24 新契约测试在骨架落地前失败：tests/eval/review2-cases.jsonl、model-run-receipt.schema.json、run-model-baseline.mjs 均不存在，无法验证七类覆盖与 Not Run 诚实性。",
+  "评审现状：现有 mock 与合成金标门禁不提供真实研究质量、长期稳定性和跨产品实测结果（issue_register 对应条目）。"
+ ],
+ "not_run": [
+  "真实付费模型的七类质量运行（未授权；执行者提供 ON_EVAL_PROVIDER_BASE_URL/ON_EVAL_CHAT_MODEL/ON_EVAL_API_KEY 后运行器即产出真实回执）",
+  "10k/50k/100k Recall/P50/P95/RSS 实测（仅提案阈值与 1k 参考命令，未测大档）",
+  "Google NotebookLM 与上游 Open Notebook 部署版对照（未部署，Not Run）",
+  "macOS/Linux 平台性能"
+ ],
+ "notes": [
+  "计分口径：正确引用与正确结论分开；分母显式；小样本只报 Wilson 区间；失败/重试/费用保留。",
+  "阈值（Recall≥0.8、P95≤250ms、RSS≤1.5GB）明确标注为提案，不是现成绩；1k 本机参考见 retrieval_perf 测试。",
+  "运行器只用真实 core 聊天路径与真实供应商（授权时），未授权时退出码 2 并拒绝编造输出；语料 sha256 写进回执以保证同输入可复算。"
+ ]
+}

@@ -4635,6 +4635,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T26 通过：等待改状态条件、smoke complete、引用按钮跨 3 轮询同一节点、PNG 中心命中+真实下载；含修复 T10 片段引用导入回归（EPUB 端到端 PASS）；六脚本+稳定性+相关 UI 全绿，integration 372/372、guards 20/20、baseline 11/11、lib 200/200、source-chat 6/6。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t26.json"
+    },
+    {
+      "ticket": "r2-t24",
+      "command": "node --test tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs tests/eval/model-baseline.test.mjs && node tests/eval/run-model-baseline.mjs",
+      "platform": "win32-x64 node v26.13.1",
+      "exit_code": 0,
+      "status": "ticket-passed-not-run-real-model",
+      "assertion": "R2-T24 骨架通过：七类冻结语料+回执 schema+诚实运行器（无授权 exit 2 写 Not Run，denominator=0，不编造输出）；真实付费模型与 10k/50k/100k 实测如实 Not Run，待授权后同命令即产出真实分数。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t24.json"
     }
   ],
   "checkpoint": {

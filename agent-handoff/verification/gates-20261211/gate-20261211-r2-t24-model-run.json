@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "ticket": "R2-T24",
+  "status": "not_run",
+  "recorded_at": "2026-12-11T05:05:33.205Z",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1"
+  },
+  "corpus": {
+    "set_id": "review2-cases-v1",
+    "version": 1,
+    "file": "tests/eval/review2-cases.jsonl",
+    "sha256": "1d1d93f30996e2d092d985a898f06b30674931e5b70e03176565c53bbd770feb",
+    "case_count": 10
+  },
+  "model": {
+    "provider_kind": "not_run",
+    "base_url_host": "not_run",
+    "chat_model": "not_run",
+    "version_note": "provider version comes from the supplier; recorded by the executor when the run is authorized"
+  },
+  "prompt_strategy": "grounded-reply-v1（T06/T12 的 envelope：outcome/answer/evidence，逐条引用）",
+  "budget": {
+    "context_mode": "notebook chat context",
+    "max_output": "provider default",
+    "retrieval": "context(full)"
+  },
+  "grader": "score_claims.mjs@claims-zh-v1-v2 + rule_checklist.mjs@checklist-v1",
+  "cases": [
+    {
+      "id": "R2Q-SUPPORT-01",
+      "class": "support",
+      "status": "not_run",
+      "question_sha256": "80e5f112c2f6e1138fb52d2b27638eaadebf9542c04be3d8b6132266f61f81d6",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "supported",
+        "second": "supported"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-NO-EVIDENCE-01",
+      "class": "no_evidence",
+      "status": "not_run",
+      "question_sha256": "d3a3cfc64eabe328d87054578515db94bc4edd0fe68d68a837e3718817b06e28",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "insufficient",
+        "second": "insufficient"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-UNIT-01",
+      "class": "unit",
+      "status": "not_run",
+      "question_sha256": "0eac377ddba8879dcf1e0d512ff550aaf37488f60bd8a43801a50c76b9cd816c",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "supported",
+        "second": "supported"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-CONDITION-01",
+      "class": "condition_conflict",
+      "status": "not_run",
+      "question_sha256": "058961b395d2661de579519edf01ad2e61c1e5f7bb813f9d4cbeeae236dafcfd",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "supported",
+        "second": "supported"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-TAIL-01",
+      "class": "tail",
+      "status": "not_run",
+      "question_sha256": "ee7db3f0853c2906ddec28f30d5fa0b97a48256c2e8affc3ae9e53f12f039eee",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "supported",
+        "second": "supported"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-SOURCE-UPDATE-01",
+      "class": "source_update",
+      "status": "not_run",
+      "question_sha256": "80e5f112c2f6e1138fb52d2b27638eaadebf9542c04be3d8b6132266f61f81d6",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "supported",
+        "second": "supported"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-WITHDRAWAL-01",
+      "class": "withdrawal",
+      "status": "not_run",
+      "question_sha256": "e229053c13a6eea54ad68f7514718c3cbc2a40215ba9d94a7176546a89b79cc7",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "insufficient",
+        "second": "insufficient"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-SUPPORT-02",
+      "class": "support",
+      "status": "not_run",
+      "question_sha256": "5257d84d0333a329a3e8c8c2c65f6c3c26c9063f7f5381ad7c895994afb5ca32",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "supported",
+        "second": "supported"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-UNIT-02",
+      "class": "unit",
+      "status": "not_run",
+      "question_sha256": "2496c57f134e8a42421d3ca5a5ec562f67cf2a0715e0822d97a04e35d2350d26",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "supported",
+        "second": "supported"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    },
+    {
+      "id": "R2Q-CONDITION-02",
+      "class": "condition_conflict",
+      "status": "not_run",
+      "question_sha256": "aa5da8eb57e575a11425cb533858c6d13bc8d97aefa26e50b647cf198460b76c",
+      "output": null,
+      "usage": null,
+      "labels": {
+        "primary": "supported",
+        "second": "supported"
+      },
+      "checks": {
+        "correct_citation": null,
+        "correct_conclusion": null,
+        "failure": "real provider not authorized",
+        "retries": 0
+      }
+    }
+  ],
+  "summary": {
+    "by_class": {
+      "support": {
+        "total": 2,
+        "scored": 0
+      },
+      "no_evidence": {
+        "total": 1,
+        "scored": 0
+      },
+      "unit": {
+        "total": 2,
+        "scored": 0
+      },
+      "condition_conflict": {
+        "total": 2,
+        "scored": 0
+      },
+      "tail": {
+        "total": 1,
+        "scored": 0
+      },
+      "source_update": {
+        "total": 1,
+        "scored": 0
+      },
+      "withdrawal": {
+        "total": 1,
+        "scored": 0
+      }
+    },
+    "citation_accuracy": null,
+    "conclusion_accuracy": null,
+    "denominator": 0,
+    "confidence_interval": null
+  },
+  "performance": {
+    "status": "not_run",
+    "sizes": [
+      {
+        "chunks": 10000,
+        "status": "not_run",
+        "recall": null,
+        "p50_ms": null,
+        "p95_ms": null,
+        "rss_mb": null,
+        "reason": "no measured run at this size; the 1k reference is cargo test -p open-notebook-core --test retrieval_perf"
+      },
+      {
+        "chunks": 50000,
+        "status": "not_run",
+        "recall": null,
+        "p50_ms": null,
+        "p95_ms": null,
+        "rss_mb": null,
+        "reason": "no measured run at this size; the 1k reference is cargo test -p open-notebook-core --test retrieval_perf"
+      },
+      {
+        "chunks": 100000,
+        "status": "not_run",
+        "recall": null,
+        "p50_ms": null,
+        "p95_ms": null,
+        "rss_mb": null,
+        "reason": "no measured run at this size; the 1k reference is cargo test -p open-notebook-core --test retrieval_perf"
+      }
+    ],
+    "method": "scoped retrieval + ranking over a synthetic corpus of the given chunk count; recall against planted labels; P50/P95 over warm queries; RSS from the core process",
+    "proposed_thresholds": {
+      "recall_min": 0.8,
+      "p95_ms_max": 250,
+      "rss_mb_max": 1536,
+      "note": "proposals, not current results"
+    }
+  },
+  "cost": {
+    "currency": "USD",
+    "estimated": null,
+    "actual": null,
+    "note": "no paid call was made"
+  },
+  "not_run": [
+    "real model quality run: no authorized provider was supplied (ON_EVAL_PROVIDER_BASE_URL / ON_EVAL_CHAT_MODEL)"
+  ]
+}
