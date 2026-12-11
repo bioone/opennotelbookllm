@@ -13,9 +13,9 @@ use crate::{ApiError, AppState, Result, context_plan, egress, id, now, providers
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::get,
+    routing::{get, post},
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -69,6 +69,10 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/notebooks/{notebook_id}/research-reports", get(list_reports).post(start_report))
         .route("/api/research-reports/{id}", get(read_report))
+        .route("/api/research-reports/{id}/candidates", post(submit_report_candidates))
+        .route("/api/research-reports/{id}/candidates/{candidate_id}/read", post(read_report_candidate))
+        .route("/api/research-reports/{id}/candidates/{candidate_id}/approve", post(approve_report_candidate))
+        .route("/api/research-reports/{id}/candidates/{candidate_id}/reject", post(reject_report_candidate))
 }
 
 /// v48 → v49. A report exists while it runs, so a run that dies with the app
@@ -484,6 +488,26 @@ fn load_report(db: &Connection, report_id: &str) -> Result<Value> {
     view["updated_at"] = json!(updated_at);
     view["status"] = json!(status);
     view["error"] = json!(error);
+    let mut statement = db.prepare(
+        "SELECT id, round, canonical_url, title, excerpt, state, source_id, page_text IS NOT NULL
+         FROM research_candidates WHERE report_id=?1 ORDER BY position",
+    )?;
+    let candidates = statement
+        .query_map([report_id], |row| {
+            Ok(json!({
+                "id": row.get::<_, String>(0)?,
+                "round": row.get::<_, Option<i64>>(1)?,
+                "url": row.get::<_, String>(2)?,
+                "title": row.get::<_, String>(3)?,
+                "excerpt": row.get::<_, String>(4)?,
+                "state": row.get::<_, String>(5)?,
+                "source_id": row.get::<_, Option<String>>(6)?,
+                // The report stored an excerpt; only a read page has full text.
+                "full_text": row.get::<_, bool>(7)?,
+            }))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    view["candidates"] = json!(candidates);
     Ok(view)
 }
 
@@ -523,6 +547,160 @@ async fn list_reports(State(state): State<AppState>, Path(notebook_id): Path<Str
 
 async fn read_report(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
     Ok(Json(state.db(move |db| load_report(db, &id)).await?))
+}
+
+/// Submit the report's stored pages to the inbox again. Idempotent by report
+/// and address, so an old report can be recovered or re-submitted freely.
+async fn submit_report_candidates(State(state): State<AppState>, Path(report_id): Path<String>) -> Result<Json<Value>> {
+    let detail = state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let report_json: String = tx
+                .query_row("SELECT report_json FROM research_reports WHERE id=?1", [&report_id], |row| row.get(0))
+                .optional()?
+                .ok_or_else(|| ApiError::missing("研究报告"))?;
+            let evidence = serde_json::from_str::<Value>(&report_json)?
+                .get("evidence")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            crate::research_candidates::store_report_candidates(&tx, &report_id, &evidence)?;
+            let detail = load_report(&tx, &report_id)?;
+            tx.commit()?;
+            Ok(detail)
+        })
+        .await?;
+    Ok(Json(detail))
+}
+
+/// Read one candidate: the page is fetched now, under the same policy as any
+/// other user-named address. Only then does it have full text.
+async fn read_report_candidate(
+    State(state): State<AppState>,
+    Path((report_id, candidate_id)): Path<(String, String)>,
+) -> Result<Json<Value>> {
+    let pending = state
+        .db_read({
+            let report_id = report_id.clone();
+            let candidate_id = candidate_id.clone();
+            move |db| {
+                let state_name: Option<String> = db
+                    .query_row(
+                        "SELECT state FROM research_candidates WHERE id=?1 AND report_id=?2",
+                        params![candidate_id, report_id],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                match state_name.as_deref() {
+                    Some("discovered") => {}
+                    Some("read" | "imported" | "rejected") => return Ok(None),
+                    Some("unreadable") => return Err(ApiError::validation("这条候选无法阅读，不能当作已读")),
+                    _ => return Err(ApiError::missing("候选")),
+                }
+                let url: String = db.query_row(
+                    "SELECT canonical_url FROM research_candidates WHERE id=?1",
+                    [&candidate_id],
+                    |row| row.get(0),
+                )?;
+                Ok(Some(url))
+            }
+        })
+        .await?;
+    if let Some(url) = pending {
+        let fetched = providers::fetch_web_source(&state, egress::Directed::UserNamedFetch, &url).await?;
+        let title = fetched.title.unwrap_or_default();
+        let text = fetched.text;
+        let detail = state
+            .db(move |db| {
+                let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                tx.execute(
+                    "UPDATE research_candidates SET page_text=?1, state='read',
+                        title=CASE WHEN trim(title)='' THEN ?2 ELSE title END
+                     WHERE id=?3 AND report_id=?4 AND state='discovered'",
+                    params![text, title, candidate_id, report_id],
+                )?;
+                let detail = load_report(&tx, &report_id)?;
+                tx.commit()?;
+                Ok(detail)
+            })
+            .await?;
+        return Ok(Json(detail));
+    }
+    Ok(Json(state.db(move |db| load_report(db, &report_id)).await?))
+}
+
+/// Approve one read candidate: the page that was fetched becomes a source of
+/// the report's notebook. An unread or unreadable candidate cannot be imported.
+async fn approve_report_candidate(
+    State(state): State<AppState>,
+    Path((report_id, candidate_id)): Path<(String, String)>,
+) -> Result<Json<Value>> {
+    let detail = state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let (notebook_id, state_name, title, url, page_text): (String, String, String, String, Option<String>) = tx
+                .query_row(
+                    "SELECT r.notebook_id, c.state, c.title, c.canonical_url, c.page_text
+                     FROM research_candidates c JOIN research_reports r ON r.id=c.report_id
+                     WHERE c.id=?1 AND c.report_id=?2",
+                    params![candidate_id, report_id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                )
+                .optional()?
+                .ok_or_else(|| ApiError::missing("候选"))?;
+            match state_name.as_str() {
+                "imported" => {}
+                "read" => {
+                    let text = page_text
+                        .filter(|text| !text.trim().is_empty())
+                        .ok_or_else(|| ApiError::validation("候选正文为空，不能入库"))?;
+                    let source_id = crate::research_candidates::import_web_source(&tx, &notebook_id, &title, &url, &text)?;
+                    tx.execute(
+                        "UPDATE research_candidates SET state='imported', source_id=?1 WHERE id=?2",
+                        params![source_id, candidate_id],
+                    )?;
+                }
+                "rejected" => return Err(crate::jobs::conflict("这条候选已被拒绝")),
+                "unreadable" => return Err(ApiError::validation("这条候选无法阅读，不能入库")),
+                _ => return Err(ApiError::validation("只能导入已经读过的候选；先阅读页面全文再批准")),
+            }
+            let detail = load_report(&tx, &report_id)?;
+            tx.commit()?;
+            Ok(detail)
+        })
+        .await?;
+    Ok(Json(detail))
+}
+
+/// Reject one candidate; it stays visible with its reason and is never imported.
+async fn reject_report_candidate(
+    State(state): State<AppState>,
+    Path((report_id, candidate_id)): Path<(String, String)>,
+) -> Result<Json<Value>> {
+    let detail = state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let state_name: String = tx
+                .query_row(
+                    "SELECT state FROM research_candidates WHERE id=?1 AND report_id=?2",
+                    params![candidate_id, report_id],
+                    |row| row.get(0),
+                )
+                .optional()?
+                .ok_or_else(|| ApiError::missing("候选"))?;
+            match state_name.as_str() {
+                "imported" => return Err(crate::jobs::conflict("这条候选已经入库，不能拒绝")),
+                "rejected" => {}
+                _ => {
+                    tx.execute("UPDATE research_candidates SET state='rejected' WHERE id=?1", [&candidate_id])?;
+                }
+            }
+            let detail = load_report(&tx, &report_id)?;
+            tx.commit()?;
+            Ok(detail)
+        })
+        .await?;
+    Ok(Json(detail))
 }
 
 async fn start_report(
@@ -755,6 +933,7 @@ async fn execute_report(state: &AppState, input: RunInput) -> Result<()> {
                 "title": page.title,
                 "excerpt": excerpt,
                 "hash": retrieval::hash(&page.text),
+                "round": round,
             }));
             read += 1;
         }
@@ -830,6 +1009,9 @@ async fn execute_report(state: &AppState, input: RunInput) -> Result<()> {
     let round_count = report["rounds"].as_array().map(Vec::len).unwrap_or(0) as i64;
     let searches = searches_used as i64;
     let stop = stop_reason.to_owned();
+    // The pages this report read join the inbox in the same transaction that
+    // publishes the report: no half-published report without its candidates.
+    let report_evidence = report["evidence"].as_array().cloned().unwrap_or_default();
     state
         .db(move |db| {
             // Every cited record must still be the one that was read. A record
@@ -840,6 +1022,7 @@ async fn execute_report(state: &AppState, input: RunInput) -> Result<()> {
                     "研究依据在生成期间发生了变化，未保存本次报告",
                 ));
             }
+            crate::research_candidates::store_report_candidates(db, &report_id, &report_evidence)?;
             db.execute(
                 "UPDATE research_reports SET budget=?1, searches_used=?2, rounds=?3, stop_reason=?4,
                     report_json=?5, status='completed', error=NULL, updated_at=?6 WHERE id=?7",

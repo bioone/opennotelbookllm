@@ -1,0 +1,117 @@
+{
+ "ticket": "R2-T15",
+ "feature": "深研发现入现有候选审阅链：报告读到的网页自动成为收件箱候选（回链 report/round、幂等）；候选只存报告摘录，阅读时按外发策略抓取页面全文，人工批准才入库；报告+候选随单本交换导出/导入，失败整体回滚",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "4c84af536f1506a38947aef217f81a6393d86a51",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/research_reports.rs": "7f9aff38779ae18725ec8ae2624500c6fd60fa6e0b3ad49b8904ef7649a54aea",
+  "crates/notebook-core/src/research_candidates.rs": "bb2aa19bac7437ed830044869e983751c6f5ae21cf923acebdfdad181e4cb637",
+  "crates/notebook-core/src/transfer.rs": "bbb08facbdc10bbd89ef882d48c973cad6e5ba9ebf3a0c4a8e143cf117dbdfff",
+  "crates/notebook-core/src/portable_copy.rs": "180a937448477a075064760d9e4eeaded12440fde1fdb2915e4dbec68140f582",
+  "crates/notebook-core/src/store.rs": "4bcacd4a6d4141cfff0b3e0fb04bef5d1bbb61208977fc73caa142094c1b5258",
+  "apps/desktop/src/LibraryAsk.tsx": "95ea620efafb34777397bc789b0210e988e3831e32f7e26d86064c8c14f864f7",
+  "apps/desktop/electron/policy.cjs": "a02f92b1fba006c4327fb89bca598fdd0a80bc742b92eb44e58d745592674574",
+  "tests/research-reports.test.mjs": "ba55131f2fe315f0881889f933d3581ccb6822d3f8466985cc5e7fc9dbd1326f",
+  "tests/portable-copy.test.mjs": "0b5e0ff347c4841b499ea55644c5fdfae63b77229f1e9af7d53b365019acb971",
+  "tests/ui-deep-research.mjs": "cca4339855ddda67f91f5228619bed1338394c0598801768381570ae31caadc0",
+  "tests/doc-blocks.test.mjs": "c63f7e84e1504ebfb203a86d3e58de6b6d693ab38a89e39c872068a6c9c9292b",
+  "tests/library-index.test.mjs": "f316f8e12f54b55bf8761afa71d5b977cbb8b8c929b157f141df2c36934b220c",
+  "tests/note-revisions.test.mjs": "1fcb84a5b461cb21c3a2fe751de1f0beee865d86bf1ac01452328a6b8f95e841",
+  "tests/source-library.test.mjs": "ebae82b08e43926292e669528463fcfcc73ab362869754fc7a9732fa013ee59f",
+  "tests/source-tags.test.mjs": "9ed774851d936d7a37cc43cc50d97912123c717cf16482a2a95849610fcfd984",
+  "crates/notebook-core/src/job_notifications.rs": "8ace085283da601804b0fe6b9b7c7b639f145e5b083613913a7c20a974a7c542",
+  "crates/notebook-core/src/source_tags.rs": "a9310269b95344ede3237582faa9a83434daeed9fe7652d984754b375f76bb88"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test-inbox",
+   "command": "node --test --test-name-pattern R2-T15 tests/research-reports.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：报告两个网页成为候选（round=[1,2]、state=discovered、full_text=false、excerpt 不含抓取标记）；重复 POST /candidates 不重复；未读批准 400；read 经 ON_WEB_FIXTURE_MAP 抓全文后 full_text=true；批准导入的资料正文=抓取全文且 url 保留；拒绝后再提交保持 imported/rejected"
+  },
+  {
+   "step": "contract-test-copy",
+   "command": "node --test --test-name-pattern R2-T15 tests/portable-copy.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：bundle.version=22、manifest.counts.reports=1 且 items 含 report；导入后同 question/同 evidence 摘录/同候选 round+state+excerpt；把报告 question 置空并用重算清单导入 → 拒绝且笔记本数不变（失败不残留半条）"
+  },
+  {
+   "step": "research-suites",
+   "command": "node --test tests/research-reports.test.mjs tests/portable-copy.test.mjs tests/research.test.mjs",
+   "exit_code": 0,
+   "assertion": "41 passed / 0 failed"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib",
+   "exit_code": 0,
+   "assertion": "200 passed / 0 failed（schema=50 断言同步）"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "368 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "baseline",
+   "command": "npm run test:baseline",
+   "exit_code": 0,
+   "assertion": "11 passed / 0 failed"
+  },
+  {
+   "step": "route-parity",
+   "command": "node --test tests/route-parity.test.mjs",
+   "exit_code": 0,
+   "assertion": "5 passed / 0 failed（4 个候选端点入桌面 policy 白名单）"
+  },
+  {
+   "step": "ui-deep-research",
+   "command": "node tests/ui-deep-research.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：重启重开报告后候选区显示 2 条（未阅读·第1/2轮），摘录不含抓取页面标记；阅读→批准→已入库、拒绝→已拒绝；再次“送入收件箱”仍 2 条且状态保持"
+  },
+  {
+   "step": "ui-portable-copy",
+   "command": "node tests/ui-portable-copy.mjs && node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "PASS"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/chat_research_runtime_probe.mjs",
+   "exit_code": 1,
+   "assertion": "CR08_CR09 块在 CR08 断言（searches_used 2!==1）即止：CR08 已消除；CR09 的收件箱断言不可达，由本票 API/UI 契约测试独立证明（候选注册、回链、读后批准）"
+  }
+ ],
+ "red_evidence": [
+  "收件箱契约测试修复前失败：GET 报告无 candidates、POST /candidates 路由缺失（probe CR09：报告页从不成为收件箱候选）。",
+  "交换链契约测试修复前失败：bundle.version=21 且无 reports（报告与候选不随单本交换）。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib 200 与 integration 368 已跑）",
+  "真实公网页面的抓取质量与真实模型候选质量（属 T24）"
+ ],
+ "notes": [
+  "schema v50 重建 research_candidates：run_id 可空、增 report_id/round、UNIQUE(report_id,canonical_url)；迁移幂等（列已存在仅更版本）。",
+  "报告发布事务内注册候选（同 report/round，INSERT OR IGNORE 幂等），候选 page_text 留空；阅读端点经 providers::fetch_web_source(UserNamedFetch) 抓取后写全文；批准经共享 import_web_source 入库；均禁止创建时自动 approve。",
+  "证据 JSON 增 round 字段；旧报告无 round 时回链 report、round 为空，不伪造。",
+  "transfer v22：reports（含 report_json 快照与 candidates）随单本交换；候选 imported 但来源未随包时降级 discovered；导入全程单事务，非法报告回滚整本。",
+  "UI 报告视图新增收件箱候选区与显式“送入收件箱”按钮；批准按钮仅在已读后出现。"
+ ]
+}

@@ -4563,6 +4563,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T14 通过：research 32/32、lib 200/200、迁移 40/40、integration 366/366、guards 20/20、baseline 11/11、ui-deep-research（重启找回）与 ui-smoke/ui-ask-citations PASS；schema=49。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t14.json"
+    },
+    {
+      "ticket": "r2-t15",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T15 tests/research-reports.test.mjs && node --test --test-name-pattern R2-T15 tests/portable-copy.test.mjs && node --test tests/research-reports.test.mjs tests/portable-copy.test.mjs tests/research.test.mjs && cargo test -p open-notebook-core --lib && npm run test:integration && npm run test:guards && npm run test:baseline && node tests/ui-deep-research.mjs && node tests/ui-portable-copy.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T15 通过：research/portable/research-suites 41/41、lib 200/200、integration 368/368、guards 20/20、baseline 11/11、ui-deep-research（读后批准）与 ui-portable-copy/ui-smoke PASS；schema=50、bundle=22。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t15.json"
     }
   ],
   "checkpoint": {

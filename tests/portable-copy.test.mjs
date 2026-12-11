@@ -129,3 +129,69 @@ test('T21-A: a copy without a manifest is refused', { timeout: 20_000 }, async (
     await assert.rejects(fx.request('POST', `/api/notebooks/unknown/portable-copy`), { status: 404 })
   } finally { await fx.app.cleanup(); await fx.provider.close() }
 })
+
+// R2-T15. A copy carries the deep-research report, the evidence snapshots it
+// was written from and the provenance of each inbox candidate; one invalid
+// report refuses the whole bundle instead of leaving a half-created notebook.
+test('R2-T15: a copy carries reports, their evidence snapshots and candidate provenance', { timeout: 60_000 }, async () => {
+  const provider = await mockProvider({
+    reply(body) {
+      const system = String(body.messages[0]?.content || '')
+      if (system.startsWith('你是研究报告助手')) {
+        const input = JSON.parse(body.messages.at(-1).content)
+        const web = input.evidence.filter(item => item.kind === 'web')
+        if (web.length === 0) {
+          return JSON.stringify({ blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }], gaps: [{ kind: 'unsupported', text: '湿润条件下的响应时间' }] })
+        }
+        return JSON.stringify({ blocks: [{ text: '湿润条件下中位响应时间 0.12 s。', citations: [1, 2] }], gaps: [] })
+      }
+      return answer
+    },
+  })
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await request('POST', '/api/providers', { name: 'Copy model', kind: 'openai', base_url: provider.base_url, chat_model: 'copy-model', is_default: true })
+    const book = await request('POST', '/api/notebooks', { name: '带报告的笔记本' })
+    await request('POST', '/api/sources', { notebook_id: book.id, title: '干燥记录', kind: 'text', content: '20 °C 干燥条件下中位响应时间 80 ms。' })
+    const report = await request('POST', `/api/notebooks/${book.id}/research-reports`, {
+      question: '湿润条件下的响应时间是多少？', budget: 1,
+      recording: { id: 'r2t15-copy', queries: [{ q: '湿润条件下的响应时间', hits: [{ url: 'https://example.org/wet-copy', title: '湿润条件', excerpt: '湿润条件的检索摘要', readable: true, text: '35 °C 湿润条件下中位响应时间 0.12 s 的完整页面正文。' }] }] },
+    })
+    const detail = await request('GET', `/api/research-reports/${report.id}`)
+    assert.equal(detail.candidates.length, 1)
+    assert.equal(detail.candidates[0].round, 1)
+
+    const copy = await request('POST', `/api/notebooks/${book.id}/portable-copy`)
+    assert.equal(copy.bundle.version, 22, 'a bundle that carries reports must say so')
+    assert.equal(copy.bundle.reports[0].question, '湿润条件下的响应时间是多少？')
+    assert.equal(copy.bundle.reports[0].candidates[0].round, 1)
+    assert.equal(copy.manifest.counts.reports, 1)
+    assert.ok(copy.manifest.items.some(entry => entry.kind === 'report'), 'the preview names the report')
+
+    const clean = await startCore()
+    try {
+      const imported = await clean.core.request('POST', '/api/portable-copy/import', { manifest: copy.manifest, bundle: copy.bundle })
+      const listed = await clean.core.request('GET', `/api/notebooks/${imported.notebook.id}/research-reports`)
+      assert.equal(listed.reports.length, 1)
+      const reopened = await clean.core.request('GET', `/api/research-reports/${listed.reports[0].id}`)
+      assert.equal(reopened.question, '湿润条件下的响应时间是多少？')
+      assert.deepEqual(reopened.evidence.map(entry => entry.excerpt), detail.evidence.map(entry => entry.excerpt), 'the evidence snapshots travel')
+      assert.deepEqual(
+        reopened.candidates.map(entry => [entry.round, entry.state, entry.excerpt]),
+        detail.candidates.map(entry => [entry.round, entry.state, entry.excerpt]),
+        'candidate provenance travels with the report',
+      )
+
+      // One invalid report refuses the whole bundle; nothing half-created stays.
+      const before = (await clean.core.request('GET', '/api/notebooks')).length
+      const broken = structuredClone(copy.bundle)
+      broken.reports[0].question = ''
+      const brokenManifest = structuredClone(copy.manifest)
+      brokenManifest.bundle_sha256 = sha256(JSON.stringify(broken))
+      await assert.rejects(clean.core.request('POST', '/api/portable-copy/import', { manifest: brokenManifest, bundle: broken }), /question|报告/)
+      const after = (await clean.core.request('GET', '/api/notebooks')).length
+      assert.equal(after, before, 'a failed import leaves nothing half-created')
+    } finally { await clean.cleanup() }
+  } finally { await app.cleanup(); await provider.close() }
+})

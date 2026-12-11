@@ -46,6 +46,100 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/research-runs/{id}/decide", post(decide_run))
 }
 
+/// v49 → v50. A candidate may belong to a report instead of a run, and a
+/// report candidate remembers the round it was read in. The table is rebuilt
+/// because `run_id` must become optional; existing rows keep everything.
+pub(crate) fn migrate_report_candidates(tx: &Connection) -> Result<()> {
+    let present: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('research_candidates') WHERE name='report_id'",
+        [],
+        |row| row.get(0),
+    )?;
+    if present == 0 {
+        tx.execute_batch(
+            "DROP TABLE IF EXISTS research_candidates_v19;
+             ALTER TABLE research_candidates RENAME TO research_candidates_v19;
+             CREATE TABLE research_candidates(
+                id TEXT PRIMARY KEY,
+                run_id TEXT REFERENCES research_runs(id) ON DELETE CASCADE,
+                report_id TEXT REFERENCES research_reports(id) ON DELETE CASCADE,
+                round INTEGER,
+                position INTEGER NOT NULL,
+                canonical_url TEXT NOT NULL,
+                title TEXT NOT NULL,
+                excerpt TEXT NOT NULL,
+                page_text TEXT,
+                state TEXT NOT NULL CHECK(state IN ('discovered','read','rejected','imported','unreadable')),
+                source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,
+                UNIQUE(run_id, canonical_url),
+                UNIQUE(report_id, canonical_url)
+             );
+             INSERT INTO research_candidates(id, run_id, report_id, round, position, canonical_url, title, excerpt, page_text, state, source_id)
+                SELECT id, run_id, NULL, NULL, position, canonical_url, title, excerpt, page_text, state, source_id
+                FROM research_candidates_v19;
+             DROP TABLE research_candidates_v19;
+             CREATE INDEX IF NOT EXISTS idx_research_candidates_run ON research_candidates(run_id, position);
+             CREATE INDEX IF NOT EXISTS idx_research_candidates_report ON research_candidates(report_id, position);",
+        )?;
+    }
+    tx.execute("UPDATE schema_meta SET version=50", [])?;
+    Ok(())
+}
+
+/// Publishes one approved web candidate as a source of the notebook. The text
+/// is the page that was actually read, never the search or report excerpt.
+pub(crate) fn import_web_source(
+    tx: &Connection,
+    notebook_id: &str,
+    title: &str,
+    url: &str,
+    page_text: &str,
+) -> Result<String> {
+    let identity = store::SourceIdentity::web_url(url)?;
+    let (source, _created) = store::insert_library_source_with_identity(
+        tx,
+        Some(notebook_id),
+        title,
+        "web",
+        vec![store::Page { page: None, text: page_text.to_owned() }],
+        Some(url.to_owned()),
+        identity,
+    )?;
+    source["id"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))
+}
+
+/// Registers every stored web evidence item of a report as an inbox candidate
+/// of that report. Idempotent by report and address; a candidate starts
+/// unread, with the report's excerpt only — never as its full text.
+pub(crate) fn store_report_candidates(
+    tx: &Connection,
+    report_id: &str,
+    evidence: &[Value],
+) -> Result<usize> {
+    let mut stored = 0;
+    for (position, item) in evidence.iter().enumerate() {
+        if item["kind"] != "web" {
+            continue;
+        }
+        let Some(url) = item["url"].as_str().filter(|url| !url.trim().is_empty()) else { continue };
+        let title = item["title"].as_str().unwrap_or_default();
+        if title.trim().is_empty() {
+            continue;
+        }
+        let excerpt = item["excerpt"].as_str().unwrap_or_default();
+        let round = item.get("round").and_then(Value::as_i64);
+        stored += tx.execute(
+            "INSERT OR IGNORE INTO research_candidates(id, run_id, report_id, round, position, canonical_url, title, excerpt, page_text, state)
+             VALUES(?1, NULL, ?2, ?3, ?4, ?5, ?6, ?7, NULL, 'discovered')",
+            params![id(), report_id, round, position as i64, url, title, excerpt],
+        )?;
+    }
+    Ok(stored)
+}
+
 pub(crate) fn migrate(tx: &Connection) -> Result<()> {
     // The digest column holds `<origin>:<provider>:<hash>`, or the bare hash for
     // rows written before a run could search. It is the run's provenance as much
@@ -491,11 +585,7 @@ async fn decide_run(
                 return Err(ApiError::validation("只能导入已经读过的候选；无法阅读或尚未打开的地址不会入库"));
             }
             let text = page_text.clone().unwrap_or_default();
-            let identity = store::SourceIdentity::web_url(url)?;
-            let (source, _created) = store::insert_library_source_with_identity(
-                &tx, Some(&notebook_id), title, "web", vec![store::Page { page: None, text }], Some(url.clone()), identity,
-            )?;
-            let source_id = source["id"].as_str().ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))?.to_owned();
+            let source_id = import_web_source(&tx, &notebook_id, title, url, &text)?;
             tx.execute("UPDATE research_candidates SET state='imported', source_id=?1 WHERE id=?2", params![source_id, candidate_id])?;
         }
         tx.execute("UPDATE research_runs SET status='decided', updated_at=?1 WHERE id=?2", params![now(), run_id])?;

@@ -251,10 +251,18 @@ type DeepResearchReport = {
   id: string; question: string; budget: number; searches_used: number; rounds: ReportRound[]
   blocks: Block[]; evidence: ReportEvidence[]; unresolved: { kind: string; text: string }[]
   stop_reason: string; model: { connection_id?: string; chat_model?: string }
+  candidates?: ReportCandidate[]
 }
 type ReportSummary = {
   id: string; question: string; status: string; budget: number; searches_used: number
   rounds: number; stop_reason: string; error?: string | null
+}
+type ReportCandidate = {
+  id: string; round?: number | null; url: string; title: string; excerpt: string
+  state: string; source_id?: string | null; full_text: boolean
+}
+const candidateStateLabels: Record<string, string> = {
+  discovered: '未阅读', read: '已读全文', imported: '已入库', rejected: '已拒绝', unreadable: '无法阅读',
 }
 const reportStatusLabels: Record<string, string> = {
   completed: '已完成', running: '研究中…', interrupted: '已中断（未自动重试）', failed: '生成失败',
@@ -303,6 +311,12 @@ function DeepResearch({ notebooks, question, notebookIds, providerId }: {
   async function openReport(id: string) {
     setError('')
     try { setReport(await request<DeepResearchReport>('GET', `/api/research-reports/${id}`)) }
+    catch (error) { setError(errorMessage(error)) }
+  }
+  async function act(run: (id: string) => Promise<DeepResearchReport>) {
+    if (!report) return
+    setError('')
+    try { setReport(await run(report.id)) }
     catch (error) { setError(errorMessage(error)) }
   }
   async function run() {
@@ -373,7 +387,22 @@ function DeepResearch({ notebooks, question, notebookIds, providerId }: {
             {!!report.unresolved.length && <section aria-label="未解问题"><h3>未解问题</h3>
               <ul>{report.unresolved.map((gap, index) => <li key={index}><strong>{gap.kind === 'excluded' ? '范围之外' : '资料不足'}</strong> {gap.text}</li>)}</ul>
             </section>}
-            <p className="form-hint">这一份报告已经保存在本机；报告里的网页要入库，请到研究收件箱审阅。</p>
+            <section aria-label="收件箱候选"><h3>研究收件箱候选</h3>
+              <p className="form-hint">报告读到的网页已作为候选进入收件箱。候选里存的是报告摘录，不是网页全文；点“阅读页面”抓取全文后，批准才会把页面正文存成资料。</p>
+              <p><button type="button" className="text-button" onClick={() => void act(id => request<DeepResearchReport>('POST', `/api/research-reports/${id}/candidates`))}>把网页候选送入收件箱</button></p>
+              {!report.candidates?.length && <p data-testid="report-no-candidates">这份报告没有可入库的网页候选。</p>}
+              {!!report.candidates?.length && <ul className="report-candidates">
+                {report.candidates.map(candidate => <li key={candidate.id} data-testid="report-candidate" data-state={candidate.state}>
+                  <span>{candidate.title}</span>
+                  <small data-testid="candidate-state">{candidateStateLabels[candidate.state] ?? candidate.state}{candidate.round ? ` · 第 ${candidate.round} 轮` : ''}</small>
+                  {candidate.state === 'discovered' && <button type="button" className="text-button" aria-label={`阅读页面：${candidate.title}`} onClick={() => void act(id => request<DeepResearchReport>('POST', `/api/research-reports/${id}/candidates/${candidate.id}/read`))}>阅读页面</button>}
+                  {candidate.state === 'read' && <button type="button" className="text-button" aria-label={`批准入库：${candidate.title}`} onClick={() => void act(id => request<DeepResearchReport>('POST', `/api/research-reports/${id}/candidates/${candidate.id}/approve`))}>批准入库</button>}
+                  {['discovered', 'read'].includes(candidate.state) && <button type="button" className="text-button" aria-label={`拒绝：${candidate.title}`} onClick={() => void act(id => request<DeepResearchReport>('POST', `/api/research-reports/${id}/candidates/${candidate.id}/reject`))}>拒绝</button>}
+                  {candidate.state === 'imported' && candidate.source_id && <small className="form-hint"> 已保存为资料</small>}
+                </li>)}
+              </ul>}
+            </section>
+            <p className="form-hint">这一份报告已经保存在本机；报告里的网页候选只有在你阅读并批准后才会成为资料。</p>
           </>}
         </div>
       </div>

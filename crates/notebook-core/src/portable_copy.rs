@@ -76,6 +76,25 @@ pub(crate) fn manifest_from_bundle(db: &Connection, assets: &FsPath, bundle: &Va
             )?);
         }
     }
+    let reports = bundle["reports"].as_array().cloned().unwrap_or_default();
+    let mut report_candidates = 0usize;
+    for report in &reports {
+        items.push(item(
+            "report",
+            report["id"].as_str().unwrap_or_default(),
+            report["question"].as_str().unwrap_or_default(),
+            report,
+        )?);
+        for candidate in report["candidates"].as_array().into_iter().flatten() {
+            report_candidates += 1;
+            items.push(item(
+                "report_candidate",
+                candidate["id"].as_str().unwrap_or_default(),
+                report["question"].as_str().unwrap_or_default(),
+                candidate,
+            )?);
+        }
+    }
     let linked = sources.iter().filter(|source| source["linked"] == json!(true)).count();
     let mut versions = 0i64;
     for source in &sources {
@@ -147,6 +166,8 @@ pub(crate) fn manifest_from_bundle(db: &Connection, assets: &FsPath, bundle: &Va
             "artifact_revisions": revisions,
             "evidence": evidence,
             "versions": versions,
+            "reports": reports.len(),
+            "report_candidates": report_candidates,
         },
         "items": items,
         "omitted": omitted,

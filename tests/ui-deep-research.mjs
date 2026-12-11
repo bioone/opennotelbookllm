@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { createRequire } from 'node:module'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron } from 'playwright'
@@ -24,6 +24,12 @@ async function searchFixture() {
   const queries = []
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://placeholder')
+    // R2-T15: the report candidate read fetches the page itself.
+    if (url.pathname.startsWith('/page-')) {
+      res.setHeader('content-type', 'text/html; charset=utf-8')
+      res.end(`<html><head><title>${url.pathname}</title></head><body><p>${url.pathname === '/page-wet' ? 'FULL_PAGE_WET_0.12_S' : 'FULL_PAGE_VOLTAGE_3.3_V'}</p></body></html>`)
+      return
+    }
     const query = url.searchParams.get('gsrsearch') || ''
     queries.push(query)
     res.setHeader('content-type', 'application/json')
@@ -72,10 +78,19 @@ async function launch() {
 }
 
 let fixture
+let previousMap
 
 try {
   const seed = await startCore(dataDir)
   fixture = await searchFixture()
+  // R2-T15: the candidate read must reach the loopback page, not the internet.
+  const mapPath = path.join(area, 'web-fixture-map.json')
+  await writeFile(mapPath, JSON.stringify({
+    [`https://zh.wikipedia.org/wiki/${encodeURIComponent('湿润条件')}`]: `${fixture.base_url}/page-wet`,
+    [`https://zh.wikipedia.org/wiki/${encodeURIComponent('工作电压')}`]: `${fixture.base_url}/page-voltage`,
+  }))
+  previousMap = process.env.ON_WEB_FIXTURE_MAP
+  process.env.ON_WEB_FIXTURE_MAP = mapPath
   try {
     const call = seed.core.request.bind(seed.core)
     const book = await call('POST', '/api/notebooks', { name: bookName })
@@ -150,7 +165,7 @@ try {
   await region2.getByRole('region', { name: '证据缺口' }).waitFor({ timeout: 20_000 })
   await region2.getByRole('button', { name: '深入外部研究', exact: true }).click()
   const dialog2 = restarted.getByRole('dialog', { name: '深入研究报告', exact: true })
-  await dialog2.waitFor()
+  await dialog2.waitFor({ timeout: 10_000 })
   await dialog2.getByTestId('report-entry').first().waitFor({ timeout: 10_000 })
   assert.equal(await dialog2.getByTestId('report-entry').count(), 1)
   assert.match(await dialog2.getByTestId('report-entry').innerText(), /传感器在两种条件下的响应时间和工作电压是多少？/)
@@ -169,10 +184,41 @@ try {
   await dialog2.getByLabel('归档笔记本').selectOption({ label: bookName })
   await dialog2.getByTestId('report-entry').first().waitFor({ timeout: 10_000 })
   assert.equal(await dialog2.getByTestId('report-entry').count(), 1)
+
+  // R2-T15: the pages this report read are inbox candidates, tied to their
+  // round. The excerpt is what the report stored; reading fetches the page and
+  // only then can it be approved. The other candidate is rejected.
+  // Reopen the report after the notebook switch left the list view.
+  await dialog2.getByRole('button', { name: '打开报告', exact: true }).click()
+  await dialog2.getByTestId('report-stop').waitFor({ timeout: 10_000 })
+  const candidates = dialog2.getByRole('region', { name: '收件箱候选' })
+  const entries = candidates.getByTestId('report-candidate')
+  await entries.first().waitFor({ timeout: 10_000 })
+  assert.equal(await entries.count(), 2)
+  const states = async () => (await candidates.getByTestId('candidate-state').allInnerTexts()).join(' | ')
+  assert.match(await states(), /未阅读 · 第 1 轮/)
+  assert.match(await states(), /未阅读 · 第 2 轮/)
+  assert.doesNotMatch(await candidates.innerText(), /FULL_PAGE_WET_0\.12_S/, 'the stored excerpt is not the fetched page')
+  await candidates.getByRole('button', { name: '阅读页面：湿润条件' }).click()
+  await dialog2.getByRole('button', { name: '批准入库：湿润条件' }).waitFor({ timeout: 10_000 })
+  await candidates.getByRole('button', { name: '批准入库：湿润条件' }).click()
+  await candidates.getByText('已入库', { exact: false }).first().waitFor({ timeout: 10_000 })
+  assert.match(await states(), /已入库 · 第 1 轮/)
+  assert.doesNotMatch(await candidates.innerText(), /FULL_PAGE_VOLTAGE/, 'the rejected candidate page was never fetched')
+  await candidates.getByRole('button', { name: '拒绝：工作电压' }).click()
+  await candidates.getByText('已拒绝', { exact: false }).first().waitFor({ timeout: 10_000 })
+  // Submitting the report again is idempotent: the same two candidates remain.
+  await candidates.getByRole('button', { name: '把网页候选送入收件箱' }).click()
+  await dialog2.getByTestId('report-candidate').nth(1).waitFor({ timeout: 10_000 })
+  assert.equal(await dialog2.getByTestId('report-candidate').count(), 2)
+  assert.match(await states(), /已入库 · 第 1 轮/)
+  assert.match(await states(), /已拒绝 · 第 2 轮/)
 } finally {
   if (app) await app.close()
   await provider.close()
   if (fixture) await fixture.close()
+  if (previousMap === undefined) delete process.env.ON_WEB_FIXTURE_MAP
+  else process.env.ON_WEB_FIXTURE_MAP = previousMap
   await rm(area, { recursive: true, force: true })
 }
-console.log('PASS deep research: two supplementary rounds, numbered evidence and a stop reason')
+console.log('PASS deep research: two supplementary rounds, numbered evidence, a stop reason, and read-before-approve inbox candidates')

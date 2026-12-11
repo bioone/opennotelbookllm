@@ -236,6 +236,59 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
     if !infographics.is_empty() {
         version = version.max(14);
     }
+    // The deep-research reports of this notebook, each with the stored evidence
+    // snapshots and the inbox candidates that carry the report and round back.
+    let mut reports = Vec::new();
+    {
+        let mut statement = db.prepare(
+            "SELECT id, question, budget, searches_used, rounds, stop_reason, report_json, status, error, created_at, updated_at
+             FROM research_reports WHERE notebook_id=?1 ORDER BY created_at, id",
+        )?;
+        let rows = statement.query_map([notebook_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?, row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?, row.get::<_, String>(5)?, row.get::<_, String>(6)?, row.get::<_, String>(7)?,
+                row.get::<_, Option<String>>(8)?, row.get::<_, String>(9)?, row.get::<_, String>(10)?,
+            ))
+        })?;
+        for row in rows {
+            let (id, question, budget, searches_used, rounds, stop_reason, report_json, status, error, created_at, updated_at) = row?;
+            let mut candidates = Vec::new();
+            let mut candidate_statement = db.prepare(
+                "SELECT id, round, canonical_url, title, excerpt, page_text, state, source_id
+                 FROM research_candidates WHERE report_id=?1 ORDER BY position",
+            )?;
+            for candidate in candidate_statement.query_map([&id], |row| {
+                Ok(json!({
+                    "id": row.get::<_, String>(0)?,
+                    "round": row.get::<_, Option<i64>>(1)?,
+                    "canonical_url": row.get::<_, String>(2)?,
+                    "title": row.get::<_, String>(3)?,
+                    "excerpt": row.get::<_, String>(4)?,
+                    "page_text": row.get::<_, Option<String>>(5)?,
+                    "state": row.get::<_, String>(6)?,
+                    "source_id": row.get::<_, Option<String>>(7)?,
+                }))
+            })? {
+                candidates.push(candidate?);
+            }
+            reports.push(json!({
+                "id": id,
+                "question": question,
+                "budget": budget,
+                "searches_used": searches_used,
+                "rounds": rounds,
+                "stop_reason": stop_reason,
+                "report_json": report_json,
+                "status": status,
+                "error": error,
+                "created_at": created_at,
+                "updated_at": updated_at,
+                "candidates": candidates,
+            }));
+            version = version.max(22);
+        }
+    }
     let mut result = json!({
         "format": "open-notebook-rs",
         "version": version,
@@ -265,6 +318,9 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
     if !infographics.is_empty() {
         result["infographics"] = json!(infographics);
     }
+    if !reports.is_empty() {
+        result["reports"] = json!(reports);
+    }
     if serde_json::to_vec(&result)?.len() > 240 * 1024 * 1024 {
         return Err(ApiError::validation(
             "备份超过本版 240 MB 导出上限，请将笔记本资料分组导出",
@@ -287,9 +343,9 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
-    if bundle["format"] != "open-notebook-rs" || !(1..=21).contains(&version) {
+    if bundle["format"] != "open-notebook-rs" || !(1..=22).contains(&version) {
         return Err(ApiError::validation(
-            "仅支持本应用导出的 open-notebook-rs v1–v21 文件；原版 Open Notebook 备份不能直接导入",
+            "仅支持本应用导出的 open-notebook-rs v1–v22 文件；原版 Open Notebook 备份不能直接导入",
         ));
     }
     let notebook_data = &bundle["notebook"];
@@ -876,6 +932,85 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         crate::infographics::import_from_bundle(
             &tx, notebook_id, rows, &linked_source_map, &chunk_map,
         )?;
+    }
+    if let Some(items) = bundle.get("reports") {
+        if version < 22 {
+            return Err(ApiError::validation("深研报告仅可随 v22 或更新备份导入"));
+        }
+        let rows = items
+            .as_array()
+            .ok_or_else(|| ApiError::validation("导入文件 reports 必须是数组"))?;
+        if rows.len() > 500 {
+            return Err(ApiError::validation("导入文件 reports 数量超过本版限制"));
+        }
+        for item in rows {
+            let question = required(item, "question", 500)?;
+            let report_json = item["report_json"].as_str().unwrap_or("{}");
+            let parsed: Value = serde_json::from_str(report_json)
+                .map_err(|_| ApiError::validation("导入文件含无效的报告正文"))?;
+            let status = item["status"].as_str().unwrap_or("completed");
+            if !matches!(status, "completed" | "failed" | "interrupted" | "running") {
+                return Err(ApiError::validation("导入文件含未知的报告状态"));
+            }
+            let report_id = id();
+            tx.execute(
+                "INSERT INTO research_reports(id, notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, status, error, created_at, updated_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+                params![
+                    report_id,
+                    notebook_id,
+                    question,
+                    item["budget"].as_i64().unwrap_or(1),
+                    item["searches_used"].as_i64().unwrap_or(0),
+                    item["rounds"].as_i64().unwrap_or(0),
+                    item["stop_reason"].as_str().unwrap_or_default(),
+                    parsed.to_string(),
+                    status,
+                    item["error"].as_str(),
+                    item["created_at"].as_str().unwrap_or_default(),
+                    item["updated_at"].as_str().unwrap_or_default(),
+                ],
+            )?;
+            let candidates = item["candidates"].as_array().cloned().unwrap_or_default();
+            if candidates.len() > 500 {
+                return Err(ApiError::validation("导入文件 report candidates 数量超过本版限制"));
+            }
+            for (position, candidate) in candidates.iter().enumerate() {
+                let url = required(candidate, "canonical_url", 2000)?;
+                let title = required(candidate, "title", 500)?;
+                let excerpt = optional_text(candidate, "excerpt", 20_000)?.unwrap_or_default();
+                let state = candidate["state"].as_str().unwrap_or("discovered");
+                if !matches!(state, "discovered" | "read" | "rejected" | "imported" | "unreadable") {
+                    return Err(ApiError::validation("导入文件含未知的候选状态"));
+                }
+                // A candidate whose imported source did not travel is discovered
+                // again rather than silently claiming an import that is not here.
+                let remapped = candidate["source_id"]
+                    .as_str()
+                    .and_then(|old| linked_source_map.get(old).cloned());
+                let (state, source_id) = if state == "imported" && remapped.is_none() {
+                    ("discovered", None)
+                } else {
+                    (state, remapped)
+                };
+                tx.execute(
+                    "INSERT INTO research_candidates(id, run_id, report_id, round, position, canonical_url, title, excerpt, page_text, state, source_id)
+                     VALUES(?1, NULL, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        id(),
+                        report_id,
+                        candidate["round"].as_i64(),
+                        position as i64,
+                        url,
+                        title,
+                        excerpt,
+                        optional_text(candidate, "page_text", 200_000)?,
+                        state,
+                        source_id,
+                    ],
+                )?;
+            }
+        }
     }
     if let Some(rows) = bundle.get("providers").and_then(Value::as_array) {
         restore_providers(&tx, rows)?;
