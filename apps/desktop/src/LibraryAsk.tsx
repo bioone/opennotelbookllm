@@ -222,9 +222,11 @@ function Blocks({ blocks, evidence, onOpenNote, onOpenSource }: Targets & { bloc
 }
 
 type ReportEvidence = {
-  ref: number; kind: 'library' | 'web'; title?: string; source_title?: string; source_id?: string
+  ref: number; kind: 'source' | 'note' | 'insight' | 'library' | 'web'
+  title?: string; source_title?: string; source_id?: string
   url?: string; excerpt: string; hash: string
 }
+const evidenceLabels: Record<string, string> = { source: '资料', library: '资料', insight: '洞见', note: '笔记', web: '网页' }
 type ReportRound = { round: number; query: string; gap: string; origin: string; provider: string; read: number; found: { title: string; url: string; readable: boolean }[] }
 type DeepResearchReport = {
   id: string; question: string; budget: number; searches_used: number; rounds: ReportRound[]
@@ -294,8 +296,8 @@ function DeepResearch({ notebooks, question, notebookIds, providerId }: {
               </div>)}
             </section>
             <section aria-label="报告证据"><h3>报告证据</h3>
-              <ol>{report.evidence.map(item => <li className="report-evidence" key={item.ref}>
-                <span>[{item.ref}]</span> {item.kind === 'library' ? (item.source_title || '资料') : (item.title || '网页')}
+              <ol>{report.evidence.map(item => <li className="report-evidence" key={item.ref} data-kind={item.kind}>
+                <span>[{item.ref}]</span> {evidenceLabels[item.kind] ?? '资料'}：{item.title || item.source_title || '资料'}
                 {item.kind === 'web' && item.url && <span className="form-hint"> {item.url}</span>}
                 <blockquote>{item.excerpt}</blockquote>
               </li>)}</ol>

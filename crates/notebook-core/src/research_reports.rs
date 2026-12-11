@@ -370,6 +370,67 @@ async fn synthesize(
     Ok((blocks, gaps, sent_refs))
 }
 
+/// The identity each cited library record had when it was read: the source's
+/// body hash and its membership, an insight's own revision, a note's content
+/// and notebook. The same function runs again immediately before the report is
+/// stored, so a record that was unlinked, edited or reparsed while the model was
+/// answering has a different stamp and the stale run publishes nothing.
+fn scope_stamp(db: &Connection, notebook_id: &str, evidence: &[Value]) -> Result<Vec<Value>> {
+    let mut stamp = Vec::new();
+    for item in evidence {
+        let kind = item["kind"].as_str().unwrap_or_default();
+        let record_id = item["record_id"].as_str().unwrap_or_default();
+        let state = match kind {
+            "source" => db
+                .query_row(
+                    "SELECT s.content_hash,
+                            EXISTS(SELECT 1 FROM notebook_sources ns WHERE ns.notebook_id=?2 AND ns.source_id=s.id)
+                     FROM sources s WHERE s.id=?1",
+                    params![record_id, notebook_id],
+                    |row| Ok(json!([row.get::<_, String>(0)?, row.get::<_, bool>(1)?])),
+                )
+                .optional()?,
+            "insight" => db
+                .query_row(
+                    "SELECT i.title, i.content,
+                            EXISTS(SELECT 1 FROM notebook_sources ns WHERE ns.notebook_id=?2 AND ns.source_id=i.source_id)
+                     FROM source_insights i WHERE i.id=?1",
+                    params![record_id, notebook_id],
+                    |row| {
+                        let title: String = row.get(0)?;
+                        let content: String = row.get(1)?;
+                        Ok(json!([
+                            retrieval::hash(&format!("{title}\n{content}")),
+                            row.get::<_, bool>(2)?
+                        ]))
+                    },
+                )
+                .optional()?,
+            "note" => db
+                .query_row(
+                    "SELECT n.title, n.content, n.updated_at,
+                            EXISTS(SELECT 1 FROM notes n2 WHERE n2.id=n.id AND n2.notebook_id=?2)
+                     FROM notes n WHERE n.id=?1",
+                    params![record_id, notebook_id],
+                    |row| {
+                        let title: String = row.get(0)?;
+                        let content: String = row.get(1)?;
+                        let updated: String = row.get(2)?;
+                        Ok(json!([
+                            retrieval::hash(&format!("{title}\n{content}")),
+                            updated,
+                            row.get::<_, bool>(3)?
+                        ]))
+                    },
+                )
+                .optional()?,
+            _ => None,
+        };
+        stamp.push(json!({"kind": kind, "record_id": record_id, "state": state}));
+    }
+    Ok(stamp)
+}
+
 fn load_report(db: &Connection, report_id: &str) -> Result<Value> {
     let (notebook_id, question, budget, searches_used, _rounds, stop_reason, report_json, created_at, updated_at): (String, String, i64, i64, i64, String, String, String, String) = db
         .query_row(
@@ -430,26 +491,68 @@ async fn start_report(
         })
         .await?;
     let mut evidence = Vec::new();
-    let mut seen_sources = HashSet::new();
+    let mut seen_records: HashSet<(String, String)> = HashSet::new();
     for hit in library_hits.into_iter().take(MAX_LIBRARY) {
-        let Some(source_id) = hit["source_id"].as_str().or_else(|| hit["id"].as_str()).map(str::to_owned) else { continue };
+        let kind = match hit["kind"].as_str() {
+            Some(kind @ ("source" | "note" | "insight")) => kind.to_owned(),
+            _ => continue,
+        };
+        let Some(record_id) = hit["id"].as_str().map(str::to_owned) else { continue };
         let content = hit["content"].as_str().unwrap_or_default();
-        if content.trim().is_empty() || !seen_sources.insert(source_id.clone()) {
+        if content.trim().is_empty() || !seen_records.insert((kind.clone(), record_id.clone())) {
+            continue;
+        }
+        // The title is what the model is shown; a record without one must not
+        // be presented as an anonymous excerpt.
+        let title = hit["title"].as_str().unwrap_or_default();
+        if title.trim().is_empty() {
             continue;
         }
         let ref_number = evidence.len() + 1;
         let excerpt = clip(content, MAX_LIBRARY_CHARS);
-        evidence.push(json!({
+        let mut item = json!({
             "ref": ref_number,
-            "kind": "library",
-            "source_id": source_id,
-            "chunk_id": hit["chunk_id"],
-            "source_title": hit["title"].as_str().unwrap_or_default(),
+            "kind": kind.clone(),
+            "record_id": record_id,
+            "title": title,
             "excerpt": excerpt,
+            "excerpt_hash": retrieval::hash(&excerpt),
+            "record_hash": retrieval::hash(content),
+            // The pre-T08 digest of the full record; kept so an older reader
+            // (and the stored report JSON) keeps its meaning.
             "hash": retrieval::hash(content),
-        }));
+        });
+        match kind.as_str() {
+            "source" => {
+                item["source_id"] = json!(record_id);
+                item["source_title"] = json!(title);
+                item["chunk_id"] = hit["chunk_id"].clone();
+                item["page"] = hit["page"].clone();
+            }
+            "note" => item["notebook_id"] = hit["notebook_id"].clone(),
+            _ => {
+                item["source_id"] = hit["source_id"].clone();
+                if let Some(source_title) = hit["source_title"].as_str() {
+                    item["source_title"] = json!(source_title);
+                }
+            }
+        }
+        evidence.push(item);
     }
+    // The stamp of everything this run read from the library, checked again
+    // before the report is stored.
+    let library_evidence = evidence.clone();
 
+    // The identity of every cited library record, captured before the model is
+    // asked anything.
+    let expected_stamp = {
+        let state = state.clone();
+        let notebook = notebook_id.clone();
+        let evidence = library_evidence.clone();
+        state
+            .db_read(move |db| scope_stamp(db, &notebook, &evidence))
+            .await?
+    };
     let provider = providers::snapshot(&state, provider_id).await?;
     let stage = SynthesisStage::new(&provider, &question);
     let (mut blocks, mut gaps, first_sent) = synthesize(&state, &provider, &stage, &question, &evidence).await?;
@@ -550,6 +653,14 @@ async fn start_report(
     let stop = stop_reason.to_owned();
     let stored = state
         .db(move |db| {
+            // Every cited record must still be the one that was read. A record
+            // changed, unlinked or reparsed while the model answered makes this
+            // report stale, and a stale report is not published.
+            if scope_stamp(db, &notebook_id, &library_evidence)? != expected_stamp {
+                return Err(crate::jobs::conflict(
+                    "研究依据在生成期间发生了变化，未保存本次报告",
+                ));
+            }
             db.execute(
                 "INSERT INTO research_reports(id, notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, created_at, updated_at)
                  VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?9)",

@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { mockProvider, startCore } from './fixtures.mjs'
 import { budgetProvider, outputReserve } from './budget-fixture.mjs'
@@ -82,7 +83,7 @@ test('T11-E: two supplementary rounds close the gaps and the report says why it 
 
   // Evidence is numbered: the library first, then what each round found.
   assert.deepEqual(report.evidence.map(item => item.ref), [1, 2, 3])
-  assert.deepEqual(report.evidence.map(item => item.kind), ['library', 'web', 'web'])
+  assert.deepEqual(report.evidence.map(item => item.kind), ['source', 'web', 'web'])
   assert.equal(report.evidence[0].source_title, '干燥记录')
   assert.ok(report.evidence[0].excerpt.includes('80 ms'))
   assert.match(report.evidence[0].hash, /^[0-9a-f]{64}$/)
@@ -102,9 +103,9 @@ test('T11-E: two supplementary rounds close the gaps and the report says why it 
   assert.deepEqual(calls.map(call => call.body.model), ['report-fixture', 'report-fixture', 'report-fixture'])
   const inputs = calls.map(call => JSON.parse(call.body.messages.at(-1).content))
   assert.deepEqual(inputs.map(input => input.evidence.map(item => item.kind)), [
-    ['library'],
-    ['library', 'web'],
-    ['library', 'web', 'web'],
+    ['source'],
+    ['source', 'web'],
+    ['source', 'web', 'web'],
   ])
   assert.ok(!JSON.stringify(calls).includes('空白页'), 'an unreadable page has no text to send anywhere')
 
@@ -239,7 +240,7 @@ test('R2-T07: the report synthesis stays inside the configured window in every s
           assert.deepEqual(report.context_budget, { window, output: outputReserve(window), input_limit: window - outputReserve(window) })
           assert.deepEqual(report.sent_refs, report.evidence.map(item => item.ref))
           assert.deepEqual(report.excluded_refs, [])
-          assert.ok(report.evidence.every(item => item.kind === 'library' || item.kind === 'web'))
+          assert.ok(report.evidence.every(item => item.kind === 'source' || item.kind === 'web'))
         })
       }
     }
@@ -285,3 +286,96 @@ test('R2-T07: a window in which nothing fits ends explicitly instead of fabricat
   const reports = await fx.request('GET', `/api/notebooks/${fx.book.id}/research-reports`).catch(() => [])
   assert.deepEqual(Array.isArray(reports) ? reports : reports.items ?? [], [], 'no half report may be stored')
 })
+
+// R2-T08. Library material keeps the shape it had when it was read: a source
+// excerpt, an insight and a standalone note are three records with their own
+// kinds, ids and titles, not three chunks sharing one source_id. And the report
+// may only be published while every record it cites is still the same record:
+// an unlink, an edit or a reparse during model generation makes the run stale.
+async function typedFixture(t) {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const arrived = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const provider = await mockProvider({ reply: async body => {
+    if (String(body.messages[0]?.content || '').startsWith(SYSTEM_MARK)) {
+      const input = JSON.parse(body.messages.at(-1).content)
+      arrived.resolve(input)
+      await release.promise
+      return JSON.stringify({ blocks: [{ text: '校准响应时间为 42 ms。', citations: input.evidence.map(item => item.ref) }], gaps: [] })
+    }
+    return 'unused'
+  } })
+  t.after(provider.close)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: '类型与范围' })
+  const source = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: '校准记录', kind: 'text', content: '校准响应时间 42 ms，干燥条件。',
+  })
+  const note = await request('POST', '/api/notes', {
+    notebook_id: book.id, title: '校准备忘', content: '校准响应时间记录在 42 ms。',
+  })
+  const insights = ['一次洞见', '二次洞见'].map((title, index) => ({ title, id: `insight-${index + 1}-fixture`, content: `校准响应时间的洞见 ${index + 1} 是 42 ms。` }))
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const insert = db.prepare('INSERT INTO source_insights(id,source_id,title,content,created_at) VALUES(?,?,?,?,?)')
+    for (const insight of insights) insert.run(insight.id, source.id, insight.title, insight.content, '2026-12-11T00:00:00Z')
+  } finally { db.close() }
+  await request('POST', '/api/providers', {
+    name: '报告模型', kind: 'openai', base_url: provider.base_url, chat_model: 'report-fixture', is_default: true,
+    source_chat_context_tokens: 16384,
+  })
+  const start = () => request('POST', `/api/notebooks/${book.id}/research-reports`, { question: '校准响应时间', budget: 1, recording: { id: 'r2t08', queries: [{ q: 'x', hits: [] }] } })
+  const reports = () => {
+    const read = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+    try { return read.prepare('SELECT count(*) AS n FROM research_reports').get().n } finally { read.close() }
+  }
+  return { app, request, provider, book, source, note, insights, arrived, release, start, reports }
+}
+
+test('R2-T08: a source excerpt, two insights and a note keep their kind, id and title', { timeout: 30_000 }, async t => {
+  const fx = await typedFixture(t)
+  const pending = fx.start()
+  const sent = await fx.arrived.promise
+  assert.ok(sent.evidence.every(item => typeof item.title === 'string' && item.title.length > 0), JSON.stringify(sent.evidence))
+  assert.deepEqual(sent.evidence.map(item => item.kind).sort(), ['insight', 'insight', 'note', 'source'])
+  fx.release.resolve()
+  const report = await pending
+
+  const byKind = kind => report.evidence.filter(item => item.kind === kind)
+  assert.equal(byKind('source').length, 1)
+  assert.equal(byKind('insight').length, 2)
+  assert.equal(byKind('note').length, 1)
+  assert.equal(byKind('source')[0].record_id, fx.source.id)
+  assert.equal(byKind('source')[0].title, '校准记录')
+  assert.deepEqual(byKind('insight').map(item => item.record_id).sort(), fx.insights.map(item => item.id).sort())
+  assert.deepEqual(byKind('insight').map(item => item.title).sort(), fx.insights.map(item => item.title).sort())
+  assert.ok(byKind('insight').every(item => item.source_id === fx.source.id), 'an insight keeps its parent source')
+  assert.equal(byKind('note')[0].record_id, fx.note.id)
+  assert.equal(byKind('note')[0].title, '校准备忘')
+  assert.equal(byKind('note')[0].source_id, undefined, 'a note is not a source excerpt')
+  for (const item of report.evidence) {
+    assert.match(item.excerpt_hash, /^[0-9a-f]{64}$/)
+    assert.equal(item.excerpt_hash, createHash('sha256').update(item.excerpt).digest('hex'), 'the excerpt hash is independently recomputable')
+  }
+  assert.match(report.evidence[0].record_hash, /^[0-9a-f]{64}$/)
+})
+
+for (const mutation of ['unlink', 'edit-note', 'reparse-source']) {
+  test(`R2-T08: a ${mutation} during generation stops the report from publishing`, { timeout: 30_000 }, async t => {
+    const fx = await typedFixture(t)
+    const pending = fx.start()
+    await fx.arrived.promise
+    if (mutation === 'unlink') {
+      await fx.request('DELETE', `/api/notebooks/${fx.book.id}/sources/${fx.source.id}`)
+    } else if (mutation === 'edit-note') {
+      await fx.request('PATCH', `/api/notes/${fx.note.id}`, { title: '改过的备忘', content: '校准响应时间已改写。' })
+    } else {
+      const db = new DatabaseSync(path.join(fx.app.dataDir, 'notebook.sqlite3'))
+      try { db.prepare('UPDATE sources SET content=?, content_hash=? WHERE id=?').run('重新解析后的正文。', 'f'.repeat(64), fx.source.id) } finally { db.close() }
+    }
+    fx.release.resolve()
+    await assert.rejects(pending, error => error.status === 409 && /变化|依据/.test(error.message))
+    assert.equal(fx.reports(), 0, 'a stale run must not leave a report behind')
+  })
+}
