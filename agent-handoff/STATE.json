@@ -4509,6 +4509,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T08 通过：类型化证据与范围戳契约 4/4、报告套件 30/30、integration 360/360、guards 20/20、ui-deep-research PASS；probe CR03/CR03_NOTE 均不再复现。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t08.json"
+    },
+    {
+      "ticket": "r2-t09",
+      "command": "cargo build --locked -p open-notebook-core && npm run typecheck && npm run build:web && node --test tests/ask.test.mjs && npm run test:guards && npm run test:integration && node tests/ui-ask-citations.mjs && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T09 通过：ask 20/20、guards 20/20、integration 361/361、ui-ask-citations 三态 PASS、ui-smoke PASS；Ask 引用点击不再按当前 ID 直跳。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t09.json"
     }
   ],
   "checkpoint": {

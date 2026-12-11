@@ -1,0 +1,85 @@
+{
+ "ticket": "R2-T09",
+ "feature": "Ask 已提交引用走服务器 resolver：新路由 GET /api/search/ask/{id}/citations/{label}/resolve；当前文本/历史快照/不可用三态；前端点击不再按当前 ID 直跳；伪造 job/ref 404",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "05f30c7d4647d60de202d9857f9ab079f49af239",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/citation_resolve.rs": "d52290fdfd47145d90e8b30d65a692ce23bf2485f2adffa038188170e5ed9f12",
+  "crates/notebook-core/src/ask.rs": "50ecd77f47352d3148673df508bb69d86a4b3e350a82c5489841eb4fc7d46d4b",
+  "apps/desktop/electron/policy.cjs": "e24b5477c92845c0fa299e37e1eb5bd57a9709d93b1ef0078bd04396059bc1b2",
+  "apps/desktop/src/LibraryAsk.tsx": "93b76280ba35e9bc03cbb577bc3390f2da5f1a407295dffb5b7963efb5620044",
+  "tests/ask.test.mjs": "7f8e7a7f676c8671a00b39d8eae47a5d6c03d0008398f59fe54c8f6a47099c7c",
+  "tests/ui-ask-citations.mjs": "958928cbed989bafecc1dc45afcf0b909d485fe852d70c5c9b0078c4b1eb26b4",
+  "package.json": "9370914ccb175a12fa2cd5ff9c6cb0cca02776c27409de22f3f8efb7168ca154"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "typecheck",
+   "command": "npm run typecheck",
+   "exit_code": 0
+  },
+  {
+   "step": "buildweb",
+   "command": "npm run build:web",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T09 tests/ask.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：未变资料 current_text_match 且快照一致；网页 v2 后 snapshot_only 且 NEW_SENTINEL 不外泄；编辑笔记 snapshot_only；unlink 后 snapshot_only/unavailable；未知 job、未知 ref、非 Ask job 均 404"
+  },
+  {
+   "step": "ask-suite",
+   "command": "node --test tests/ask.test.mjs",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed（含新路由的 policy/route-parity）"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "361 passed / 0 failed"
+  },
+  {
+   "step": "ui-ask-citations",
+   "command": "node tests/ui-ask-citations.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：真实 Electron 三态——未变点击打开来源；改版后点击不弹窗且显示回答时快照（NEW_SENTINEL 不出现）；unlink 后显示范围外快照"
+  },
+  {
+   "step": "ui-smoke",
+   "command": "node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "全部 PASS（含既有 Ask 笔记引用点击经 resolver 后仍正确打开）"
+  }
+ ],
+ "red_evidence": [
+  "新契约测试在修复前失败于 404：resolve 路由不存在。",
+  "前端在修复前用当前实体 ID 直跳（LibraryAsk Blocks::open），改动后点击先请求服务器状态。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（integration 361 已跑）",
+  "未变 PDF 的 verified_original 分支（resolver 既有实现，由便携复制/引用相关既有套件覆盖）"
+ ],
+ "notes": [
+  "无 schema 迁移；路由参数名 {label} 以复用既有 route-parity 的 label→'1' 具体化规则，URL 形状不变。",
+  "Ask 结果可跨多本或全库：resolver 按每条引用的真实归属笔记本复核成员关系，找不到归属时回退首个/空笔记本给出 unavailable。",
+  "提交引用里的 content_hash 是节选前的段落哈希，resolve 时以快照正文重算，锚点 record_hash/version/note_revision 仍承担真正的变更判定。"
+ ]
+}
