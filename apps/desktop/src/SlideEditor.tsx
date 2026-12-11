@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
 import { errorMessage, request } from './api'
 import { useVerifiedVideo } from './useVerifiedVideo'
@@ -10,7 +10,7 @@ type SlideEvidence = { source_cell: string; sheet?: string; coordinate?: string;
 type SlideOutlinePage = { position: number; page_id: string | null; layout: string; title: string; bullets: string[]; instruction: string; numbers: SlideNumber[]; evidence: SlideEvidence[] }
 type SlideReview = { reason: string; differences: { field: string; old: unknown; new: unknown }[] }
 type SlidePage = { id: string; position: number; title?: string; content_hash?: string | null; review_state?: string; review?: SlideReview | null; outline?: SlideOutlinePage | null; objects: SlideObject[] }
-type Deck = { id: string; source_id: string; title: string; outline?: { version: number; deck_title: string; pages: SlideOutlinePage[] }; pages: SlidePage[] }
+type Deck = { id: string; source_id: string; title: string; outline?: { version: number; deck_title: string; pages: SlideOutlinePage[] }; pages: SlidePage[]; video_id?: string | null }
 type PageDraft = { id: string; title: string; bullets: string; instruction: string }
 type Line = { narration: string; subtitle: string }
 type NarratedVideo = {
@@ -40,7 +40,7 @@ function durationLabel(check: NarratedVideo['duration_check']) {
 }
 const kindLabel: Record<string, string> = { title: '标题', chart: '数值', unit: '单位', citation: '引文', note: '备注' }
 
-export function SlideEditor({ sources, notebookId, onCreateShort }: { sources: Source[]; notebookId: string; onCreateShort?: (deck: Deck) => void }) {
+export function SlideEditor({ sources, notebookId, onCreateShort, deckId, onChanged }: { sources: Source[]; notebookId: string; onCreateShort?: (deck: Deck) => void; deckId?: string; onChanged?: () => void }) {
   const [sourceId, setSourceId] = useState(sources[0]?.id ?? '')
   const [deck, setDeck] = useState<Deck | null>(null)
   const [unit, setUnit] = useState('')
@@ -55,6 +55,40 @@ export function SlideEditor({ sources, notebookId, onCreateShort }: { sources: S
   const [speak, setSpeak] = useState(true)
   const needsReview = deck?.pages.some(page => page.review_state === 'needs_review') ?? false
 
+  // R2-T18: reopening an existing deck loads its pages, outline, narration and
+  // the render that was already made for it. The new-deck controls stay away.
+  useEffect(() => {
+    if (!deckId) return
+    let cancelled = false
+    setBusy(true); setError('')
+    void (async () => {
+      try {
+        const loaded = await request<Deck>('GET', `/api/slides/${deckId}`)
+        if (cancelled) return
+        setDeck(loaded)
+        setSourceId(loaded.source_id)
+        setUnit(loaded.pages[0]?.objects.find(item => item.kind === 'unit')?.text ?? '')
+        let current: NarratedVideo | null = null
+        if (loaded.video_id) {
+          current = await request<NarratedVideo>('GET', `/api/videos/${loaded.video_id}`)
+          if (cancelled) return
+          setVideo(current)
+        } else {
+          setVideo(null)
+        }
+        setLines(loaded.pages.map(page => {
+          const scene = current?.scenes.find(item => item.position === page.position)
+          return { narration: scene?.narration ?? '', subtitle: scene?.subtitle ?? '' }
+        }))
+      } catch (cause) {
+        if (!cancelled) setError(errorMessage(cause))
+      } finally {
+        if (!cancelled) setBusy(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [deckId])
+
   async function generate() {
     setBusy(true); setError('')
     try {
@@ -63,6 +97,7 @@ export function SlideEditor({ sources, notebookId, onCreateShort }: { sources: S
       setUnit(created.pages[0]?.objects.find(item => item.kind === 'unit')?.text ?? '')
       setLines(created.pages.map(() => ({ narration: '', subtitle: '' })))
       setVideo(null)
+      onChanged?.()
     } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
   }
 
@@ -155,10 +190,10 @@ export function SlideEditor({ sources, notebookId, onCreateShort }: { sources: S
     } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
   }
 
-  return <div className="artifact-editor">
-    <label>来源表格<select aria-label="来源表格" value={sourceId} onChange={event => setSourceId(event.target.value)}>{sources.map(source => <option key={source.id} value={source.id}>{source.title}</option>)}</select></label>
+  return <div className="artifact-editor" data-deck-id={deck?.id}>
+    {!deckId && <label>来源表格<select aria-label="来源表格" value={sourceId} onChange={event => setSourceId(event.target.value)}>{sources.map(source => <option key={source.id} value={source.id}>{source.title}</option>)}</select></label>}
     <div className="artifact-actions">
-      <button className="button primary" type="button" disabled={busy || !sourceId} onClick={() => void generate()}>生成幻灯片</button>
+      {!deckId && <button className="button primary" type="button" disabled={busy || !sourceId} onClick={() => void generate()}>生成幻灯片</button>}
       {deck && <button className="button secondary" type="button" disabled={busy} onClick={() => void download()}>导出 PPTX</button>}
       {deck && <button className="button secondary" type="button" disabled={busy} onClick={() => void reloadDeck()}>刷新核对</button>}
       {deck && <button className="button secondary" type="button" disabled={busy || needsReview} onClick={() => void renderVideo()}>生成叙述视频</button>}

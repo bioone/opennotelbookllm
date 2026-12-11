@@ -311,6 +311,7 @@ async fn workspace(State(state): State<AppState>, Path(id): Path<String>) -> Res
             "short_videos": crate::video::shorts::list_for_notebook(db, &id)?,
             "infographics": crate::infographics::list_for_notebook(db, &id)?,
             "cinematic_videos": crate::video::cinematic::list_for_notebook(db, &id)?,
+            "slides": crate::slides::list_for_notebook(db, &id)?,
             "visual_answers": crate::visual_answers::list_for_notebook(db, &id)?,
         }))
     }).await?))

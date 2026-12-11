@@ -76,7 +76,7 @@ type ModalState =
   | { type: 'connectors' }
   | { type: 'artifact'; artifactId?: string; notebookId?: string; revisionId?: string; notificationId?: string }
   | { type: 'portable-copy'; notebookId?: string }
-  | { type: 'slides' }
+  | { type: 'slides'; deckId?: string }
   | { type: 'data-table'; notebookId: string; tableId?: string }
   | { type: 'mind-map'; notebookId: string; mapId?: string }
   | { type: 'quiz'; notebookId: string; quizId?: string }
@@ -928,6 +928,11 @@ export default function App() {
                             </button>)}</div>
                         </>}
                         <div className="studio-section-title"><span>幻灯片</span><button className="text-button small-text" disabled={!sources.length} onClick={() => setModal({ type: 'slides' })}>从表格生成</button></div>
+                        {workspace.slides?.length ? <div className="notes-list">{workspace.slides.map(deck =>
+                          <button className="note-card" key={deck.id} aria-label={`打开幻灯片 ${deck.title}`}
+                            onClick={() => setModal({ type: 'slides', deckId: deck.id })}>
+                            <strong>{deck.title}</strong><p>{deck.page_count} 页{deck.video_id ? ' · 有叙述视频' : ''}</p>
+                          </button>)}</div> : <p className="muted small-text">从带单位的表格生成一份幻灯片，关闭或重启后仍能从这里打开。</p>}
                         <div className="studio-section-title"><span>测验</span><button className="text-button small-text" onClick={() => setModal({ type: 'quiz', notebookId: workspace.notebook.id })}><Plus size={14} />新建测验</button></div>
                         {workspace.quizzes?.length ? <div className="notes-list">{workspace.quizzes.map(quiz =>
                           <button className="note-card" key={quiz.id} aria-label={`打开测验 ${quiz.title}`}
@@ -1066,7 +1071,7 @@ export default function App() {
           </Modal>
         }} />}
     {modal?.type === 'slides' && activeId && <Modal title="幻灯片" subtitle="单位、数值和引文是分开的对象。" onClose={closeModal} wide>
-      <div className="modal-body"><SlideEditor notebookId={activeId} sources={workspace?.sources ?? []}
+      <div className="modal-body"><SlideEditor key={modal.deckId ?? 'new'} notebookId={activeId} deckId={modal.deckId} sources={workspace?.sources ?? []} onChanged={() => void refreshWorkspace()}
         onCreateShort={deck => setModal({ type: 'short-video', notebookId: activeId, deck: { id: deck.id, sourceId: deck.source_id, pages: deck.pages } })} /></div>
     </Modal>}
     {modal?.type === 'study' && activeId && <Modal title="学习卡片" subtitle="进度和熟练度会留下来，卡片定义和资料版本仍可核对。" onClose={closeModal} wide>

@@ -226,7 +226,7 @@ export type LearningOverviewDetail = LearningOverviewSummary & {
     version: number; current_chapter_id: string; completed_chapter_ids: string[]; activities: OverviewActivityLink[]
   }
 }
-export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[]; artifacts: ArtifactSummary[]; decks: LearningDeckSummary[]; data_tables: DataTableSummary[]; mind_maps: MindMapSummary[]; quizzes: QuizSummary[]; learning_overviews: LearningOverviewSummary[]; short_videos: { id: string; title: string }[]; infographics: { id: string; title: string }[]; cinematic_videos: { id: string; title: string }[]; visual_answers: { id: string; question: string; source_title: string }[] }
+export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[]; artifacts: ArtifactSummary[]; decks: LearningDeckSummary[]; data_tables: DataTableSummary[]; mind_maps: MindMapSummary[]; quizzes: QuizSummary[]; learning_overviews: LearningOverviewSummary[]; short_videos: { id: string; title: string }[]; infographics: { id: string; title: string }[]; cinematic_videos: { id: string; title: string }[]; visual_answers: { id: string; question: string; source_title: string }[]; slides: { id: string; title: string; page_count: number; updated_at: string; video_id?: string | null }[] }
 export type SourceDetail = { source: Source; content: string; chunks: Chunk[]; visual_kind?: 'image' | 'pdf'; chapters?: EpubChapter[] }
 export type Runtime = { state: 'ready' | 'error' | 'starting'; version: string; error?: string; key_storage: 'encrypted' | 'memory' }
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'

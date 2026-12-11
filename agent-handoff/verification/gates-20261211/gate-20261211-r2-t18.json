@@ -1,0 +1,102 @@
+{
+ "ticket": "R2-T18",
+ "feature": "幻灯片可找回与重开：GET 笔记本 slides 列表（按本隔离）、deck 详情带 video_id、Studio 卡片打开原 deck（新建/编辑态独立）；重开后可继续查看同 deck 叙述视频并导出 PPTX；新建不覆盖已有 deck",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "1bcb80ec6aa88a59c1efe741e0dcba2dbd5fa3a2",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/slides.rs": "3ae8e51e734263bff3e71baedf9027cac99775aa68d648da543c944af17fcc2b",
+  "crates/notebook-core/src/api.rs": "bfa872b0f4f472f86e5eaef6120d177e40a9a0e02493a295452ed4b96c12e849",
+  "apps/desktop/src/App.tsx": "0f378986ef5b68100d69feb0c94a1bbeb468bb380ebaebf29b27acbbd2242d03",
+  "apps/desktop/src/SlideEditor.tsx": "a60222765eb0e6c728fda2191e5675718206091c59a0de3e25d81a7effae3b26",
+  "apps/desktop/src/types.ts": "a005e22b2253497a92693d33f3bbb0b68c831edbf097ce604fe98044ccba424b",
+  "apps/desktop/electron/policy.cjs": "87e6a54d222273e77b7ffe9990326e0acab28f1e81bb11f8656059be2d950a52",
+  "tests/slides.test.mjs": "9ffd9a3b464c81ef34d82fc877b5a914067218577e36cc0779efc4b1b6007aef",
+  "tests/ui-slide-outline.mjs": "b549153dd74e07bf765b9b35b22367ed4b719ff1a861d59e567aea6f63028044",
+  "tests/ui-explainer-video.mjs": "e706874a2c27f03c43b0e9f6d6ab046498cd108845e8ed952733be59ccb5a750"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T18 tests/slides.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：列表返回同 id/title/page_count=2/video_id=null；卡片重开同 id 且两页/对象一致并导出 base64 PPTX；另一本列表为空；第二次创建是新 id，第一条 deck 仍在且 2 页；workspace.slides 同列表"
+  },
+  {
+   "step": "slides-video-suites",
+   "command": "node --test tests/slides.test.mjs tests/video.test.mjs",
+   "exit_code": 0,
+   "assertion": "18 passed / 0 failed"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib",
+   "exit_code": 0,
+   "assertion": "200 passed / 0 failed"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "369 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "baseline",
+   "command": "npm run test:baseline",
+   "exit_code": 0,
+   "assertion": "11 passed / 0 failed"
+  },
+  {
+   "step": "route-parity",
+   "command": "node --test tests/route-parity.test.mjs",
+   "exit_code": 0,
+   "assertion": "5 passed / 0 failed（GET slides 列表入 policy 白名单）"
+  },
+  {
+   "step": "ui-slide-outline",
+   "command": "node tests/ui-slide-outline.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：关闭后另一本无卡片、回本显示 1 张；从表格再生成新 deck 后列表 2 张且两卡各打开自己的 deck id（新建不覆盖）"
+  },
+  {
+   "step": "ui-explainer-video",
+   "command": "node tests/ui-explainer-video.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：两页 deck 生成叙述视频后关闭重启，工作室卡片重开同 data-deck-id；时长核验（4000ms）与讲解视频预览仍在；导出 PPTX 为真实 PK 文件；随后表变仍触发需核对并禁用重建"
+  },
+  {
+   "step": "ui-smoke",
+   "command": "node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "PASS"
+  }
+ ],
+ "red_evidence": [
+  "R2-T18 契约测试修复前失败：GET /api/notebooks/{id}/slides 路由缺失、deck 详情无 video_id、workspace 无 slides。",
+  "UI 扩展在修复前无法从卡片打开已有 deck（Studio 只有“从表格生成”新建入口，未接 gate 的测试找不到卡片）。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib 200 与 integration 369 已跑）",
+  "真实 TTS/编码器质量（沿用既有 explainer 测试夹具）"
+ ],
+ "notes": [
+  "slides::list_for_notebook 返回 id/source_id/title/updated_at/page_count/video_id（最新 explainer render），list_decks 先校验笔记本存在（404）。",
+  "load_deck 增 video_id；SlideEditor 增 deckId 模式：加载 deck + GET /api/videos/{id} 恢复旁白 lines 与成片视图，隐藏新建控件；onChanged 在新建后刷新 workspace 列表。",
+  "App 模态 { type:'slides', deckId? }，卡片 aria-label 打开幻灯片 <title>；types.Workspace 增 slides；policy 增 GET /api/notebooks/{id}/slides。",
+  "未改短视频/电影式协议与其列表。"
+ ]
+}

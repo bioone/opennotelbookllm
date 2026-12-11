@@ -16,7 +16,7 @@ use crate::{ApiError, AppState, Result, id, now, optional_text, required, retrie
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::{get, patch, post},
+    routing::{get, patch},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -34,7 +34,7 @@ const NOTE_TEXT: &str = "这页只保留备注，不随单位修改。";
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/notebooks/{notebook_id}/slides", post(create_deck))
+        .route("/api/notebooks/{notebook_id}/slides", get(list_decks).post(create_deck))
         .route("/api/slides/{id}", get(deck_detail))
         .route(
             "/api/slides/{deck_id}/objects/{object_id}",
@@ -644,6 +644,13 @@ pub(crate) fn load_deck(db: &Connection, deck_id: &str) -> Result<Value> {
             "objects": objects,
         }));
     }
+    let video_id: Option<String> = db
+        .query_row(
+            "SELECT render_id FROM explainer_videos WHERE deck_id=?1 ORDER BY updated_at DESC LIMIT 1",
+            [deck_id],
+            |row| row.get(0),
+        )
+        .optional()?;
     Ok(json!({
         "id": deck_id,
         "notebook_id": notebook_id,
@@ -651,6 +658,9 @@ pub(crate) fn load_deck(db: &Connection, deck_id: &str) -> Result<Value> {
         "title": title,
         "outline": outline,
         "pages": pages,
+        // The render that narrates this deck, so reopening it can show the
+        // same film instead of starting from nothing.
+        "video_id": video_id,
     }))
 }
 
@@ -661,6 +671,37 @@ fn summary_title(objects: &[Value], deck_title: &str) -> String {
         .and_then(|object| object["text"].as_str())
         .map(str::to_owned)
         .unwrap_or_else(|| deck_title.to_owned())
+}
+
+/// The decks of one notebook, newest first, with the render that narrates
+/// each one when it exists. Another notebook's decks never appear here.
+pub(crate) fn list_for_notebook(db: &Connection, notebook_id: &str) -> Result<Vec<Value>> {
+    let mut statement = db.prepare(
+        "SELECT d.id, d.source_id, d.title, d.updated_at,
+                (SELECT count(*) FROM slide_pages p WHERE p.deck_id=d.id),
+                (SELECT e.render_id FROM explainer_videos e WHERE e.deck_id=d.id ORDER BY e.updated_at DESC LIMIT 1)
+         FROM slide_decks d WHERE d.notebook_id=?1 ORDER BY d.updated_at DESC, d.id DESC",
+    )?;
+    let rows = statement
+        .query_map([notebook_id], |row| {
+            Ok(json!({
+                "id": row.get::<_, String>(0)?,
+                "source_id": row.get::<_, String>(1)?,
+                "title": row.get::<_, String>(2)?,
+                "updated_at": row.get::<_, String>(3)?,
+                "page_count": row.get::<_, i64>(4)?,
+                "video_id": row.get::<_, Option<String>>(5)?,
+            }))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+async fn list_decks(State(state): State<AppState>, Path(notebook_id): Path<String>) -> Result<Json<Value>> {
+    Ok(Json(state.db(move |db| {
+        store::notebook(db, &notebook_id)?;
+        Ok(json!(list_for_notebook(db, &notebook_id)?))
+    }).await?))
 }
 
 async fn create_deck(State(state): State<AppState>, Path(notebook_id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {

@@ -14,6 +14,7 @@ import { binary, electronEnv, root, startCore } from './fixtures.mjs'
 
 const require = createRequire(import.meta.url)
 const bookName = '大纲审核验收'
+const otherBookName = '另一本笔记本'
 const cells = [
   { sheet: '测量', coordinate: 'B1', raw: '42 mM', unit: 'mM', missing: false },
   { sheet: '测量', coordinate: 'B2', raw: '', unit: null, missing: true },
@@ -41,6 +42,7 @@ try {
   try {
     const call = seed.core.request.bind(seed.core)
     const book = await call('POST', '/api/notebooks', { name: bookName })
+    await call('POST', '/api/notebooks', { name: otherBookName })
     const stage = path.join(dataDir, 'import-staging')
     const key = `${randomUUID()}.xlsx`
     await mkdir(stage)
@@ -111,6 +113,43 @@ try {
   await review.waitFor({ state: 'detached' })
   assert.ok((await section(1).innerText()).includes('99'))
   assert.notEqual(await hashes().then(rows => rows[0]), edited[0], 'adopting the value moves the hash')
+
+  // R2-T18: the card reopens this deck, another notebook never shows it, and a
+  // second deck in the same notebook does not replace the first.
+  const firstDeckId = await dialog.locator('[data-deck-id]').getAttribute('data-deck-id')
+  assert.ok(firstDeckId)
+  await dialog.getByRole('button', { name: '关闭窗口' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.getByTitle(otherBookName, { exact: true }).click()
+  await page.getByRole('heading', { name: otherBookName, exact: true }).waitFor()
+  const studio = page.getByRole('region', { name: '工作室' })
+  await studio.getByText('从带单位的表格生成一份幻灯片').waitFor()
+  assert.equal(await studio.getByRole('button', { name: /^打开幻灯片/ }).count(), 0, 'another notebook never shows these decks')
+  await page.getByTitle(bookName, { exact: true }).click()
+  await page.getByRole('heading', { name: bookName, exact: true }).waitFor()
+  const cards = studio.getByRole('button', { name: /^打开幻灯片/ })
+  await cards.first().waitFor()
+  assert.equal(await cards.count(), 1)
+  await studio.getByRole('button', { name: '从表格生成', exact: true }).click()
+  const secondDialog = page.getByRole('dialog', { name: '幻灯片', exact: true })
+  await secondDialog.getByRole('button', { name: '生成幻灯片', exact: true }).click()
+  await secondDialog.locator('[data-deck-id]').waitFor()
+  const secondDeckId = await secondDialog.locator('[data-deck-id]').getAttribute('data-deck-id')
+  assert.notEqual(secondDeckId, firstDeckId, 'a new deck is a new deck')
+  await secondDialog.getByRole('button', { name: '关闭窗口' }).click()
+  await secondDialog.waitFor({ state: 'hidden' })
+  await cards.first().waitFor()
+  assert.equal(await cards.count(), 2, 'the first deck is still listed')
+  const opened = []
+  for (const index of [0, 1]) {
+    await cards.nth(index).click()
+    const cardDialog = page.getByRole('dialog', { name: '幻灯片', exact: true })
+    await cardDialog.locator('[data-deck-id]').waitFor()
+    opened.push(await cardDialog.locator('[data-deck-id]').getAttribute('data-deck-id'))
+    await cardDialog.getByRole('button', { name: '关闭窗口' }).click()
+    await cardDialog.waitFor({ state: 'hidden' })
+  }
+  assert.deepEqual(opened.sort(), [firstDeckId, secondDeckId].sort(), 'each card opens its own deck')
 } finally {
   if (app) await app.close()
   await rm(area, { recursive: true, force: true })

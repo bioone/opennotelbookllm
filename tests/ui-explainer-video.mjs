@@ -111,12 +111,33 @@ try {
   assert.ok(vtt.includes('浓度 42 mM') && vtt.includes('备注页不随单位改变'), vtt)
   assert.match(vtt, /00:00:00\.000 --> 00:00:02\.000/)
 
+  // R2-T18: close the app and restart it; the studio card reopens the same
+  // deck and the narrated film is still there to view and download.
+  const firstDeckId = await dialog.locator('[data-deck-id]').getAttribute('data-deck-id')
+  assert.ok(firstDeckId)
+  await dialog.getByRole('button', { name: '关闭窗口' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await app.close(); app = null
+  const restarted = await launch()
+  await restarted.getByTitle(bookName, { exact: true }).click()
+  await restarted.getByRole('heading', { name: bookName, exact: true }).waitFor()
+  await restarted.getByRole('region', { name: '工作室' }).getByRole('button', { name: '打开幻灯片 浓度比较', exact: true }).click()
+  const reopened = restarted.getByRole('dialog', { name: '幻灯片', exact: true })
+  await reopened.locator('[data-deck-id]').waitFor({ timeout: 15_000 })
+  assert.equal(await reopened.locator('[data-deck-id]').getAttribute('data-deck-id'), firstDeckId, 'the card reopens the same deck')
+  await reopened.getByTestId('video-duration-check').waitFor({ timeout: 60_000 })
+  assert.match(await reopened.getByTestId('video-duration-check').innerText(), /旁白合计 4000 毫秒/)
+  await reopened.getByLabel('讲解视频预览').waitFor()
+  const deckPptx = await readElectronDownload(app, reopened.getByRole('button', { name: '导出 PPTX', exact: true }), path.join(area, 'deck.pptx'))
+  assert.equal(deckPptx.name.endsWith('.pptx'), true, deckPptx.name)
+  assert.equal(deckPptx.bytes.subarray(0, 2).toString('ascii'), 'PK', deckPptx.bytes.subarray(0, 2).toString('ascii'))
+
   // The table moves; the page is flagged and the build refuses until checked.
   const db = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
   try { db.prepare("UPDATE source_cells SET raw_value='99 mM' WHERE source_id=? AND coordinate='B1'").run(sourceId) } finally { db.close() }
-  await dialog.getByRole('button', { name: '刷新核对', exact: true }).click()
-  await dialog.getByTestId('video-needs-review').waitFor()
-  assert.equal(await dialog.getByRole('button', { name: '生成叙述视频', exact: true }).isDisabled(), true)
+  await reopened.getByRole('button', { name: '刷新核对', exact: true }).click()
+  await reopened.getByTestId('video-needs-review').waitFor()
+  assert.equal(await reopened.getByRole('button', { name: '生成叙述视频', exact: true }).isDisabled(), true)
 } finally {
   if (app) await app.close()
   await provider.close()

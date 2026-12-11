@@ -110,3 +110,47 @@ test('T14-C: the outline is stored, and editing or deleting one page leaves ever
     assert.equal(removed.pages[0].content_hash, metric.content_hash)
   } finally { await app.cleanup() }
 })
+
+// R2-T18. A deck stays findable: the notebook lists its own decks, a card
+// reopens the same stored deck, another notebook never shows it, and making a
+// second deck does not replace the first.
+test('R2-T18: a notebook lists its decks and a new deck never replaces an existing one', { timeout: 20_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const { book, sourceId } = await importedSheet(request, app.dataDir)
+    const other = await request('POST', '/api/notebooks', { name: '另一本' })
+    const deck = await request('POST', `/api/notebooks/${book.id}/slides`, { source_id: sourceId })
+
+    const listed = await request('GET', `/api/notebooks/${book.id}/slides`)
+    assert.equal(listed.length, 1)
+    assert.equal(listed[0].id, deck.id)
+    assert.equal(listed[0].title, deck.title)
+    assert.equal(listed[0].page_count, 2)
+    assert.equal(listed[0].video_id, null)
+
+    // The card opens the same stored deck, with both pages and their objects.
+    const reopened = await request('GET', `/api/slides/${listed[0].id}`)
+    assert.equal(reopened.id, deck.id)
+    assert.deepEqual(reopened.pages.map(page => page.position), [1, 2])
+    assert.equal(objectBy(reopened, 1, 'unit').text, 'mM')
+    assert.equal(reopened.video_id, null)
+    const pptx = await request('GET', `/api/slides/${reopened.id}/pptx`)
+    assert.ok(pptx.base64.length > 0)
+
+    // Another notebook's studio never shows it.
+    assert.deepEqual(await request('GET', `/api/notebooks/${other.id}/slides`), [])
+
+    // A second deck is a new deck; the first keeps its identity and pages.
+    const second = await request('POST', `/api/notebooks/${book.id}/slides`, { source_id: sourceId })
+    assert.notEqual(second.id, deck.id)
+    const both = await request('GET', `/api/notebooks/${book.id}/slides`)
+    assert.equal(both.length, 2)
+    assert.deepEqual(both.map(entry => entry.id).sort(), [deck.id, second.id].sort())
+    assert.equal((await request('GET', `/api/slides/${deck.id}`)).pages.length, 2)
+
+    // The workspace carries the same card list.
+    const workspace = await request('GET', `/api/notebooks/${book.id}/workspace`)
+    assert.deepEqual(workspace.slides.map(entry => entry.id).sort(), [deck.id, second.id].sort())
+  } finally { await app.cleanup() }
+})

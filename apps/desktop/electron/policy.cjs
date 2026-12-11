@@ -151,6 +151,7 @@ const rules = [
   // Restoring a revision is reachable from the artifact editor, so it needs its
   // own entry; without it the restore button was rejected before leaving the app.
   ['POST', `^/api/artifacts/${ID}/restore$`],
+  ['GET', `^/api/notebooks/${ID}/slides$`],
   ['POST', `^/api/notebooks/${ID}/slides$`],
   ['GET', `^/api/slides/${ID}$`],
   ['PATCH', `^/api/slides/${ID}/objects/${ID}$`],

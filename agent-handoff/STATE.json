@@ -4572,6 +4572,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T15 通过：research/portable/research-suites 41/41、lib 200/200、integration 368/368、guards 20/20、baseline 11/11、ui-deep-research（读后批准）与 ui-portable-copy/ui-smoke PASS；schema=50、bundle=22。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t15.json"
+    },
+    {
+      "ticket": "r2-t18",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T18 tests/slides.test.mjs && node --test tests/slides.test.mjs tests/video.test.mjs && cargo test -p open-notebook-core --lib && npm run test:integration && npm run test:guards && npm run test:baseline && node tests/ui-slide-outline.mjs && node tests/ui-explainer-video.mjs && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T18 通过：slides/video 18/18、lib 200/200、integration 369/369、guards 20/20、baseline 11/11、ui-slide-outline（隔离/新deck不覆盖）与 ui-explainer-video（重启重开+视频+PPTX）PASS。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t18.json"
     }
   ],
   "checkpoint": {
