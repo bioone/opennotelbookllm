@@ -230,3 +230,28 @@ test('scheduled study guides and FAQs publish the existing Studio types and a la
     assert.equal(f.remote.calls.length, 3)
   } finally { finish.resolve() }
 })
+
+// R2-T21. A scheduled creation is keyed by its scope: the same scope under the
+// same key is the same schedule, another scope is a different request instead
+// of a silent reuse, and an explicit empty scope is refused.
+test('R2-T21: a schedule signature follows the source scope and never silently widens it', { timeout: 20_000 }, async t => {
+  const f = await fixture(t)
+  await f.request('POST', pausePath, {})
+  const second = await f.attach('Second calibration', 'B 的测量值。')
+  const due = stamp(60_000)
+  const key = randomUUID()
+  const scoped = await f.schedule(f.body(due, { idempotency_key: key, source_ids: [f.source.id] }))
+  assert.equal(scoped.phase, 'scheduled')
+  const again = await f.schedule(f.body(due, { idempotency_key: key, source_ids: [f.source.id] }))
+  assert.equal(again.id, scoped.id, 'the same scope under the same key is the same schedule')
+  await assert.rejects(
+    f.schedule(f.body(due, { idempotency_key: key, source_ids: [second.id] })),
+    error => error.status === 409 && /幂等键/.test(error.message),
+  )
+  const other = await f.schedule(f.body(due, { idempotency_key: randomUUID(), source_ids: [second.id] }))
+  assert.notEqual(other.id, scoped.id)
+  await assert.rejects(
+    f.schedule(f.body(due, { source_ids: [] })),
+    error => error.status === 400 && /资料|范围/.test(error.message),
+  )
+})

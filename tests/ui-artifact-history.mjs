@@ -45,12 +45,15 @@ async function stop() { await app.close(); app = undefined }
 try {
   const seed = await startCore(dataDir)
   let artifactId
+  let bookId
   try {
     const call = seed.core.request.bind(seed.core)
     await call('POST', '/api/providers', { name: 'history-fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'history-fixture', is_default: true })
     const book = await call('POST', '/api/notebooks', { name: bookName })
-    await call('POST', '/api/sources', { notebook_id: book.id, title: '论文甲', content: '样本 A 的测量值是 42 mM。', kind: 'text' })
-    const created = await call('POST', `/api/notebooks/${book.id}/artifacts`, { kind: 'report', title })
+    bookId = book.id
+    const first = await call('POST', '/api/sources', { notebook_id: book.id, title: '论文甲', content: '样本 A 的测量值 ALPHA-SCOPE-MARKER 是 42 mM。', kind: 'text' })
+    await call('POST', '/api/sources', { notebook_id: book.id, title: '论文乙', content: `BETA-SCOPE-MARKER ${'乙'.repeat(60_000)}`, kind: 'text' })
+    const created = await call('POST', `/api/notebooks/${book.id}/artifacts`, { kind: 'report', title, source_ids: [first.id] })
     artifactId = created.artifact.id
     assert.ok(created.sections[0].body.includes(r1Body), 'the fixture model must write the R1 sentinel')
     const edited = await call('PATCH', `/api/artifacts/${artifactId}/sections/${created.sections[0].id}`, {
@@ -121,9 +124,35 @@ try {
   assert.equal(r5.revision.revision_number, 5)
   assert.ok(r5.sections[0].body.includes(r1Body))
 
+  // R2-T21: the studio offers an explicit source scope for both the immediate
+  // generation and the schedule, and an empty scope is never the whole book.
+  await editor().getByRole('button', { name: '关闭', exact: true }).click()
+  const callsBefore = provider.calls.length
+  await page.getByRole('region', { name: '工作室' }).getByRole('button', { name: '生成', exact: true }).click()
+  const create = editor()
+  const picker = create.getByRole('group', { name: '选择来源' })
+  await picker.waitFor()
+  const generate = create.getByRole('button', { name: '生成研究报告', exact: true })
+  assert.ok((await picker.innerText()).includes('论文甲'))
+  assert.ok((await picker.innerText()).includes('论文乙'))
+  await picker.getByRole('checkbox', { name: '论文甲', exact: true }).uncheck()
+  await picker.getByRole('checkbox', { name: '论文乙', exact: true }).uncheck()
+  assert.equal(await generate.isDisabled(), true, 'an empty scope must not fall back to the whole notebook')
+  await picker.getByRole('checkbox', { name: '论文甲', exact: true }).check()
+  assert.equal(await generate.isDisabled(), false)
+  await generate.click()
+  await create.getByText(/已生成第 1 版/).waitFor({ timeout: 30_000 })
+  const scopedPrompt = JSON.stringify(provider.calls[provider.calls.length - 1].body)
+  assert.ok(provider.calls.length > callsBefore)
+  assert.ok(scopedPrompt.includes('ALPHA-SCOPE-MARKER'), 'the selected source must reach the model')
+  assert.ok(!scopedPrompt.includes('BETA-SCOPE-MARKER'), 'the unselected source must never reach the prompt')
+  const listed = await rpc('GET', `/api/notebooks/${bookId}/artifacts`)
+  const created = await rpc('GET', `/api/artifacts/${listed.at(-1).id}`)
+  assert.deepEqual([...new Set(created.sections.flatMap(section => (section.evidence ?? []).map(item => item.source_title)))], ['论文甲'])
+
   assert.deepEqual(errors, [])
   await stop()
-  console.log('PASS restored a viewed historical revision with the current head as its CAS base, kept the view across a real conflict, and downloaded both formats pinned to the displayed revision')
+  console.log('PASS restored a viewed historical revision with the current head as its CAS base, kept the view across a real conflict, and generated a scoped report from the chosen source only')
 } catch (error) {
   const page = app?.windows()[0]
   if (page) console.error((await page.locator('body').innerText()).slice(-5500))

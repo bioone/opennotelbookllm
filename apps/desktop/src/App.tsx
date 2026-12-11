@@ -879,7 +879,7 @@ export default function App() {
                             <span><strong>{template.title}</strong><small>{transforming === template.id ? '正在分析所选资料…' : template.description || '使用此分析模板'}</small></span><ChevronRight size={14} />
                           </button>
                         })}{!templates.length && <p className="muted small-text">创建一个模板，复用你的分析方法。</p>}</div>
-                        <div className="studio-section-title"><span>结构化作品</span><button className="text-button small-text" disabled={!fullSourceIds.length} onClick={() => setModal({ type: 'artifact' })}><Plus size={14} />生成</button></div>
+                        <div className="studio-section-title"><span>结构化作品</span><button className="text-button small-text" disabled={!workspace.sources.length} onClick={() => setModal({ type: 'artifact' })}><Plus size={14} />生成</button></div>
                         {workspace.artifacts?.length ? <div className="notes-list">{workspace.artifacts.map(artifact =>
                           <button className="note-card" key={artifact.id} onClick={() => setModal({ type: 'artifact', artifactId: artifact.id })}>
                             <div className="note-card-label"><FileText size={14} />
@@ -980,7 +980,10 @@ export default function App() {
       onClose={modal.notificationId ? showNotifications : closeModal} wide>
       <div className="modal-body"><ArtifactEditor
         key={`${artifactNotebookId}:${modal.artifactId ?? 'new'}:${modal.revisionId ?? 'current'}`}
-        notebookId={artifactNotebookId} providers={providers} initialArtifactId={modal.artifactId}
+        notebookId={artifactNotebookId} providers={providers}
+        sources={workspace?.notebook.id === artifactNotebookId ? workspace.sources : []}
+        presetSourceIds={fullSourceIds}
+        initialArtifactId={modal.artifactId}
         initialRevisionId={modal.revisionId} onOpenedRevision={openedArtifactRevision}
         onOpenTaskCenter={jobId => setModal({ type: 'task-center', jobId })}
         onClose={modal.notificationId ? showNotifications : closeModal}

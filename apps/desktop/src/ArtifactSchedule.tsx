@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { CalendarClock } from 'lucide-react'
 import { errorMessage, request } from './api'
 import type { ArtifactKind, Job } from './types'
+import { StudioSourcePicker, type GenerationInputs } from './StudioGenerationInputs'
 import './artifact-schedule.css'
 
 export const artifactNames: Record<ArtifactKind, string> = { report: '研究报告', study_guide: '学习指南', faq: '常见问题' }
-export const artifactRequest = (kind: ArtifactKind, providerId: string) => ({ kind, provider_id: providerId || undefined })
+export const artifactRequest = (kind: ArtifactKind, providerId: string, sourceIds: string[]) => ({ kind, provider_id: providerId || undefined, source_ids: sourceIds })
 
 type Attempt = { key: string; jobId?: string }
 // Retain only identifiers and the selected time, never source text or credentials.
@@ -43,8 +44,8 @@ function status(job: Job) {
   return { running: '正在执行', completed: '已完成', failed: '失败', cancelled: '已取消' }[job.status]
 }
 
-export function ArtifactSchedule({ notebookId, kind, providerId, disabled, onPending, onChanged, onOpenTaskCenter }: {
-  notebookId: string; kind: ArtifactKind; providerId: string; disabled: boolean
+export function ArtifactSchedule({ notebookId, kind, providerId, sourceIds, inputs, disabled, onPending, onChanged, onOpenTaskCenter }: {
+  notebookId: string; kind: ArtifactKind; providerId: string; sourceIds: string[]; inputs: GenerationInputs; disabled: boolean
   onPending: (pending: boolean) => void; onChanged: () => void; onOpenTaskCenter?: (jobId: string) => void
 }) {
   const inputId = useId()
@@ -58,11 +59,14 @@ export function ArtifactSchedule({ notebookId, kind, providerId, disabled, onPen
   const [refetch, setRefetch] = useState(0)
   const date = localTime(value)
   const iso = date?.toISOString()
-  const signature = 'artifact-schedule:attempt:' + JSON.stringify([notebookId, kind, providerId, iso])
+  // The scope is part of the signature: same scope reuses the same request,
+  // a different scope is a different schedule instead of a silent reuse.
+  const scope = [...sourceIds].sort()
+  const signature = 'artifact-schedule:attempt:' + JSON.stringify([notebookId, kind, providerId, iso, scope])
   const prior = iso ? attemptFor(signature) : undefined
   const job = receipt?.signature === signature ? receipt.job : null
   const past = !!date && date.getTime() <= Date.now()
-  const available = !!providerId && !!iso && (!past || !!prior)
+  const available = !!providerId && !!iso && sourceIds.length > 0 && (!past || !!prior)
   const locked = saving || disabled
   useEffect(() => { live.current = true; return () => { live.current = false; readTicket.current++ } }, [])
   useEffect(() => {
@@ -90,7 +94,7 @@ export function ArtifactSchedule({ notebookId, kind, providerId, disabled, onPen
     pending.current = true; readTicket.current++; setSaving(true); onPending(true); setError('')
     try {
       const item = await request<Job>('POST', `/api/notebooks/${notebookId}/artifacts/schedule`, {
-        ...artifactRequest(kind, providerId), not_before: iso, idempotency_key: attempt.key,
+        ...artifactRequest(kind, providerId, scope), not_before: iso, idempotency_key: attempt.key,
       })
       if (!item.id || item.notebook_id !== notebookId) throw new Error('收到的任务回执与当前笔记本不符。')
       write(signature, JSON.stringify({ key: attempt.key, jobId: item.id }))
@@ -112,7 +116,8 @@ export function ArtifactSchedule({ notebookId, kind, providerId, disabled, onPen
     {open && <form id={inputId} className="artifact-schedule-form" role="group" aria-label="预约生成设置" onSubmit={submit}>
       <label>本地执行时间<input type="datetime-local" step="1" required value={value} disabled={locked}
         onChange={e => { setValue(e.target.value); setError('') }} /></label>
-      <p className="schedule-hint">{Intl.DateTimeFormat().resolvedOptions().timeZone} · 使用本笔记本当前关联的来源。应用重新打开后会处理已到期的预约。</p>
+      <StudioSourcePicker inputs={inputs} disabled={locked} />
+      <p className="schedule-hint">{Intl.DateTimeFormat().resolvedOptions().timeZone} · 预约使用上面勾选的 {sourceIds.length} 份来源；应用重新打开后会处理已到期的预约。</p>
       {value && !date && <p className="schedule-error" role="alert">请选择有效的本地日期和时间。</p>}
       {past && !prior && <p className="schedule-error" role="alert">请选择未来的本地时间。</p>}
       <button type="submit" className="button secondary" disabled={locked || !available || !!job}>{saving ? '正在提交…' : '确认预约'}</button>

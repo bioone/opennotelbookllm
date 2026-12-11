@@ -16,7 +16,7 @@ export function useStudioGenerationInputs(sources: Source[], providers: Provider
   }
   return { ready, selected, models, model, setModelId, choose }
 }
-type GenerationInputs = ReturnType<typeof useStudioGenerationInputs>
+export type GenerationInputs = ReturnType<typeof useStudioGenerationInputs>
 
 export function StudioModelPicker({ inputs, label, disabled }: { inputs: GenerationInputs; label: string; disabled: boolean }) {
   return <label>{label}<select value={inputs.model?.id ?? ''} disabled={disabled || !inputs.models.length}

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, History, Loader2, RotateCcw, Upload } from 'lucide-react'
 import { request, errorMessage } from './api'
 import { ArtifactSchedule, artifactNames as kindLabel, artifactRequest } from './ArtifactSchedule'
-import type { ArtifactDetail, ArtifactKind, ArtifactSectionView, Provider } from './types'
+import { StudioSourcePicker, useStudioGenerationInputs } from './StudioGenerationInputs'
+import type { ArtifactDetail, ArtifactKind, ArtifactSectionView, Provider, Source } from './types'
 
 const originLabel: Record<string, string> = {
   generated: '模型生成', manual_edit: '人工修订', restored: '恢复自旧版本', imported_markdown: 'Markdown 导入',
@@ -16,9 +17,11 @@ const resolutionLabel: Record<string, string> = {
   unavailable: '无法核对当前原文',
 }
 
-export function ArtifactEditor({ notebookId, providers, initialArtifactId, initialRevisionId, onOpenedRevision, onOpenTaskCenter, onClose, onChanged }: {
+export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds, initialArtifactId, initialRevisionId, onOpenedRevision, onOpenTaskCenter, onClose, onChanged }: {
   notebookId: string
   providers: Provider[]
+  sources: Source[]
+  presetSourceIds?: string[]
   initialArtifactId?: string
   initialRevisionId?: string
   onOpenedRevision?: (artifactId: string, revisionId: string) => void
@@ -27,6 +30,8 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
   onChanged: () => void
 }) {
   const [detail, setDetail] = useState<ArtifactDetail | null>(null)
+  const inputs = useStudioGenerationInputs(sources, providers, presetSourceIds?.length ? { source_ids: presetSourceIds } : undefined)
+  const selectedIds = inputs.selected.map(source => source.id)
   const [kind, setKind] = useState<ArtifactKind>('report')
   const [providerId, setProviderId] = useState(providers.find(p => p.is_default)?.id ?? providers[0]?.id ?? '')
   const [editing, setEditing] = useState<string | null>(null)
@@ -75,7 +80,7 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
   async function generate() {
     setBusy(true); setError(''); setNotice('')
     try {
-      const created = await request<ArtifactDetail>('POST', `/api/notebooks/${notebookId}/artifacts`, artifactRequest(kind, providerId))
+      const created = await request<ArtifactDetail>('POST', `/api/notebooks/${notebookId}/artifacts`, artifactRequest(kind, providerId, selectedIds))
       setDetail(created)
       setNotice(`已生成第 ${created.revision.revision_number} 版，共 ${created.sections.length} 节。`)
       onChanged()
@@ -211,11 +216,13 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
       <label>生成模型<select aria-label="生成模型" value={providerId} onChange={e => setProviderId(e.target.value)} disabled={busy}>
         {providers.map(p => <option key={p.id} value={p.id}>{p.name} · {p.chat_model}</option>)}
       </select></label>
+      <StudioSourcePicker inputs={inputs} disabled={busy} />
+      <p className="form-hint">{selectedIds.length ? `已选 ${selectedIds.length} 份来源，生成与预约都会用这份范围。` : '请选择至少一份来源；这里不会默认使用整本资料。'}</p>
       <div className="artifact-actions">
-        <button className="button primary" disabled={busy || !providerId} onClick={() => void generate()}>{busy ? <Loader2 size={14} className="spin" /> : null}生成{kindLabel[kind]}</button>
+        <button className="button primary" disabled={busy || !providerId || !selectedIds.length} onClick={() => void generate()}>{busy ? <Loader2 size={14} className="spin" /> : null}生成{kindLabel[kind]}</button>
         <button className="button secondary" disabled={busy} onClick={() => setShowImport(v => !v)}><Upload size={13} />导入 Markdown</button>
       </div>
-      <ArtifactSchedule key={notebookId} notebookId={notebookId} kind={kind} providerId={providerId} disabled={busy}
+      <ArtifactSchedule key={notebookId} notebookId={notebookId} kind={kind} providerId={providerId} sourceIds={selectedIds} inputs={inputs} disabled={busy}
         onPending={setBusy} onChanged={onChanged} onOpenTaskCenter={onOpenTaskCenter} />
       {showImport && <div className="artifact-import">
         <textarea aria-label="导入的 Markdown" value={importText} onChange={e => setImportText(e.target.value)} rows={8} placeholder={'# 标题\n\n## 第一节\n\n正文 [1]。\n\n---\n来源：\n- [1] 资料标题，第 1 页'} />

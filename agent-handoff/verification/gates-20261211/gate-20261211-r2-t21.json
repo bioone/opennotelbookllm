@@ -1,0 +1,89 @@
+{
+ "ticket": "R2-T21",
+ "feature": "结构化作品即时与预约显式选源：生成/预约界面复用 StudioSourcePicker 显示并发送 source_ids；空选拒绝不回落全本；移除来源显式拒绝；预约签名含规范化范围（同范围同键复用、换范围不同请求）",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "2b8e05172dffb2ed4c29d107309bf479c353df65",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "apps/desktop/src/ArtifactEditor.tsx": "b3047416d4f8a911934ceeb00888e730bb70fc23e5ff964821263883ba4ed9d9",
+  "apps/desktop/src/ArtifactSchedule.tsx": "e4652f6daa4211b649e2cb06384212c6fd62e8ed9d71960f3fe6456ff374db3b",
+  "apps/desktop/src/StudioGenerationInputs.tsx": "22010d4fb855c7f8f987c2f5a9e6d9784209ab411b6976a863aa4654aeaebb28",
+  "apps/desktop/src/App.tsx": "e490b60714b5ec6a894d9bea370e351ed9ceb7fcfdad9a35d608b081f442182b",
+  "tests/artifacts.test.mjs": "9fab1da52d86bf2b896e381820bf846373721633303bc90214010bb5154f07db",
+  "tests/job-notifications.test.mjs": "8c7c6c6485653fa12354103cc264279cbbaa5a66246e62d62182d45f99674ac1",
+  "tests/ui-artifact-history.mjs": "ba91a0fd617bdb010a442715937a83b444ee547300b412e16a1b5cfc78f8f405"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "contract-test-api",
+   "command": "node --test --test-name-pattern R2-T21 tests/artifacts.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：全本含 60k 的乙，选甲生成成功且 prompt 含 ALPHA-CHUNK-MARKER 不含 BETA-CHUNK-MARKER、证据仅论文甲；source_ids:[] → 400 不回落全本；移除后的来源 → 400 显式拒绝"
+  },
+  {
+   "step": "contract-test-schedule",
+   "command": "node --test --test-name-pattern R2-T21 tests/job-notifications.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：同范围同键复用同一任务；同键换范围 409；新键新范围新任务；空范围 400"
+  },
+  {
+   "step": "api-suites",
+   "command": "node --test tests/artifacts.test.mjs tests/job-notifications.test.mjs",
+   "exit_code": 0,
+   "assertion": "12 passed / 0 failed"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib",
+   "exit_code": 0,
+   "assertion": "200 passed / 0 failed"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "372 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "baseline",
+   "command": "npm run test:baseline",
+   "exit_code": 0,
+   "assertion": "11 passed / 0 failed"
+  },
+  {
+   "step": "ui-artifact-history",
+   "command": "node tests/ui-artifact-history.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：工作室生成入口打开新作品对话框，来源选择器列出两来源；清空勾选后生成按钮禁用（空选不回落全本），只勾论文甲后可生成；最后一次模型 prompt 含甲标记不含乙标记，证据仅论文甲；历史/回滚/导出回归保持"
+  },
+  {
+   "step": "ui-job-notifications",
+   "command": "node tests/ui-job-notifications.mjs && node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "PASS（预约入口与任务中心回归）"
+  }
+ ],
+ "red_evidence": [
+  "UI 契约测试修复前失败：结构化作品对话框没有“选择来源”分组（旧 UI 固定全本、无法选 A），预约界面同样无范围且签名不含范围。",
+  "验收场景本票复现：全本 74k 字符超过窗口预算被 400 拒绝（test seed 实测），旧入口无法按提示缩小到 200 字的甲。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib 200 与 integration 372 已跑）",
+  "真实长文分层/检索式生成的质量迭代（卡片明确“另做质量迭代”）"
+ ],
+ "notes": [
+  "ArtifactEditor 复用 useStudioGenerationInputs+StudioSourcePicker：默认预设=对话中设为“全文”的来源（用户可见范围一致），显式勾选后请求携带 source_ids；空选时按钮禁用且文案说明不会默认整本。",
+  "ArtifactSchedule 内嵌同一选择器与同一范围；attempt 签名加入排序后的 scope，请求体带 source_ids；后端 request_digest/input_digest 本已含范围（T17），空范围在 scoped_chunks 后显式 400。",
+  "App 工作室“生成”按钮改为按资料是否可用启用，不再受对话选源控制；对话框按当前笔记本传 sources 与 presetSourceIds。",
+  "旧客户端不传 source_ids 仍兼容（None=全本），新 UI 总是显式发送。"
+ ]
+}

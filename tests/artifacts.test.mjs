@@ -199,3 +199,40 @@ for (const { outcome, appendRevision, providerFails } of [
     }
   })
 }
+
+// R2-T21. Structured creations take an explicit source scope: only the chosen
+// sources reach the model, an empty selection is refused instead of silently
+// meaning the whole notebook, and a source that is no longer a member is
+// rejected by name.
+test('R2-T21: a structured creation sees only the chosen sources, and an empty scope is refused', { timeout: 30_000 }, async () => {
+  const provider = await mockProvider({ reply: () => '## 结论\n\nA 的测量值是 42。[1]\n' })
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await request('POST', '/api/providers', { name: 'scope-fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'scope-fixture', is_default: true })
+    const book = await request('POST', '/api/notebooks', { name: '范围笔记本' })
+    const alpha = await request('POST', '/api/sources', { notebook_id: book.id, title: '论文甲', content: '样本 A 的测量值 ALPHA-CHUNK-MARKER 是 42 mM。', kind: 'text' })
+    const beta = await request('POST', '/api/sources', { notebook_id: book.id, title: '论文乙', content: `BETA-CHUNK-MARKER ${'乙'.repeat(60_000)}`, kind: 'text' })
+
+    const created = await request('POST', `/api/notebooks/${book.id}/artifacts`, { kind: 'report', title: '范围报告', source_ids: [alpha.id] })
+    const prompt = JSON.stringify(provider.calls.at(-1).body)
+    assert.ok(prompt.includes('ALPHA-CHUNK-MARKER'), 'the selected source reaches the model')
+    assert.ok(!prompt.includes('BETA-CHUNK-MARKER'), 'an unselected source never reaches the prompt')
+    assert.deepEqual(
+      [...new Set(created.sections.flatMap(section => section.evidence.map(item => item.source_title)))],
+      ['论文甲'],
+    )
+
+    // An explicit empty selection is a refusal, not the whole notebook.
+    await assert.rejects(
+      request('POST', `/api/notebooks/${book.id}/artifacts`, { kind: 'report', source_ids: [] }),
+      error => error.status === 400 && /资料|范围/.test(error.message),
+    )
+    // A source that is no longer a member is refused by name.
+    await request('DELETE', `/api/notebooks/${book.id}/sources/${beta.id}`)
+    await assert.rejects(
+      request('POST', `/api/notebooks/${book.id}/artifacts`, { kind: 'report', source_ids: [beta.id] }),
+      error => error.status === 400 && /不属于当前笔记本|刷新/.test(error.message),
+    )
+  } finally { await app.cleanup(); await provider.close() }
+})
