@@ -83,6 +83,14 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/api/artifacts/{id}/export-markdown", get(export_markdown))
         .route("/api/artifacts/{id}/export-html", get(export_html))
+        .route(
+            "/api/artifacts/{id}/revisions/{revision_id}/export-markdown",
+            get(export_markdown_revision),
+        )
+        .route(
+            "/api/artifacts/{id}/revisions/{revision_id}/export-html",
+            get(export_html_revision),
+        )
 }
 
 pub(crate) fn migrate(tx: &Connection) -> Result<()> {
@@ -1325,9 +1333,26 @@ async fn export_markdown(
     State(state): State<AppState>,
     Path(artifact_id): Path<String>,
 ) -> Result<Json<Value>> {
+    export_markdown_for(state, artifact_id, None).await
+}
+
+/// The same export pinned to one revision: what the user was reading when the
+/// download started, not the head that may move while they read.
+async fn export_markdown_revision(
+    State(state): State<AppState>,
+    Path((artifact_id, revision_id)): Path<(String, String)>,
+) -> Result<Json<Value>> {
+    export_markdown_for(state, artifact_id, Some(revision_id)).await
+}
+
+async fn export_markdown_for(
+    state: AppState,
+    artifact_id: String,
+    revision_id: Option<String>,
+) -> Result<Json<Value>> {
     let result = state
         .db_read(move |db| {
-            let detail = load_artifact_detail(db, &artifact_id, None)?;
+            let detail = load_artifact_detail(db, &artifact_id, revision_id.as_deref())?;
             let title = detail["revision"]["title"].as_str().unwrap_or("未命名作品");
             let rev_num = detail["revision"]["revision_number"].as_i64().unwrap_or(1);
             let kind = detail["artifact"]["kind"].as_str().unwrap_or("report");
@@ -1377,6 +1402,7 @@ async fn export_markdown(
             Ok(json!({
                 "artifact_id": artifact_id,
                 "kind": kind,
+                "revision_id": detail["revision"]["id"],
                 "revision_number": rev_num,
                 "title": title,
                 "markdown": md,
@@ -1410,6 +1436,7 @@ fn manifest_rows(detail: &Value, format: &str) -> Vec<(String, String)> {
     }
     vec![
         ("作品版本".to_owned(), format!("第 {} 版", revision["revision_number"].as_i64().unwrap_or(1))),
+        ("修订标识".to_owned(), revision["id"].as_str().unwrap_or("未记录").to_owned()),
         ("作品类型".to_owned(), detail["artifact"]["kind"].as_str().unwrap_or("report").to_owned()),
         ("修订来源".to_owned(), origin.to_owned()),
         ("生成模型".to_owned(), revision["model_name"].as_str().unwrap_or("未记录").to_owned()),
@@ -1441,9 +1468,24 @@ async fn export_html(
     State(state): State<AppState>,
     Path(artifact_id): Path<String>,
 ) -> Result<Json<Value>> {
+    export_html_for(state, artifact_id, None).await
+}
+
+async fn export_html_revision(
+    State(state): State<AppState>,
+    Path((artifact_id, revision_id)): Path<(String, String)>,
+) -> Result<Json<Value>> {
+    export_html_for(state, artifact_id, Some(revision_id)).await
+}
+
+async fn export_html_for(
+    state: AppState,
+    artifact_id: String,
+    revision_id: Option<String>,
+) -> Result<Json<Value>> {
     let result = state
         .db_read(move |db| {
-            let detail = load_artifact_detail(db, &artifact_id, None)?;
+            let detail = load_artifact_detail(db, &artifact_id, revision_id.as_deref())?;
             let title = detail["revision"]["title"].as_str().unwrap_or("未命名作品");
             let rev_num = detail["revision"]["revision_number"].as_i64().unwrap_or(1);
             let kind = detail["artifact"]["kind"].as_str().unwrap_or("report");
@@ -1503,6 +1545,7 @@ async fn export_html(
             Ok(json!({
                 "artifact_id": artifact_id,
                 "kind": kind,
+                "revision_id": detail["revision"]["id"],
                 "revision_number": rev_num,
                 "title": title,
                 "media_type": "text/html;charset=utf-8",

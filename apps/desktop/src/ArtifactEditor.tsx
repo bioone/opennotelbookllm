@@ -120,20 +120,36 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
     latestRead.current++
     setBusy(true); setError(''); setNotice('')
     try {
+      // The CAS base is the artifact's current head, not the revision being
+      // viewed: a restore from history must not submit the historical id as if
+      // it were the head (the core refuses that with 409, the button never works).
       const updated = await request<ArtifactDetail>('POST', `/api/artifacts/${detail.artifact.id}/restore`, {
-        revision_id: revisionId, base_revision_id: detail.revision.id,
+        revision_id: revisionId, base_revision_id: detail.artifact.current_revision_id ?? detail.revision.id,
       })
       setDetail(updated)
       setNotice(`已恢复并保存为第 ${updated.revision.revision_number} 版。`)
       onChanged()
-    } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
+    } catch (e) {
+      const message = errorMessage(e)
+      if (/已被更新|已变化|冲突/.test(message)) {
+        // Another writer moved the head. Refresh the head so a second click can
+        // use it, but keep showing the user the historical revision they chose;
+        // never report the refused restore as a success.
+        await openArtifact(detail.artifact.id, detail.revision.id).catch(() => {})
+        setError(`${message}（已刷新当前版本，请再次点按恢复）`)
+      } else {
+        setError(message)
+      }
+    } finally { setBusy(false) }
   }
 
   async function exportHtml() {
     if (!detail) return
     setBusy(true); setError('')
     try {
-      const exported = await request<{ html: string; title: string }>('GET', `/api/artifacts/${detail.artifact.id}/export-html`)
+      // Pin the download to the revision on screen; reading history and
+      // exporting must not silently hand out the head.
+      const exported = await request<{ html: string; title: string }>('GET', `/api/artifacts/${detail.artifact.id}/revisions/${detail.revision.id}/export-html`)
       const blob = new Blob([exported.html], { type: 'text/html;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -148,7 +164,7 @@ export function ArtifactEditor({ notebookId, providers, initialArtifactId, initi
     if (!detail) return
     setBusy(true); setError('')
     try {
-      const exported = await request<{ markdown: string; title: string }>('GET', `/api/artifacts/${detail.artifact.id}/export-markdown`)
+      const exported = await request<{ markdown: string; title: string }>('GET', `/api/artifacts/${detail.artifact.id}/revisions/${detail.revision.id}/export-markdown`)
       const blob = new Blob([exported.markdown], { type: 'text/markdown;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')

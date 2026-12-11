@@ -74,3 +74,51 @@ test('T09-C: one revision exports as Markdown and HTML with sources and a manife
     assert.ok(text.includes('人工修订'))
   }
 })
+
+// R2-T17. An export that a user starts while reading a historical revision must
+// carry that revision, not silently follow the head. The revision subresource
+// pins it; the old parameterless route still follows the head; and a revision
+// that belongs to another artifact is refused rather than rendered.
+test('R2-T17: an export can pin the displayed revision, and a foreign revision is refused', { timeout: 20_000 }, async t => {
+  const fx = await seed()
+  t.after(fx.app.cleanup)
+  t.after(fx.provider.close)
+  const created = await fx.request('POST', `/api/notebooks/${fx.book.id}/artifacts`, { kind: 'report', title: '浓度比较' })
+  const id = created.artifact.id
+  const edited = await fx.request('PATCH', `/api/artifacts/${id}/sections/${created.sections[1].id}`, {
+    base_revision_id: created.revision.id,
+    body: 'R2-ONLY-BODY-SENTINEL',
+  })
+  assert.equal(edited.revision.revision_number, 2)
+
+  // The pinned revision renders its own sections and names itself in the file.
+  const mdOld = await fx.request('GET', `/api/artifacts/${id}/revisions/${created.revision.id}/export-markdown`)
+  const htmlOld = await fx.request('GET', `/api/artifacts/${id}/revisions/${created.revision.id}/export-html`)
+  assert.equal(mdOld.revision_id, created.revision.id)
+  assert.equal(htmlOld.revision_id, created.revision.id)
+  assert.equal(mdOld.revision_number, 1)
+  assert.equal(htmlOld.revision_number, 1)
+  for (const text of [mdOld.markdown, htmlOld.html]) {
+    assert.ok(text.includes('样本 B 为 7 mM。'), 'the pinned export keeps the R1 body')
+    assert.ok(!text.includes('R2-ONLY-BODY-SENTINEL'), 'the pinned export must not silently read the head')
+    assert.ok(text.includes('第 1 版'))
+  }
+  assert.ok(mdOld.markdown.includes(created.revision.id), 'the Markdown file names the revision it came from')
+  assert.ok(htmlOld.html.includes(created.revision.id), 'the HTML file names the revision it came from')
+
+  // Without a revision the export still follows the head, as before.
+  const mdHead = await fx.request('GET', `/api/artifacts/${id}/export-markdown`)
+  assert.equal(mdHead.revision_number, 2)
+  assert.ok(mdHead.markdown.includes('R2-ONLY-BODY-SENTINEL'))
+
+  // A revision from another artifact must not render through this one.
+  const other = await fx.request('POST', `/api/notebooks/${fx.book.id}/artifacts`, { kind: 'report', title: '另一篇' })
+  await assert.rejects(
+    fx.request('GET', `/api/artifacts/${id}/revisions/${other.revision.id}/export-markdown`),
+    error => error.status === 404,
+  )
+  await assert.rejects(
+    fx.request('GET', `/api/artifacts/${id}/revisions/${other.revision.id}/export-html`),
+    error => error.status === 404,
+  )
+})

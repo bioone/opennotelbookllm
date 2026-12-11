@@ -112,6 +112,8 @@ const rules = [
   ['DELETE', `^/api/artifacts/${ID}$`],
   ['GET', `^/api/artifacts/${ID}/export-markdown$`],
   ['GET', `^/api/artifacts/${ID}/export-html$`],
+  ['GET', `^/api/artifacts/${ID}/revisions/${ID}/export-markdown$`],
+  ['GET', `^/api/artifacts/${ID}/revisions/${ID}/export-html$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}/evidence/${ID}/resolve$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}$`],
   ['GET', `^${DATA_TABLES}(?:/${ID})?$`],

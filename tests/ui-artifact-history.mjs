@@ -1,0 +1,137 @@
+// R2-T16/T17. The artifact editor's history view must be honest in both
+// directions. Restoring a viewed historical revision submits the *current head*
+// as its CAS base, not the viewed revision; an export started while reading
+// history downloads that revision, not the head. On the audited source the
+// restore button always submitted the viewed revision as its base (409), and
+// both exports silently followed the head.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { _electron as electron } from 'playwright'
+import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.mjs'
+import { readElectronDownload } from './electron-download.mjs'
+
+const require = createRequire(import.meta.url)
+const bookName = '版本历史笔记本'
+const title = '版本历史报告'
+const r1Body = 'R1-SENTINEL-OLD-MEASUREMENT'
+const r2Body = 'R2-SENTINEL-NEW-MEASUREMENT'
+const answer = `## 核心结论\n\n${r1Body}，浓度 42 mM。[1]\n`
+const errors = []
+const provider = await mockProvider({ reply() { return answer } })
+const area = await mkdtemp(path.join(tmpdir(), 'on-artifact-history-ui-'))
+const dataDir = path.join(area, 'workspace')
+const downloads = path.join(area, 'downloads')
+await mkdir(downloads, { recursive: true })
+let app
+
+async function launch() {
+  const args = [path.join(root, 'tests/electron-harness.cjs')]
+  if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
+  if (process.getuid?.() === 0) args.unshift('--no-sandbox')
+  const env = electronEnv({ ON_DATA_DIR: dataDir, ON_CORE_BIN: binary })
+  delete env.ON_DEV_URL
+  app = await electron.launch({ executablePath: require('electron'), args, env, timeout: 30_000 })
+  const page = await app.firstWindow({ timeout: 30_000 })
+  page.setDefaultTimeout(15_000)
+  page.on('pageerror', error => errors.push(error.stack || String(error)))
+  await page.waitForURL('notebook://app/index.html')
+  return page
+}
+async function stop() { await app.close(); app = undefined }
+
+try {
+  const seed = await startCore(dataDir)
+  let artifactId
+  try {
+    const call = seed.core.request.bind(seed.core)
+    await call('POST', '/api/providers', { name: 'history-fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'history-fixture', is_default: true })
+    const book = await call('POST', '/api/notebooks', { name: bookName })
+    await call('POST', '/api/sources', { notebook_id: book.id, title: '论文甲', content: '样本 A 的测量值是 42 mM。', kind: 'text' })
+    const created = await call('POST', `/api/notebooks/${book.id}/artifacts`, { kind: 'report', title })
+    artifactId = created.artifact.id
+    assert.ok(created.sections[0].body.includes(r1Body), 'the fixture model must write the R1 sentinel')
+    const edited = await call('PATCH', `/api/artifacts/${artifactId}/sections/${created.sections[0].id}`, {
+      base_revision_id: created.revision.id, body: `${r2Body}，浓度 42 mM。[1]`,
+    })
+    assert.equal(edited.revision.revision_number, 2)
+  } finally { await seed.cleanup() }
+
+  const page = await launch()
+  const rpc = (method, route, data) => page.evaluate(([verb, url, body]) => window.notebook.request(verb, url, body), [method, route, data])
+  const openBook = async name => {
+    await page.getByTitle(name, { exact: true }).click()
+    await page.getByRole('heading', { name, exact: true }).waitFor()
+  }
+  const editor = () => page.getByRole('dialog', { name: '结构化作品', exact: true })
+  const viewRevision = async number => {
+    await editor().getByRole('button', { name: `第 ${number} 版 模型生成`, exact: true }).click()
+    await editor().getByText(new RegExp(`第 ${number} 版.*历史版本（只读）`)).waitFor()
+  }
+
+  await openBook(bookName)
+  await page.getByRole('button', { name: /版本历史报告/ }).click()
+  await editor().getByRole('button', { name: '第 2 版 人工修订', exact: true }).waitFor()
+  assert.ok((await editor().innerText()).includes(r2Body), 'the editor opens on the current head')
+
+  // Reading R1: the editor shows the older text and its read-only banner.
+  await viewRevision(1)
+  const viewing = await editor().innerText()
+  assert.ok(viewing.includes(r1Body))
+  assert.ok(!viewing.includes(r2Body))
+  assert.equal(await editor().getByRole('button', { name: '恢复此版本', exact: true }).count(), 1)
+
+  // R2-T17: both exports carry the revision the user is reading, not the head.
+  const md = await readElectronDownload(app, editor().getByRole('button', { name: '导出 Markdown', exact: true }), path.join(downloads, 'revision-one.md'))
+  const html = await readElectronDownload(app, editor().getByRole('button', { name: '导出 HTML', exact: true }), path.join(downloads, 'revision-one.html'))
+  const mdText = md.bytes.toString('utf8')
+  const htmlText = html.bytes.toString('utf8')
+  assert.ok(mdText.includes(r1Body), 'the Markdown download must carry the viewed R1 body')
+  assert.ok(!mdText.includes(r2Body), 'the Markdown download must not silently read the head')
+  assert.ok(htmlText.includes(r1Body), 'the HTML download must carry the viewed R1 body')
+  assert.ok(!htmlText.includes(r2Body), 'the HTML download must not silently read the head')
+
+  // R2-T16: restoring the viewed R1 with the current head R2 as its base.
+  await editor().getByRole('button', { name: '恢复此版本', exact: true }).click()
+  await editor().getByText(/已恢复并保存为第 3 版/).waitFor()
+  const r3 = await rpc('GET', `/api/artifacts/${artifactId}`)
+  assert.equal(r3.revision.revision_number, 3)
+  assert.equal(r3.revision.origin, 'restored')
+  assert.ok(r3.sections[0].body.includes(r1Body), 'the restored revision must equal the viewed R1')
+
+  // Conflict path: the editor still shows R1 while another writer moves the head
+  // to R4. The restore must report the conflict, keep the view on R1 and leave
+  // the head alone; the refresh from the 409 makes the next click succeed.
+  await viewRevision(1)
+  const before = await rpc('GET', `/api/artifacts/${artifactId}`)
+  const r4 = await rpc('PATCH', `/api/artifacts/${artifactId}/sections/${before.sections[0].id}`, {
+    base_revision_id: before.revision.id, body: `${r2Body}，后续外部编辑。[1]`,
+  })
+  assert.equal(r4.revision.revision_number, 4)
+  await editor().getByRole('button', { name: '恢复此版本', exact: true }).click()
+  await editor().getByText(/已变化/).waitFor()
+  assert.equal((await rpc('GET', `/api/artifacts/${artifactId}`)).revision.revision_number, 4, 'a conflicted restore must not append a revision')
+  await editor().getByText(/第 1 版.*历史版本（只读）/).waitFor()
+
+  await editor().getByRole('button', { name: '恢复此版本', exact: true }).click()
+  await editor().getByText(/已恢复并保存为第 5 版/).waitFor()
+  const r5 = await rpc('GET', `/api/artifacts/${artifactId}`)
+  assert.equal(r5.revision.revision_number, 5)
+  assert.ok(r5.sections[0].body.includes(r1Body))
+
+  assert.deepEqual(errors, [])
+  await stop()
+  console.log('PASS restored a viewed historical revision with the current head as its CAS base, kept the view across a real conflict, and downloaded both formats pinned to the displayed revision')
+} catch (error) {
+  const page = app?.windows()[0]
+  if (page) console.error((await page.locator('body').innerText()).slice(-5500))
+  if (errors.length) console.error(errors.join('\n'))
+  throw error
+} finally {
+  try { await app?.close() } finally {
+    await provider.close()
+    await rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  }
+}
