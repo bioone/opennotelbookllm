@@ -33,7 +33,7 @@ export type Citation = SourceCitation | NoteCitation | InsightCitation
 // T08. What a turn could say about its own grounding. The core reports one of
 // these per turn; the reader distinguishes them in the message list, so an
 // uncited answer never looks like one that carried evidence.
-export type AnswerOutcomeKind = 'cited' | 'model_omitted_citations' | 'insufficient_evidence' | 'partial_evidence' | 'conflicting_evidence'
+export type AnswerOutcomeKind = 'cited' | 'legacy_unverified' | 'model_omitted_citations' | 'insufficient_evidence' | 'partial_evidence' | 'conflicting_evidence'
 export type AnswerOutcome = {
   kind: AnswerOutcomeKind; reason: string
   citation_count: number; evidence_items: number; matched_items: number; relevance_measured: boolean

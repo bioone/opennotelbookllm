@@ -490,7 +490,10 @@ async fn run(
                 .map(|label| current.snapshots[label - 1].clone())
                 .collect()
         };
-        (reply.answer, usage, reply.outcome, citations)
+        // A plain-text answer keeps its snapshots but is stored as unverified:
+        // no envelope means no verified quotes.
+        let outcome = Some(reply.outcome.unwrap_or(Outcome::LegacyUnverified));
+        (reply.answer, usage, outcome, citations)
     };
     if answer.contains('\0') || answer.chars().count() > MAX_ANSWER {
         return Err(ApiError::provider("模型返回了无法保存的文本"));

@@ -971,7 +971,13 @@ fn restore_answer_outcome(
     citations: &Value,
 ) -> Result<Option<String>> {
     let Some(raw) = message.get("answer_outcome").filter(|value| !value.is_null()) else {
-        return Ok(None);
+        // An answer from before outcomes were recorded stays readable, but it
+        // is not a verified answer: the reader marks it legacy_unverified.
+        if role != "assistant" {
+            return Ok(None);
+        }
+        let outcome = crate::evidence::legacy_outcome(citations);
+        return Ok(Some(serde_json::to_string(&outcome.json())?));
     };
     if version < 16 || role != "assistant" {
         return Err(ApiError::validation("问答结果仅可随 v16 或更新备份中的助手回答导入"));

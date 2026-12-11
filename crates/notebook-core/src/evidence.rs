@@ -353,6 +353,9 @@ pub(crate) fn insufficient_note() -> String {
 #[serde(rename_all = "snake_case")]
 enum AnswerKind {
     Cited,
+    /// A plain-text reply, or an answer restored from before outcomes existed:
+    /// readable and keepable, but never presented as verified evidence.
+    LegacyUnverified,
     ModelOmittedCitations,
     InsufficientEvidence,
     PartialEvidence,
@@ -413,6 +416,8 @@ pub(crate) fn validate_saved_outcome(outcome: &AnswerOutcome, citations: &Value)
     let count = outcome.citation_count;
     let consistent = match (outcome.kind, outcome.reason) {
         (Cited, Reason::CitationsPresent | Reason::VerifiedExcerpts) => count > 0,
+        (LegacyUnverified, Reason::CitationsPresent) => count > 0,
+        (LegacyUnverified, Reason::ReplyHadNoLabels) => count == 0,
         (ModelOmittedCitations, Reason::ReplyHadNoLabels) => count == 0 && outcome.evidence_items > 0,
         (InsufficientEvidence, Reason::ModelReportedInsufficient) => count == 0,
         (InsufficientEvidence, Reason::NoEvidenceSent) => count == 0 && outcome.evidence_items == 0,
@@ -444,6 +449,11 @@ pub(crate) fn grounded_outcome(
         Insufficient => (AnswerKind::InsufficientEvidence, AnswerReason::ModelReportedInsufficient),
         Partial => (AnswerKind::PartialEvidence, AnswerReason::PartialEvidence),
         Conflict => (AnswerKind::ConflictingEvidence, AnswerReason::ConflictingEvidence),
+        // Assigned by the reader; a model envelope claiming it is refused.
+        LegacyUnverified => (
+            AnswerKind::LegacyUnverified,
+            if citation_count > 0 { AnswerReason::CitationsPresent } else { AnswerReason::ReplyHadNoLabels },
+        ),
     };
     AnswerOutcome {
         kind, reason, citation_count, evidence_items:evidence.len(),
@@ -468,7 +478,9 @@ pub(crate) fn answer_outcome(
     let labels = retrieval::parse_citation_labels(answer, evidence.len())?;
     let matched = matched_items(evidence);
     let (kind, reason) = if !labels.is_empty() {
-        (AnswerKind::Cited, AnswerReason::CitationsPresent)
+        // A plain-text reply can carry labels, but nothing verified its quotes,
+        // so it is kept as an explicitly unverified answer rather than cited.
+        (AnswerKind::LegacyUnverified, AnswerReason::CitationsPresent)
     } else if evidence.is_empty() {
         (AnswerKind::InsufficientEvidence, AnswerReason::NoEvidenceSent)
     } else if relevance_measured && matched == 0 {
@@ -484,6 +496,31 @@ pub(crate) fn answer_outcome(
         matched_items: matched,
         relevance_measured,
     })
+}
+
+/// The outcome of an answer that never carried a structured envelope: an older
+/// bundle restored into this workspace, or a plain-text reply. The counts come
+/// from the citations it actually stored, so the record stays checkable without
+/// pretending the quotes were verified.
+pub(crate) fn legacy_outcome(citations: &Value) -> AnswerOutcome {
+    let snapshots = citations.as_array().cloned().unwrap_or_default();
+    let max_label = snapshots
+        .iter()
+        .filter_map(|record| record["label"].as_u64())
+        .max()
+        .unwrap_or(0);
+    AnswerOutcome {
+        kind: AnswerKind::LegacyUnverified,
+        reason: if snapshots.is_empty() {
+            AnswerReason::ReplyHadNoLabels
+        } else {
+            AnswerReason::CitationsPresent
+        },
+        citation_count: snapshots.len(),
+        evidence_items: usize::try_from(max_label.max(snapshots.len() as u64)).unwrap_or(0),
+        matched_items: 0,
+        relevance_measured: false,
+    }
 }
 
 /// A legacy response with a measured absence of evidence saves a refusal only.

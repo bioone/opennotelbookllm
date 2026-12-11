@@ -121,7 +121,7 @@ test('source chat cites only the linked original and insights within the selecte
   } finally { await reopened?.cleanup(); await app.cleanup(); await provider.close() }
 })
 
-test('native v5 backups restore linked source chats transactionally without model settings or trusted history', { timeout: 30_000 }, async () => {
+test('a completed source-chat transcript restores transactionally, and a plain reply carries the unverified marker', { timeout: 30_000 }, async () => {
   const app = await startCore(), clean = await startCore()
   const provider = await mockProvider({ reply: () => 'Backup answer [1]' })
   try {
@@ -136,8 +136,10 @@ test('native v5 backups restore linked source chats transactionally without mode
     const active = await request('POST', url, { title: 'Cliff chat', provider_id: config.id })
     const { turn } = await request('POST', `${url}/${active.id}/messages`, { message: 'Cliff reading?' })
     assert(turn.context_truncated && Buffer.byteLength(turn.citations[0].content) > 20_000)
+    // A plain-text reply carries the unverified marker, so the bundle is v16.
+    assert.equal(turn.answer_outcome, 'legacy_unverified')
     const bundle = await request('GET', `/api/notebooks/${notebook.id}/export`)
-    assert.equal(bundle.version, 5)
+    assert.equal(bundle.version, 16)
     const saved = bundle.sources.find(s => s.source.id === source.id).chat_sessions[0]
     assert.equal(saved.id, active.id)
     assert.deepEqual(saved.turns, [turn])

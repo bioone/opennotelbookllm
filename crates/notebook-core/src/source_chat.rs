@@ -260,6 +260,7 @@ fn stored_outcome(raw: Option<&str>) -> Result<Option<Outcome>> {
     Ok(match raw {
         None => None,
         Some("answered") => Some(Outcome::Answered),
+        Some("legacy_unverified") => Some(Outcome::LegacyUnverified),
         Some("insufficient") => Some(Outcome::Insufficient),
         Some("partial") => Some(Outcome::Partial),
         Some("conflict") => Some(Outcome::Conflict),

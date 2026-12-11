@@ -17,6 +17,10 @@ pub(crate) enum Outcome {
     Insufficient,
     Partial,
     Conflict,
+    /// Never claimed by the model: the reader assigns it to a plain-text reply
+    /// (or an answer imported from before outcomes existed). The text stays
+    /// readable, but it is not a verified answer.
+    LegacyUnverified,
 }
 
 impl Outcome {
@@ -26,6 +30,7 @@ impl Outcome {
             Self::Insufficient => "insufficient",
             Self::Partial => "partial",
             Self::Conflict => "conflict",
+            Self::LegacyUnverified => "legacy_unverified",
         }
     }
 }
@@ -173,6 +178,10 @@ pub(crate) fn resolve(raw: &str, excerpts: &[&str]) -> Result<ResolvedReply> {
         });
     }
     let reply: Envelope = serde_json::from_str(payload(raw)?).map_err(|_| invalid())?;
+    // The unverified marker is assigned by the reader, never by the model.
+    if reply.outcome == Outcome::LegacyUnverified {
+        return Err(invalid());
+    }
     if reply.answer.contains('\0')
         || reply.answer.chars().count() > 100_000
         || reply.evidence.len() > excerpts.len()

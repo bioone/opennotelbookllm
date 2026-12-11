@@ -96,14 +96,14 @@ test('backup round-trips a near-budget insight citation without restoring unlink
     const mappedSource = restored.ws.sources.find(s => s.title === source.title)
     assert.notEqual(mappedSource.id, source.id)
     assert.deepEqual(restored.citation, { ...original, source_id: mappedSource.id })
-    assert.equal(restored.outcome.kind, 'cited')
+    assert.equal(restored.outcome.kind, 'legacy_unverified', 'a plain-text source answer is kept, not verified')
     const legacy = structuredClone(linked)
     legacy.version = 4
     delete legacy.sessions[0].messages[1].answer_outcome
     delete legacy.sessions[0].messages[1].chat_settings
     const oldCopy = await restore(legacy)
     assert.deepEqual(oldCopy.citation, restored.citation)
-    assert.equal(oldCopy.outcome, undefined)
+    assert.equal(oldCopy.outcome.kind, 'legacy_unverified', 'an answer from before outcomes existed stays readable and marked')
     assert.equal((await clean.core.request('GET', `${insights(restored.ws.notebook, mappedSource)}/${entry.id}`)).content, snapshot)
     await clean.core.request('POST', '/api/providers', { name: 'Restored fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true, source_chat_context_tokens: 262144 })
     await clean.core.request('POST', '/api/chat', { session_id: restored.ws.sessions[0].id, message: '导入后再问', source_context: { [mappedSource.id]: 'insights' } })

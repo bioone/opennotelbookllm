@@ -276,6 +276,8 @@ fn restore_turn(db: &Connection, source: &RestoredSource<'_>, value: &Value) -> 
             Outcome::Answered => !entries.is_empty(),
             Outcome::Partial => !entries.is_empty() && answer.ends_with(PARTIAL_NOTE),
             Outcome::Conflict => entries.len() >= 2,
+            // Legacy text keeps its snapshots but is not a verified answer.
+            Outcome::LegacyUnverified => true,
         };
         if !valid {
             return Err(ApiError::validation("资料问答结果与回答或引用不一致"));
@@ -365,7 +367,9 @@ fn restore_turn(db: &Connection, source: &RestoredSource<'_>, value: &Value) -> 
         }
         if let Some(anchor) = anchor {
             result["excerpt_anchor"] = anchor.clone();
-        } else if answer_outcome.is_some() {
+        } else if answer_outcome.is_some_and(|outcome| outcome != Outcome::LegacyUnverified) {
+            // Only a verified outcome promises a checked excerpt position; a
+            // legacy answer keeps its plain snapshot.
             return Err(ApiError::validation("已核对的资料问答引用缺少摘录位置"));
         }
         citations.push(result);

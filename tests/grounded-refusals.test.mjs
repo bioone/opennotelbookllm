@@ -24,6 +24,7 @@ function model(body) {
   assert(!all.includes(withheld))
   assert(!all.includes(invented), 'canonical refusal also protects subsequent prompt history')
   if (prompt.includes('UNSUPPORTED_QUESTION')) return structured('insufficient', invented)
+  if (prompt.includes('PLAIN_MISQUOTE')) return 'The alarm delay was 900 ms [1].'
   if (prompt.includes('INVALID_PROOF')) {
     const valid = citation(prompt, calibration)
     return structured('answered', `An ungrounded claim [${valid.ref}].`, [{ ...valid, quote: 'A nonexistent proof.' }])
@@ -78,6 +79,85 @@ async function setup(t, options = {}) {
 }
 
 const kind = (message, result) => message.answer_outcome?.kind ?? result?.outcome?.kind
+
+async function streamResult(core, path, body) {
+  const response = await fetch(`http://127.0.0.1:${core.port}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${core.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  assert.equal(response.status, 200, `unexpected HTTP ${response.status}`)
+  let buffer = ''
+  let complete = null
+  for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+    buffer += chunk
+    let end
+    while ((end = buffer.indexOf('\n\n')) !== -1) {
+      const frame = buffer.slice(0, end)
+      buffer = buffer.slice(end + 2)
+      const line = frame.split('\n').find(value => value.startsWith('data: '))
+      if (!line) continue
+      const event = JSON.parse(line.slice(6))
+      if (event.type === 'error') assert.fail(event.message)
+      if (event.type === 'complete') complete = event.result
+    }
+  }
+  assert.ok(complete, 'the stream must publish a complete result')
+  return complete
+}
+
+// R2-T06. A new answer that did not carry the structured envelope can never be
+// published as cited: its labels were never checked quote by quote. It stays
+// readable as an explicitly unverified answer, in the buffered and streamed
+// notebook and source entrances alike, and an answer restored from a bundle
+// that predates outcomes gets the same marker.
+test('R2-T06: a plain-text reply is unverified, never cited, in all four entrances', { timeout: 60_000 }, async t => {
+  const { app, request, book, record, session, sourcePath } = await setup(t)
+  const question = 'PLAIN_MISQUOTE: what is the alarm delay?'
+  const explain = 'Paraphrase recovery: when does the buzzer react?'
+
+  const chat = await request('POST', '/api/chat', { session_id: session.id, message: question, source_ids: [record.id] })
+  assert.equal(kind(chat.message, chat), 'legacy_unverified')
+  assert.equal(chat.outcome.reason, 'citations_present')
+  assert.match(chat.message.content, /900 ms/, 'the reply stays readable')
+  assert.ok(chat.message.citations.length > 0, 'its snapshot stays readable, but unverified')
+
+  const turn = (await request('POST', `${sourcePath}/messages`, { message: question })).turn
+  assert.equal(turn.answer_outcome, 'legacy_unverified')
+  assert.match(turn.answer, /900 ms/)
+
+  const streamedChat = await streamResult(app.core, '/api/chat/stream', { session_id: session.id, message: question, mode: 'context', source_ids: [record.id] })
+  assert.equal(kind(streamedChat.message, streamedChat), 'legacy_unverified')
+  assert.match(streamedChat.message.content, /900 ms/)
+
+  const streamedTurn = await streamResult(app.core, `${sourcePath}/messages/stream`, { message: question })
+  assert.equal(streamedTurn.turn.answer_outcome, 'legacy_unverified')
+  assert.match(streamedTurn.turn.answer, /900 ms/)
+
+  // A correct structured answer in the same sessions is still cited, so the
+  // marker above is about the envelope, not about the entrance.
+  const cited = await request('POST', '/api/chat', { session_id: session.id, message: explain, source_ids: [record.id], mode: 'retrieval' })
+  assert.equal(kind(cited.message, cited), 'cited')
+
+  // An answer restored from a bundle that predates outcomes stays readable and
+  // is marked legacy_unverified rather than cited.
+  const bundle = await request('GET', `/api/notebooks/${book.id}/export`)
+  const legacy = structuredClone(bundle)
+  for (const item of legacy.sessions) {
+    for (const message of item.messages) {
+      if (message.role === 'assistant') delete message.answer_outcome
+    }
+  }
+  const clean = await startCore()
+  t.after(clean.cleanup)
+  const imported = await clean.core.request('POST', '/api/import', { bundle: legacy })
+  const workspace = await clean.core.request('GET', `/api/notebooks/${imported.id}/workspace`)
+  const messages = (await clean.core.request('GET', `/api/sessions/${workspace.sessions[0].id}`)).messages
+  const assistant = messages.filter(message => message.role === 'assistant')
+  assert.ok(assistant.length >= 3)
+  assert.ok(assistant.every(message => message.answer_outcome?.kind === 'legacy_unverified'), JSON.stringify(assistant.map(message => message.answer_outcome)))
+  assert.ok(assistant.some(message => message.content.includes('900 ms')), 'the old text stays readable')
+})
 function canonical(message) {
   const text = message.content ?? message.answer
   assert.match(text, /依据不足|无法根据/)

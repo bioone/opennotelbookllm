@@ -1,7 +1,7 @@
-// T08. "No evidence, no citation" has to be an observable result instead of a
-// silent pass. A notebook turn now reports what it stood on, and the three
-// states are the point:
-//   cited                 - the answer carries evidence that was sent this turn
+// T08/R2-T06. "No evidence, no citation" has to be an observable result instead
+// of a silent pass. A notebook turn now reports what it stood on:
+//   legacy_unverified     - a plain-text reply: readable, but no quote was checked
+//   cited                 - a structured answer whose quotes were verified
 //   model_omitted         - evidence matched, but the reply carried no [n] label
 //   insufficient_evidence - the turn's own ranking matched nothing to cite
 // Only the last one is a judgement the system made, and only there does the
@@ -20,7 +20,18 @@ const MATCHING = 'NO_LABEL 潮位计如何保留原始记录？'
 const UNRELATED = 'NO_LABEL quarterly salary forecast for 2031'
 const SOURCE = '潮位计必须在同一基准点校准，读数与原始记录同时保留。'.repeat(40)
 
-const answer = latest => String(latest).includes('NO_LABEL') ? UNCITED : '读数与原始记录同时保留。[1]'
+const answer = latest => {
+  const prompt = String(latest)
+  if (prompt.includes('NO_LABEL')) return UNCITED
+  if (prompt.includes('UNIQUE_STRUCTURED_QUESTION')) {
+    return JSON.stringify({
+      outcome: 'answered',
+      answer: '唯一的基准记录用于结构化回答验证。[1]',
+      evidence: [{ ref: 1, quote: '唯一的基准记录用于结构化回答验证。' }],
+    })
+  }
+  return '读数与原始记录同时保留。[1]'
+}
 
 async function seed(t) {
   const app = await startCore()
@@ -39,21 +50,22 @@ async function seed(t) {
   return { app, request, provider, book, source, session }
 }
 
-test('T08: a turn reports cited, model omitted, or insufficient evidence, and only the last one names the gap', { timeout: 30_000 }, async t => {
+test('T08: a turn distinguishes unverified plain text, model omissions and insufficient evidence, and verifies a structured answer', { timeout: 30_000 }, async t => {
   const { request, provider, book, source, session } = await seed(t)
 
-  // 1. Evidence that matches, and a reply that cites it.
+  // 1. Evidence that matches, but a plain-text reply: the label is kept for
+  //    reading and the turn is explicitly unverified, never cited.
   const cited = await request('POST', '/api/chat', {
     session_id: session.id, message: '潮位计如何保留原始记录？', source_ids: [source.id],
   })
-  assert.equal(cited.outcome.kind, 'cited')
+  assert.equal(cited.outcome.kind, 'legacy_unverified')
   assert.equal(cited.outcome.reason, 'citations_present')
   assert.equal(cited.outcome.citation_count, 1)
   assert.ok(cited.outcome.matched_items > 0, `a matching question must reach evidence: ${JSON.stringify(cited.outcome)}`)
   assert.equal(cited.outcome.relevance_measured, true)
   assert.ok(cited.outcome.evidence_items > 0)
   assert.equal(cited.message.citations[0].label, 1)
-  assert.ok(!cited.message.content.includes(MARKER), 'a cited answer is not a refusal')
+  assert.ok(!cited.message.content.includes(MARKER), 'an unverified answer is not a refusal')
 
   // 2. The same evidence, a reply the model left uncited. It still saves, and
   //    the turn says which side dropped the citation.
@@ -85,18 +97,31 @@ test('T08: a turn reports cited, model omitted, or insufficient evidence, and on
   assert.ok(!missing.message.content.includes(UNCITED), 'a refusal must not carry the unverified model prose')
 
   // Every turn saved once, in order, and the state is readable back.
+  // 4. A correct structured answer is still verified: the envelope is what
+  //    'cited' means now.
+  const unique = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: '唯一记录', content: '唯一的基准记录用于结构化回答验证。',
+  })
+  const structuredCited = await request('POST', '/api/chat', {
+    session_id: session.id, message: 'UNIQUE_STRUCTURED_QUESTION', source_ids: [unique.id],
+  })
+  assert.equal(structuredCited.outcome.kind, 'cited')
+  assert.equal(structuredCited.outcome.reason, 'verified_excerpts')
+  assert.equal(structuredCited.message.citations[0].label, 1)
+
   const history = await request('GET', `/api/sessions/${session.id}`)
-  assert.deepEqual(history.messages.map(message => message.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant'])
+  assert.deepEqual(history.messages.map(message => message.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant'])
   assert.equal(history.messages[3].content, UNCITED)
   assert.ok(!history.messages[3].content.includes(MARKER))
   assert.equal(history.messages[5].content, missing.message.content)
   assert.deepEqual(history.messages[5].answer_outcome, missing.outcome)
+  assert.equal(history.messages[7].answer_outcome.kind, 'cited')
   const saved = await request('POST', `/api/notebooks/${book.id}/messages/${missing.message.id}/save-as-note`, {
     title: '待补资料的问题', request_id: crypto.randomUUID(),
   })
   assert.equal(saved.note.origin.original_answer, missing.message.content)
   assert.deepEqual(saved.note.origin.snapshots, [])
-  assert.equal(provider.calls.length, 3, 'all three turns were answered by the model, none was silently dropped')
+  assert.equal(provider.calls.length, 4, 'every turn was answered by the model, none was silently dropped')
 })
 
 test('a paraphrased zero-hit question can still cite exact proof from the actual fallback', { timeout: 20_000 }, async t => {
