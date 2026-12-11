@@ -1,0 +1,77 @@
+{
+ "ticket": "R2-T10",
+ "feature": "单资料对话问句相关长文检索：按正文命中的段落排序选段、文末命中保留、预算内份额分配与命中窗口截取；超窗明确报告截断；跨资料隔离不变",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "127fe9d5329d6dff72a4f65c206e806772aee118",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/source_chat/answer.rs": "6a3588f1517f4af1ca556d4dae03527b4a1e22386cfdb6953f67ad96fedba915",
+  "crates/notebook-core/src/source_chat/backup.rs": "0f9bcf290876d88d243b4b86415f2e1547f7db28e643c1a69241975e6f3a4524",
+  "tests/source-chat.test.mjs": "f699cc256e04ca2452e0b420c349cff085074c2d3de50a1ccaa7db33a0672355"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T10 tests/source-chat.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：4K/8K × 中/英 × 头/中/尾 12 组合，实际 prompt 均含目标锚点；另一来源的 OTHER_SOURCE_SENTINEL 不进 prompt；超窗 context_truncated=true"
+  },
+  {
+   "step": "source-chat-suite",
+   "command": "node --test tests/source-chat.test.mjs",
+   "exit_code": 0,
+   "assertion": "6 passed / 0 failed（含转录往返：段落引用经恢复后重绑新 chunk，快照与位置保持）"
+  },
+  {
+   "step": "context-acceptance",
+   "command": "node --test tests/context-acceptance.test.mjs",
+   "exit_code": 0,
+   "assertion": "11 passed / 0 failed"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "362 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui-smoke",
+   "command": "node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "全部 PASS（含单资料对话截断证据与引用快照重开步骤）"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/chat_research_runtime_probe.mjs",
+   "exit_code": 1,
+   "assertion": "CR05 不再复现：probe 的 '!includes(TAIL_7843)' 断言失败（修复后 tail 片段确实进入 prompt）"
+  }
+ ],
+ "red_evidence": [
+  "新增矩阵测试在修复前失败：en/middle@4096 只发送头部，锚点未进入 prompt。",
+  "评审 probe 本会话早前重放输出 'REPRODUCED CR05: single-source chat cannot send a tail answer under its small-model prefix policy'；修复后同一断言语境不再成立。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（integration 362 已跑）",
+  "真实模型对长篇选段回答质量的评估（属 T24）"
+ ],
+ "notes": [
+  "无 schema 迁移；引用快照从“整份头部”变为“发送的段落”，新增 chunk_id/page/start_char，导入时按节选在新来源中重绑定位。",
+  "选择规则：仅正文命中问句词的段落为候选（标题词不参与，避免每段同分）；分值最高段 + 文末最后一命中段优先，再按分补齐；预算按剩余候选份额分配，命中段可在预算内围绕命中词截窗；无正文命中时回退头部前缀并如实报告截断。",
+  "长文转录往返：restore 对段落引用重绑 chunk_id/start_char；锚点仍相对快照校验，整份旧快照继续按文档头校验。"
+ ]
+}
