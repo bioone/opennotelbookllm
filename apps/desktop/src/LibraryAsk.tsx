@@ -56,6 +56,9 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
 }) {
   const [form, setForm] = useState(newQuestion)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
+  // R2-T26: the report dialog lives at this level, so a receipt refresh while
+  // the dialog is open cannot unmount it and close it.
+  const [deepOpen, setDeepOpen] = useState(false)
   const [starting, setStarting] = useState(false)
   const submitting = useRef(false)
   const [stopping, setStopping] = useState(false)
@@ -178,8 +181,7 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
           {!!result.gaps?.length && <section className="ask-gaps" aria-label="证据缺口"><h4>证据缺口</h4>
             <ul>{result.gaps.map((gap, i) => <li key={i}><strong>{gap.kind === 'excluded' ? '范围之外' : '资料不足'}</strong> {gap.text}</li>)}</ul>
           </section>}
-          {result && notebooks.length > 0 && <DeepResearch notebooks={notebooks} question={receipt.request.question}
-            notebookIds={receipt.request.notebook_ids} providerId={receipt.request.final_provider_id ?? undefined} />}
+          {result && notebooks.length > 0 && <button type="button" className="button secondary" onClick={() => setDeepOpen(true)}>深入外部研究</button>}
           {!!result.conflicts?.length && <section className="ask-conflicts" aria-label="冲突证据"><h4>冲突证据</h4>
             {result.conflicts.map((conflict, i) => <div key={i}>
               <p><strong>比较条件</strong> {conflict.condition}</p>
@@ -191,6 +193,9 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
         </section>}
       </article>}
     </div>
+    {deepOpen && receipt && <DeepResearch notebooks={notebooks} question={receipt.request.question}
+      notebookIds={receipt.request.notebook_ids} providerId={receipt.request.final_provider_id ?? undefined}
+      open onClose={() => setDeepOpen(false)} />}
   </section>
 }
 
@@ -279,11 +284,19 @@ const stopLabels: Record<string, string> = {
 }
 
 /** G36: turn an Ask result's gaps into a bounded, evidence-numbered report. */
-function DeepResearch({ notebooks, question, notebookIds, providerId }: {
+function DeepResearch({ notebooks, question, notebookIds, providerId, open, onClose }: {
   notebooks: Notebook[]; question: string; notebookIds: string[]; providerId?: string
+  open: boolean; onClose: () => void
 }) {
-  const [open, setOpen] = useState(false)
   const [notebookId, setNotebookId] = useState(notebookIds[0] ?? notebooks[0]?.id ?? '')
+  // R2-T14/T26: the dialog may mount before the notebook list arrives (a fresh
+  // launch), and then the list fetch never had a notebook to read. Repair the
+  // selection whenever it is empty or points at a notebook that is gone.
+  useEffect(() => {
+    if (!notebooks.length) return
+    if (notebookId && notebooks.some(book => book.id === notebookId)) return
+    setNotebookId(notebookIds[0] ?? notebooks[0]?.id ?? '')
+  }, [notebookId, notebooks, notebookIds])
   const [budget, setBudget] = useState(2)
   const [busy, setBusy] = useState(false)
   const [report, setReport] = useState<DeepResearchReport | null>(null)
@@ -331,11 +344,10 @@ function DeepResearch({ notebooks, question, notebookIds, providerId }: {
     finally { setBusy(false) }
   }
   return <>
-    <button type="button" className="button secondary" onClick={() => setOpen(true)}>深入外部研究</button>
-    {open && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false) }}>
+    {open && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="deep-research-heading">
         <header className="modal-heading"><div><h2 id="deep-research-heading">深入研究报告</h2><p>{question}</p></div>
-          <button className="icon-button" aria-label="关闭研究报告" onClick={() => setOpen(false)}>×</button></header>
+          <button className="icon-button" aria-label="关闭研究报告" onClick={onClose}>×</button></header>
         <div className="modal-body">
           {!report && <>
             <label>归档笔记本<select value={notebookId} onChange={event => setNotebookId(event.target.value)}>

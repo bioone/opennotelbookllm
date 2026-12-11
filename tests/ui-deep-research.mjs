@@ -64,6 +64,7 @@ const area = await mkdtemp(path.join(tmpdir(), 'on-deep-research-ui-'))
 const dataDir = path.join(area, 'workspace')
 let app
 
+const pageErrors = []
 async function launch() {
   const args = [path.join(root, 'tests/electron-harness.cjs')]
   if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
@@ -73,6 +74,7 @@ async function launch() {
   app = await electron.launch({ executablePath: require('electron'), args, env, timeout: 30_000 })
   const page = await app.firstWindow({ timeout: 30_000 })
   page.setDefaultTimeout(15_000)
+  page.on('pageerror', error => pageErrors.push(error.stack || String(error)))
   await page.waitForURL('notebook://app/index.html')
   return page
 }

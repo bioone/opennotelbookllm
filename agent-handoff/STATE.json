@@ -4653,6 +4653,15 @@
       "status": "accepted",
       "assertion": "全量门禁 0 fail：workspace 38 targets 401 pass、integration 375/375、guards 20/20、baseline 11/11、desktop 23/23、test:ui 33 脚本链 exit 0、test:release 18/18、handoff 一致性通过；development_backlog 26/26 卡 status=verified 且回执含 source_hashes；真实付费模型/安装包/mac-Linux 如实 Not Run。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-final-acceptance.json"
+    },
+    {
+      "ticket": "final-acceptance-rework",
+      "command": "cargo test --locked --workspace && npm run test:integration && npm run test:guards && npm run test:baseline && npm run test:desktop && npm run test:ui ×2 && npm run test:release && cargo test --release -p open-notebook-core --test retrieval_scale -- --ignored && python scripts/check-handoff-consistency.py",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "accepted-after-audit-rework",
+      "assertion": "审计两条反对均已闭合：(1) test:ui 连续两轮 exit 0（各 75 PASS），深研 flaky 与退出竞态已根因修复并留 5×/3× 复验；(2) T24 10k/50k/100k 本机实测 Recall@12=1.0、P95 0.56/2.27/4.06s、RSS 39.5/240.5/453.4MB。全量门禁 0 fail，26/26 卡 verified。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-final-acceptance.json；test-output/{ui-run-1.log,ui-run-2.log,ui-stability.md,retrieval-scale.log}"
     }
   ],
   "checkpoint": {

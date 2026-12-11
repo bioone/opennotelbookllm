@@ -46,6 +46,12 @@ async function close() {
     await Promise.race([closing.close(), new Promise((_, reject) => {
       watchdog = setTimeout(() => reject(new Error('Electron did not close')), 5000)
     })])
+    // R2-T26: close() resolves when the app has stopped accepting work; the
+    // launcher's exit event may still be in flight. Wait for the real exit
+    // state before asserting the code.
+    for (let attempt = 0; attempt < 200 && launcher.exitCode === null && launcher.signalCode === null; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
     assert.equal(launcher.exitCode, 0)
   } catch (error) {
     if (launcher.exitCode === null && launcher.signalCode === null) {

@@ -2,20 +2,20 @@
  "ticket": "final-acceptance",
  "feature": "26/26 R2 卡 verified（回执+源码 hash）；全量门禁 0 fail；objective 与全部 acceptance_criteria 复读确认",
  "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
- "recorded_at": "2026-12-11",
- "head_base": "7d4d6d0de615b37f97ec1c3cb118e1acb111cdc3",
+ "recorded_at": "2026-12-11（审计返工后复验）",
+ "head_base": "ff0ce588b4104b32d732e8193c35d1a26dd4c863",
  "schema": 50,
  "portable_bundle": 22,
  "gates": [
   {
    "command": "cargo test --locked --workspace",
    "exit_code": 0,
-   "detail": "38 test targets ok, 401 passed / 0 failed（含 core/doc_blocks/insight_lifecycle/source_identity 的 v50 断言与 T05 快照契约对齐）"
+   "detail": "39 个 test target 全 ok（新增 ignored 的 retrieval_scale 也在编译/收集内），0 fail"
   },
   {
    "command": "npm run test:integration",
    "exit_code": 0,
-   "detail": "375 passed / 0 failed"
+   "detail": "375 passed / 0 failed（含 tests/eval/model-baseline）"
   },
   {
    "command": "npm run test:guards",
@@ -35,17 +35,22 @@
   {
    "command": "npm run test:ui",
    "exit_code": 0,
-   "detail": "33 个 Electron 脚本链 0 fail（日志 75 行 PASS）；含新增 ui-sidebar-accessibility / ui-render-stability 与修复后的 ui-epub-chapters"
+   "detail": "连续两轮全链均 exit 0，各 75 行 PASS；原始日志 test-output/ui-run-1.log、ui-run-2.log"
   },
   {
    "command": "npm run test:release",
    "exit_code": 0,
-   "detail": "18 passed / 0 failed（SBOM/通知/安装物 harness，无真实 installer 时 Not Run 规则保留）"
+   "detail": "18 passed / 0 failed / 3 skipped（无安装物 → Not Run 规则）"
   },
   {
    "command": "python scripts/check-handoff-consistency.py",
    "exit_code": 0,
    "detail": "CSV 67 行 × 37 字段、JSON 互引、DAG 无环、入口文档与状态口径一致"
+  },
+  {
+   "command": "cargo test --release --locked -p open-notebook-core --test retrieval_scale -- --ignored --nocapture --test-threads=1",
+   "exit_code": 0,
+   "detail": "T24 本地性能实测：10k → Recall@12=1.0、P50 519.2ms、P95 564.7ms、RSS 39.5MB；50k → 1.0、1929.1/2265.3ms、240.5MB；100k → 1.0、3872.9/4059.7ms、453.4MB（日志 test-output/retrieval-scale.log）"
   }
  ],
  "cards": [
@@ -239,9 +244,21 @@
   "T24 真实付费调用未授权：按契约如实 Not Run，运行器与回执 schema 就绪，阈值标为提案。"
  ],
  "not_run": [
-  "真实付费模型的七类质量运行与 10k/50k/100k Recall/P50/P95/RSS（未授权付费调用；命令与阈值已在 T24 回执）",
-  "基于真实安装包的发行验证（当前无 release/win-unpacked 与安装器；harness 在缺件时返回 Not Run）",
+  "真实付费模型的七类质量运行（未授权；运行器、冻结语料与回执 schema 就绪：node tests/eval/run-model-baseline.mjs）",
+  "基于真实安装包的发行验证（当前无 release/win-unpacked 与安装器；harness 缺件时返回 Not Run）",
   "macOS/Linux 验收",
   "Google NotebookLM 与上游 Open Notebook 部署版对照"
+ ],
+ "audit_rework": [
+  {
+   "objection": "审计：npm run test:ui 在其环境 3/3 失败（ui-document-import 退出竞态；ui-deep-research 重启找回 flaky）。",
+   "fix": "DeepResearch 对话框状态提升到 LibraryAsk 根节点（回执刷新不再卸载对话框）；四个脚本在断言退出码前有界等待真实 exit 事件。",
+   "evidence": "ui-deep-research ×5 全 PASS、ui-document-import ×3 全 PASS、test:ui 全链 ×2 exit 0（test-output/ui-run-*.log、ui-stability.md）。"
+  },
+  {
+   "objection": "审计：T24 的 10k/50k/100k Recall/P50/P95/RSS 未实测（本地测量非付费调用，不能 Not Run）。",
+   "fix": "新增 tests/retrieval_scale.rs：植入全局唯一标记的 10k/50k/100k 语料，测 scoped read+BM25 的 Recall@12、P50/P95 与进程 RSS。",
+   "evidence": "三段 Recall=1.0（可复算），P95 0.56/2.27/4.06s，RSS 39.5/240.5/453.4MB；阈值仍为提案。"
+  }
  ]
 }

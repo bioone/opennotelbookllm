@@ -1,0 +1,12 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+    Finished `release` profile [optimized] target(s) in 56.00s
+     Running tests\retrieval_scale.rs (target\release\build\open-notebook-core/7129fb25e9708860\out\retrieval_scale-7129fb25e9708860.exe)
+
+running 1 test
+test retrieval_scale_recall_latency_rss ... RETRIEVAL_SCALE {"chunks":10000,"sources":100,"markers":19900,"queries":12,"k":12,"recall":1.0,"p50_ms":519.2,"p95_ms":564.7,"read_p95_ms":183.2,"rank_p95_ms":386.1,"rss_mb":39.5}
+RETRIEVAL_SCALE {"chunks":50000,"sources":100,"markers":99900,"queries":12,"k":12,"recall":1.0,"p50_ms":1929.1,"p95_ms":2265.3,"read_p95_ms":929.5,"rank_p95_ms":1229.3,"rss_mb":240.5}
+RETRIEVAL_SCALE {"chunks":100000,"sources":100,"markers":199900,"queries":12,"k":12,"recall":1.0,"p50_ms":3872.9,"p95_ms":4059.7,"read_p95_ms":1693.1,"rank_p95_ms":2434.1,"rss_mb":453.4}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1146.97s
+
