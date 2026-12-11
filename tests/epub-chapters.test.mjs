@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import test from 'node:test'
@@ -164,4 +165,74 @@ test('a changed EPUB snapshot or invalid chapter offsets never publish a source 
   assert.equal(bad.status, 'failed')
   assert.equal(provider.calls.length, 0)
   assert.deepEqual((await f.request('GET', `/api/notebooks/${book.id}/workspace`)).sources, [])
+})
+
+// R2-T05. A citation written against an EPUB chapter must round-trip after the
+// source is unlinked: the bundle carries the chapter snapshot for the citation,
+// the target restores it without silently re-attaching the source to the
+// notebook, and both a legacy chunk citation and an anchored excerpt citation
+// stay readable as snapshots.
+test('R2-T05: a detached EPUB with historical citations round-trips without re-attaching the source', { timeout: 30_000 }, async t => {
+  const f = await testCore(t)
+  const book = await addBook(f.request, '解绑往返')
+  const raw = makeEpub()
+  const imported = await sendFile(f, book.id, 'Survey log', raw)
+  assert.equal(imported.status, 'completed', imported.error)
+  const sourceId = imported.source_id
+  const detail = await f.request('GET', `/api/sources/${sourceId}`)
+  const chunk = detail.chunks[0]
+
+  // One answer cites the same chapter twice: a legacy chunk citation and an
+  // anchored excerpt citation. Both are stored the way older answers stored
+  // them, not through a live resolution.
+  const session = await f.request('POST', '/api/sessions', { notebook_id: book.id, title: '旧引用' })
+  const citations = [
+    { label: 1, kind: 'source', chunk_id: chunk.id, source_id: sourceId, source_title: detail.source.title, page: chunk.page, content: chunk.content, content_hash: chunk.content_hash },
+    { label: 2, kind: 'source', chunk_id: chunk.id, source_id: sourceId, source_title: detail.source.title, page: chunk.page, content: chunk.content, content_hash: chunk.content_hash, excerpt_anchor: { start_char: 0, record_hash: createHash('sha256').update(chunk.content).digest('hex') } },
+  ]
+  const db = new DatabaseSync(path.join(f.app.dataDir, 'notebook.sqlite3'))
+  try {
+    const insert = db.prepare('INSERT INTO messages(id,session_id,role,content,citations,created_at) VALUES(?,?,?,?,?,?)')
+    insert.run(randomUUID(), session.id, 'user', '两份引用。', '[]', '2026-12-11T00:00:00Z')
+    insert.run(randomUUID(), session.id, 'assistant', '有据回答 [1][2]', JSON.stringify(citations), '2026-12-11T00:00:01Z')
+  } finally { db.close() }
+
+  // Unlink the source from the notebook; the library copy and the chapters stay.
+  await f.request('DELETE', `/api/notebooks/${book.id}/sources/${sourceId}`)
+  const bundle = await f.request('GET', `/api/notebooks/${book.id}/export`)
+  const entry = bundle.sources.find(item => item.source.id === sourceId)
+  assert.equal(entry.linked, false)
+  assert.deepEqual(entry.chapters, detail.chapters)
+
+  const target = await testCore(t)
+  const restored = await target.request('POST', '/api/import', { bundle })
+  // The source is not a member of the restored notebook.
+  assert.deepEqual((await target.request('GET', `/api/notebooks/${restored.id}/workspace`)).sources, [])
+  // The chapter snapshot is still readable in the library.
+  const kept = (await target.request('GET', '/api/sources')).items.find(item => item.title === detail.source.title)
+  assert.ok(kept, 'the detached chapter snapshot must stay readable')
+  assert.deepEqual((await target.request('GET', `/api/sources/${kept.id}`)).chapters, detail.chapters)
+  // Both citations stay as snapshots, readable, with no live target.
+  const check = new DatabaseSync(path.join(target.app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try {
+    const message = check.prepare("SELECT citations FROM messages m JOIN sessions s ON s.id=m.session_id WHERE s.notebook_id=? AND m.role='assistant'").get(restored.id)
+    const parsed = JSON.parse(message.citations)
+    assert.deepEqual(parsed.map(item => item.content), [chunk.content, chunk.content])
+    assert.deepEqual(parsed.map(item => item.source_id), [null, null])
+    assert.deepEqual(parsed.map(item => item.chunk_id), [null, null])
+  } finally { check.close() }
+
+  // A source deleted from the library entirely is the other end of the same
+  // rule: the citation still travels as a snapshot and the import succeeds.
+  await f.request('DELETE', `/api/sources/${sourceId}`)
+  const withoutSource = await f.request('GET', `/api/notebooks/${book.id}/export`)
+  assert.ok(!withoutSource.sources.some(item => item.source.id === sourceId))
+  const second = await target.request('POST', '/api/import', { bundle: withoutSource })
+  const moved = new DatabaseSync(path.join(target.app.dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try {
+    const message = moved.prepare("SELECT citations FROM messages m JOIN sessions s ON s.id=m.session_id WHERE s.notebook_id=? AND m.role='assistant'").get(second.id)
+    const parsed = JSON.parse(message.citations)
+    assert.deepEqual(parsed.map(item => item.content), [chunk.content, chunk.content])
+    assert.deepEqual(parsed.map(item => item.source_id), [null, null])
+  } finally { moved.close() }
 })

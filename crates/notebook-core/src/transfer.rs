@@ -371,12 +371,15 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             .transpose()?
             .unwrap_or(true);
         // A chapter outline is only meaningful for the text it was read from, so
-        // it is checked against that text before anything is written.
+        // it is checked against that text before anything is written. It does not
+        // require notebook membership: a detached source keeps its chapter
+        // snapshot so a historical citation can still be read back, without
+        // re-attaching the source to the target notebook.
         let chapters = match item.get("chapters").filter(|value| !value.is_null()) {
             None => Vec::new(),
             Some(value) => {
-                if version < 18 || kind != "document" || !linked {
-                    return Err(ApiError::validation("EPUB 章节仅可随 v18 或更新备份中已关联的文档导入"));
+                if version < 18 || kind != "document" {
+                    return Err(ApiError::validation("EPUB 章节需要 v18 或更新备份中的文档"));
                 }
                 crate::epub_chapters::decode(value, &content)?
             }
@@ -727,8 +730,16 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                     .flatten()
                 });
                 let mut restored = json!({"label":label,"chunk_id":chunk.id,"source_id":chunk.source_id,"source_title":title,"page":chunk.page,"content":chunk.content,"content_hash":chunk.content_hash});
-                if let Some(version_id) = carried_version {
-                    restored["version_id"] = json!(version_id);
+                if linked_new.contains(chunk.source_id.as_str()) {
+                    if let Some(version_id) = carried_version {
+                        restored["version_id"] = json!(version_id);
+                    }
+                } else {
+                    // The same membership rule an anchored citation gets: a
+                    // chunk restored only for a detached source travels as a
+                    // snapshot, so the target notebook does not gain a member
+                    // through the back door.
+                    detach(&mut restored);
                 }
                 rewritten.push(restored);
             }
