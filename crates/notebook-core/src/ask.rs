@@ -676,9 +676,11 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
             .complete(state, json!({"question":input.question,"answers":answers}))
             .await?;
         let mut reply = grounding::Synthesis::parse(&raw, &allowed, &evidence)?;
-        if reply.blocks.is_empty() && reply.conflicts.is_empty() {
+        if reply.blocks.is_empty() && reply.conflicts.is_empty() && reply.filtered_conflicts {
             // The model only reported a conflict whose condition was not anchored.
             // Preserve the individual findings instead of treating them as refusals.
+            // A synthesis that itself withdrew its findings (empty blocks, named
+            // gaps) is not this case and must stay withdrawn.
             let mut room = grounding::MAX_BLOCK_CHARS;
             reply.blocks.extend(
                 answers
@@ -708,10 +710,13 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
         .filter(|item| final_refs.contains(&item.number))
         .map(Evidence::citation)
         .collect();
-    let outcome = if allowed.is_empty() {
-        "no_evidence"
-    } else if !synthesis.conflicts.is_empty() {
+    let outcome = if !synthesis.conflicts.is_empty() {
         "conflicting_evidence"
+    } else if allowed.is_empty() || synthesis.blocks.is_empty() {
+        // No supported block survived: the run is a refusal, with any named
+        // gaps kept as the reason, and the withdrawn findings stay only in the
+        // per-term audit trail.
+        "no_evidence"
     } else if !synthesis.gaps.is_empty() {
         "partial_evidence"
     } else {

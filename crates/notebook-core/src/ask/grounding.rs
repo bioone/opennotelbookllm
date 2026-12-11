@@ -352,6 +352,11 @@ pub(super) struct Synthesis {
     pub(super) gaps: Vec<Gap>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) conflicts: Vec<Conflict>,
+    /// True when a reported conflict could not be anchored and was dropped.
+    /// The reader uses this to tell "the model withdrew its findings" (gaps
+    /// only) from "the model's disagreement could not be checked".
+    #[serde(skip, default)]
+    pub(super) filtered_conflicts: bool,
 }
 
 pub(super) fn parse_individual(raw: &str, allowed: &BTreeSet<usize>) -> Result<Vec<Block>> {
@@ -368,7 +373,10 @@ impl Synthesis {
     ) -> Result<Self> {
         let stage = "汇总模型";
         let mut reply: Self = serde_json::from_str(raw).map_err(|_| invalid(stage))?;
-        if reply.blocks.is_empty() && reply.conflicts.is_empty()
+        // An empty answer is valid as a withdrawal only when the model named at
+        // least one gap; a reply with nothing at all is still invalid.
+        if (reply.blocks.is_empty() && reply.conflicts.is_empty() && reply.gaps.is_empty())
+            || reply.blocks.len() > MAX_BLOCKS
             || reply.gaps.len() > MAX_BLOCKS
             || reply.conflicts.len() > 4
         {
@@ -385,9 +393,11 @@ impl Synthesis {
         }
         // A reported conflict must have distinct cited excerpts containing the same
         // condition phrase. This checks the anchors, not the model's interpretation.
+        let reported = reply.conflicts.len();
         reply
             .conflicts
             .retain(|conflict| conflict.has_shared_condition(evidence));
+        reply.filtered_conflicts = reply.conflicts.len() < reported;
         Ok(reply)
     }
 

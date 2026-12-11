@@ -811,3 +811,57 @@ test('R2-T09: an Ask citation resolves on the server and never silently jumps to
   const indexJob = await request('POST', '/api/search/index', {})
   await assert.rejects(request('GET', `${url}/${indexJob.id}/citations/1/resolve`), error => error.status === 404)
 })
+
+// R2-T11. The final synthesis may withdraw the individual findings: an answer
+// of "the evidence does not establish this" is a valid, saveable refusal, not a
+// failed run and not a reason to resurrect the withdrawn blocks. Supported
+// parts plus a gap stay a partial answer; garbled output still fails.
+test('R2-T11: a synthesis that withdraws its findings saves a clean refusal', { timeout: 30_000 }, async t => {
+  const findings = 'Dry calibration response 42 ms.'
+  const gap = 'The evidence concerns dry conditions and cannot establish wet performance.'
+  let synthesis = 'withdraw'
+  const { request, book, note, ask } = await setup(t, { reply: body => {
+    const data = prompt(body)
+    if (body.model === 'fixture-plan') return strategy('校准')
+    if (body.model === 'fixture-individual') {
+      return JSON.stringify({ blocks: [{ text: findings, citations: [data.evidence[0].ref] }] })
+    }
+    if (synthesis === 'withdraw') return JSON.stringify({ blocks: [], gaps: [{ kind: 'unsupported', text: gap }], conflicts: [] })
+    if (synthesis === 'partial') return JSON.stringify({ blocks: [{ text: findings, citations: [data.answers.find(answer => answer.blocks.length).blocks[0].citations[0]] }], gaps: [{ kind: 'unsupported', text: gap }] })
+    return '不是 JSON 的乱码'
+  } })
+  const bookA = await book('撤回检验')
+  await note(bookA, '干燥记录', '干燥条件下校准响应 42 ms。')
+  const question = '校准响应是多少？'
+  const run = () => ask({ notebook_ids: [bookA.id], search_mode: 'text', question }).then(job => finished(request, job))
+
+  const withdrawn = await run()
+  assert.equal(withdrawn.status, 'completed', withdrawn.error)
+  assert.equal(withdrawn.result.outcome, 'no_evidence')
+  assert.deepEqual(withdrawn.result.blocks, [], 'a withdrawn finding must not be restored as the answer')
+  assert.deepEqual(withdrawn.result.citations, [])
+  assert.deepEqual(withdrawn.result.gaps, [{ kind: 'unsupported', text: gap }])
+  assert.match(withdrawn.result.refusal, /依据不足|足够证据/)
+  assert.equal(withdrawn.result.answers.length, 1)
+  assert.deepEqual(withdrawn.result.answers[0].blocks.map(block => block.text), [findings],
+    'the individual findings stay in the audit trail')
+  assert.equal(withdrawn.result.answers[0].blocks[0].citations.length, 1)
+  const [saved] = await request('POST', `${url}/${withdrawn.id}/save`, { notebook_ids: [bookA.id] })
+  const noteDetail = await request('GET', `/api/notes/${saved.id}`)
+  assert.match(noteDetail.content, new RegExp(question))
+  assert.match(noteDetail.content, /依据不足|足够证据/)
+  assert.deepEqual(noteDetail.origin.snapshots, [])
+
+  synthesis = 'partial'
+  const partial = await run()
+  assert.equal(partial.status, 'completed', partial.error)
+  assert.equal(partial.result.outcome, 'partial_evidence')
+  assert.deepEqual(partial.result.blocks.map(block => block.text), [findings])
+  assert.deepEqual(partial.result.gaps, [{ kind: 'unsupported', text: gap }])
+
+  synthesis = 'garbled'
+  const failed = await run()
+  assert.equal(failed.status, 'failed')
+  assert.match(failed.error, /无效|汇总/)
+  assert.equal(failed.result, null)
+})
