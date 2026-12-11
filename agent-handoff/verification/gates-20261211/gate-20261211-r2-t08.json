@@ -1,0 +1,81 @@
+{
+ "ticket": "R2-T08",
+ "feature": "深研证据类型保真（source/insight/note 各自 record_id/标题/父子关系）与发布前范围复核（unlink/edit/reparse → 409 不发布）；excerpt hash 可独立复算",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "2ce6be7cfea8ffcaeeb922488d58fad6f39deaee",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/research_reports.rs": "2298b893ef8b9f27b06a9c068c2be5de491f98be1a30cabbae69150aeae82eaf",
+  "apps/desktop/src/LibraryAsk.tsx": "eef81f6b38418493c9c67d7e7a3014f2e199bd3f00ea97d38e9a0f34b72d0140",
+  "tests/research-reports.test.mjs": "6d0cc3454aa9b8571033de608c636fd467c171ec5ff74bdccd763d56748429c2"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "typecheck",
+   "command": "npm run typecheck",
+   "exit_code": 0
+  },
+  {
+   "step": "buildweb",
+   "command": "npm run build:web",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-tests",
+   "command": "node --test --test-name-pattern R2-T08 tests/research-reports.test.mjs",
+   "exit_code": 0,
+   "assertion": "4 passed / 0 failed：同一来源原文+两洞见+独立笔记保留 source/insight/note 类型、record_id 与标题（洞见带父 source_id，笔记不带 source_id）；每个 evidence 的 excerpt_hash 独立复算一致；unlink / 编辑笔记 / 重解析来源三种生成期间变更均 409 且数据库零报告行"
+  },
+  {
+   "step": "research-suite",
+   "command": "node --test tests/research-reports.test.mjs",
+   "exit_code": 0,
+   "assertion": "30 passed / 0 failed（T11-E 既有报告契约与 R2-T07 预算矩阵保持）"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "360 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui-deep-research",
+   "command": "node tests/ui-deep-research.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：两轮补证、编号证据与停机原因；证据列表按类型显示"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/chat_research_runtime_probe.mjs",
+   "exit_code": 1,
+   "assertion": "CR03 不再复现：probe 收到 '研究依据在生成期间发生了变化，未保存本次报告'（期望发布失败）；CR03_NOTE 不再复现：evidence[0].source_id 为 undefined（笔记不再伪装成 source_id）"
+  }
+ ],
+ "red_evidence": [
+  "新契约测试在修复前 4/4 失败：库证据 kind 全为 library、笔记 id 填入 source_id、无 excerpt_hash；三种生成期间变更后报告照常发布。",
+  "评审 probe 在本会话早前重放时输出 'REPRODUCED CR03: deep report publishes after its source is unlinked during model generation' 与 'REPRODUCED CR03_NOTE: ... records a note id as source_id and drops the note kind'；修复后两者均报 PROBE ERROR。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（integration 360 已跑）",
+  "真实付费模型下的报告质量（属 T24）"
+ ],
+ "notes": [
+  "无 schema 迁移；报告 JSON 保持向后兼容：资料类证据保留 source_title 与旧 hash 字段，新增 title/record_id/excerpt_hash/record_hash 与类型化 kind。",
+  "范围戳覆盖来源（content_hash+笔记本成员）、洞见（自身 title+content 哈希+父来源成员）、笔记（title+content+updated_at+所在笔记本）；发布事务内复核，变更即 409。",
+  "desktop 证据列表按 kind 标注（资料/洞见/笔记/网页），兼容旧报告的 library 值。"
+ ]
+}
