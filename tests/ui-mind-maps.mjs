@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron } from 'playwright'
-import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.mjs'
+import { binary, electronEnv, mockProvider, resizeWindow, root, startCore } from './fixtures.mjs'
 import { readElectronDownload } from './electron-download.mjs'
 
 const require = createRequire(import.meta.url)
@@ -128,6 +128,21 @@ try {
   await inspector.getByText('人工已编辑', { exact: true }).waitFor()
   await verifyEvidence()
   await snapshot.getByText(sources[1].quote, { exact: true }).waitFor()
+  // R2-T26: at every supported width the button's own center must be what a
+  // click hits, so an overlay cannot silently swallow the export.
+  for (const width of [1000, 1190, 1280]) {
+    await resizeWindow(app, page, width, 900)
+    await page.waitForFunction(expected => window.innerWidth === expected, width)
+    const exportButton = button(dialog, '导出 PNG')
+    const box = await exportButton.boundingBox()
+    assert.ok(box && box.width > 0 && box.height > 0, `the export button must be laid out at ${width}px`)
+    const hit = await page.evaluate(([x, y]) => {
+      const element = document.elementFromPoint(x, y)
+      const owner = element?.closest('button')
+      return { element: element?.tagName ?? null, button: owner?.textContent?.trim() ?? null }
+    }, [box.x + box.width / 2, box.y + box.height / 2])
+    assert.equal(hit.button, '导出 PNG', `at ${width}px the button center must receive the click: ${JSON.stringify(hit)}`)
+  }
   const png = await readElectronDownload(app, button(dialog, '导出 PNG'), path.join(area, 'map.png'))
   assert.match(png.name, /\.png$/i)
   assert.equal(png.bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')

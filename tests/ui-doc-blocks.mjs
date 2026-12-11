@@ -107,9 +107,15 @@ try {
   const panel = reader.getByTestId('pdf-blocks-panel')
   await panel.waitFor({ timeout: 20_000 })
 
-  // The list is the reading order, not the order the glyphs were drawn in: the
-  // full-width summary is last, after both columns.
+  // R2-T26: the panel opens immediately and fills the list asynchronously.
+  // Wait for the loading state to end and the four entries to be complete
+  // instead of reading a legal intermediate state.
+  await panel.getByText('正在读取块结构…').waitFor({ state: 'hidden', timeout: 20_000 })
   const items = panel.getByTestId('pdf-block-item')
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (await items.count() === 4) break
+    await delay(25)
+  }
   assert.equal(await items.count(), 4, 'one entry per block on the page')
   const listed = await items.allInnerTexts()
   for (const [index, text] of TWO_COLUMN_BLOCKS.entries()) {

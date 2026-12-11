@@ -1052,7 +1052,10 @@ try {
       await writeFile(path.join(output,'notebook-workspace.png'),Buffer.from(bytes,'base64'))
     }
   })
-  await writeFile(path.join(output,'ui-validation.json'),JSON.stringify({platform:process.platform,architecture:process.arch,headless:process.platform==='linux'&&!process.env.DISPLAY,provider:'local deterministic HTTP fixture',stubs:['OS single-instance lock','native file picker'],tests:records},null,2))
+  // R2-T26: the receipt proves completion; an outer timeout that kills the
+  // process leaves no complete record instead of looking like a pass.
+  await writeFile(path.join(output,'ui-validation.json'),JSON.stringify({complete:true,status:'passed',platform:process.platform,architecture:process.arch,headless:process.platform==='linux'&&!process.env.DISPLAY,provider:'local deterministic HTTP fixture',stubs:['OS single-instance lock','native file picker'],steps:records.length,tests:records},null,2))
+  console.log(`PASS ui-smoke complete: ${records.length} steps recorded in ${path.join(output,'ui-validation.json')}`)
 } catch(error) {
   if(page) {
     console.log('FAILED_URL',page.url());

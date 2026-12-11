@@ -82,10 +82,20 @@ try {
   await items.nth(0).getByRole('button', { name: '去资料对话追问', exact: true }).click()
   const ask = dialog.getByLabel('向这份资料提问')
   await ask.waitFor()
+  // R2-T26: the hand-off is complete when the field actually holds the
+  // question, not merely when the panel is visible.
+  const valueSettlesTo = async expected => {
+    for (let attempt = 0; attempt < 80; attempt++) {
+      if (await ask.inputValue() === expected) return
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+  }
+  await valueSettlesTo(questions[0].question)
   assert.equal(await ask.inputValue(), questions[0].question)
   // Handing over another suggestion fills the same field again.
   await dialog.getByRole('button', { name: '来源指南', exact: true }).click()
   await items.nth(2).getByRole('button', { name: '去资料对话追问', exact: true }).click()
+  await valueSettlesTo(questions[2].question)
   assert.equal(await ask.inputValue(), questions[2].question)
 } finally {
   if (app) await app.close()
