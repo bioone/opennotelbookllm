@@ -4455,6 +4455,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T02 定向回归通过：source-library 18/18（含 2→2、引文不串、同URL异正文快照、重复导入去重、旧bundle导入、坏bundle原子性）、交换回归合计 28/28、rust store 16/16 + source_identity 6/6、guards 20/20；评审 probe R2S01-json 不再复现。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t02.json"
+    },
+    {
+      "ticket": "r2-t03",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T03 tests/source-library.test.mjs tests/source-imports.test.mjs && npm run test:integration && cargo test -p open-notebook-core --lib && npm run test:guards && node tests/ui-smoke.mjs && node tests/ui-portable-copy.mjs && node tests/ui-epub-chapters.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T03 定向与全量回归通过：2 个新契约测试、integration 333/333、rust lib 200/200、guards 20/20、ui-smoke/便携复制/EPUB 桌面全 PASS；评审 probe 已无法复现来源线缺陷。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t03.json"
     }
   ],
   "checkpoint": {

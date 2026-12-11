@@ -1,0 +1,83 @@
+{
+ "ticket": "R2-T03",
+ "feature": "网页正文与媒体信息原子保存：四入口同一 WebSnapshot；刷新/导入按代写媒体，空媒体显式清空；cue 校验坐标、顺序与正文对应",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "cc07a53f605d14dfcd33ec498ee1e3d8eb2674b7",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/source_library.rs": "a2ee9de9d57f184d6f5e2d1fc65618c8cae20c001fbe376ecb44213b7f152c81",
+  "crates/notebook-core/src/jobs.rs": "d82dc6022c08ac1e6267c1d52b0d7f95fcc9038168edb10f6804d12f65eb2992",
+  "crates/notebook-core/src/api.rs": "92947ecd412cbc6ed7e9d6f8b7f5507196231c1134bc2e73eb18d52a2be12b3e",
+  "crates/notebook-core/src/source_imports.rs": "a7c5b2fd55366af7e96cf0249668cf99e375b4ccf7383ee5409025dd8fb9d509",
+  "crates/notebook-core/src/transfer.rs": "22eb509762a5c5d6f2ab3979887e68508ad5d2fbe9b0efe19836169efe0fbb86",
+  "crates/notebook-core/src/citation_resolve.rs": "4acc208b1c58beff170f0dcb65ae0519cadb8f147a2626d9ec5871c0eef60cac",
+  "crates/notebook-core/src/source_library/tests.rs": "3e6b865669ec72dcf8bd14a09836027c64fae3dedec203725ffe515435221252",
+  "tests/source-imports.test.mjs": "44d355db4bb9385bad320bc8fd77af4b8db526c3e77022ce73616ac0b76517e9",
+  "tests/source-library.test.mjs": "fde6b039a4650981b3b49f685b1be40d435f936bc15f9cb9f4eb5132144aa877"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-tests",
+   "command": "node --test --test-name-pattern R2-T03 tests/source-library.test.mjs tests/source-imports.test.mjs",
+   "exit_code": 0,
+   "assertion": "2 passed / 0 failed：批量抓取提交 caption+cues+note；刷新 caption→caption/description/普通页逐次同步，失败保留上一份完整快照；干净工作区 JSON 往返四字段与时间点完整；倒置/跨代 cue 拒绝"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "333 passed / 0 failed（含交换/来源/媒体/视频全链）"
+  },
+  {
+   "step": "rust-lib",
+   "command": "cargo test -p open-notebook-core --lib",
+   "exit_code": 0,
+   "assertion": "200 passed / 0 failed（含 source_library 刷新夹具与 citation_resolve）"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui-smoke",
+   "command": "node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "全部步骤 PASS（含网页刷新失败保留旧快照的桌面步骤）"
+  },
+  {
+   "step": "ui-exchange",
+   "command": "node tests/ui-portable-copy.mjs && node tests/ui-epub-chapters.mjs",
+   "exit_code": 0,
+   "assertion": "PASS（便携复制与 EPUB 章节导入的桌面入口）"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/source_runtime_repro.mjs",
+   "exit_code": 1,
+   "assertion": "脚本在 R2S01-json 处即因 T02 修复而失败（actual 2, expected 1），R2S02-json 不可达；等价的 T03 契约测试断言四媒体字段与时间点完整往返"
+  }
+ ],
+ "red_evidence": [
+  "批量契约测试在修复前失败：source.media_kind 为 null（期望 caption）。",
+  "交换契约测试在修复前失败：干净工作区导入后 final_url 为 null（媒体四字段同理丢失）。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（lib 200 与集成 333 已跑）",
+  "真实 YouTube 公网抓取（离线夹具传输覆盖同一解析链）"
+ ],
+ "notes": [
+  "无 schema 迁移、无 bundle 版本升级：媒体四字段与 final_url 均在既有列/既有 bundle 字段中恢复。",
+  "同代规则：只有 created 或存储 content_hash 与本次正文一致时才写 final_url/媒体，避免新旧代混排；空媒体快照会清空旧 cues。",
+  "cue 校验：start<=end<=MAX_TIMESTAMP_MS、按序不重叠、非空文本、仅 caption 可带 cues、cue 文本必须出现在所标注正文中。"
+ ]
+}
