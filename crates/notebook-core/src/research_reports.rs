@@ -18,7 +18,7 @@ use axum::{
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// The "两轮补证" the acceptance names: two supplementary rounds, at most.
 const MAX_ROUNDS: usize = 2;
@@ -559,24 +559,32 @@ async fn start_report(
     let mut sent_refs: std::collections::BTreeSet<usize> = first_sent.iter().copied().collect();
     let mut rounds = Vec::new();
     let mut searches_used = 0usize;
-    let mut searched: HashSet<String> = HashSet::new();
+    // Attempts per gap text: a gap that is still open after being searched
+    // must not block the ones behind it, and must not be searched again.
+    let mut attempts: HashMap<String, usize> = HashMap::new();
     let mut seen_urls: HashSet<String> = evidence.iter().filter_map(|item| item["url"].as_str().map(str::to_owned)).collect();
 
     let stop_reason = loop {
         if gaps.is_empty() {
             break if rounds.is_empty() { "library_sufficient" } else { "gaps_resolved" };
         }
+        let Some(index) = gaps
+            .iter()
+            .position(|gap| !attempts.contains_key(gap["text"].as_str().unwrap_or_default()))
+        else {
+            // Every named gap was searched; the open list is not new work.
+            break "all_gaps_attempted";
+        };
         if searches_used >= body.budget as usize {
             break "budget_exhausted";
         }
         if rounds.len() >= MAX_ROUNDS {
             break "rounds_exhausted";
         }
-        let gap = gaps[0]["text"].as_str().unwrap_or_default().to_owned();
-        if !searched.insert(gap.clone()) {
-            // Asking the same question again cannot add evidence.
-            break "no_new_evidence";
-        }
+        let gap = gaps[index]["text"].as_str().unwrap_or_default().to_owned();
+        let attempt = attempts.entry(gap.clone()).or_insert(0);
+        *attempt += 1;
+        let gap_attempt = *attempt;
         let round = rounds.len() + 1;
         let (found, origin, provider_name) = search(&state, &mut source, round, &gap).await?;
         searches_used += 1;
@@ -604,6 +612,8 @@ async fn start_report(
         rounds.push(json!({
             "round": round,
             "gap": gap,
+            "gap_id": retrieval::hash(&gap),
+            "search_count": gap_attempt,
             "query": gap,
             "origin": origin,
             "provider": provider_name,
@@ -611,7 +621,7 @@ async fn start_report(
             "read": read,
         }));
         if read == 0 {
-            break "no_new_evidence";
+            break "no_hits";
         }
         let (next_blocks, next_gaps, sent) = synthesize(&state, &provider, &stage, &question, &evidence).await?;
         sent_refs.extend(sent.iter().copied());
@@ -621,6 +631,12 @@ async fn start_report(
         blocks = next_blocks;
         gaps = next_gaps;
     };
+
+    // Every round carries the reason the walk ended, alongside its gap id and
+    // attempt count; older reports without these fields stay readable.
+    for round in rounds.iter_mut() {
+        round["stop_reason"] = json!(stop_reason);
+    }
 
     // The stored material is exactly what the model was shown: an item that
     // never fit must not read as if it had been read.

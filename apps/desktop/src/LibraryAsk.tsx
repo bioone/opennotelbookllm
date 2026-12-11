@@ -257,6 +257,8 @@ const stopLabels: Record<string, string> = {
   gaps_resolved: '两轮补证后证据已补全',
   budget_exhausted: '检索预算用尽，仍有未解问题',
   rounds_exhausted: '两轮补证已用完，仍有未解问题',
+  all_gaps_attempted: '所有未解方面都已检索过，仍未找到可支持的材料',
+  no_hits: '补证没有找到新的可读材料，已停止',
   no_new_evidence: '补证没有找到新的可读材料，已停止',
   no_evidence: '没有找到可支持回答的材料',
 }

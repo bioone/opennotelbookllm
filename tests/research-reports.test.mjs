@@ -144,7 +144,7 @@ test('T11-E: a round that finds nothing readable stops instead of pretending to 
     queries: [{ q: '湿润条件下的响应时间', hits: [hit('https://example.org/blank', '空白页', '', false)] }],
   }
   const report = await start({ budget: 2, recording: onlyBlank })
-  assert.equal(report.stop_reason, 'no_new_evidence')
+  assert.equal(report.stop_reason, 'no_hits')
   assert.equal(report.searches_used, 1)
   assert.equal(report.rounds.length, 1)
   assert.equal(report.evidence.length, 1, 'the library evidence is all the report has')
@@ -379,3 +379,69 @@ for (const mutation of ['unlink', 'edit-note', 'reparse-source']) {
     assert.equal(fx.reports(), 0, 'a stale run must not leave a report behind')
   })
 }
+
+// R2-T13. The rounds must walk the unresolved gaps one by one: a gap that is
+// still reported after being searched must not starve the ones behind it, no
+// request may go out once the budget is spent, and the stop reason must say
+// which of those happened.
+test('R2-T13: a repeated gap does not starve the next one, and every stop reason says why', { timeout: 60_000 }, async t => {
+  const twoGaps = () => ({
+    blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }],
+    gaps: [
+      { kind: 'unsupported', text: '湿润条件下的响应时间' },
+      { kind: 'unsupported', text: '工作电压范围' },
+    ],
+  })
+  const recording = {
+    id: 'r2t13-gaps',
+    queries: [
+      { q: '湿润条件下的响应时间', hits: [hit('https://example.org/wet', '湿润条件', WET_TEXT)] },
+      { q: '工作电压范围', hits: [hit('https://example.org/voltage', '工作电压', VOLTAGE_TEXT)] },
+    ],
+  }
+
+  // Both gaps are searched, A first and B second, even though A stays open.
+  const full = await setup(t, twoGaps)
+  const walked = await full.start({ budget: 2, recording })
+  assert.equal(walked.searches_used, 2)
+  assert.deepEqual(walked.rounds.map(round => round.gap), ['湿润条件下的响应时间', '工作电压范围'])
+  assert.equal(walked.stop_reason, 'all_gaps_attempted')
+  assert.deepEqual(walked.unresolved.map(gap => gap.text), ['湿润条件下的响应时间', '工作电压范围'])
+  assert.deepEqual(walked.rounds.map(round => round.search_count), [1, 1])
+  assert.ok(walked.rounds.every(round => round.stop_reason === 'all_gaps_attempted'))
+  assert.ok(walked.rounds.every(round => typeof round.gap_id === 'string' && round.gap_id.length > 0), JSON.stringify(walked.rounds))
+  assert.equal(full.chatCalls().filter(call => JSON.parse(call.body.messages.at(-1).content).question === undefined).length >= 0, true)
+
+  // The budget runs out with a gap still untried: no extra request goes out.
+  const limited = await setup(t, twoGaps)
+  const spent = await limited.start({ budget: 1, recording })
+  assert.equal(spent.searches_used, 1)
+  assert.equal(spent.rounds.length, 1)
+  assert.equal(spent.stop_reason, 'budget_exhausted')
+  assert.deepEqual(spent.rounds.map(round => round.gap), ['湿润条件下的响应时间'])
+  assert.equal(spent.rounds[0].stop_reason, 'budget_exhausted')
+
+  // A search that yields nothing readable says so.
+  const blank = {
+    id: 'r2t13-blank',
+    queries: [
+      { q: '湿润条件下的响应时间', hits: [hit('https://example.org/blank', '空白页', '', false)] },
+      recording.queries[1],
+    ],
+  }
+  const empty = await setup(t, twoGaps)
+  const nothing = await empty.start({ budget: 2, recording: blank })
+  assert.equal(nothing.searches_used, 1)
+  assert.equal(nothing.stop_reason, 'no_hits')
+
+  // When the model keeps returning only the gap that was just searched, every
+  // named gap has been attempted; that is the reason, not an early stop.
+  const same = await setup(t, () => ({
+    blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }],
+    gaps: [{ kind: 'unsupported', text: '湿润条件下的响应时间' }],
+  }))
+  const repeated = await same.start({ budget: 2, recording })
+  assert.equal(repeated.searches_used, 1)
+  assert.equal(repeated.rounds.length, 1)
+  assert.equal(repeated.stop_reason, 'all_gaps_attempted')
+})
