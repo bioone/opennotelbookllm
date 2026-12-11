@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "open-notebook-rs",
-  "as_of": "2026-12-10",
+  "as_of": "2026-12-11",
   "current_ticket": "批次四完成（T22-B 已合并，v48，全量门禁通过）；矩阵只剩 G38 与 G60",
   "next_action": "最后阶段只剩两张需主事人拍板的票：G38/T22-A 受限代码与数据分析执行（只读注册操作与隔离执行的长期取舍），G60/T22-C 交互站点（无 preload、无业务凭据的隔离预览与发布）。在此之前可做的独立事项：真实付费模型的 E01–E24 发布验收、当前提交的安装包与 macOS/Linux 验收（均未做）。",
   "program": {
@@ -4428,6 +4428,15 @@
       "status": "passed",
       "assertion": "合并后十步全绿：cargo 398/0；typecheck 0；guards 20/20；baseline 11/11；integration 327/327（53 文件）；migration 5/5；desktop 23/23；release 15 通过 3 跳过；UI 27 脚本 70 PASS 0 FAIL。",
       "evidence": "../test-output/gate-20261210-batch4/summary.json"
+    },
+    {
+      "ticket": "r2-batch1",
+      "command": "cargo build --locked -p open-notebook-core && npm run typecheck && npm run build:web && node --test tests/artifact-export.test.mjs tests/artifacts.test.mjs tests/route-parity.test.mjs tests/desktop.test.mjs tests/job-notifications.test.mjs tests/video.test.mjs tests/slides.test.mjs && cargo test -p open-notebook-core --test workspace_backup_video && node tests/ui-artifact-history.mjs && node tests/ui-job-notifications.mjs && node tests/ui-explainer-video.mjs && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "partial-batch-passed",
+      "assertion": "R2-T16/T17/T19 定向回归通过：artifact-export 2/2、artifacts+parity+desktop 31/31、job-notifications 4/4、video 15/15、slides 2/2、workspace_backup_video 6/6；ui-artifact-history/ui-job-notifications/ui-explainer-video/ui-smoke 全部 PASS。全量 workspace/integration/ui 门禁尚未重跑。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json"
     }
   ],
   "checkpoint": {

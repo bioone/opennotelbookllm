@@ -1,0 +1,125 @@
+{
+ "ticket": "r2-batch1 (R2-T16, R2-T17, R2-T19)",
+ "feature": "历史作品恢复的当前版本CAS、作品导出固定所见修订、视频发出TTS前预检并清理临时文件",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "e845332b7787ca6f55aaef2d07a16f9c5ae2639b",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/artifacts.rs": "99117105b3e22c12edf44cc8aec59d73af5b731bababe612d25557867108e760",
+  "crates/notebook-core/src/video.rs": "70588a7dad714a92b22a2df8c27edb20e334198c46b1ff4dd53dce78926d9a54",
+  "apps/desktop/electron/policy.cjs": "60c47fde6d32e7f834f2cf7ae9cb6699554b7e948e70397c7765c055b2c5b86b",
+  "apps/desktop/src/ArtifactEditor.tsx": "3921f9e876f44c206882bf091e3dbdf5a9aa07fa01e715a22771d5987fbe3c80",
+  "tests/artifact-export.test.mjs": "0e479b14cafdbf16e95783d36c10bb2d55d37f899a945a41de12a2b9829fe5d5",
+  "tests/video.test.mjs": "d1e205216bde364d7a5d05536cfb8dacd17ce1020bcf6c8b1493ed0e8a797e1a",
+  "tests/ui-artifact-history.mjs": "38cc83949cabc7de1ce6b5caef27e5445652fd4f0fc00a91389759ccef07a4d7",
+  "package.json": "9ee33954a7d89b628b1b0c4612f4a3ab2373955d24d119a8ff78b64d1036df77",
+  "tests/gate-coverage.test.mjs": "74d0c9790c823af05a67d76341d0bf945762a8fe3cb9f3220d0e7351e87c88af"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "typecheck",
+   "command": "npm run typecheck",
+   "exit_code": 0
+  },
+  {
+   "step": "buildweb",
+   "command": "npm run build:web",
+   "exit_code": 0
+  },
+  {
+   "step": "artifact-export",
+   "command": "node --test tests/artifact-export.test.mjs",
+   "exit_code": 0,
+   "assertion": "2 passed / 0 failed (R2-T17 契约: 修订子资源、越权 revision 404、无参路由仍取 head)"
+  },
+  {
+   "step": "artifacts+parity+desktop",
+   "command": "node --test tests/artifacts.test.mjs tests/artifact-export.test.mjs tests/route-parity.test.mjs tests/desktop.test.mjs",
+   "exit_code": 0,
+   "assertion": "31 passed / 0 failed (含 IPC 策略与核心路由一致性)"
+  },
+  {
+   "step": "job-notifications",
+   "command": "node --test tests/job-notifications.test.mjs",
+   "exit_code": 0,
+   "assertion": "4 passed / 0 failed"
+  },
+  {
+   "step": "video",
+   "command": "node --test tests/video.test.mjs",
+   "exit_code": 0,
+   "assertion": "15 passed / 0 failed (含新增 R2-T19: 预检0调用、失败清理、合成期间改动拒绝发布)"
+  },
+  {
+   "step": "slides",
+   "command": "node --test tests/slides.test.mjs",
+   "exit_code": 0,
+   "assertion": "2 passed / 0 failed"
+  },
+  {
+   "step": "workspace-backup-video",
+   "command": "cargo test -p open-notebook-core --test workspace_backup_video",
+   "exit_code": 0,
+   "assertion": "6 passed / 0 failed"
+  },
+  {
+   "step": "ui-artifact-history",
+   "command": "node tests/ui-artifact-history.mjs",
+   "exit_code": 0,
+   "assertion": "PASS: 真实Electron 恢复所看历史版本(R1->R3)、冲突保持视图且不追加、冲突后再点成功(R5)、读历史时导出MD/HTML含R1不含R2"
+  },
+  {
+   "step": "ui-job-notifications",
+   "command": "node tests/ui-job-notifications.mjs",
+   "exit_code": 0,
+   "assertion": "PASS"
+  },
+  {
+   "step": "ui-explainer-video",
+   "command": "node tests/ui-explainer-video.mjs",
+   "exit_code": 0,
+   "assertion": "PASS: 真实桌面入口合成旁白、渲染、时长校验与下载"
+  },
+  {
+   "step": "ui-smoke",
+   "command": "node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "全部步骤 PASS（含 T09/T10 作品编辑与任务中心）"
+  },
+  {
+   "step": "review-probes",
+   "command": "python checks/run_repros.py --project open-notebook-rust --out rerun-current",
+   "exit_code": 0,
+   "assertion": "studio-http 的 TTS 反例由评审时 2 次语音调用+2 个残留暂存文件 变为 0/0；其余未修缺陷仍按预期复现"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed（含 gate-coverage 对新增 UI 场景已接入 test:ui 的检查）"
+  }
+ ],
+ "red_evidence": [
+  "R2-T17: 新增后端契约测试在实现前失败(404 路由不存在)；UI 测试在实现前失败于 'the Markdown download must carry the viewed R1 body'。",
+  "R2-T16: 上述 UI 测试继续到恢复步骤时，旧代码以 '作品当前版本已变化' 拒绝(评审 probe artifact_restore 同证: base==所看历史版本)。",
+  "R2-T19: 修复前的 studio-http probe 记录 additional_provider_calls=2、residual_stage_files=2（本会话早前重放）；修复后为 0/0。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量",
+  "npm run test:integration / test:ui 全量、test:release (无安装物)",
+  "真实收费模型与真实TTS供应商"
+ ],
+ "notes": [
+  "改动未提交；head_base 是工作树基线，source_hashes 是可复算的证据锚点。",
+  "旧的无参数导出路由保留并仍取 head，作为兼容路径；前端改为始终导出所显示修订。",
+  "评审包内 studio-http/source-runtime/chat-research 反例脚本按设计在修复后仍记录旧行为，不能被当作回归失败。"
+ ]
+}
