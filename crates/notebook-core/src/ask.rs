@@ -32,6 +32,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/search/ask/{id}", get(detail))
         .route("/api/search/ask/{id}/events", get(events::subscribe))
         .route("/api/search/ask/{id}/save", post(save::save))
+        .route("/api/search/ask/{id}/citations/{label}/resolve", get(citation))
 }
 
 #[derive(Serialize)]
@@ -228,6 +229,40 @@ fn receipt(db: &Connection, id: &str) -> Result<Value> {
 async fn latest(State(state): State<AppState>) -> Result<Json<Option<Value>>> {
     Ok(Json(status(&state, None).await?))
 }
+/// Resolves one committed citation of a finished Ask result against the
+/// current workspace. The client shows the saved excerpt either way; this is
+/// what decides whether it may open the current text or must stay a snapshot.
+async fn citation(
+    State(state): State<AppState>,
+    Path((id, label)): Path<(String, u64)>,
+) -> Result<Json<Value>> {
+    let assets = state.assets.clone();
+    let resolved = state
+        .db_read(move |db| {
+            let receipt = receipt(db, &id)?;
+            if receipt["status"] != "completed" {
+                return Err(ApiError::validation("Ask 研究尚未完成"));
+            }
+            let scope: Vec<String> = receipt["request"]["notebook_ids"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect();
+            let result = &receipt["result"];
+            let citation = result["citations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .chain(result["evidence"].as_array().into_iter().flatten())
+                .find(|item| item["ref"].as_u64() == Some(label))
+                .ok_or_else(|| ApiError::missing("Ask 引用"))?;
+            crate::citation_resolve::resolve_ask(db, &assets, &scope, citation)
+        })
+        .await?;
+    Ok(Json(resolved))
+}
+
 async fn detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
     Ok(Json(
         status(&state, Some(id))

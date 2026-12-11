@@ -677,6 +677,78 @@ fn saved_note_origin(db: &Connection, notebook_id: &str, note_id: &str) -> Resul
         .ok_or_else(|| ApiError::validation("该笔记不是从回答保存的，没有可核对的引用"))
 }
 
+/// Resolves one citation of a committed Ask result. Ask can span several
+/// notebooks (or the whole library), so every citation is checked against the
+/// notebook that actually holds its record; a record that is no longer linked
+/// anywhere in the scope resolves as unavailable rather than being replaced by
+/// a lookalike from the current view.
+pub(crate) fn resolve_ask(
+    db: &Connection,
+    assets: &std::path::Path,
+    scope: &[String],
+    citation: &Value,
+) -> Result<Value> {
+    let mut citation = citation.clone();
+    // The committed citation names its record through `id`; the shared
+    // resolver spells the same fact note_id/insight_id.
+    match citation["kind"].as_str() {
+        Some("note") if citation.get("note_id").is_none() => {
+            citation["note_id"] = citation["id"].clone();
+        }
+        Some("insight") if citation.get("insight_id").is_none() => {
+            citation["insight_id"] = citation["id"].clone();
+        }
+        _ if citation.get("source_id").is_none() => {
+            citation["source_id"] = citation["id"].clone();
+        }
+        _ => {}
+    }
+    // The excerpt is the snapshot, so its hash is the hash the lookup compares
+    // against; the pre-excerpt passage's hash would fail every unchanged record.
+    if let Some(content) = citation["content"].as_str() {
+        citation["content_hash"] = json!(retrieval::hash(content));
+    }
+    let owner = ask_owner(db, scope, &citation)?;
+    resolve_snapshot(db, assets, &owner, &citation)
+}
+
+fn ask_owner(db: &Connection, scope: &[String], citation: &Value) -> Result<String> {
+    let fallback = scope.first().cloned().unwrap_or_default();
+    let owner: Option<String> = match citation["kind"].as_str() {
+        Some("note") => match citation["note_id"].as_str() {
+            None => None,
+            Some(note_id) => db
+                .query_row("SELECT notebook_id FROM notes WHERE id=?1", [note_id], |row| {
+                    row.get(0)
+                })
+                .optional()?,
+        },
+        _ => match citation["source_id"].as_str() {
+            None => None,
+            Some(source_id) if scope.is_empty() => db
+                .query_row(
+                    "SELECT notebook_id FROM notebook_sources WHERE source_id=?1 LIMIT 1",
+                    [source_id],
+                    |row| row.get(0),
+                )
+                .optional()?,
+            Some(source_id) => {
+                let scope_json = serde_json::to_string(scope)?;
+                db.query_row(
+                    "SELECT notebook_id FROM notebook_sources
+                     WHERE source_id=?1 AND notebook_id IN (SELECT value FROM json_each(?2)) LIMIT 1",
+                    params![source_id, scope_json],
+                    |row| row.get(0),
+                )
+                .optional()?
+            }
+        },
+    };
+    Ok(owner
+        .filter(|notebook| scope.is_empty() || scope.contains(notebook))
+        .unwrap_or(fallback))
+}
+
 pub(crate) fn resolve(
     db: &Connection,
     assets: &std::path::Path,

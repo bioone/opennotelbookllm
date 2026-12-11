@@ -744,3 +744,70 @@ test('Ask gives the model and saved citations the matching passage beyond the ex
   const stored = await request('GET', `/api/notes/${saved.id}`)
   assert(stored.content.includes(sent[0].evidence[0].excerpt))
 })
+
+// R2-T09. Opening a citation in a committed Ask result goes through the server
+// resolver: it re-checks the saved excerpt against the current record and only
+// opens the current text when the excerpt still stands. A changed page, an
+// edited note or an unlinked source keeps showing the answer-time snapshot
+// instead of silently jumping to different words; a forged job or ref is not a
+// resolvable citation at all.
+test('R2-T09: an Ask citation resolves on the server and never silently jumps to changed text', { timeout: 45_000 }, async t => {
+  const { app, request, book, rebuild, ask } = await setup(t, { reply: body => {
+    const input = prompt(body)
+    if (body.model === 'fixture-plan') return strategy('observation')
+    if (body.model === 'fixture-individual') return answer('Field note.', ...input.evidence.map(item => item.ref))
+    return answer('Grounded.', ...[...new Set(input.answers.flatMap(item => item.blocks.flatMap(block => block.citations)))])
+  } })
+  const a = await book('A')
+  const source = await request('POST', '/api/sources', { notebook_id: a.id, title: '网页记录', kind: 'web', url: 'https://example.org/page', content: 'OLD_SENTINEL 观测记录。' })
+  const note = await request('POST', '/api/notes', { notebook_id: a.id, title: '现场笔记', content: 'NOTE_SENTINEL 观测。' })
+  await rebuild()
+  const job = await finished(request, await ask({ notebook_ids: [a.id] }))
+  assert.equal(job.status, 'completed', job.error)
+  const refOf = kind => job.result.citations.find(item => item.kind === kind).ref
+  const resolve = ref => request('GET', `${url}/${job.id}/citations/${ref}/resolve`)
+
+  // Untouched records resolve to the current text.
+  const sourceRef = refOf('source')
+  const noteRef = refOf('note')
+  const current = await resolve(sourceRef)
+  assert.equal(current.status, 'current_text_match')
+  assert.equal(current.open_current, true)
+  assert.ok(current.citation.content.includes('OLD_SENTINEL'))
+  assert.equal((await resolve(noteRef)).status, 'current_text_match')
+
+  // The page moves on to v2: the old citation shows its own snapshot and does
+  // not open the new words.
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const next = 'NEW_SENTINEL 改版后的正文。'
+    const hash = createHash('sha256').update(next).digest('hex')
+    db.prepare('UPDATE sources SET content=?, content_hash=? WHERE id=?').run(next, hash, source.id)
+    db.prepare('UPDATE chunks SET content=?, content_hash=? WHERE source_id=?').run(next, hash, source.id)
+  } finally { db.close() }
+  const stale = await resolve(sourceRef)
+  assert.equal(stale.status, 'snapshot_only')
+  assert.equal(stale.open_current, false)
+  assert.ok(stale.citation.content.includes('OLD_SENTINEL'))
+  assert.ok(!JSON.stringify(stale).includes('NEW_SENTINEL'), 'the changed text must not leak through the resolution')
+
+  // An edited note is its own snapshot too.
+  await request('PATCH', `/api/notes/${note.id}`, { content: 'NOTE_SENTINEL 已改写的笔记。' })
+  const edited = await resolve(noteRef)
+  assert.equal(edited.status, 'snapshot_only')
+  assert.equal(edited.open_current, false)
+  assert.ok(edited.citation.content.includes('NOTE_SENTINEL'))
+
+  // Unlinking the source leaves no current record to open.
+  await request('DELETE', `/api/notebooks/${a.id}/sources/${source.id}`)
+  const detached = await resolve(sourceRef)
+  assert.ok(['snapshot_only', 'unavailable'].includes(detached.status), detached.status)
+  assert.equal(detached.open_current, false)
+  assert.ok(detached.citation.content.includes('OLD_SENTINEL'))
+
+  // Forged ids are not citations.
+  await assert.rejects(resolve(9999), error => error.status === 404)
+  await assert.rejects(request('GET', `${url}/does-not-exist/citations/1/resolve`), error => error.status === 404)
+  const indexJob = await request('POST', '/api/search/index', {})
+  await assert.rejects(request('GET', `${url}/${indexJob.id}/citations/1/resolve`), error => error.status === 404)
+})

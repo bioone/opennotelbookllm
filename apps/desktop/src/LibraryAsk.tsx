@@ -16,10 +16,10 @@ type ModelKey = keyof typeof models
 type AskSearchMode = 'vector' | 'hybrid' | 'text'
 type Research = { question: string; notebook_ids: string[]; search_mode?: AskSearchMode } & Partial<Record<ModelKey, string | null>>
 type Block = { text: string; citations: number[] }
-type Evidence = { ref: number; title: string; content: string; id: string } & (
-  { kind: 'source'; chunk_id: string; page: number | null } |
-  { kind: 'insight'; source_id: string } |
-  { kind: 'note'; notebook_id: string }
+type Evidence = { ref: number; title: string; content: string; id: string; content_hash?: string; excerpt_anchor?: { start_char: number; record_hash: string } } & (
+  { kind: 'source'; source_id?: string; chunk_id: string; page: number | null; version_id?: string | null } |
+  { kind: 'insight'; source_id: string; insight_id?: string } |
+  { kind: 'note'; notebook_id: string; note_id?: string }
 )
 type Details = {
   strategy: { reasoning: string; searches: { term: string; instructions: string }[] }
@@ -113,7 +113,7 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
   }
   const result = receipt?.status === 'completed' ? receipt.result : null
   const details = running ? receipt?.details : result
-  const targets = { onOpenNote, onOpenSource }
+  const targets = { onOpenNote, onOpenSource, askId: receipt?.id }
   return <section className="source-library library-search library-ask" aria-labelledby="library-ask-heading">
     <header className="library-header"><div><p className="eyebrow">我的研究空间</p><h1 id="library-ask-heading">全库 Ask</h1>
       <p>从选定范围的资料、洞见与笔记中查找证据，逐项核对后汇总。</p></div>{action}</header>
@@ -201,12 +201,25 @@ function BookChoices({ notebooks, ids, onChange }: { notebooks: Notebook[]; ids:
   </label>)}</div>
 }
 
-function Blocks({ blocks, evidence, onOpenNote, onOpenSource }: Targets & { blocks: Block[]; evidence: Evidence[] }) {
+function Blocks({ blocks, evidence, askId, onOpenNote, onOpenSource }: Targets & { blocks: Block[]; evidence: Evidence[]; askId?: string }) {
   const byRef = new Map(evidence.map(item => [item.ref, item]))
-  const open = (item: Evidence) => {
-    if (item.kind === 'note') onOpenNote({ id: item.id, notebook_id: item.notebook_id })
-    else if (item.kind === 'insight') onOpenSource({ sourceId: item.source_id, insightId: item.id })
-    else onOpenSource({ sourceId: item.id, chunkId: item.chunk_id })
+  const [resolutions, setResolutions] = useState<Record<number, { status: string }>>({})
+  // Opening a citation is the server's decision, not a jump by current ID:
+  // the saved excerpt is what the answer said, and only a current-text match
+  // may open the live record. Every other status keeps the snapshot on screen.
+  const open = async (item: Evidence) => {
+    if (!askId) return
+    try {
+      const resolved = await request<{ status: string }>('GET', `/api/search/ask/${askId}/citations/${item.ref}/resolve`)
+      setResolutions(current => ({ ...current, [item.ref]: resolved }))
+      if (!['current_text_match', 'verified_original'].includes(resolved.status)) return
+      if (item.kind === 'note') onOpenNote({ id: item.note_id ?? item.id, notebook_id: item.notebook_id })
+      else if (item.kind === 'insight') onOpenSource({ sourceId: item.source_id, insightId: item.insight_id ?? item.id })
+      else onOpenSource({ sourceId: item.source_id ?? item.id, chunkId: item.chunk_id })
+    } catch {
+      // An unresolvable citation keeps showing its excerpt; it never lands on
+      // some other record.
+    }
   }
   return <>{blocks.map((block, index) => <div className="ask-block" key={index}>
     <p>{block.text}</p>
@@ -215,7 +228,13 @@ function Blocks({ blocks, evidence, onOpenNote, onOpenSource }: Targets & { bloc
       return item && <details key={reference} className="ask-evidence">
         <summary>[{reference}] {item.title} · {labels[item.kind]}{item.kind === 'source' && item.page !== null ? ` · 第 ${item.page} 页` : ''}</summary>
         <blockquote>{item.content}</blockquote>
-        <button type="button" className="text-button" aria-label={`打开${labels[item.kind]}：${item.title}`} onClick={() => open(item)}>打开{labels[item.kind]}：{item.title}</button>
+        <button type="button" className="text-button" aria-label={`打开${labels[item.kind]}：${item.title}`} onClick={() => void open(item)}>打开{labels[item.kind]}：{item.title}</button>
+        {resolutions[item.ref] && !['current_text_match', 'verified_original'].includes(resolutions[item.ref].status) && <small
+          data-testid={`ask-resolve-${item.ref}`} data-status={resolutions[item.ref].status}>
+          {resolutions[item.ref].status === 'unavailable'
+            ? '资料已不在本次研究范围内，显示回答时的摘录快照。'
+            : '当前原文与回答时已不同，显示回答时的摘录快照。'}
+        </small>}
       </details>
     })}
   </div>)}</>

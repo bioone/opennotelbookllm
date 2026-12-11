@@ -25,6 +25,7 @@ const rules = [
   ['POST', '^/api/search/index$'],
   ['GET', `^/api/search/ask(?:/${SOURCE_ID})?$`],
   ['POST', `^/api/search/ask(?:/${SOURCE_ID}/save)?$`],
+  ['GET', `^/api/search/ask/${SOURCE_ID}/citations/[0-9]{1,6}/resolve$`],
   ['PATCH', '^/api/source-import-settings$'],
   ['PATCH', `^/api/(?:notebooks|notes|sessions|transformations)/${ID}$`],
   ['DELETE', `^/api/(?:notebooks|notes|sessions|providers|transformations)/${ID}$`],
