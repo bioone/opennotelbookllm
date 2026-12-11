@@ -4527,6 +4527,15 @@
       "status": "ticket-passed",
       "assertion": "R2-T10 通过：12 组合锚点矩阵、source-chat 6/6、context 11/11、integration 362/362、guards 20/20、ui-smoke PASS；probe CR05 不再复现。",
       "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t10.json"
+    },
+    {
+      "ticket": "r2-t11",
+      "command": "cargo build --locked -p open-notebook-core && node --test --test-name-pattern R2-T11 tests/ask.test.mjs && node --test tests/ask.test.mjs && npm run test:integration && npm run test:guards && node tests/ui-grounded-refusals.mjs && node tests/ui-smoke.mjs",
+      "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "ticket-passed",
+      "assertion": "R2-T11 通过：ask 21/21、integration 363/363、guards 20/20、ui-grounded-refusals 与 ui-smoke PASS；probe CR06 不再复现（completed≠failed）。",
+      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t11.json"
     }
   ],
   "checkpoint": {

@@ -1,0 +1,77 @@
+{
+ "ticket": "R2-T11",
+ "feature": "Ask 汇总可撤回为证据不足：gaps-only 记为 completed/no_evidence 且可保存；部分支持+gap 为 partial；仅未锚定冲突才保留分项；空乱码仍 failed",
+ "platform": "win32-x64 node v26.13.1, cargo/rustc 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "2acbf3e4cd7c4a2236434e99202e69746db98cb1",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/ask/grounding.rs": "00d436e5a9f1063a548c9848165cb36a8b600b8910e3aa75ea2b61022fe26ee0",
+  "crates/notebook-core/src/ask.rs": "bcbbfc9add0fdb3261a36e72cf94a21081c97494f0d31176b34fe87c8f393364",
+  "tests/ask.test.mjs": "3f10680ae761cad83b5b1d2d28a50e3f45e4990512045ca64a4200d25679fe11"
+ },
+ "schema": 48,
+ "portable_bundle": 21,
+ "steps": [
+  {
+   "step": "core-build",
+   "command": "cargo build --locked -p open-notebook-core",
+   "exit_code": 0
+  },
+  {
+   "step": "contract-test",
+   "command": "node --test --test-name-pattern R2-T11 tests/ask.test.mjs",
+   "exit_code": 0,
+   "assertion": "PASS：撤回答复→completed/no_evidence（blocks/citations 为空、gaps 保留、refusal 可保存为笔记、snapshots 空）；分项结论留在 answers 审计链；部分支持+gap→partial_evidence；乱码→failed 且 result=null"
+  },
+  {
+   "step": "ask-suite",
+   "command": "node --test tests/ask.test.mjs",
+   "exit_code": 0,
+   "assertion": "21 passed / 0 failed（含未锚定冲突保留分项的既有契约）"
+  },
+  {
+   "step": "integration",
+   "command": "npm run test:integration",
+   "exit_code": 0,
+   "assertion": "363 passed / 0 failed"
+  },
+  {
+   "step": "guards",
+   "command": "npm run test:guards",
+   "exit_code": 0,
+   "assertion": "20 passed / 0 failed"
+  },
+  {
+   "step": "ui-grounded-refusals",
+   "command": "node tests/ui-grounded-refusals.mjs",
+   "exit_code": 0,
+   "assertion": "PASS（含 Ask 依据不足保存与重启后重开笔记）"
+  },
+  {
+   "step": "ui-smoke",
+   "command": "node tests/ui-smoke.mjs",
+   "exit_code": 0,
+   "assertion": "全部 PASS"
+  },
+  {
+   "step": "review-probe-rerun",
+   "command": "REVIEW_REPO=... node review/probes/chat_research_runtime_probe.mjs",
+   "exit_code": 1,
+   "assertion": "CR06 不再复现：probe 期望 failed 而实际 completed（撤回答复已作为合法拒答发布）"
+  }
+ ],
+ "red_evidence": [
+  "新契约测试在修复前失败：gaps-only 汇总被拒为 failed（与 probe CR06 一致）。",
+  "评审 probe 本会话早前重放输出 'REPRODUCED CR06: Ask synthesis cannot withdraw nonempty individual findings into a valid refusal'；修复后该断言不再成立。"
+ ],
+ "not_run": [
+  "cargo test --locked --workspace 全量（integration 363 已跑）",
+  "真实模型撤回答复的语义质量（属 T24）"
+ ],
+ "notes": [
+  "Synthesis::parse 允许 blocks/conflicts 为空但必须至少有一个 gap；空而无 gap 仍 invalid。",
+  "新增 filtered_conflicts 标记：只有“报告了冲突但锚点校验未通过”才恢复分项（既有契约）；模型自身的撤回不再恢复。",
+  "outcome 重算顺序：冲突优先，其次无有效 block 一律 no_evidence，然后部分支持为 partial，最后 answered；分项结论保留在 result.answers。"
+ ]
+}
