@@ -6,7 +6,7 @@ use super::{
 use crate::{ApiError, Result, citation_resolve, id, jobs, now, store};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::Path;
 
 pub(super) const MAX_QUIZZES: usize = 50;
@@ -71,6 +71,8 @@ pub(super) struct QuizDetail {
     #[serde(flatten)]
     quiz: QuizSummary,
     attempts: Vec<AttemptSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_plan: Option<Value>,
 }
 
 #[derive(Serialize)]
@@ -189,7 +191,16 @@ fn load_detail(db: &Connection, notebook_id: &str, quiz_id: &str) -> Result<Quiz
     let attempts = stmt
         .query_map(params![notebook_id, quiz_id], read_attempt)?
         .collect::<std::result::Result<_, _>>()?;
-    Ok(QuizDetail { quiz, attempts })
+    let plan: Option<String> = db.query_row(
+        "SELECT context_plan_json FROM quiz_revisions WHERE quiz_id=?1 AND revision=?2",
+        params![quiz_id, quiz.revision],
+        |row| row.get(0),
+    )?;
+    Ok(QuizDetail {
+        quiz,
+        attempts,
+        context_plan: plan.as_deref().map(serde_json::from_str).transpose()?,
+    })
 }
 
 pub(super) fn detail(db: &Connection, notebook_id: &str, quiz_id: &str) -> Result<QuizDetail> {
@@ -251,18 +262,19 @@ fn write_revision(
     db: &Connection,
     quiz_id: &str,
     revision: i64,
-    questions: &[Question],
+    generated: &GeneratedQuiz,
     timestamp: &str,
 ) -> Result<()> {
     db.execute(
-        "INSERT INTO quiz_revisions(quiz_id,revision,questions_json,question_count,created_at)
-         VALUES(?1,?2,?3,?4,?5)",
+        "INSERT INTO quiz_revisions(quiz_id,revision,questions_json,question_count,created_at,context_plan_json)
+         VALUES(?1,?2,?3,?4,?5,?6)",
         params![
             quiz_id,
             revision,
-            encode_questions(questions)?,
-            questions.len() as u32,
-            timestamp
+            encode_questions(&generated.questions)?,
+            generated.questions.len() as u32,
+            timestamp,
+            generated.evidence.context_plan.to_string()
         ],
     )?;
     Ok(())
@@ -273,6 +285,7 @@ pub(super) fn create(
     notebook_id: &str,
     title: &str,
     generated: GeneratedQuiz,
+    ticket: &crate::studio_jobs::Ticket,
 ) -> Result<QuizDetail> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     ensure_capacity(&tx, notebook_id)?;
@@ -283,9 +296,10 @@ pub(super) fn create(
         "INSERT INTO quizzes(id,notebook_id,title,current_revision,updated_at) VALUES(?1,?2,?3,1,?4)",
         params![quiz_id, notebook_id, title, timestamp],
     )?;
-    write_revision(&tx, &quiz_id, 1, &generated.questions, &timestamp)?;
+    write_revision(&tx, &quiz_id, 1, &generated, &timestamp)?;
     store::touch(&tx, notebook_id)?;
     let detail = load_detail(&tx, notebook_id, &quiz_id)?;
+    ticket.publish(&tx, &quiz_id, Some("1"))?;
     tx.commit()?;
     Ok(detail)
 }
@@ -316,13 +330,14 @@ pub(super) fn regenerate(
     quiz_id: &str,
     base_revision: i64,
     generated: GeneratedQuiz,
+    ticket: &crate::studio_jobs::Ticket,
 ) -> Result<QuizDetail> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let quiz = regeneration_base(&tx, notebook_id, quiz_id, base_revision)?;
     generation::verify_sources(&tx, notebook_id, &generated)?;
     let next = quiz.revision + 1;
     let timestamp = now();
-    write_revision(&tx, quiz_id, next, &generated.questions, &timestamp)?;
+    write_revision(&tx, quiz_id, next, &generated, &timestamp)?;
     let changed = tx.execute(
         "UPDATE quizzes SET current_revision=?1,updated_at=?2
          WHERE notebook_id=?3 AND id=?4 AND current_revision=?5",
@@ -333,6 +348,7 @@ pub(super) fn regenerate(
     }
     store::touch(&tx, notebook_id)?;
     let detail = load_detail(&tx, notebook_id, quiz_id)?;
+    ticket.publish(&tx, quiz_id, Some(&next.to_string()))?;
     tx.commit()?;
     Ok(detail)
 }
@@ -409,8 +425,8 @@ pub(super) fn start_attempt(
     }
     let attempt_id = id();
     tx.execute(
-        "INSERT INTO quiz_attempts(id,quiz_id,revision,version,status,answers_json,result_json,answered,correct,updated_at)
-         VALUES(?1,?2,?3,1,'answering','[]',NULL,0,NULL,?4)",
+        "INSERT INTO quiz_attempts(id,quiz_id,revision,version,status,answers_json,result_json,answered,correct,help_tracked,updated_at)
+         VALUES(?1,?2,?3,1,'answering','[]',NULL,0,NULL,1,?4)",
         params![attempt_id, quiz_id, quiz.revision, now()],
     )?;
     let detail = load_attempt(&tx, notebook_id, quiz_id, &attempt_id)?.detail(
@@ -436,6 +452,47 @@ pub(super) fn attempt_detail(
 
 fn attempt_conflict() -> ApiError {
     jobs::conflict("作答记录已更新，请重新载入后再保存")
+}
+
+pub(super) fn record_help(
+    db: &mut Connection,
+    notebook_id: &str,
+    quiz_id: &str,
+    attempt_id: &str,
+    question_id: &str,
+    kind: &str,
+) -> Result<Value> {
+    if !matches!(kind, "hint" | "answer") {
+        return Err(ApiError::validation("帮助类型只能是 hint 或 answer"));
+    }
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let row: Option<(String, i64)> = tx
+        .query_row(
+            "SELECT a.status,a.revision FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id
+             WHERE a.id=?1 AND a.quiz_id=?2 AND q.notebook_id=?3",
+            params![attempt_id, quiz_id, notebook_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let (status, revision) = row.ok_or_else(|| ApiError::missing("作答"))?;
+    if status != "answering" {
+        return Err(ApiError::validation("只有进行中的作答可以记录提示"));
+    }
+    let questions = load_questions(&tx, quiz_id, revision)?;
+    if !questions.iter().any(|question| question.id == question_id) {
+        return Err(ApiError::missing("题目"));
+    }
+    let inserted = tx.execute(
+        "INSERT OR IGNORE INTO quiz_attempt_help(attempt_id,question_id,kind,created_at) VALUES(?1,?2,?3,?4)",
+        params![attempt_id, question_id, kind, now()],
+    )?;
+    tx.commit()?;
+    Ok(json!({
+        "attempt_id": attempt_id,
+        "question_id": question_id,
+        "kind": kind,
+        "recorded": inserted == 1,
+    }))
 }
 
 pub(super) fn graded_result(questions: &[Question], answers: &[Answer]) -> Result<AttemptResult> {

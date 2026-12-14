@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mockProvider, startCore, waitForJob } from './fixtures.mjs'
+import { publishedStudioJob } from './studio-learning-jobs.mjs'
 
 const a = 'The Valley gauge recorded 42 mM.'
 const b = 'The Ridge gauge recorded 68 mM.'
@@ -69,6 +70,13 @@ async function setup(t, options = {}) {
   }
   return { app, provider, request, book, other, sheet, foreign, parameters }
 }
+
+test('R3-T13/T29: infographic generation publishes a versioned task result', async t => {
+  const { request, book, parameters, provider } = await setup(t)
+  const graphic = await publishedStudioJob(request, base(book), parameters, 'infographic', 1)
+  assert.equal(graphic.cards.length, 3)
+  assert.equal(provider.calls.length, 1)
+})
 
 function edit(graphic, display_value) {
   return {

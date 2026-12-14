@@ -1,0 +1,15 @@
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (1963.4654ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (451.9589ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (377.4681ms)
+✔ T14-A: editing the unit keeps the value, citation and the other page, including in the PPTX (1893.1001ms)
+✔ unit edits are independent of other decks and of edited or deleted notes (386.4572ms)
+✔ T14-C: the outline is stored, and editing or deleting one page leaves every other page untouched (342.2912ms)
+✔ R2-T18: a notebook lists its decks and a new deck never replaces an existing one (421.7078ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3235.8476

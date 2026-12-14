@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Clapperboard, Loader2, RotateCcw, Save } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { useStudioTask } from './useStudioTask'
 import { EgressBlockedNotice } from './egress-policy'
 import { StudioSourceCitation } from './StudioSourceCitation'
 import { CreateFilm, VisualSettings, type NewFilm, type SelectedReference } from './cinematic-videos/CinematicSetup'
@@ -21,6 +22,7 @@ export function CinematicVideoStudio({ notebookId, initialVideoId, providers, so
   renderEditor: (content: ReactNode, locked?: boolean) => ReactNode
   renderSource: (citation: SourceCitation, resolution: SavedCitationResolution, onReturn: () => void) => ReactNode
 }) {
+  const task = useStudioTask(notebookId)
   const base = `/api/notebooks/${notebookId}/cinematic-videos`
   const [detail, setDetail] = useState<CinematicDetail | null>(null)
   const [title, setTitle] = useState('')
@@ -126,13 +128,14 @@ export function CinematicVideoStudio({ notebookId, initialVideoId, providers, so
       if (current()) { epoch.current++; operation.current = null; setWork(null) }
     }
   }
-  function create(body: NewFilm) { void run('create', () => request<CinematicDetail>('POST', base, body)) }
+  function create(body: NewFilm) { void run('create', () => task.run<CinematicDetail>(base, body)) }
   function edit(id: string, field: Exclude<keyof SceneText, 'id'>, value: string) {
     setDrafts(items => items.map(scene => scene.id === id ? { ...scene, [field]: value } : scene)); setNotice('')
   }
   function cite(citation: SourceCitation, resolution: SavedCitationResolution) { setReading({ citation, resolution }) }
   if (reading) return renderSource(reading.citation, reading.resolution, () => { returning.current = true; setReading(null) })
   return renderEditor(<div className="modal-body cv-studio">
+    {task.controls}
     {error && <div className="cv-error" role="alert"><p>{error}</p>
       {detail ? <button type="button" className="text-button" disabled={busy} onClick={() => void run('load', () => request<CinematicDetail>('GET', path))}>
         {dirty ? '放弃修改并重新读取' : '重新读取任务和分镜'}</button> : initialVideoId && <button type="button" className="text-button" onClick={() => setRetry(n => n + 1)}>重试</button>}
@@ -149,7 +152,7 @@ export function CinematicVideoStudio({ notebookId, initialVideoId, providers, so
           {active.status === 'uncertain' && <p>远端结果尚未确认，请先核对服务商记录。再次生成将发起新请求。</p>}</>}
         {supportedWork(work) && !remoteRunning && <span><Loader2 size={14} className="spin" />正在处理请求…</span>}
         {work === 'cancel' && <span>正在取消…</span>}
-        {(remoteRunning || supportedWork(work)) && <button type="button" className="button secondary" disabled={!remoteRunning || work === 'cancel'}
+        {!task.running && (remoteRunning || supportedWork(work)) && <button type="button" className="button secondary" disabled={!remoteRunning || work === 'cancel'}
           onClick={() => void run('cancel', () => request<CinematicDetail>('POST', `${path}/cancel`, { revision: detail.revision }))}>取消当前任务</button>}
       </div>}
       <div className="cv-scenes">{detail.scenes.map((scene, index) => {
@@ -159,11 +162,11 @@ export function CinematicVideoStudio({ notebookId, initialVideoId, providers, so
           <SceneReview scene={scene} draft={drafts[index]} index={index} scenePath={scenePath} busy={busy} dirty={dirty}
             canGenerate={!!visual} label={selected ? picked.label : undefined} onLabel={label => setPicked({ from: 'scene', id: scene.id, label })}
             onOpen={cite} onEdit={(field, value) => edit(scene.id, field, value)}
-            onGenerate={() => { if (visual && !dirty) void run('generate', () => request<CinematicDetail>('POST', `${scenePath}/generate`, {
+            onGenerate={() => { if (visual && !dirty) void run('generate', () => task.run<CinematicDetail>(`${scenePath}/generate`, {
               revision: detail.revision, provider_id: visual.id, seconds: CLIP_SECONDS,
               ...(reference?.send && { reference_image: reference.image }),
             })) }}
-            onUpload={file => run('upload', async () => request<CinematicDetail>('POST', `${scenePath}/upload`,
+            onUpload={file => run('upload', async () => task.run<CinematicDetail>(`${scenePath}/upload`,
               { revision: detail.revision, video_base64: await fileBase64(file) }))}
             onApprove={approved => { if (scene.clip && !dirty) void run('approve', () => request<CinematicDetail>('POST', `${scenePath}/approve`,
               { revision: detail.revision, clip_id: scene.clip!.id, approved })) }} /></div>
@@ -180,7 +183,7 @@ export function CinematicVideoStudio({ notebookId, initialVideoId, providers, so
         {speech.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         {!allApproved && <p className="cv-hint">逐幕预览并批准镜头素材后，即可渲染成片。</p>}
         <button className="button primary" type="button" disabled={busy || dirty || !voice || !allApproved}
-          onClick={() => void run('render', () => request<CinematicDetail>('POST', `${path}/render`, { revision: detail.revision, speech_provider_id: voice?.id }))}>
+          onClick={() => void run('render', () => task.run<CinematicDetail>(`${path}/render`, { revision: detail.revision, speech_provider_id: voice?.id }))}>
           <Clapperboard size={14} />渲染成片</button>
       </section>
       {detail.render && <>{detail.render.revision !== detail.revision && <p className="cv-hint">下方成片为第 {detail.render.revision} 版，当前分镜为第 {detail.revision} 版。</p>}
@@ -191,5 +194,5 @@ export function CinematicVideoStudio({ notebookId, initialVideoId, providers, so
           path={`${path}/scenes/${filmScene.id}/citations/${filmCitation.label}/resolve`} onOpen={cite} /></div>}
       </>}
     </>}
-  </div>, dirty || !!work)
+  </div>, dirty || (!!work && !task.running))
 }

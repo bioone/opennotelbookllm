@@ -1,0 +1,180 @@
+
+> open-notebook-rs@0.1.0 test:ui
+> node tests/ui-smoke.mjs && node tests/ui-sidebar-accessibility.mjs && node tests/ui-render-stability.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs && node tests/ui-doc-blocks.mjs && node tests/ui-claim-refusal.mjs && node tests/ui-context-coverage.mjs && node tests/ui-data-tables.mjs && node tests/ui-mind-maps.mjs && node tests/ui-quizzes.mjs && node tests/ui-learning-overviews.mjs && node tests/ui-podcast-voice.mjs && node tests/ui-short-videos.mjs && node tests/ui-infographics.mjs && node tests/ui-explainer-video.mjs && node tests/ui-cinematic-videos.mjs && node tests/ui-visual-answers.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-chat-settings.mjs && node tests/ui-job-notifications.mjs && node tests/ui-epub-chapters.mjs && node tests/ui-source-tags.mjs && node tests/ui-connectors.mjs && node tests/ui-portable-copy.mjs && node tests/ui-note-history.mjs && node tests/ui-artifact-history.mjs && node tests/ui-ask-citations.mjs && node tests/ui-slide-outline.mjs && node tests/ui-source-guide.mjs && node tests/ui-deep-research.mjs
+
+PAGE_URL notebook://app/index.html
+PASS Electron starts the actual Rust core and loads the sandboxed React application
+PASS Opens template management from the icon-only sidebar in a narrow window
+PASS Creates a notebook through the desktop UI
+FAILED_URL notebook://app/index.html
+FAILED_BODY Open Notebook
+你的个人研究空间
+新建笔记本
+全局资料库
+全库搜索
+我的笔记本
+1
+抗体设计 · 文献研究
+0
+已归档
+导入笔记本
+工作区备份
+管理分析模板
+播客提纲
+模型与设置
+导入记录
+连接应用
+任务中心
+任务通知
+3
+3 条未读任务通知
+本机工作区
+v45.6.1
+我的研究空间
+笔记本
+抗体设计 · 文献研究
+
+验收示例数据：整理设计方法与实验验证证据
+
+搜索资料
+⌘ K
+复制清单
+资料
+0
+添加资料
+添加已有资料
+你的研究，从资料开始
+
+添加 PDF、文字或网页，
+让每一次提问都有据可循。
+
+PDF
+TXT / MD
+网页
+资料保存在当前设备
+对话
+选择对话
+新的对话
+
+与资料一起思考
+
+让研究更进一步
+
+先添加资料或新建笔记，
+再设置希望模型参考的上下文。
+
+回答偏好
+研究 · 标准
+0 份资料 · 0 条笔记
+回答方式
+直接使用上下文
+检索所选范围
+对话模型
+验收模型（本地测试服务） · fixture-chat
+试运行测试连接 · fixture-transform
+回答请以原始资料为准
+工作室
+把发现留下来
+从资料生成笔记
+管理模板
+摘要
+使用此分析模板
+学习指南
+使用此分析模板
+跨资料比较
+使用此分析模板
+Paper Analysis
+分析技术或学术论文。
+Key Insights
+提取重要洞见与可执行事项。
+Dense Summary
+生成信息密集的摘要。
+Reflection Questions
+提出可用于进一步探索的反思问题。
+Table of Contents
+按原文顺序列出各主题。
+Simple Summary
+生成简短的摘要。
+结构化作品
+生成
+本笔记本累计请求 3 / 不限
+新建数据表
+新建思维导图
+新建学习概览
+新建测验
+新建信息图
+新建短视频
+新建电影式视频
+学习卡片
+新建一组
+幻灯片
+从表格生成
+
+从带单位的表格生成一份幻灯片，关闭或重启后仍能从这里打开。
+
+成果库
+1 / 1 项
+全部
+研究
+学习
+媒体
+播客
+实验核对播客
+已合成音频
+笔记
+0
+新建
+好想法，值得记下来
+
+写一条笔记，或将对话中的
+发现保存到这里。
+
+写下第一条笔记
+最近任务
+任务中心
+播客合成已完成 · 1/1
+
+播客合成已完成 · 1/1
+
+播客提纲已完成 · 1/1
+
+已保存的笔记保留在此工作区
+播客提纲
+
+先生成可核对的讨论提纲，再合成或播放节目音频。
+
+为「抗体设计 · 文献研究」编写简报，确认台词后生成可播放的节目。
+
+参与角色
+主持人 · 串联问题
+研究员 · 依据简报回答
+评论员 · 指出局限
+节目标题节目简报
+生成提纲
+实验核对播客
+音频已合成
+## 提纲
+核对实验测定的方法。
+
+先核对实验测定。
+证据：实验测定
+
+播放
+重新生成台词
+语音插问
+插话提问
+暂停并提问
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+3 !== 4
+
+    at file:///E:/electron/notebook/open-notebook-rust/tests/ui-smoke.mjs:175:12
+    at async step (file:///E:/electron/notebook/open-notebook-rust/tests/ui-smoke.mjs:57:46)
+    at async file:///E:/electron/notebook/open-notebook-rust/tests/ui-smoke.mjs:129:3 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 3,
+  expected: 4,
+  operator: 'strictEqual',
+  diff: 'simple'
+}

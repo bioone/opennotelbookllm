@@ -1,0 +1,335 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "R3-T24",
+  "title": "加入受限分析与代码执行能力",
+  "status": "in_progress",
+  "reason": "本地注册操作集（筛选/分组/统计/制图）已实现并验证重放一致、输入摘要不变、公式按数据、任意代码入口关闭；依赖 T22 的发布验收未达成，整票保持未完成；取消语义无任务模型，标 Not Run。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "source_sha256": {
+    "crates/notebook-core/src/data_tables/analysis.rs": "25579feedba28d940bbad0a1cadc7a7ec543640ae3f7e01036ec24713936b6dc",
+    "crates/notebook-core/src/data_tables.rs": "f7535876f42e00db24a659c76263f734d0d58d08dcc8bec26d50da64c5cba325",
+    "crates/notebook-core/src/store.rs": "f557ede89a44e0fbfdaea3ec41af0cee8d2d7ff8a035d40c307d4447d4284ddf",
+    "tests/data-analysis.test.mjs": "92a2523b8f70e8a239d1661331b3f011c7cc4d477289c07cfadfb909852cd475",
+    "apps/desktop/electron/policy.cjs": "60ae0f1eb80d388bca002cf79ef87e042f5f4c4e94142db7cfd1e48af811ca70",
+    "package.json": "de01d6e2e4c06777332d5da23ccdfc1ae405eda61880d60d9f99c54b4cf793a5",
+    "docs/contract.md": "bab039f1403ec5591688891eeca7922496288a99f07000b92835b6297e7fa5a2"
+  },
+  "criteria": [
+    {
+      "requirement": "在已选数据上执行注册的筛选/分组/统计/制图并保存输入版本与步骤",
+      "verdict": "PASS",
+      "observed": "filter(类别=X) → group_by(类别) → aggregate(数值 mean) → chart(bar) gives X/1.5 and a bar spec; the saved analysis rows carry table_id, revision_id, steps and input_digest",
+      "evidence": "targeted/analysis-run2.log"
+    },
+    {
+      "requirement": "重放数值一致、原数据摘要不变",
+      "verdict": "PASS",
+      "observed": "replay returns identical=true with a deep-equal result; the revision detail rows are unchanged (=1+1 intact)",
+      "evidence": "targeted/analysis-run2.log"
+    },
+    {
+      "requirement": "超时、资源上限与公式输入按数据处理",
+      "verdict": "PASS",
+      "observed": "9 steps rejected; unknown column rejected; row/group/cell caps and a 2s deadline are coded; formula cell matched by contains and skipped by the numeric sum as skipped_non_numeric=1",
+      "evidence": "targeted/analysis-run2.log"
+    },
+    {
+      "requirement": "缺乏系统级隔离时任意代码入口保持关闭",
+      "verdict": "PASS",
+      "observed": "unknown op exec rejected with 不支持的分析操作; POST /api/notebooks/:id/code → 404 (no route mounted)",
+      "evidence": "targeted/analysis-run2.log"
+    },
+    {
+      "requirement": "跨本拒绝",
+      "verdict": "PASS",
+      "observed": "creating an analysis for another notebook’s table → 404",
+      "evidence": "targeted/analysis-run2.log"
+    },
+    {
+      "requirement": "取消语义（可中止的长分析）",
+      "verdict": "NOT RUN",
+      "reason": "分析为同步请求，只有 2s deadline；没有可取消的长任务模型",
+      "evidence": "targeted/analysis-run2.log"
+    },
+    {
+      "requirement": "依赖 T22 的发布/恢复验收",
+      "verdict": "NOT RUN",
+      "reason": "T22 的真实安装物与生命周期未执行；本票只交付本地可逆模块，保持未完成",
+      "evidence": "agent-handoff/verification/gates-20261214/t22/gate-20261214-t22.json"
+    },
+    {
+      "requirement": "回归基座无新增失败",
+      "verdict": "PASS",
+      "observed": "integration-final 489/489（含 data-analysis）；desktop 27/27；baseline 11/11；release 18/3 跳过有因；guards 20/20；rust 435 通过/0 失败/2 忽略；ui 链 76 行 PASS",
+      "evidence": "gate/commands.jsonl, gate/ui.log"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "R3-T24",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:37:49Z",
+      "ended_utc": "2026-12-14T09:37:50Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/handoff.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:37:51Z",
+      "ended_utc": "2026-12-14T09:37:55Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/selftest.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:37:56Z",
+      "ended_utc": "2026-12-14T09:37:57Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/buildCore.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:37:58Z",
+      "ended_utc": "2026-12-14T09:45:38Z",
+      "exit_code": 0,
+      "core_after_sha256": "fdb5738216cea6e51e2a754221bb73f88f5b657994afc184b81b44616023931d",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/rust.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:45:44Z",
+      "ended_utc": "2026-12-14T09:45:46Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/rebuild.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:45:47Z",
+      "ended_utc": "2026-12-14T09:45:47Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/fresh.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:45:48Z",
+      "ended_utc": "2026-12-14T09:45:52Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/typecheck.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:45:53Z",
+      "ended_utc": "2026-12-14T09:45:57Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/buildWeb.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:45:58Z",
+      "ended_utc": "2026-12-14T09:46:00Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/guards.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:46:01Z",
+      "ended_utc": "2026-12-14T09:47:20Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/integration.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:47:21Z",
+      "ended_utc": "2026-12-14T09:47:26Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/desktop.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:47:27Z",
+      "ended_utc": "2026-12-14T09:48:32Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/baseline.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:48:33Z",
+      "ended_utc": "2026-12-14T09:48:40Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/release.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:48:45Z",
+      "ended_utc": "2026-12-14T09:52:53Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcd7d5eb75d6278a8f206ea0a7cc7e79eebe01069fddce3d6c3ce5daba5a6901",
+      "evidence": "agent-handoff/verification/gates-20261214/t24/gate/ui.log"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "baseline",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t24/targeted/baseline.log",
+      "sha256": "e785cfbf9bdf89b87ba26d2fdc552b23ee80d35f72961f4ccfc329d94c8c3761",
+      "note": null
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "analysis-run1",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/gates-20261214/t24/targeted/analysis-run1.log",
+      "sha256": "fe5c7e2ae1571342099895b038aa308b668236d43d23d6b95735cbbe092a74e3",
+      "note": "first run failed on -0 vs 0 in the empty-sum assertion; fixed in the test only"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch_step": "analysis-run2",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t24/targeted/analysis-run2.log",
+      "sha256": "b43efa332dd81bdb64760ac2dc2abf03e254aabcd3dfd2ccba3f2a421141ecab",
+      "note": null
+    }
+  ],
+  "not_run": [
+    "cancellable long-running analysis (synchronous deadline only)",
+    "analysis UI and real-scale analysis datasets",
+    "release/upgrade acceptance gated by R3-T22"
+  ]
+}

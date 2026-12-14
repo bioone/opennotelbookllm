@@ -1,0 +1,35 @@
+
+> open-notebook-rs@0.1.0 test:desktop
+> node --test tests/desktop.test.mjs tests/podcast-recording.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs
+
+✔ forced core shutdown waits for exit before the SQLite workspace can be removed (2147.8448ms)
+✔ backup refuses active desktop or core work before pausing the workspace (2.2042ms)
+✔ native job notices are opt-in, generic, click-scoped and survive restarting the preference reader (10.762ms)
+✔ the renderer can schedule Studio work and read notices through exact routes (4.1866ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (42.997ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (81.8138ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (0.3928ms)
+✔ podcast recording allows one short-lived audio-only grant for the trusted top frame (0.9028ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (3.9046ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (0.8379ms)
+✔ renderer bridge permits only the scoped source chat methods (0.6346ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.4738ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.2291ms)
+✔ Ask IPC allows exact research and save methods only (0.3051ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.1538ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.1914ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (46.8228ms)
+✔ unavailable OS encryption never writes plaintext API keys (5.3676ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (294.6606ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (2430.3834ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (1019.8344ms)
+✔ finish flushes the final PCM16 samples before reporting completion (7.2718ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (253.249ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3783.391

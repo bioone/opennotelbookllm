@@ -1,0 +1,38 @@
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (1822.8213ms)
+✖ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (462.2113ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (376.9196ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 2
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2920.6846
+
+✖ failing tests:
+
+test at tests\slide-plans.test.mjs:125:1
+✖ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (462.2113ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /版本已变化/. Input:
+  
+  'Error: 内容计划尚未审核通过，暂不生成最终媒体'
+  
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/slide-plans.test.mjs:160:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: 内容计划尚未审核通过，暂不生成最终媒体
+        at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async waitForActual (node:assert:615:5)
+        at async strict.rejects (node:assert:738:25)
+        at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/slide-plans.test.mjs:160:5)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:974:7),
+    expected: /版本已变化/,
+    operator: 'rejects',
+    diff: 'simple'
+  }

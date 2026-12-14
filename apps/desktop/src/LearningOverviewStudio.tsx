@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BookOpen, Check, ChevronUp, MessageSquarePlus } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { useStudioTask } from './useStudioTask'
 import { RichMarkdown } from './RichMarkdown'
+import { ContextCoverage, type WithContextPlan } from './ContextCoverage'
 import { StudioSourceCitation } from './StudioSourceCitation'
 import { ChapterActivities } from './learning-overviews/ChapterActivities'
 import { OverviewGeneration, type OverviewGenerationInput } from './learning-overviews/OverviewGeneration'
 import type { OverviewActivityItem, OverviewActivityKind, OverviewActivityLink, OverviewActivityTarget } from './learning-overviews/contracts'
-import type { LearningOverviewDetail, Provider, SavedCitationResolution, Source, SourceCitation } from './types'
+import type { LearningOverviewDetail as Overview, Provider, SavedCitationResolution, Source, SourceCitation } from './types'
 import './learning-overviews/studio.css'
 
+type LearningOverviewDetail = WithContextPlan<Overview>
 type ProgressChange =
   | { action: 'visit'; chapter_id: string }
   | { action: 'complete'; chapter_id: string; completed: boolean }
@@ -37,6 +40,7 @@ export function LearningOverviewStudio({ notebookId, initialOverviewId, provider
   renderActivity: (target: OverviewActivityTarget) => ReactNode
 }) {
   const base = `/api/notebooks/${notebookId}/learning-overviews`
+  const task = useStudioTask(notebookId)
   const [detail, setDetail] = useState<LearningOverviewDetail | null>(null)
   const latest = useRef<LearningOverviewDetail | null>(null)
   const [error, setError] = useState('')
@@ -95,7 +99,7 @@ export function LearningOverviewStudio({ notebookId, initialOverviewId, provider
     if (creating.current) return
     creating.current = true; setGenerating(true); setError('')
     try {
-      const data = await request<LearningOverviewDetail>('POST', base, input)
+      const data = await task.run<LearningOverviewDetail>(base, input)
       if (alive.current) { accept(data); onChanged() }
     } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
     finally { creating.current = false; if (alive.current) setGenerating(false) }
@@ -144,6 +148,7 @@ export function LearningOverviewStudio({ notebookId, initialOverviewId, provider
   function closeActivity() { setActive(null); setActivityLocked(false) }
   if (reader) return renderSource(reader.citation, reader.resolution, () => setReader(null))
   return renderEditor(<div className="modal-body lo-studio">
+    {task.controls}
     {error && <div role="alert" className="lo-error"><p>{error}</p>
       {!detail && initialOverviewId && <button type="button" className="text-button" disabled={loading} onClick={() => setRetry(n => n + 1)}>重试</button>}
     </div>}
@@ -157,6 +162,7 @@ export function LearningOverviewStudio({ notebookId, initialOverviewId, provider
       <p>已完成 {detail.completed_count} / {detail.chapter_count} 章</p></div>
       <progress aria-label="学习进度" value={detail.completed_count} max={detail.chapter_count} />
     </header>
+    <ContextCoverage plan={detail.context_plan} />
     <div className="lo-layout">
       <section className="lo-index" aria-label="章节目录"><h4><BookOpen size={14} />章节目录</h4>
         {detail.chapters.map((item, i) => {
@@ -207,5 +213,5 @@ export function LearningOverviewStudio({ notebookId, initialOverviewId, provider
         </section>}
       </section>
     </div></>}
-  </div>, busy || activityLocked)
+  </div>, (busy && !task.running) || activityLocked)
 }

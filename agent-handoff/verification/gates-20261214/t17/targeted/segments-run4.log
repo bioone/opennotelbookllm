@@ -1,0 +1,128 @@
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (1703.3483ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (402.0936ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (477.0607ms)
+✖ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (769.3721ms)
+✖ R3-T17: a speech failure leaves the previous complete episode playable (653.7245ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 3
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4210.3772
+
+✖ failing tests:
+
+test at tests\podcast-segments.test.mjs:192:1
+✖ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (769.3721ms)
+  AssertionError [ERR_ASSERTION]: line 2 audio must be reused byte for byte
+  + actual - expected
+  
+    Buffer(96000) [Uint8Array] [
+  +   169,
+  +   254,
+  +   74,
+  +   250,
+  +   8,
+  +   246,
+  +   249,
+  +   241,
+  +   49,
+  +   238,
+      195,
+  +   234,
+  +   193,
+  +   231,
+  +   58,
+  +   229,
+  +   59,
+  +   227,
+  +   205,
+      225,
+  +   249,
+  -   54,
+  -   225,
+      224,
+  +   194,
+      224,
+  +   41,
+  -   192,
+  -   224,
+  -   216,
+  -   224,
+  -   38,
+      225,
+  +   45,
+  -   171,
+  -   225,
+  -   101,
+      226,
+  +   200,
+  -   84,
+      227,
+  +   242,
+  -   117,
+  -   228,
+  -   198,
+      229,
+  +   160,
+  -   70,
+  -   231,
+  -   241,
+      232,
+  +   196,
+  +   235,
+  +   80,
+  +   239,
+  +   47,
+  -   197,
+  -   234,
+  -   190,
+  -   236,
+  -   218,
+  -   238,
+  -   19,
+  -   241,
+  -   103,
+      243,
+  +   80,
+  +   247,
+  +   157,
+  +   251,
+  -   209,
+  -   245,
+  -   77,
+  -   248,
+  -   214,
+  -   250,
+  -   105,
+  -   253,
+      0,
+      0,
+      176,
+      4,
+      68,
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/podcast-segments.test.mjs:232:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: <Buffer a9 fe 4a fa 08 f6 f9 f1 31 ee c3 ea c1 e7 3a e5 3b e3 cd e1 f9 e0 c2 e0 29 e1 2d e2 c8 e3 f2 e5 a0 e8 c4 eb 50 ef 2f f3 50 f7 9d fb 00 00 b0 04 44 09 ... 95950 more bytes>,
+    expected: <Buffer c3 e1 36 e1 e0 e0 c0 e0 d8 e0 26 e1 ab e1 65 e2 54 e3 75 e4 c6 e5 46 e7 f1 e8 c5 ea be ec da ee 13 f1 67 f3 d1 f5 4d f8 d6 fa 69 fd 00 00 b0 04 44 09 ... 95950 more bytes>,
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\podcast-segments.test.mjs:245:1
+✖ R3-T17: a speech failure leaves the previous complete episode playable (653.7245ms)
+  Error: 只有已合成音频的播客可以插话
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/podcast-segments.test.mjs:282:22)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 400,
+    code: 'validation'
+  }

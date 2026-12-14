@@ -1,0 +1,25 @@
+✔ T02-B: local-only policy sends no chat request to a remote destination, and an explicit allow sends exactly one (1446.7965ms)
+✔ T02-B: local-only policy sends no embedding request to a remote destination, and an explicit allow sends exactly one (301.3156ms)
+✔ T02-B: local-only policy sends no speech request to a remote destination, and an explicit allow sends exactly one (315.7885ms)
+✔ T02-B: a loopback destination carries chat, embedding and speech without an explicit allow (366.8776ms)
+✔ T18-A: interrupting at a fixed millisecond answers with the active line evidence and resumes the same position (1719.3729ms)
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (1569.5944ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (320.2351ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (374.8086ms)
+✔ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (534.0142ms)
+✔ R3-T17: a speech failure leaves the previous complete episode playable (436.8862ms)
+✔ R3-T17: a final write failure keeps the previous complete episode (541.338ms)
+✔ R3-T17: an exhausted budget sends no first line and keeps the script unvoiced (383.444ms)
+✔ voice interruption uses measured playback time, returns audible grounded speech and resumes the saved position (1733.8268ms)
+✔ the voice workflow stops after resume or unsupported evidence, and rejects a detached source (417.4007ms)
+✔ legacy audio stays usable until reviewed lines publish a verifiable voice timeline (521.3495ms)
+✔ podcast synthesis uses durable receipts, handles cancellation and retry, and preserves unrelated audio (6047.9445ms)
+✔ T13-A: an invalid script is held for correction and never calls speech synthesis (480.7079ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6720.4303

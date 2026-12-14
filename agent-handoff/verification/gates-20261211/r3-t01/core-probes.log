@@ -1,0 +1,16 @@
+{"probe":"CORE-NUMERIC-REF-UNION","observed":"cited","answer":"Record A: 42 ms [1]. Record B: 42 ms [2]."}
+✔ R3 diagnostic: wrong trailing citation borrows the preceding reference number (340.9773ms)
+{"probe":"CORE-GAP-NO-HITS","searched":["gap A"],"budget":2,"stop":"no_hits"}
+✔ R3 diagnostic: zero hits for gap A prevent attempting pending gap B (240.7527ms)
+{"probe":"CORE-CANDIDATE-SAME-URL-NEW-BODY","state":"imported","source_content":"OLD_SENSOR_PAGE: sensor latency is 42 ms.","approved_body":"NEW_SENSOR_PAGE: sensor latency is 900 ms."}
+✔ R3 diagnostic: approved freshly read candidate resolves to stale same-URL source (275.4078ms)
+{"probe":"CORE-REPORT-NONATOMIC-PUBLISH","report":{"id":"0b8e9068-337d-4ad0-b004-19d24cd5f490","status":"failed","report_json":"{}"},"candidates_left":1}
+✔ R3 diagnostic: report final-write failure leaves committed inbox candidates (249.6259ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1271.0164

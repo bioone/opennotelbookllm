@@ -1,0 +1,29 @@
+{
+  "extensions": [
+    {
+      "feature_id": "G68",
+      "name": "来源驱动漫画",
+      "product_scope": "standalone_gemini_notebook",
+      "review_level": "L0",
+      "included_in_baseline_denominator": false,
+      "task_ids": [
+        "R3-T35"
+      ],
+      "official_sources": [
+        "https://blog.google/innovation-and-ai/products/gemini-notebook/comic/",
+        "https://support.google.com/gemininotebook/answer/19048732?hl=en-PH"
+      ]
+    },
+    {
+      "feature_id": "GX01",
+      "name": "Gemini Apps Study notebooks",
+      "product_scope": "adjacent_product",
+      "included_in_baseline_denominator": false,
+      "task_ids": [
+        "R3-T18",
+        "R3-T19"
+      ],
+      "note": "相邻产品参考，不评为本产品独立Google功能完成率。"
+    }
+  ]
+}

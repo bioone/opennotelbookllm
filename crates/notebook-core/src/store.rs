@@ -6,6 +6,9 @@ use rusqlite::{Connection, OptionalExtension, Row, StatementStatus, params};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
+mod schema_v51;
+mod schema_v52;
+
 pub fn initialize(db: &Connection) -> Result<()> {
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
     let tx = db.unchecked_transaction()?;
@@ -38,7 +41,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=50 => {}
+        2..=52 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -237,13 +240,29 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     if version < 50 {
         crate::research_candidates::migrate_report_candidates(&tx)?;
     }
+    if version < 51 {
+        schema_v51::upgrade(&tx)?;
+    } else {
+        // Restore missing derived tables before any trigger can fire.
+        retrieval::lexical_index::install(&tx)?;
+    }
+    if version < 52 {
+        schema_v52::upgrade(&tx)?;
+    }
     crate::video::cinematic::reconcile(&tx)?;
     crate::video::shorts::reconcile(&tx)?;
     crate::podcast_playback::reconcile_voice_on_startup(&tx)?;
     crate::job_steps::reconcile_on_startup(&tx)?;
+    crate::studio_jobs::reconcile_on_startup(&tx)?;
     crate::research_reports::reconcile_on_startup(&tx)?;
     tx.execute("UPDATE jobs SET status='failed',error=CASE WHEN kind='index_rebuild' AND phase='provider' THEN '应用上次退出时重建未完成；模型可能已收到请求，未自动重试' WHEN kind='source_import' OR (phase IN ('provider','publish') AND kind IN ('embed','insight','classify')) THEN '应用上次退出时任务尚未发布；模型可能已收到请求，未自动重试' WHEN recipe IS NULL THEN '应用上次退出时旧任务尚未完成；请重新提交' ELSE '应用上次退出时任务尚未完成；未自动重试' END,updated_at=?1 WHERE status IN ('queued','running') AND NOT (status='queued' AND phase='scheduled' AND not_before IS NOT NULL)", [now()])?;
     crate::podcast::seed(&tx)?;
+    crate::learning::install_objectives(&tx)?;
+    crate::learning::install_review_queue(&tx)?;
+    crate::learning::install_review_events(&tx)?;
+    crate::data_tables::install_analysis(&tx)?;
+    crate::interactive::install(&tx)?;
+    crate::outbound_tools::install(&tx)?;
     tx.commit()?;
     Ok(())
 }
@@ -304,6 +323,9 @@ pub enum SourceIdentity {
     /// instead of overwriting the workspace's current text for that address, and
     /// re-importing the same snapshot still resolves to one source.
     PortableWeb { url_digest: String },
+    /// A portable clone owns its text, metadata and conversations. Even an
+    /// identical source in this workspace must remain a different record.
+    IndependentCopy { snapshot_key: String },
     /// A web source identified by its provenance, not its text. Two addresses
     /// that happen to serve the same words stay two sources, and refreshing one
     /// address keeps that source's ID.
@@ -467,6 +489,7 @@ impl SourceIdentity {
     fn key(&self, content_hash: &str) -> String {
         match self {
             Self::LegacyContent => content_hash.to_owned(),
+            Self::IndependentCopy { snapshot_key } => format!("independent-copy-v1:{snapshot_key}"),
             Self::VerifiedPdf { digest } => format!("{PDF_BYTES_PREFIX}{digest}"),
             Self::VerifiedImage { format, digest } => {
                 format!("{IMAGE_BYTES_PREFIX}{}:{digest}", format.tag())
@@ -1152,35 +1175,42 @@ pub const BLOCK_QUALITY_TEXT_LAYER: &str = "text_layer";
 /// too. A source without geometry ends with no blocks, which is the honest
 /// answer for a scanned page.
 pub fn rebuild_doc_blocks(db: &Connection, source_id: &str) -> Result<usize> {
-    let version: Option<String> = db
+    let (version, encoded): (Option<String>, Option<String>) = db
         .query_row(
-            "SELECT version_id FROM sources WHERE id=?1",
+            "SELECT s.version_id,v.pages FROM sources s
+             LEFT JOIN source_versions v ON v.id=s.version_id AND v.source_id=s.id AND v.content_hash=s.content_hash
+             WHERE s.id=?1",
             [source_id],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?
-        .flatten();
-    let pages = {
-        let mut statement = db.prepare(
-            "SELECT page,geometry FROM source_page_geometry WHERE source_id=?1 ORDER BY page",
-        )?;
-        statement
-            .query_map([source_id], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?
-    };
+        .unwrap_or_default();
+    let texts: std::collections::HashMap<_, _> = encoded
+        .and_then(|raw| serde_json::from_str::<Vec<Page>>(&raw).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|page| Some((page.page?, page.text)))
+        .collect();
+    // Stream geometry one page at a time. Pages can contain many glyphs.
+    let mut statement = db.prepare(
+        "SELECT page,geometry FROM source_page_geometry WHERE source_id=?1 ORDER BY page",
+    )?;
+    let pages = statement.query_map([source_id], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+    })?;
     let mut derived = Vec::new();
-    for (page, raw) in pages {
+    for entry in pages {
+        let (page, raw) = entry?;
         // Blocks are derived data. A page whose boxes cannot be parsed is
         // reported as having none instead of blocking the whole source.
         let Ok(geometry) = serde_json::from_str::<Value>(&raw) else {
             continue;
         };
-        if let Ok(blocks) = crate::anchors::page_blocks(page, &geometry) {
+        if let Ok(blocks) = crate::anchors::page_blocks(page, &geometry, texts.get(&page).map(String::as_str)) {
             derived.push(blocks);
         }
     }
+    crate::anchors::link_continuations(&mut derived);
     replace_doc_blocks(db, source_id, version.as_deref(), &derived)
 }
 
@@ -1204,6 +1234,10 @@ pub(crate) fn replace_doc_blocks(
         for block in page {
             let locator = serde_json::to_string(&json!({
                 "x": block.x, "y": block.y, "width": block.width, "height": block.height,
+                "layout_version": 2,
+                "text_ranges": block.text_ranges,
+                "includes_ocr": block.includes_ocr,
+                "table": block.table,
             }))?;
             statement.execute(params![
                 id(),
@@ -1262,6 +1296,11 @@ pub fn doc_blocks(db: &Connection, source_id: &str) -> Result<Vec<Value>> {
                 "version_id": version_id,
                 "page": page,
                 "ordinal": ordinal,
+                "inferred_role": matches!(kind.as_str(), "caption" | "table_row" | "equation"),
+                "layout_version": locator["layout_version"],
+                "text_ranges": locator["text_ranges"],
+                "includes_ocr": locator["includes_ocr"].as_bool().unwrap_or(false),
+                "table": locator["table"],
                 "kind": kind,
                 "text": text,
                 "quality": quality,
@@ -1557,13 +1596,15 @@ pub(crate) fn scoped_notes(
 
 fn note_row(row: &Row<'_>) -> rusqlite::Result<Value> {
     Ok(
-        json!({"id":row.get::<_,String>(0)?,"notebook_id":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?,"content":row.get::<_,String>(3)?,"kind":row.get::<_,String>(4)?,"created_at":row.get::<_,String>(5)?,"updated_at":row.get::<_,String>(6)?,"has_origin":row.get::<_,bool>(7)?}),
+        json!({"id":row.get::<_,String>(0)?,"notebook_id":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?,"content":row.get::<_,String>(3)?,"kind":row.get::<_,String>(4)?,"created_at":row.get::<_,String>(5)?,"updated_at":row.get::<_,String>(6)?,"has_origin":row.get::<_,bool>(7)?,"current_revision_id":row.get::<_,Option<String>>(8)?}),
     )
 }
 /// The list carries only `has_origin`; the provenance itself is fetched by note
 /// ID so a workspace listing never pulls every stored excerpt.
 const NOTE_SELECT: &str = "SELECT n.id,n.notebook_id,n.title,n.content,n.kind,n.created_at,n.updated_at,
-    (SELECT EXISTS(SELECT 1 FROM note_origins o WHERE o.note_id=n.id)) FROM notes n";
+    (SELECT EXISTS(SELECT 1 FROM note_origins o WHERE o.note_id=n.id)),
+    (SELECT r.id FROM note_revisions r WHERE r.note_id=n.id AND r.revision=n.current_revision)
+    FROM notes n";
 pub fn note(db: &Connection, note_id: &str) -> Result<Value> {
     db.query_row(
         &format!("{NOTE_SELECT} WHERE n.id=?1"),
@@ -1856,7 +1897,7 @@ const JOB_SELECT: &str = "SELECT id,kind,status,error,source_id,notebook_id,crea
     status='failed' AND CASE WHEN kind='source_import' THEN si.input IS NOT NULL
     WHEN kind='index_rebuild' THEN recipe IS NOT NULL
     WHEN kind='notebook_digest' THEN recipe IS NOT NULL AND notebook_id IS NOT NULL
-    WHEN kind='podcast_speech' THEN recipe IS NOT NULL AND EXISTS (
+    WHEN kind='podcast_speech' THEN remote_state<>'unknown' AND recipe IS NOT NULL AND EXISTS (
         SELECT 1 FROM podcast_episodes p WHERE p.id=jobs.scope AND p.notebook_id=jobs.notebook_id)
     ELSE recipe IS NOT NULL AND scope IS NOT NULL AND source_id IS NOT NULL AND (kind IN ('refresh','classify') OR notebook_id IS NOT NULL) END,result,
     si.batch_id,si.position,si.label,resumable,remote_state,not_before FROM jobs LEFT JOIN source_imports si ON si.job_id=jobs.id";

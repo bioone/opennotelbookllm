@@ -1,0 +1,13 @@
+E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94
+      const error = new Error(payload.error || `请求失败（${response.status}）。`)
+                    ^
+
+Error: 一组学习卡需要正好三张
+    at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file:///E:/electron/notebook/open-notebook-rust/tests/ui-learning-objectives.mjs:114:18 {
+  status: 400,
+  code: 'validation'
+}
+
+Node.js v26.13.1

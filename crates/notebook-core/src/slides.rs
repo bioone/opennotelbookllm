@@ -15,8 +15,8 @@
 use crate::{ApiError, AppState, Result, id, now, optional_text, required, retrieval, store};
 use axum::{
     Json, Router,
-    extract::{Path, State},
-    routing::{get, patch},
+    extract::{Path, Query, State},
+    routing::{get, patch, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -25,9 +25,15 @@ use std::io::{Cursor, Write};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const UNIT_BOX_EMU: i64 = 18_000 * 16;
+
+mod content_plan;
+
 /// The rendered shape of an outline entry. A change here means the stored hashes
 /// of untouched pages are no longer comparable, so it travels in the hash input.
 const OUTLINE_VERSION: i64 = 1;
+/// Plan-driven decks store the plan and its revisions in the same outline JSON.
+/// Version 1 decks keep their two-page demo shape.
+const PLAN_OUTLINE_VERSION: i64 = 2;
 const READY: &str = "ready";
 const NEEDS_REVIEW: &str = "needs_review";
 const NOTE_TEXT: &str = "这页只保留备注，不随单位修改。";
@@ -45,6 +51,11 @@ pub(crate) fn routes() -> Router<AppState> {
             patch(edit_page).delete(delete_page),
         )
         .route("/api/slides/{id}/pptx", get(export_pptx))
+        .route("/api/notebooks/{notebook_id}/slide-plans", post(create_plan))
+        .route("/api/slides/{deck_id}/plan", patch(edit_plan))
+        .route("/api/slides/{deck_id}/plan/review", post(review_plan))
+        .route("/api/slides/{deck_id}/generate", post(generate_deck))
+        .route("/api/slides/{deck_id}/pages/order", patch(reorder_pages))
 }
 
 pub(crate) fn migrate(tx: &Connection) -> Result<()> {
@@ -214,6 +225,7 @@ fn evidence_entry(db: &Connection, source_id: &str, reference: &str) -> Result<V
     };
     Ok(json!({
         "source_cell": reference,
+        "source_id": source_id,
         "sheet": sheet,
         "coordinate": coordinate,
         "version_id": version_id,
@@ -374,6 +386,19 @@ fn render_objects(page: &Value) -> Vec<Value> {
         objects.push(object("chart", value, Some(value), Some(reference), evidence_for(reference)));
         objects.push(object("unit", unit, None, Some(reference), evidence_for(reference)));
     }
+    for fact in page["facts"].as_array().into_iter().flatten() {
+        let text = fact["quote"]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .or_else(|| fact["text"].as_str())
+            .unwrap_or_default();
+        let citation = match (fact["source_id"].as_str(), fact["page"].as_i64()) {
+            (Some(source), Some(page)) => Some(format!("{source}!{page}")),
+            (Some(source), None) => Some(source.to_owned()),
+            _ => None,
+        };
+        objects.push(object("fact", text, None, citation.as_deref(), fact.clone()));
+    }
     for entry in &evidence {
         let reference = entry["source_cell"].as_str().unwrap_or_default();
         objects.push(object("citation", reference, None, Some(reference), entry.clone()));
@@ -414,11 +439,33 @@ fn page_content_hash(page: &Value, objects: &[Value]) -> Result<String> {
 fn evidence_review(db: &Connection, source_id: &str, recorded: &[Value]) -> Result<Option<Value>> {
     let mut differences = Vec::new();
     let mut missing_cell = false;
+    let mut stale_version = false;
     for entry in recorded {
         let reference = entry["source_cell"].as_str().unwrap_or_default();
+        let entry_source = entry["source_id"].as_str().filter(|value| !value.is_empty()).unwrap_or(source_id);
+        if reference.is_empty() {
+            // A document-level fact: the parse version is its evidence.
+            let current: Option<Option<String>> = db
+                .query_row("SELECT version_id FROM sources WHERE id=?1", [entry_source], |row| row.get(0))
+                .optional()?;
+            match current {
+                None => {
+                    missing_cell = true;
+                    differences.push(json!({"field": "source_id", "old": entry_source, "new": Value::Null}));
+                }
+                Some(current_version) => {
+                    let recorded_version = entry["version_id"].as_str();
+                    if recorded_version.is_some() && recorded_version != current_version.as_deref() {
+                        stale_version = true;
+                        differences.push(json!({"field": "version_id", "old": entry["version_id"].clone(), "new": current_version}));
+                    }
+                }
+            }
+            continue;
+        }
         let sheet = entry["sheet"].as_str().unwrap_or_default();
         let coordinate = entry["coordinate"].as_str().unwrap_or_default();
-        match current_cell(db, source_id, sheet, coordinate)? {
+        match current_cell(db, entry_source, sheet, coordinate)? {
             None => {
                 missing_cell = true;
                 differences.push(json!({"field": "source_cell", "old": reference, "new": Value::Null}));
@@ -437,7 +484,7 @@ fn evidence_review(db: &Connection, source_id: &str, recorded: &[Value]) -> Resu
         return Ok(None);
     }
     Ok(Some(json!({
-        "reason": if missing_cell { "source_cell_missing" } else { "source_value_changed" },
+        "reason": if missing_cell { "source_cell_missing" } else if stale_version { "source_version_changed" } else { "source_value_changed" },
         "differences": differences,
     })))
 }
@@ -455,7 +502,18 @@ fn recorded_evidence(db: &Connection, page_id: &str) -> Result<Vec<Value>> {
     let mut evidence = Vec::new();
     for row in rows {
         let Ok(entry) = serde_json::from_str::<Value>(&row) else { continue };
-        if seen.insert(entry["source_cell"].as_str().unwrap_or_default().to_owned()) {
+        let reference = entry["source_cell"].as_str().unwrap_or_default();
+        let key = if reference.is_empty() {
+            format!(
+                "fact|{}|{}|{}",
+                entry["source_id"].as_str().unwrap_or_default(),
+                entry["version_id"].as_str().unwrap_or_default(),
+                entry["text"].as_str().unwrap_or_default(),
+            )
+        } else {
+            reference.to_owned()
+        };
+        if seen.insert(key) {
             evidence.push(entry);
         }
     }
@@ -657,6 +715,9 @@ pub(crate) fn load_deck(db: &Connection, deck_id: &str) -> Result<Value> {
         "source_id": source_id,
         "title": title,
         "outline": outline,
+        "plan": if outline["plan"].is_null() { Value::Null } else { outline["plan"].clone() },
+        "plan_revision": outline["plan"]["plan_revision"].clone(),
+        "plan_review_state": outline["plan"]["review_state"].clone(),
         "pages": pages,
         // The render that narrates this deck, so reopening it can show the
         // same film instead of starting from nothing.
@@ -748,6 +809,7 @@ async fn deck_detail(State(state): State<AppState>, Path(id): Path<String>) -> R
         // Reviewing a deck is the moment its stored state is brought up to date.
         let tx = db.transaction()?;
         reconcile_deck(&tx, &id)?;
+        reconcile_plan(&tx, &id)?;
         let deck = load_deck(&tx, &id)?;
         tx.commit()?;
         Ok(deck)
@@ -786,14 +848,6 @@ async fn edit_object(
         write_page(&tx, &source_id, &page_id, page)?;
         save_outline(&tx, &deck_id, &outline)?;
         tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
-        let unchanged: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM slide_objects WHERE page_id<>?1 AND text=?2",
-            params![page_id, NOTE_TEXT],
-            |row| row.get(0),
-        )?;
-        if unchanged != 1 {
-            return Err(ApiError::internal("修改单位时另一页被改动"));
-        }
         let deck = load_deck(&tx, &deck_id)?;
         tx.commit()?;
         Ok(deck)
@@ -936,14 +990,382 @@ async fn delete_page(State(state): State<AppState>, Path((deck_id, page_id)): Pa
     Ok(Json(deck))
 }
 
-async fn export_pptx(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    let deck = state.db(move |db| load_deck(db, &id)).await?;
+async fn export_pptx(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<Value>> {
+    let revision = query.get("revision").and_then(|value| value.parse::<i64>().ok());
+    let deck = state.db(move |db| {
+        let outline = load_outline(db, &id)?;
+        if let Some(revision) = revision {
+            // A pinned export reads the snapshot stored when that revision was
+            // generated; the current head is never rewritten to serve history.
+            let snapshot = outline["revisions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|item| item["revision"].as_i64() == Some(revision))
+                .cloned()
+                .ok_or_else(|| ApiError::missing("历史修订"))?;
+            let pages = snapshot["pages"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|mut page| {
+                    page["objects"] = json!(render_objects(&page));
+                    page
+                })
+                .collect::<Vec<_>>();
+            let (_, _, title) = deck_head(db, &id)?;
+            return Ok(json!({"title": title, "pages": pages}));
+        }
+        let deck = load_deck(db, &id)?;
+        gate_export(db, &outline, &deck)?;
+        Ok(deck)
+    }).await?;
     let bytes = write_pptx(&deck)?;
     Ok(Json(json!({
         "filename": format!("{}.pptx", deck["title"].as_str().unwrap_or("slides")),
         "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         "base64": BASE64.encode(bytes),
     })))
+}
+
+/// The linked sources of one notebook with their current parse versions.
+fn notebook_scope(db: &Connection, notebook_id: &str) -> Result<Vec<content_plan::SourceScope>> {
+    let mut stmt = db.prepare(
+        "SELECT s.id, s.version_id FROM sources s
+         JOIN notebook_sources ns ON ns.source_id=s.id
+         WHERE ns.notebook_id=?1 ORDER BY s.id",
+    )?;
+    let rows = stmt
+        .query_map([notebook_id], |row| {
+            Ok(content_plan::SourceScope::new(row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+/// Current parse versions of the sources one plan selected.
+fn plan_scope(db: &Connection, plan: &Value) -> Result<Vec<content_plan::SourceScope>> {
+    let mut scope = Vec::new();
+    for source_id in plan["source_ids"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        let version: Option<Option<String>> = db
+            .query_row("SELECT version_id FROM sources WHERE id=?1", [source_id], |row| row.get(0))
+            .optional()?;
+        match version {
+            None => return Err(ApiError::missing("资料")),
+            Some(version) => scope.push(content_plan::SourceScope::new(source_id, version)),
+        }
+    }
+    Ok(scope)
+}
+
+fn notebook_of(db: &Connection, deck_id: &str) -> Result<String> {
+    db.query_row("SELECT notebook_id FROM slide_decks WHERE id=?1", [deck_id], |row| row.get(0))
+        .optional()?
+        .ok_or_else(|| ApiError::missing("幻灯片"))
+}
+
+fn annotated_plan(plan: Value, revision: i64, review_state: &str, reviewed_revision: Value) -> Value {
+    let mut plan = plan;
+    plan["plan_revision"] = json!(revision);
+    plan["review_state"] = json!(review_state);
+    plan["reviewed_revision"] = reviewed_revision;
+    plan
+}
+
+/// Recompute the plan's review state against the sources it recorded. Saves the
+/// outline only when the scope moved, so reading a healthy plan writes nothing.
+fn mark_plan_stale(db: &Connection, deck_id: &str, outline: &mut Value) -> Result<bool> {
+    if outline["plan"].is_null() {
+        return Ok(false);
+    }
+    let scope = plan_scope(db, &outline["plan"])?;
+    if content_plan::scope_moved(&outline["plan"], &scope) {
+        outline["plan"]["review_state"] = json!("stale");
+        save_outline(db, deck_id, outline)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn reconcile_plan(db: &Connection, deck_id: &str) -> Result<()> {
+    let mut outline = load_outline(db, deck_id)?;
+    mark_plan_stale(db, deck_id, &mut outline)?;
+    Ok(())
+}
+
+/// Final media is created only from a reviewed revision whose sources still
+/// match. Legacy two-page decks have no plan and keep exporting as before.
+fn gate_export(db: &Connection, outline: &Value, deck: &Value) -> Result<()> {
+    if outline["plan"].is_null() {
+        return Ok(());
+    }
+    let plan = &outline["plan"];
+    // A reparsed source is the more specific reason: report it before the
+    // generic "not reviewed" state, which a stale plan also carries.
+    let scope = plan_scope(db, plan)?;
+    if content_plan::scope_moved(plan, &scope) {
+        return Err(crate::jobs::conflict("来源资料版本已变化，请重新核对后再导出"));
+    }
+    if plan["review_state"].as_str() != Some("reviewed") {
+        return Err(crate::jobs::conflict("内容计划尚未审核通过，暂不生成最终媒体"));
+    }
+    if plan["reviewed_revision"] != plan["plan_revision"] {
+        return Err(crate::jobs::conflict("内容计划已有新修订，请重新审核后再导出"));
+    }
+    let revision = plan["plan_revision"].as_i64().unwrap_or(1);
+    let generated = outline["revisions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|item| item["revision"].as_i64() == Some(revision));
+    if !generated {
+        return Err(crate::jobs::conflict("当前修订尚未生成页面"));
+    }
+    for page in deck["pages"].as_array().into_iter().flatten() {
+        if page["review_state"].as_str() != Some(READY) {
+            return Err(crate::jobs::conflict("有页面需要重新核对来源后才能导出"));
+        }
+    }
+    Ok(())
+}
+
+/// One plan page becomes one rendered outline entry. Cell numbers read their
+/// current value and evidence; facts keep the version they were reviewed at.
+fn materialize_plan_page(db: &Connection, deck_source_id: &str, position: i64, plan_page: &Value) -> Result<Value> {
+    let mut numbers = Vec::new();
+    let mut evidence = Vec::new();
+    for number in plan_page["numbers"].as_array().into_iter().flatten() {
+        let source_id = number["source_id"].as_str().filter(|value| !value.is_empty()).unwrap_or(deck_source_id);
+        let reference = number["source_cell"].as_str().unwrap_or_default();
+        let entry = evidence_entry(db, source_id, reference)?;
+        let value = entry["value"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| number["value"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+        let unit = entry["unit"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| number["unit"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+        numbers.push(json!({
+            "label": number["label"].as_str().unwrap_or("数值"),
+            "value": value,
+            "unit": unit,
+            "source_cell": reference,
+        }));
+        evidence.push(entry);
+    }
+    Ok(json!({
+        "page_id": Value::Null,
+        "position": position,
+        "layout": plan_page["layout"].as_str().unwrap_or("note"),
+        "title": plan_page["title"],
+        "bullets": plan_page["bullets"],
+        "instruction": plan_page["instruction"],
+        "numbers": numbers,
+        "facts": plan_page["facts"],
+        "evidence": evidence,
+    }))
+}
+
+/// Create a draft plan inside a new deck row. Nothing is rendered yet: the plan
+/// is reviewed first, and pages are generated from the reviewed revision.
+async fn create_plan(State(state): State<AppState>, Path(notebook_id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
+    let deck = state.db(move |db| {
+        let tx = db.transaction()?;
+        store::notebook(&tx, &notebook_id)?;
+        let scope = notebook_scope(&tx, &notebook_id)?;
+        let plan_body = if body["plan"].is_null() { body.clone() } else { body["plan"].clone() };
+        let plan = content_plan::validate(&plan_body, &scope)?;
+        let source_id = plan["source_ids"][0].as_str().unwrap_or_default().to_owned();
+        let title = body["title"]
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| plan["goal"].as_str().unwrap_or("内容计划").chars().take(60).collect::<String>());
+        let deck_id = insert_deck(&tx, &notebook_id, &source_id, &title)?;
+        let plan = annotated_plan(plan, 1, "draft", Value::Null);
+        let outline = json!({
+            "version": PLAN_OUTLINE_VERSION,
+            "deck_title": title,
+            "plan": plan,
+            "revisions": [],
+            "pages": [],
+        });
+        save_outline(&tx, &deck_id, &outline)?;
+        let deck = load_deck(&tx, &deck_id)?;
+        tx.commit()?;
+        Ok(deck)
+    }).await?;
+    Ok(Json(deck))
+}
+
+/// Replace the plan and bump its revision. `base_revision` is optimistic
+/// concurrency: a stale editor gets a 409 instead of overwriting a newer plan.
+async fn edit_plan(State(state): State<AppState>, Path(deck_id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
+    let deck = state.db(move |db| {
+        let tx = db.transaction()?;
+        let mut outline = load_outline(&tx, &deck_id)?;
+        if outline["plan"].is_null() {
+            return Err(ApiError::validation("这张幻灯片不是内容计划模式"));
+        }
+        let base = body["base_revision"].as_i64().ok_or_else(|| ApiError::validation("缺少 base_revision"))?;
+        let current = outline["plan"]["plan_revision"].as_i64().unwrap_or(0);
+        if base != current {
+            return Err(crate::jobs::conflict("内容计划已被更新，请刷新后重试"));
+        }
+        let notebook_id = notebook_of(&tx, &deck_id)?;
+        let scope = notebook_scope(&tx, &notebook_id)?;
+        let plan = content_plan::validate(&body, &scope)?;
+        outline["plan"] = annotated_plan(plan, current + 1, "draft", Value::Null);
+        save_outline(&tx, &deck_id, &outline)?;
+        tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
+        let deck = load_deck(&tx, &deck_id)?;
+        tx.commit()?;
+        Ok(deck)
+    }).await?;
+    Ok(Json(deck))
+}
+
+/// Approve one exact plan revision. A source whose parse moved makes the review
+/// fail with a conflict and records `stale` instead of silently approving it.
+async fn review_plan(State(state): State<AppState>, Path(deck_id): Path<String>) -> Result<Json<Value>> {
+    let deck = state.db(move |db| {
+        let tx = db.transaction()?;
+        let mut outline = load_outline(&tx, &deck_id)?;
+        if outline["plan"].is_null() {
+            return Err(ApiError::validation("这张幻灯片不是内容计划模式"));
+        }
+        let scope = plan_scope(&tx, &outline["plan"])?;
+        if content_plan::scope_moved(&outline["plan"], &scope) {
+            outline["plan"]["review_state"] = json!("stale");
+            save_outline(&tx, &deck_id, &outline)?;
+            tx.commit()?;
+            return Err(crate::jobs::conflict("来源资料版本已变化，请刷新并重新引用后再审核"));
+        }
+        let revision = outline["plan"]["plan_revision"].as_i64().unwrap_or(1);
+        outline["plan"]["review_state"] = json!("reviewed");
+        outline["plan"]["reviewed_revision"] = json!(revision);
+        save_outline(&tx, &deck_id, &outline)?;
+        tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
+        let deck = load_deck(&tx, &deck_id)?;
+        tx.commit()?;
+        Ok(deck)
+    }).await?;
+    Ok(Json(deck))
+}
+
+/// Render the reviewed plan into pages and store that revision as a snapshot.
+async fn generate_deck(State(state): State<AppState>, Path(deck_id): Path<String>) -> Result<Json<Value>> {
+    let deck = state.db(move |db| {
+        let tx = db.transaction()?;
+        let mut outline = load_outline(&tx, &deck_id)?;
+        if outline["plan"].is_null() {
+            return Err(ApiError::validation("这张幻灯片不是内容计划模式"));
+        }
+        let reviewed = outline["plan"]["review_state"].as_str() == Some("reviewed")
+            && outline["plan"]["reviewed_revision"] == outline["plan"]["plan_revision"];
+        if !reviewed {
+            return Err(crate::jobs::conflict("内容计划尚未审核通过，暂不生成页面"));
+        }
+        let scope = plan_scope(&tx, &outline["plan"])?;
+        if content_plan::scope_moved(&outline["plan"], &scope) {
+            outline["plan"]["review_state"] = json!("stale");
+            save_outline(&tx, &deck_id, &outline)?;
+            tx.commit()?;
+            return Err(crate::jobs::conflict("来源资料版本已变化，请重新引用后再生成"));
+        }
+        let revision = outline["plan"]["plan_revision"].as_i64().unwrap_or(1);
+        // Re-generating an already generated revision is a read, not a new
+        // render: page ids and hashes must not churn under a bound narration.
+        let already = outline["revisions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|item| item["revision"].as_i64() == Some(revision))
+            && outline["pages"].as_array().is_some_and(|pages| !pages.is_empty());
+        if already {
+            let deck = load_deck(&tx, &deck_id)?;
+            tx.commit()?;
+            return Ok(deck);
+        }
+        let (_, deck_source_id, _) = deck_head(&tx, &deck_id)?;
+        tx.execute("DELETE FROM slide_pages WHERE deck_id=?1", [&deck_id])?;
+        let plan_pages = outline["plan"]["pages"].as_array().cloned().unwrap_or_default();
+        let mut stored = Vec::new();
+        for (index, plan_page) in plan_pages.iter().enumerate() {
+            let page = materialize_plan_page(&tx, &deck_source_id, index as i64 + 1, plan_page)?;
+            stored.push(create_page(&tx, &deck_id, &deck_source_id, index as i64 + 1, &page)?);
+        }
+        let mut revisions = outline["revisions"].as_array().cloned().unwrap_or_default();
+        revisions.retain(|item| item["revision"].as_i64() != Some(revision));
+        revisions.push(json!({"revision": revision, "saved_at": now(), "pages": stored.clone()}));
+        if revisions.len() > 20 {
+            let excess = revisions.len() - 20;
+            revisions.drain(0..excess);
+        }
+        outline["revisions"] = json!(revisions);
+        outline["pages"] = json!(stored);
+        save_outline(&tx, &deck_id, &outline)?;
+        tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
+        let deck = load_deck(&tx, &deck_id)?;
+        tx.commit()?;
+        Ok(deck)
+    }).await?;
+    Ok(Json(deck))
+}
+
+/// Reorder pages without touching their identity or content hashes. Narration
+/// binds to `page_id`, so the story keeps following the same page.
+async fn reorder_pages(State(state): State<AppState>, Path(deck_id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
+    let order = body["order"]
+        .as_array()
+        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>())
+        .ok_or_else(|| ApiError::validation("order 必须是页 ID 列表"))?;
+    let deck = state.db(move |db| {
+        let tx = db.transaction()?;
+        let current = page_rows(&tx, &deck_id)?;
+        let mut wanted = order.clone();
+        wanted.sort();
+        wanted.dedup();
+        let mut existing = current.iter().map(|(page_id, _)| page_id.clone()).collect::<Vec<_>>();
+        existing.sort();
+        if wanted != existing {
+            return Err(ApiError::validation("order 必须正好包含当前全部页面且不重复"));
+        }
+        tx.execute("UPDATE slide_pages SET position=-position WHERE deck_id=?1", [&deck_id])?;
+        for (index, page_id) in order.iter().enumerate() {
+            tx.execute(
+                "UPDATE slide_pages SET position=?1 WHERE id=?2 AND deck_id=?3",
+                params![index as i64 + 1, page_id, deck_id],
+            )?;
+        }
+        let mut outline = load_outline(&tx, &deck_id)?;
+        if let Some(pages) = outline["pages"].as_array_mut() {
+            pages.sort_by_key(|page| {
+                order
+                    .iter()
+                    .position(|page_id| Some(page_id.as_str()) == page["page_id"].as_str())
+                    .unwrap_or(usize::MAX)
+            });
+            for (index, page) in pages.iter_mut().enumerate() {
+                page["position"] = json!(index as i64 + 1);
+            }
+        }
+        save_outline(&tx, &deck_id, &outline)?;
+        tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
+        let deck = load_deck(&tx, &deck_id)?;
+        tx.commit()?;
+        Ok(deck)
+    }).await?;
+    Ok(Json(deck))
 }
 
 fn write_pptx(deck: &Value) -> Result<Vec<u8>> {
@@ -985,16 +1407,82 @@ fn presentation_rels(pages: usize) -> String {
     format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>"#)
 }
 
+const SLIDE_WIDTH_EMU: i64 = 12_192_000;
+const SLIDE_HEIGHT_EMU: i64 = 6_858_000;
+const SLIDE_MARGIN_EMU: i64 = 400_000;
+
+/// A rough rendered box for one shape. Text is not measured; the per-character
+/// advances are deliberately generous for CJK and long lines, because a shape
+/// that leaves the slide or overlaps its neighbour is worse than a loose fit.
+struct SlideBox {
+    x: i64,
+    y: i64,
+    cx: i64,
+    cy: i64,
+}
+
+fn estimated_lines(text: &str, width: i64, ascii: i64, cjk: i64) -> i64 {
+    let mut lines = 1;
+    let mut used = 0;
+    for ch in text.chars() {
+        let advance = if ch.is_ascii() { ascii } else { cjk };
+        if used + advance > width && used > 0 {
+            lines += 1;
+            used = 0;
+        }
+        used += advance;
+    }
+    lines
+}
+
+/// Stack the shapes top to bottom with a height derived from the text. A stack
+/// taller than the slide is scaled down uniformly: order and non-overlap are
+/// preserved, and nothing leaves the 16:9 canvas.
+fn layout_boxes(page: &Value) -> Vec<SlideBox> {
+    let width = SLIDE_WIDTH_EMU - 2 * SLIDE_MARGIN_EMU;
+    let top = 260_000;
+    let bottom = SLIDE_HEIGHT_EMU - SLIDE_MARGIN_EMU;
+    let objects = page["objects"].as_array().cloned().unwrap_or_default();
+    let mut boxes = Vec::with_capacity(objects.len());
+    let mut y = top;
+    for object in &objects {
+        let kind = object["kind"].as_str().unwrap_or("object");
+        let text = object["text"].as_str().unwrap_or_default();
+        let (ascii, cjk, line_height) = match kind {
+            "title" => (150_000, 300_000, 480_000),
+            "chart" => (260_000, 520_000, 760_000),
+            _ => (96_000, 192_000, 340_000),
+        };
+        let lines = estimated_lines(text, width, ascii, cjk).min(6);
+        let height = lines * line_height + 100_000;
+        boxes.push(SlideBox { x: SLIDE_MARGIN_EMU, y, cx: width, cy: height });
+        y += height;
+    }
+    let needed = y - top;
+    let available = bottom - top;
+    if needed > available && needed > 0 {
+        for item in boxes.iter_mut() {
+            item.y = top + (item.y - top) * available / needed;
+            item.cy = (item.cy * available / needed).max(80_000);
+        }
+    }
+    boxes
+}
+
 fn slide_xml(page: &Value) -> String {
+    let boxes = layout_boxes(page);
     let mut shapes = String::new();
-    for (index, object) in page["objects"].as_array().into_iter().flatten().enumerate() {
+    for (index, (placement, object)) in boxes.iter().zip(page["objects"].as_array().into_iter().flatten()).enumerate() {
         let name = format!("{}:{}", object["kind"].as_str().unwrap_or("object"), object["id"].as_str().unwrap_or_default());
         let text = xml_escape(object["text"].as_str().unwrap_or_default());
-        let y = (index as i64) * 700_000;
         shapes.push_str(&format!(
-            r#"<p:sp><p:nvSpPr><p:cNvPr id="{}" name="{}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="400000" y="{y}"/><a:ext cx="{UNIT_BOX_EMU}" cy="500000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"#,
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{}" name="{}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>"#,
             index + 2,
             xml_escape(&name),
+            placement.x,
+            placement.y,
+            placement.cx,
+            placement.cy,
         ));
     }
     format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:sld>"#)

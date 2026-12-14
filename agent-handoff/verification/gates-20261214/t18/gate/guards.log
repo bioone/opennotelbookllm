@@ -1,0 +1,32 @@
+
+> open-notebook-rs@0.1.0 test:guards
+> node --test tests/route-parity.test.mjs tests/core-freshness.test.mjs tests/gate-coverage.test.mjs tests/toolchain-pin.test.mjs tests/job-phase-contract.test.mjs
+
+✔ a binary newer than every watched source is accepted (93.8813ms)
+✔ a binary older than the newest source is refused, and the message says what to run (53.9447ms)
+✔ a path dependency outside crates/** still makes the binary stale (33.5535ms)
+✔ files under an ignored directory do not count as sources (30.1085ms)
+✔ editing a Cargo integration test leaves the production executable fresh (42.9665ms)
+✔ a binary that was never built is left to the spawn error, not reported as stale (31.8533ms)
+✔ the walker finds this repository's own sources (10.8585ms)
+✔ the rule fails for each kind of gap it is meant to catch (1.3405ms)
+✔ the gate reaches every test file and UI scenario under tests/ (0.4636ms)
+✔ every test file a script or workflow names still exists (0.1958ms)
+✔ the rule catches a phase the renderer does not declare (3.9238ms)
+✔ the extraction sees the ask phases that once went missing (253.7943ms)
+✔ every phase the core writes is declared in the renderer union (144.2629ms)
+✔ the oracle can go both ways, so a green parity result means something (3.2603ms)
+✔ the extraction really sees the router (0.7484ms)
+✔ every mounted route is either allowlisted or a declared exception (9.0082ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.497ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (3.5847ms)
+✔ the comparison catches a channel bump applied to only one side (1.1269ms)
+✔ the CI toolchain pin agrees with rust-toolchain.toml (4.129ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 660.4575

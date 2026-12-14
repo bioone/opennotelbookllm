@@ -20,7 +20,8 @@ const sources = [
   { title: '观测台乙', quote: '正午云量为二成。', context: '这条记录来自正午十二点的观测。' },
 ]
 let app
-const provider = await mockProvider({ reply(body) {
+const allowReply = Promise.withResolvers()
+const provider = await mockProvider({ async reply(body) {
   const prompt = JSON.parse(body.messages.at(-1).content)
   // Use the actual excerpts the service sent. A missing or incorrectly scoped
   // source cannot accidentally pass because a canned reply guessed its number.
@@ -30,6 +31,7 @@ const provider = await mockProvider({ reply(body) {
     assert.ok(item, 'missing evidence for ' + source.title)
     return { ref: item.ref, quote: source.quote }
   })
+  await allowReply.promise
   return JSON.stringify({
     title: '两站天气', summary: '分时观测结果', citations: [first],
     children: [{ title: branchTitle, summary: '同日两项观测', citations: [first], children: [
@@ -86,6 +88,14 @@ try {
     await dialog.getByRole('checkbox', { name: source.title, exact: true }).check()
   }
   await button(dialog, '生成思维导图').click()
+  // Hold the provider reply until a real task receipt makes cancellation
+  // available. Closing detaches from the job while the form stays read-only.
+  try {
+    await button(dialog, '取消任务').waitFor()
+    assert.equal(await button(dialog, '取消任务').isEnabled(), true)
+    assert.equal(await button(dialog, '关闭窗口').isEnabled(), true)
+    assert.equal(await dialog.getByRole('textbox', { name: '导图标题' }).isDisabled(), true)
+  } finally { allowReply.resolve() }
   await node('两站天气').waitFor({ timeout: 20_000 })
   await revealLeaf(leafTitle)
   await button(dialog, '收起 ' + branchTitle).click()
@@ -194,6 +204,7 @@ try {
   if (page) console.error(await page.getByRole('dialog').allInnerTexts())
   throw error
 } finally {
+  allowReply.resolve()
   try { await app?.close() } finally {
     await provider.close()
     await rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

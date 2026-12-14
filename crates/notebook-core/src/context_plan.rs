@@ -18,6 +18,8 @@
 //!   it already cites, so an answer that only exists on the last page can still
 //!   be sent. What was then covered is reported (`context_plan.coverage`).
 
+pub(crate) mod studio;
+
 use crate::{ApiError, Result, evidence, retrieval, retrieval::Chunk, store::PromptMessage};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -242,7 +244,7 @@ impl Outline {
 
     /// The section a chunk belongs to, or `None` for a chunk that arrived after
     /// the outline was taken (the plan then reports it without a section).
-    fn section_of(&self, chunk: &Chunk) -> Option<usize> {
+    pub(crate) fn section_of(&self, chunk: &Chunk) -> Option<usize> {
         if evidence::is_note(chunk) || evidence::is_insight(chunk) {
             return self.records.get(&chunk.id).copied();
         }

@@ -1,0 +1,7 @@
+PASS the episode lists its three lines with frozen scope sources and per-line evidence markers
+PASS the first synthesis sends all three lines and the UI reports 3 TTS requests
+PASS editing one line saves it and leaves the other two lines byte-identical
+PASS only the edited line is re-synthesized; the UI reports 1 sent and 2 reused cached clips
+PASS a failed synthesis keeps the previous complete episode visible and playable
+PASS a save against a moved source version warns stale and the refused synthesis shows the 409 message; the old episode stays visible
+PASS podcast line editing UI: scope markers, single-line edit, per-line clip reuse, stale 409, failure fallback

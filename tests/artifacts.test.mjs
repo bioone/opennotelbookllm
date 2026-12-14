@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { registerArtifactJob } from './studio/artifact-job.mjs'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
@@ -26,6 +27,8 @@ async function seed(reply = () => answer) {
   const second = await request('POST', '/api/sources', { notebook_id: book.id, title: '论文乙', kind: 'text', content: '样本 B 的测量值是 7 mM。' })
   return { provider, app, request, book, first, second }
 }
+
+registerArtifactJob(seed)
 
 test('T09-A: a generated report keeps untouched sections and evidence when one section is edited', { timeout: 20_000 }, async () => {
   const fx = await seed()

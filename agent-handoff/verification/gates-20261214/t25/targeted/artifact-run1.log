@@ -1,0 +1,26 @@
+✖ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (1772.5207ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1882.9637
+
+✖ failing tests:
+
+test at tests\interactive-artifacts.test.mjs:23:1
+✖ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (1772.5207ms)
+  AssertionError [ERR_ASSERTION]: the cell text is escaped, not executed
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/interactive-artifacts.test.mjs:58:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: `<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>分组结果</title><style>body{font-family:system-ui,sans-serif;margin:24px;color:#1c2733}table{border-collapse:collapse;margin-top:12px}th,td{border:1px solid #c8d2dc;padding:4px 8px;font-size:13px}th{background:#eef3f8}details{margin-top:16px}</style></head><body><h1>分组结果</h1><p>离线成果 · 模板 chart_table_v1</p><svg role="img" aria-label="分组数值图" viewBox="0 0 520 200" width="520" height="200"><rect x="104.0" y="10.0" width="312.0" height="160.0" fill="#3b6ea5"></rect><text x="260.0" y="188.0" text-anchor="middle" font-size="11">X</text></svg><details><summary>数据表</summary><table><thead><tr><th>类别</th><th>value</th></tr></thead><tbody><tr><td>X</td><td>3.0</td></tr></tbody></table></details></body></html>`,
+    expected: /&lt;script&gt;alert\(1\)&lt;\/script&gt;/,
+    operator: 'match',
+    diff: 'simple'
+  }

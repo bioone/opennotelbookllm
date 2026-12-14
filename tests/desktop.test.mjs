@@ -15,6 +15,22 @@ const { createPodcastMicrophone } = require('../apps/desktop/electron/podcast-mi
 const { createDesktopJobNotifications } = require('../apps/desktop/electron/desktop-job-notifications.cjs')
 const { installWorkspace, recoverInterruptedRestore, assertBackupIdle } = require('../apps/desktop/electron/workspace-backup.cjs')
 
+test('R3 M2: allow a single job event cursor and scoped review and usage actions', () => {
+  const events = '/api/jobs/job-1/events'
+  for (const suffix of ['', '?after_seq=0', '?after_seq=123456']) {
+    assert.doesNotThrow(() => validateRequest('GET', events + suffix))
+  }
+  for (const suffix of ['?', '?after_seq=-1', '?after_seq=2.5', '?after_seq=', '?after_seq=0&after_seq=1', '?other=1', '?after_seq=0#x', '?after_seq=9007199254740992']) {
+    assert.throws(() => validateRequest('GET', events + suffix))
+  }
+  assert.throws(() => validateRequest('GET', '/api/jobs/job-1/steps?after_seq=4'))
+  assert.throws(() => validateRequest('POST', events + '?after_seq=1', {}))
+  assert.doesNotThrow(() => validateRequest('POST', '/api/videos/v1/scenes/1/reviews', {}))
+  assert.doesNotThrow(() => validateRequest('GET', '/api/jobs/job-1/usage'))
+  assert.doesNotThrow(() => validateRequest('PATCH', '/api/notebooks/n1/usage', { request_limit: 5 }))
+  assert.throws(() => validateRequest('PATCH', '/api/jobs/job-1/usage', {}))
+})
+
 test('backup refuses active desktop or core work before pausing the workspace', async () => {
   let checked = 0
   const request = async (method, url) => {

@@ -1,0 +1,21 @@
+✔ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (483.4543ms)
+✖ R3-T15: the comparison entry is cross-checked against an independently unpacked exported table (280.0335ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 851.8762
+
+✖ failing tests:
+
+test at tests\comparison.test.mjs:191:1
+✖ R3-T15: the comparison entry is cross-checked against an independently unpacked exported table (280.0335ms)
+  TypeError [Error]: cells.find is not a function
+      at cellAt (file:///E:/electron/notebook/open-notebook-rust/tests/comparison.test.mjs:66:9)
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/comparison.test.mjs:219:16)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

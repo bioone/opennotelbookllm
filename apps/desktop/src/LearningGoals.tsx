@@ -1,0 +1,446 @@
+// R3-T18: versioned learning objectives and the submitted-attempt evidence
+// linked to them. Evidence kinds and help state are read from the server and
+// shown unchanged; the panel never grades an answer itself, never fetches an
+// unsubmitted attempt, and keeps reading completion, self-assessment, hinted
+// practice and the independent check in separate sections.
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link2, Plus, Save } from 'lucide-react'
+import { errorMessage, request } from './api'
+import type { LearningDeckSummary, LearningOverviewSummary, QuizAttemptSummary, QuizDetail, QuizSummary, Source } from './types'
+
+type EvidenceKind = 'independent' | 'assisted' | 'unknown' | 'incorrect'
+
+type Evidence = {
+  id: string; attempt_id: string; quiz_id: string; quiz_revision: number; question_id: string
+  kind: EvidenceKind; help_seen: boolean; created_at: string; objective_revision: number; stale: boolean
+}
+type ObjectiveRevision = { revision: number; title: string; description: string; created_at: string }
+type ObjectiveSummary = {
+  id: string; title: string; description: string; revision: number; status: string; created_at: string; updated_at: string
+  independent_count: number; assisted_count: number; unknown_count: number
+}
+type ObjectiveDetail = ObjectiveSummary & { revisions: ObjectiveRevision[]; evidence: Evidence[] }
+type AttemptDetail = {
+  id: string; status: string; revision: number; correct?: number; total: number
+  questions: { id: string }[]
+  result?: { feedback: { question_id: string; citations?: { source_id?: string | null }[] }[] }
+}
+type DeckDetail = { id: string; title: string; cards: { mastery: string }[] }
+type DeckStat = { id: string; title: string; total: number; rated: number }
+
+// R3-T19: the queue decision and its reason come from the server policy and are
+// shown unchanged; the maps below only translate the raw codes for reading.
+type ReviewQueueItem = {
+  objective_id: string; title: string; state: string; next_action: string; due_at: number; due: boolean
+  reason: string; policy_version: number; evidence_count: number; last_evidence_at: number
+}
+type ReviewQueue = { policy_version: number; now_ms: number; items: ReviewQueueItem[] }
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const reviewStateLabels: Record<string, string> = {
+  not_assessed: '未评估', developing: '发展中', demonstrated: '已展示', needs_practice: '需练习',
+}
+const reviewActionLabels: Record<string, string> = {
+  independent_check: '独立检验', review: '到期复习', review_source: '回原文复习',
+}
+
+const evidenceSections: { kind: EvidenceKind; label: string; title: string; hint: string }[] = [
+  { kind: 'independent', label: '独立检验证据', title: '独立检验', hint: '未查看提示或答案的独立正确作答，作为独立通过证据。' },
+  { kind: 'assisted', label: '提示练习证据', title: '提示练习', hint: '看提示或看答案后答对，记为练习，不产生独立通过证据。' },
+  { kind: 'unknown', label: '未记录帮助的证据', title: '未知帮助记录', hint: '旧作答没有帮助记录，迁移和重开不会追认为独立。' },
+  { kind: 'incorrect', label: '答题错误证据', title: '答题错误', hint: '答错保留原始作答，不产生通过证据。' },
+]
+
+const helpLabels: Record<EvidenceKind, string> = {
+  independent: '独立',
+  assisted: '已提示',
+  unknown: '未知',
+  incorrect: '不适用',
+}
+
+function EvidenceRow({ item, number, quizzes, score, basisMissing }: {
+  item: Evidence; number?: number; quizzes: QuizSummary[]
+  score?: { correct?: number; total: number }; basisMissing: boolean
+}) {
+  const quiz = quizzes.find(entry => entry.id === item.quiz_id)
+  return <li className="learning-goal-evidence" data-evidence-id={item.id} data-kind={item.kind}
+    data-help-seen={String(item.help_seen)} data-question-number={number ?? ''} data-quiz-revision={item.quiz_revision}
+    data-objective-revision={item.objective_revision} data-attempt-id={item.attempt_id} data-stale={String(item.stale)}
+    data-basis-missing={String(basisMissing)}
+    style={{ display: 'grid', gap: 3, border: '1px solid #e3eadd', borderRadius: 7, padding: '9px 11px' }}>
+    <small>测验 {quiz?.title ?? item.quiz_id} · 第 {item.quiz_revision} 版</small>
+    <span>原始作答 {item.attempt_id}</span>
+    <span>题目修订 第 {item.quiz_revision} 版</span>
+    <span>{number == null ? '题号 未知' : `题号 第 ${number} 题`}</span>
+    <span>目标修订 第 {item.objective_revision} 版</span>
+    <span data-help-status={item.kind}>帮助状态 {item.kind}（{helpLabels[item.kind]}）</span>
+    <small>记录于 {item.created_at}</small>
+    {score && <span>作答得分 {score.correct ?? '—'} / {score.total}</span>}
+    {item.stale && <strong role="status">当前依据已过期</strong>}
+    {basisMissing && <strong role="status">当前依据的资料已移除，已过期</strong>}
+  </li>
+}
+
+const noDecks: LearningDeckSummary[] = []
+
+export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks, sources, locked = false }: {
+  notebookId: string
+  quizzes: QuizSummary[]
+  overviews: LearningOverviewSummary[]
+  decks: LearningDeckSummary[]
+  sources: Source[]
+  locked?: boolean
+}) {
+  const base = `/api/notebooks/${notebookId}/learning-objectives`
+  const queueBase = `/api/notebooks/${notebookId}/review-queue`
+  const alive = useRef(false)
+  const seq = useRef(0)
+  const [objectives, setObjectives] = useState<ObjectiveSummary[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<ObjectiveDetail | null>(null)
+  const [questionNumbers, setQuestionNumbers] = useState<Record<string, number>>({})
+  const [questionSourceIds, setQuestionSourceIds] = useState<Record<string, string[]>>({})
+  const [attemptScores, setAttemptScores] = useState<Record<string, { correct?: number; total: number }>>({})
+  const [deckStats, setDeckStats] = useState<DeckStat[]>([])
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [newDescription, setNewDescription] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [editTitle, setEditTitle] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [quizId, setQuizId] = useState('')
+  const [attempts, setAttempts] = useState<QuizAttemptSummary[]>([])
+  const [attemptId, setAttemptId] = useState('')
+  const [attemptsLoading, setAttemptsLoading] = useState(false)
+  const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null)
+  const [queueBusy, setQueueBusy] = useState(false)
+
+  useEffect(() => () => { alive.current = false }, [])
+  useEffect(() => {
+    alive.current = true
+    let live = true
+    setObjectives([]); setSelectedId(null); setDetail(null); setQuestionNumbers({}); setQuestionSourceIds({}); setAttemptScores({})
+    setQuizId(''); setAttempts([]); setAttemptId(''); setError(''); setNotice('')
+    setReviewQueue(null)
+    request<ObjectiveSummary[]>('GET', base)
+      .then(items => { if (live && alive.current) setObjectives(items) })
+      .catch(cause => { if (live && alive.current) setError(errorMessage(cause)) })
+    request<ReviewQueue>('GET', queueBase)
+      .then(data => { if (live && alive.current) setReviewQueue(data) })
+      .catch(cause => { if (live && alive.current) setError(errorMessage(cause)) })
+    return () => { live = false }
+  }, [base, queueBase])
+  // Self-assessment comes from the flashcard ratings stored in learner_state.
+  useEffect(() => {
+    let live = true
+    Promise.all(decks.map(deck => request<DeckDetail>('GET', `/api/learning-decks/${deck.id}`).catch(() => null)))
+      .then(results => {
+        if (!live || !alive.current) return
+        setDeckStats(results.flatMap(data => data ? [{
+          id: data.id, title: data.title, total: data.cards.length,
+          rated: data.cards.filter(card => card.mastery !== 'new').length,
+        }] : []))
+      })
+    return () => { live = false }
+  }, [decks])
+
+  async function loadDetail(id: string) {
+    const ticket = ++seq.current
+    setBusy(true); setError('')
+    try {
+      const data = await request<ObjectiveDetail>('GET', `${base}/${id}`)
+      if (!alive.current || ticket !== seq.current) return
+      setDetail(data)
+      setEditTitle(data.title); setEditDescription(data.description); setEditing(false)
+      // The question number is the position in the attempt the evidence came
+      // from, and its stored citations name the sources the row rests on. Only
+      // submitted attempts appear in evidence, so only they are read.
+      const attemptsInEvidence = [...new Map(data.evidence.map(item => [`${item.quiz_id}:${item.attempt_id}`, item])).values()]
+      const maps = await Promise.all(attemptsInEvidence.map(async item => {
+        try {
+          const attempt = await request<AttemptDetail>('GET', `/api/notebooks/${notebookId}/quizzes/${item.quiz_id}/attempts/${item.attempt_id}`)
+          return {
+            questions: attempt.questions.map((question, index) => [question.id, index + 1] as const),
+            citations: (attempt.result?.feedback ?? []).map(feedback => [
+              feedback.question_id,
+              [...new Set((feedback.citations ?? []).flatMap(citation => citation.source_id ? [citation.source_id] : []))],
+            ] as [string, string[]]),
+            score: [item.attempt_id, { correct: attempt.correct, total: attempt.total }] as const,
+          }
+        } catch { return { questions: [] as (readonly [string, number])[], citations: [] as [string, string[]][], score: null } }
+      }))
+      if (!alive.current || ticket !== seq.current) return
+      setQuestionNumbers(Object.fromEntries(maps.flatMap(group => group.questions)))
+      setQuestionSourceIds(Object.fromEntries(maps.flatMap(group => group.citations)))
+      setAttemptScores(Object.fromEntries(maps.flatMap(group => group.score ? [group.score] : [])))
+    } catch (cause) {
+      if (alive.current && ticket === seq.current) setError(errorMessage(cause))
+    } finally {
+      if (alive.current && ticket === seq.current) setBusy(false)
+    }
+  }
+
+  function selectObjective(id: string) {
+    setSelectedId(id); setNotice(''); setQuizId(''); setAttempts([]); setAttemptId('')
+    setDetail(null); setQuestionNumbers({}); setQuestionSourceIds({}); setAttemptScores({})
+    void loadDetail(id)
+  }
+
+  async function refreshList() {
+    const items = await request<ObjectiveSummary[]>('GET', base)
+    if (alive.current) setObjectives(items)
+  }
+
+  async function refreshQueue() {
+    setQueueBusy(true); setError('')
+    try {
+      const data = await request<ReviewQueue>('GET', queueBase)
+      if (alive.current) setReviewQueue(data)
+    } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
+    finally { if (alive.current) setQueueBusy(false) }
+  }
+
+  // Skip and defer append one review_action row; neither changes the policy
+  // state, and the panel never presents them as completion.
+  async function reviewAction(objectiveId: string, action: 'skip' | 'defer') {
+    setQueueBusy(true); setError(''); setNotice('')
+    try {
+      const until = (reviewQueue?.now_ms ?? Date.now()) + DAY_MS
+      const updated = await request<ReviewQueueItem>('POST', `${queueBase}/${objectiveId}/${action}`,
+        action === 'defer' ? { until_ms: until } : {})
+      if (!alive.current) return
+      setNotice(action === 'skip'
+        ? `${updated.title}：已跳过。跳过只是追加一条动作记录，不会把目标记为完成。`
+        : `${updated.title}：已延期 24 小时。延期只是追加一条动作记录，不会把目标记为完成。`)
+      const data = await request<ReviewQueue>('GET', queueBase)
+      if (alive.current) setReviewQueue(data)
+    } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
+    finally { if (alive.current) setQueueBusy(false) }
+  }
+
+  async function create(event: FormEvent) {
+    event.preventDefault()
+    const title = newTitle.trim()
+    if (!title) { setError('请填写学习目标标题。'); return }
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const created = await request<ObjectiveSummary>('POST', base, { title, description: newDescription.trim() })
+      if (!alive.current) return
+      setNewTitle(''); setNewDescription('')
+      setObjectives(previous => [created, ...previous.filter(item => item.id !== created.id)])
+      setNotice(`已创建学习目标第 ${created.revision} 版。`)
+      setSelectedId(created.id)
+      await loadDetail(created.id)
+      void refreshQueue()
+    } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
+    finally { if (alive.current) setBusy(false) }
+  }
+
+  async function saveRevision(event: FormEvent) {
+    event.preventDefault()
+    if (!detail) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const updated = await request<ObjectiveSummary>('PATCH', `${base}/${detail.id}`, {
+        base_revision: detail.revision, title: editTitle.trim(), description: editDescription.trim(),
+      })
+      if (!alive.current) return
+      setObjectives(previous => previous.map(item => item.id === updated.id ? { ...item, ...updated } : item))
+      setNotice(`已保存学习目标第 ${updated.revision} 版；旧证据保留并标记为过期。`)
+      await loadDetail(updated.id)
+    } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
+    finally { if (alive.current) setBusy(false) }
+  }
+
+  async function selectQuiz(id: string) {
+    setQuizId(id); setAttemptId(''); setAttempts([]); setError(''); setNotice('')
+    if (!id) return
+    setAttemptsLoading(true)
+    try {
+      const quiz = await request<QuizDetail>('GET', `/api/notebooks/${notebookId}/quizzes/${id}`)
+      if (alive.current) setAttempts([...quiz.attempts].sort((a, b) => a.revision - b.revision || a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id)))
+    } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
+    finally { if (alive.current) setAttemptsLoading(false) }
+  }
+
+  async function bind() {
+    if (!detail || !attemptId) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const receipt = await request<{ created: number }>('POST', `${base}/${detail.id}/evidence`, { attempt_id: attemptId })
+      if (!alive.current) return
+      setNotice(receipt.created > 0
+        ? `已绑定 ${receipt.created} 条证据。`
+        : '重复绑定同一份作答不会重复计数，原有证据与统计保持不变。')
+      await loadDetail(detail.id)
+      await refreshList()
+      void refreshQueue()
+    } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
+    finally { if (alive.current) setBusy(false) }
+  }
+
+  const groups = Object.fromEntries(evidenceSections.map(section => [
+    section.kind, (detail?.evidence ?? []).filter(item => item.kind === section.kind),
+  ])) as Record<EvidenceKind, Evidence[]>
+  const disabled = locked || busy
+  // A row whose stored citations no longer match a source linked to this
+  // notebook rests on a basis the server cannot see: revision counters do not
+  // move when a source is unlinked, so the panel marks that basis expired here.
+  const currentSourceIds = new Set(sources.map(source => source.id))
+  function basisMissing(item: Evidence) {
+    return (questionSourceIds[item.question_id] ?? []).some(id => !currentSourceIds.has(id))
+  }
+
+  return <section className="modal-body learning-goals" aria-label="学习目标"
+    style={{ display: 'grid', gap: 14, alignContent: 'start', borderTop: '1px solid #edf1e6' }}>
+    <header>
+      <h3>学习目标与独立作答证据</h3>
+      <p className="form-hint" style={{ margin: 0 }}>在概览中建立有版本的学习目标，关联现有测验；阅读完成、自评、提示练习与独立检验分别显示。</p>
+    </header>
+    {error && <div role="alert" className="error-box">{error}</div>}
+    {notice && <p role="status" className="form-hint" style={{ margin: 0 }}>{notice}</p>}
+
+    <section aria-label="复习队列解释" style={{ display: 'grid', gap: 6 }}>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <h4 style={{ margin: 0 }}>复习队列</h4>
+        <button type="button" className="text-button" disabled={disabled || queueBusy}
+          aria-label="刷新复习队列" onClick={() => void refreshQueue()}>刷新</button>
+      </header>
+      <p className="form-hint" style={{ margin: 0 }}>
+        状态、建议动作、到期时间与原因均由服务端策略计算后原样显示；跳过和延期只追加动作记录，不构成完成。
+      </p>
+      {reviewQueue && <p role="status" aria-label="复习策略版本" style={{ margin: 0 }}>
+        策略版本 {reviewQueue.policy_version} · 服务端时间 {new Date(reviewQueue.now_ms).toISOString()}
+      </p>}
+      {!reviewQueue
+        ? <p className="form-hint" style={{ margin: 0 }}>正在读取复习队列…</p>
+        : !reviewQueue.items.length
+          ? <p className="form-hint" style={{ margin: 0 }}>复习队列为空。</p>
+          : <ul aria-label="复习队列条目" style={{ display: 'grid', gap: 6, margin: 0, padding: 0, listStyle: 'none' }}>
+            {reviewQueue.items.map(item => <li key={item.objective_id} data-objective-id={item.objective_id}
+              data-state={item.state} data-next-action={item.next_action} data-due={String(item.due)}
+              data-due-at={item.due_at} data-policy-version={item.policy_version}
+              data-evidence-count={item.evidence_count} data-last-evidence-at={item.last_evidence_at}
+              style={{ display: 'grid', gap: 3, border: '1px solid #e3eadd', borderRadius: 7, padding: '9px 11px' }}>
+              <strong>{item.title}</strong>
+              <span data-review-state={item.state}>状态 {item.state}（{reviewStateLabels[item.state] ?? item.state}）</span>
+              <span data-review-next-action={item.next_action}>建议动作 {item.next_action}（{reviewActionLabels[item.next_action] ?? item.next_action}）</span>
+              <span>到期时间 {new Date(item.due_at).toISOString()}（{item.due ? '已到期' : '未到期'}）</span>
+              <span>原因 {item.reason}</span>
+              <span>策略版本 v{item.policy_version} · 依据事件 {item.evidence_count} 条 · 最近依据 {item.last_evidence_at > 0 ? new Date(item.last_evidence_at).toISOString() : '无'}</span>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="text-button" disabled={disabled || queueBusy}
+                  aria-label={`跳过 ${item.title}`} onClick={() => void reviewAction(item.objective_id, 'skip')}>跳过</button>
+                <button type="button" className="text-button" disabled={disabled || queueBusy}
+                  aria-label={`延期 24 小时 ${item.title}`} onClick={() => void reviewAction(item.objective_id, 'defer')}>延期 24 小时</button>
+              </div>
+            </li>)}
+          </ul>}
+    </section>
+
+    <section aria-label="阅读完成证据" style={{ display: 'grid', gap: 6 }}>
+      <h4>阅读完成</h4>
+      {!overviews.length
+        ? <p className="form-hint" style={{ margin: 0 }}>还没有学习概览的阅读记录。</p>
+        : <ul style={{ display: 'grid', gap: 4, margin: 0, padding: 0, listStyle: 'none' }}>
+          {overviews.map(item => <li key={item.id} data-completed={item.completed_count} data-total={item.chapter_count}>
+            {item.title}：已完成 {item.completed_count} / {item.chapter_count} 章
+          </li>)}
+        </ul>}
+    </section>
+
+    <section aria-label="自评记录" style={{ display: 'grid', gap: 6 }}>
+      <h4>自评</h4>
+      {!deckStats.length
+        ? <p className="form-hint" style={{ margin: 0 }}>还没有学习卡片组。</p>
+        : <ul style={{ display: 'grid', gap: 4, margin: 0, padding: 0, listStyle: 'none' }}>
+          {deckStats.map(stat => <li key={stat.id} data-rated={stat.rated} data-total={stat.total}>
+            {stat.title}：已自评 {stat.rated} / {stat.total} 张
+          </li>)}
+        </ul>}
+    </section>
+
+    <form className="form" aria-label="新建学习目标" onSubmit={create} style={{ gap: 10 }}>
+      <label>目标标题<input required disabled={disabled} value={newTitle} placeholder="例如：掌握响应时间条件"
+        onChange={event => setNewTitle(event.target.value)} /></label>
+      <label>目标说明<textarea rows={2} disabled={disabled} value={newDescription} placeholder="选填，例如：能区分干燥与湿润两种条件"
+        onChange={event => setNewDescription(event.target.value)} /></label>
+      <footer><button type="submit" className="button primary" disabled={disabled}><Plus size={14} />创建学习目标</button></footer>
+    </form>
+
+    <section aria-label="学习目标列表" style={{ display: 'grid', gap: 6 }}>
+      <h4>已有目标</h4>
+      {!objectives.length
+        ? <p className="form-hint" style={{ margin: 0 }}>还没有学习目标。</p>
+        : <ul style={{ display: 'grid', gap: 4, margin: 0, padding: 0, listStyle: 'none' }}>
+          {objectives.map(item => <li key={item.id}>
+            <button type="button" style={{ width: '100%', textAlign: 'start' }} aria-pressed={selectedId === item.id}
+              aria-label={`打开学习目标 ${item.title}`} disabled={busy && selectedId !== item.id}
+              onClick={() => selectObjective(item.id)}>
+              <strong>{item.title}</strong>
+              <small style={{ display: 'block' }}>第 {item.revision} 版 · 独立 {item.independent_count} · 提示 {item.assisted_count} · 未知 {item.unknown_count}</small>
+            </button>
+          </li>)}
+        </ul>}
+    </section>
+
+    {detail && <section aria-label="学习目标详情" style={{ display: 'grid', gap: 10 }}>
+      <header style={{ display: 'grid', gap: 3 }}>
+        <h4>{detail.title}</h4>
+        {detail.description && <p style={{ margin: 0 }}>{detail.description}</p>}
+        <small>当前第 {detail.revision} 版 · 共 {detail.revisions.length} 个版本</small>
+        <p role="status" aria-label="证据计数" style={{ margin: 0 }}>共 {detail.evidence.length} 条证据</p>
+      </header>
+      {editing
+        ? <form className="form" aria-label="修订学习目标" onSubmit={saveRevision} style={{ gap: 10 }}>
+          <label>修订后标题<input required disabled={disabled} value={editTitle}
+            onChange={event => setEditTitle(event.target.value)} /></label>
+          <label>修订后说明<textarea rows={2} disabled={disabled} value={editDescription}
+            onChange={event => setEditDescription(event.target.value)} /></label>
+          <footer><button type="submit" className="button primary" disabled={disabled}><Save size={14} />保存目标修订</button>
+            <button type="button" className="text-button" disabled={disabled}
+              onClick={() => { setEditing(false); setEditTitle(detail.title); setEditDescription(detail.description) }}>取消修订</button></footer>
+        </form>
+        : <div><button type="button" className="button secondary" disabled={disabled} onClick={() => setEditing(true)}>修订目标</button></div>}
+
+      {evidenceSections.map(section => {
+        const rows = groups[section.kind]
+        return <section key={section.kind} aria-label={section.label} style={{ display: 'grid', gap: 6 }}>
+          <h4>{section.title}（{rows.length} 条）</h4>
+          <p className="form-hint" style={{ margin: 0 }}>{section.hint}</p>
+          {!rows.length
+            ? <p className="form-hint" style={{ margin: 0 }}>暂无{section.title}证据。</p>
+            : <ul aria-label={`${section.title}记录`} style={{ display: 'grid', gap: 6, margin: 0, padding: 0, listStyle: 'none' }}>
+              {rows.map(item => <EvidenceRow key={item.id} item={item} number={questionNumbers[item.question_id]} quizzes={quizzes}
+                score={attemptScores[item.attempt_id]} basisMissing={basisMissing(item)} />)}
+            </ul>}
+        </section>
+      })}
+
+      <section aria-label="关联现有测验" style={{ display: 'grid', gap: 8 }}>
+        <h4>关联现有测验</h4>
+        {!quizzes.length
+          ? <p className="form-hint" style={{ margin: 0 }}>这个笔记本还没有可关联的测验。</p>
+          : <>
+            <label>选择测验<select value={quizId} disabled={disabled} onChange={event => void selectQuiz(event.target.value)}>
+              <option value="">请选择测验</option>
+              {quizzes.map(quiz => <option key={quiz.id} value={quiz.id}>{quiz.title}（第 {quiz.revision} 版）</option>)}
+            </select></label>
+            {quizId && <label>选择作答<select value={attemptId} disabled={disabled || attemptsLoading}
+              onChange={event => { setAttemptId(event.target.value); setError(''); setNotice('') }}>
+              <option value="">{attemptsLoading ? '正在读取作答…' : '请选择作答'}</option>
+              {attempts.map((attempt, index) => <option key={attempt.id} value={attempt.id}>
+                第 {index + 1} 次作答 · {attempt.status === 'submitted' ? '已交卷' : '作答中（未提交）'}
+              </option>)}
+            </select></label>}
+            {quizId && !attemptsLoading && !attempts.length && <p className="form-hint" style={{ margin: 0 }}>这份测验还没有作答记录。</p>}
+            <div><button type="button" className="button primary" disabled={disabled || !attemptId} onClick={() => void bind()}>
+              <Link2 size={14} />绑定整份作答</button></div>
+            <p className="form-hint" style={{ margin: 0 }}>帮助状态由服务端根据作答记录判定；未提交的作答不能绑定，重复绑定同一份作答不会重复计数。</p>
+          </>}
+      </section>
+    </section>}
+  </section>
+}

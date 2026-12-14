@@ -6,12 +6,12 @@
 // around it, not the model.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { registerReportChecks } from './research/report-checks.mjs'
+import { registerReportJobChecks } from './research/jobs.mjs'
 import { DatabaseSync } from 'node:sqlite'
-import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-import os from 'node:os'
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { registerApprovalChecks } from './research/approval.mjs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { mockProvider, startCore } from './fixtures.mjs'
@@ -149,7 +149,8 @@ test('T11-E: a round that finds nothing readable stops instead of pretending to 
     queries: [{ q: '湿润条件下的响应时间', hits: [hit('https://example.org/blank', '空白页', '', false)] }],
   }
   const report = await start({ budget: 2, recording: onlyBlank })
-  assert.equal(report.stop_reason, 'no_hits')
+  assert.equal(report.stop_reason, 'all_gaps_attempted')
+  assert.equal(report.rounds[0].outcome, 'unreadable')
   assert.equal(report.searches_used, 1)
   assert.equal(report.rounds.length, 1)
   assert.equal(report.evidence.length, 1, 'the library evidence is all the report has')
@@ -334,7 +335,7 @@ async function typedFixture(t) {
     name: '报告模型', kind: 'openai', base_url: provider.base_url, chat_model: 'report-fixture', is_default: true,
     source_chat_context_tokens: 16384,
   })
-  const start = () => request('POST', `/api/notebooks/${book.id}/research-reports`, { question: '校准响应时间', budget: 1, recording: { id: 'r2t08', queries: [{ q: 'x', hits: [] }] } })
+  const start = (options = {}) => request('POST', `/api/notebooks/${book.id}/research-reports`, { question: '校准响应时间', budget: 1, recording: { id: 'r2t08', queries: [{ q: 'x', hits: [] }] }, ...options })
   const reports = () => {
     const read = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'), { readOnly: true })
     try { return read.prepare('SELECT count(*) AS n FROM research_reports').get().n } finally { read.close() }
@@ -370,13 +371,21 @@ test('R2-T08: a source excerpt, two insights and a note keep their kind, id and 
   assert.match(report.evidence[0].record_hash, /^[0-9a-f]{64}$/)
 })
 
-for (const mutation of ['unlink', 'edit-note', 'reparse-source']) {
+for (const mutation of ['unlink', 'rename', 'relink', 'edit-note', 'reparse-source']) {
   test(`R2-T08: a ${mutation} during generation stops the report from publishing`, { timeout: 30_000 }, async t => {
     const fx = await typedFixture(t)
     const pending = fx.start()
     await fx.arrived.promise
     if (mutation === 'unlink') {
       await fx.request('DELETE', `/api/notebooks/${fx.book.id}/sources/${fx.source.id}`)
+    } else if (mutation === 'rename') {
+      await fx.request('PATCH', `/api/sources/${fx.source.id}`, { title: '改名后的校准记录' })
+    } else if (mutation === 'relink') {
+      const db = new DatabaseSync(path.join(fx.app.dataDir, 'notebook.sqlite3'))
+      try {
+        db.prepare('DELETE FROM notebook_sources WHERE notebook_id=? AND source_id=?').run(fx.book.id, fx.source.id)
+        db.prepare('INSERT INTO notebook_sources(notebook_id,source_id) VALUES(?,?)').run(fx.book.id, fx.source.id)
+      } finally { db.close() }
     } else if (mutation === 'edit-note') {
       await fx.request('PATCH', `/api/notes/${fx.note.id}`, { title: '改过的备忘', content: '校准响应时间已改写。' })
     } else {
@@ -426,7 +435,7 @@ test('R2-T13: a repeated gap does not starve the next one, and every stop reason
   assert.deepEqual(walked.rounds.map(round => round.search_count), [1, 1])
   assert.ok(walked.rounds.every(round => round.stop_reason === 'all_gaps_attempted'))
   assert.ok(walked.rounds.every(round => typeof round.gap_id === 'string' && round.gap_id.length > 0), JSON.stringify(walked.rounds))
-  assert.equal(full.chatCalls().filter(call => JSON.parse(call.body.messages.at(-1).content).question === undefined).length >= 0, true)
+  assert.equal(full.chatCalls().length, 3, 'initial synthesis and one per new batch of evidence')
 
   // The budget runs out with a gap still untried: no extra request goes out.
   const limited = await setup(t, twoGaps)
@@ -447,8 +456,10 @@ test('R2-T13: a repeated gap does not starve the next one, and every stop reason
   }
   const empty = await setup(t, twoGaps)
   const nothing = await empty.start({ budget: 2, recording: blank })
-  assert.equal(nothing.searches_used, 1)
-  assert.equal(nothing.stop_reason, 'no_hits')
+  assert.equal(nothing.searches_used, 2)
+  assert.equal(nothing.stop_reason, 'all_gaps_attempted')
+  assert.deepEqual(nothing.rounds.map(r => r.outcome), ['unreadable', 'added_evidence'])
+  assert.equal(empty.chatCalls().length, 2, 'only synthesize after new evidence')
 
   // When the model keeps returning only the gap that was just searched, every
   // named gap has been attempted; that is the reason, not an early stop.
@@ -534,88 +545,7 @@ test('R2-T14: reports are found per notebook after a restart and an interrupted 
   assert.equal(provider.calls.length, callsBefore, 'no model request is replayed on restart')
 })
 
-// R2-T15. The pages a report actually read are the candidates the inbox may
-// review: they carry the report and round they came from, repeating the
-// submission changes nothing, the stored excerpt never pretends to be the page,
-// and only a page that was fetched and read can be approved into the notebook.
-test('R2-T15: report pages enter the inbox linked to their report and round, and only a read page can be approved', { timeout: 60_000 }, async t => {
-  const page = body => `<!doctype html><html><head><title>全文页</title></head><body><p>${body}</p></body></html>`
-  const server = createServer((req, res) => {
-    res.setHeader('content-type', 'text/html; charset=utf-8')
-    res.end(page(req.url === '/voltage' ? 'FULL_TEXT_VOLTAGE_3.3_V' : 'FULL_TEXT_WET_0.12_S'))
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const origin = `http://127.0.0.1:${server.address().port}`
-  const mapPath = path.join(os.tmpdir(), `on-web-fixture-${randomUUID()}.json`)
-  await writeFile(mapPath, JSON.stringify({
-    'https://example.org/wet': `${origin}/wet`,
-    'https://example.org/voltage': `${origin}/voltage`,
-  }))
-  const previous = process.env.ON_WEB_FIXTURE_MAP
-  process.env.ON_WEB_FIXTURE_MAP = mapPath
-  t.after(async () => {
-    if (previous === undefined) delete process.env.ON_WEB_FIXTURE_MAP
-    else process.env.ON_WEB_FIXTURE_MAP = previous
-    server.closeAllConnections()
-    await new Promise(resolve => server.close(resolve))
-    await rm(mapPath, { force: true })
-  })
-
-  const { request, start } = await setup(t, input => {
-    const web = input.evidence.filter(item => item.kind === 'web')
-    if (web.length === 0) {
-      return { blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }], gaps: [{ kind: 'unsupported', text: '湿润条件下的响应时间' }] }
-    }
-    if (web.length === 1) {
-      return { blocks: [{ text: '湿润条件下中位响应时间 0.12 s。', citations: [2] }], gaps: [{ kind: 'unsupported', text: '工作电压范围' }] }
-    }
-    return { blocks: [{ text: '干燥 80 ms、湿润 0.12 s，工作电压 3.3–5 V。', citations: [1, 2, 3] }], gaps: [] }
-  })
-  const report = await start({ budget: 2 })
-
-  // The two pages the report read are candidates of this notebook's inbox,
-  // linked to the report and the round that found them, still unapproved.
-  const detail = await request('GET', `/api/research-reports/${report.id}`)
-  assert.equal(detail.candidates.length, 2)
-  assert.deepEqual(detail.candidates.map(candidate => candidate.round), [1, 2])
-  assert.deepEqual(detail.candidates.map(candidate => candidate.title), ['湿润条件', '工作电压'])
-  assert.deepEqual(detail.candidates.map(candidate => candidate.state), ['discovered', 'discovered'])
-  assert.deepEqual(detail.candidates.map(candidate => candidate.full_text), [false, false])
-  assert.ok(detail.candidates.every(candidate => /湿润条件|工作电压/.test(candidate.excerpt)))
-  assert.ok(!detail.candidates.some(candidate => /FULL_TEXT/.test(candidate.excerpt)), 'the excerpt is what the report stored, not the fetched page')
-
-  // Submitting the same report again is idempotent.
-  const again = await request('POST', `/api/research-reports/${report.id}/candidates`)
-  assert.equal(again.candidates.length, 2)
-  assert.deepEqual(again.candidates.map(candidate => candidate.id), detail.candidates.map(candidate => candidate.id))
-
-  // An unread candidate cannot be approved: the excerpt must not become a source.
-  const first = detail.candidates[0]
-  await assert.rejects(
-    request('POST', `/api/research-reports/${report.id}/candidates/${first.id}/approve`),
-    error => error.status === 400 && /读|全文/.test(error.message),
-  )
-  const read = await request('POST', `/api/research-reports/${report.id}/candidates/${first.id}/read`)
-  const readCandidate = read.candidates.find(candidate => candidate.id === first.id)
-  assert.equal(readCandidate.state, 'read')
-  assert.equal(readCandidate.full_text, true)
-
-  // Approval imports the fetched page, never the stored excerpt.
-  const approved = await request('POST', `/api/research-reports/${report.id}/candidates/${first.id}/approve`)
-  const imported = approved.candidates.find(candidate => candidate.id === first.id)
-  assert.equal(imported.state, 'imported')
-  assert.ok(imported.source_id)
-  const source = await request('GET', `/api/sources/${imported.source_id}`)
-  assert.match(source.content, /FULL_TEXT_WET_0\.12_S/)
-  assert.doesNotMatch(source.content, /FULL_TEXT_VOLTAGE/)
-  assert.equal(source.source.url, 'https://example.org/wet')
-
-  // The rest can be rejected, and stays rejected when the report is submitted again.
-  const second = detail.candidates[1]
-  const rejected = await request('POST', `/api/research-reports/${report.id}/candidates/${second.id}/reject`)
-  assert.equal(rejected.candidates.find(candidate => candidate.id === second.id).state, 'rejected')
-  const resubmitted = await request('POST', `/api/research-reports/${report.id}/candidates`)
-  assert.equal(resubmitted.candidates.filter(candidate => candidate.state === 'rejected').length, 1)
-  assert.equal(resubmitted.candidates.filter(candidate => candidate.state === 'imported').length, 1)
-})
+// Independent fault, coverage and attribution cases use the same loopback fixture.
+registerReportChecks({ setup, recording, hit, WET_TEXT, VOLTAGE_TEXT })
+registerReportJobChecks({ setup, typedFixture })
+registerApprovalChecks(setup)

@@ -1,0 +1,92 @@
+{
+  "project": "/workspace/scratch/6573f7c2286d/review3/work/project",
+  "source_hash": "a60222765eb0e6c728fda2191e5675718206091c59a0de3e25d81a7effae3b26",
+  "mode": "local loopback fixtures; no external model",
+  "probes": [
+    {
+      "id": "STUDIO-P01",
+      "kind": "production_selector_extraction_not_full_electron",
+      "trigger": "page A removed; page B now position 1; stored video retains A position 1 and B position 2",
+      "expected": "page B receives B narration",
+      "observed": [
+        {
+          "narration": "A narration",
+          "subtitle": "A"
+        }
+      ],
+      "defect_observed": true
+    },
+    {
+      "id": "STUDIO-P02",
+      "kind": "real_core_http_loopback_speech",
+      "trigger": "second scene supplies a valid-looking but nonexistent staged-audio key; first scene needs speech",
+      "expected": "reject request before any speech call",
+      "observed": {
+        "status": 400,
+        "message": "旁白音频副本不可用；请重新暂存旁白音频后重试",
+        "speech_calls": 1
+      },
+      "defect_observed": true
+    },
+    {
+      "id": "STUDIO-P03",
+      "kind": "real_core_http_source_revision_fixture",
+      "trigger": "source value changes 42 to 99; adopt updated page, rebuild with the unchanged saved narration/subtitle",
+      "expected": "require narration review or a matching revision; old factual audio must not be endorsed by the new page evidence",
+      "observed": {
+        "narration": "Concentration is 42 mM.",
+        "subtitle": "42 mM",
+        "slide_text": "title=measurement\nchart=99\nunit=mM\ncitation=measure!B1",
+        "page": {
+          "id": "cbc7df71-fe57-414d-9ed0-77bbf0a35396",
+          "content_hash": "e994341b154243af05308114a1aeb5c89c7ca6318aa7cc9fcfb7f764ed332eb2",
+          "review_state": "ready"
+        },
+        "evidence": {
+          "numbers": [
+            {
+              "label": "数值",
+              "value": "99",
+              "unit": "mM",
+              "source_cell": "measure!B1"
+            }
+          ],
+          "evidence": [
+            {
+              "source_cell": "measure!B1",
+              "sheet": "measure",
+              "coordinate": "B1",
+              "version_id": "1506cf87-69ed-48ca-9888-a61ed486b7c0",
+              "raw": "99 mM",
+              "unit": "mM",
+              "missing": false,
+              "value": "99"
+            }
+          ]
+        },
+        "audio_hash_before": "643f8a8dc8bd9c19225afffad2becfec5426180b3749cb208abdf1a6c8354efc",
+        "audio_hash_after": "643f8a8dc8bd9c19225afffad2becfec5426180b3749cb208abdf1a6c8354efc",
+        "audio_ms": 1000
+      },
+      "defect_observed": true
+    },
+    {
+      "id": "STUDIO-P04",
+      "kind": "real_core_http_with_production_ui_selector",
+      "trigger": "reopen B now at position 1 after deleting A",
+      "expected": "UI routes B to stored scene 2 by page identity",
+      "observed": {
+        "current_page_id": "d1b411ef-3820-4bc9-9958-9ea175d99c97",
+        "ui_position": 1,
+        "ui_selected_page_id": "cbc7df71-fe57-414d-9ed0-77bbf0a35396",
+        "ui_request": {
+          "status": 409,
+          "message": "这一场绑定的页已不在幻灯片里，不能按新位置重绑；请重新生成整份讲解视频"
+        },
+        "correct_scene_position": 2,
+        "correct_request_succeeded": true
+      },
+      "defect_observed": true
+    }
+  ]
+}

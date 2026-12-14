@@ -238,15 +238,9 @@ try {
     await page.locator('.source-open').filter({ hasText: source.title }).first().click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'PDF 页面' }).click()
-    await dialog.locator('.reader-content canvas').waitFor({ timeout: 20_000 })
-    // Wait until the page is actually painted, not merely present.
-    await page.waitForFunction(() => {
-      const canvas = document.querySelector('.reader-content canvas')
-      if (!canvas) return false
-      const context = canvas.getContext('2d')
-      const data = context.getImageData(Math.round(canvas.width / 2), Math.round(canvas.height / 2), 1, 1).data
-      return data[3] === 255
-    }, undefined, { timeout: 20_000 })
+    // An opaque background can appear before PDF.js paints the figure.
+    // Wait for completion, then independently check both sampled pixels.
+    await dialog.locator('.reader-content canvas[data-rendered-page="1"]').waitFor({ timeout: 20_000 })
     const pixels = await page.evaluate(() => {
       const canvas = document.querySelector('.reader-content canvas')
       const context = canvas.getContext('2d')

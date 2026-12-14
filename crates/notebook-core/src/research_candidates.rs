@@ -23,7 +23,10 @@ use axum::{
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+mod publish;
+pub(crate) use publish::{approve_read_candidate, check_read_hash, show_snapshot};
 
 const MAX_QUERIES: usize = 3;
 const MAX_HITS: usize = 20;
@@ -84,31 +87,6 @@ pub(crate) fn migrate_report_candidates(tx: &Connection) -> Result<()> {
     }
     tx.execute("UPDATE schema_meta SET version=50", [])?;
     Ok(())
-}
-
-/// Publishes one approved web candidate as a source of the notebook. The text
-/// is the page that was actually read, never the search or report excerpt.
-pub(crate) fn import_web_source(
-    tx: &Connection,
-    notebook_id: &str,
-    title: &str,
-    url: &str,
-    page_text: &str,
-) -> Result<String> {
-    let identity = store::SourceIdentity::web_url(url)?;
-    let (source, _created) = store::insert_library_source_with_identity(
-        tx,
-        Some(notebook_id),
-        title,
-        "web",
-        vec![store::Page { page: None, text: page_text.to_owned() }],
-        Some(url.to_owned()),
-        identity,
-    )?;
-    source["id"]
-        .as_str()
-        .map(str::to_owned)
-        .ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))
 }
 
 /// Registers every stored web evidence item of a report as an inbox candidate
@@ -223,6 +201,7 @@ struct StartBody {
 struct DecisionBody {
     approved: Vec<String>,
     rejected: Vec<String>,
+    expected_body_hashes: Option<HashMap<String, String>>,
 }
 
 fn yes() -> bool { true }
@@ -398,12 +377,17 @@ async fn prepare_live(
         // Only a search that actually ran may change where the next one goes.
         remember_search_endpoint(state, &endpoint).await?;
     }
-    let urls = hits.iter().map(|hit| hit.url.clone()).collect::<Vec<_>>();
+    // A repeated search may return different text at the same addresses.
+    // Reusing the earlier run in that case would hide the new review entirely.
+    let snapshots = hits
+        .iter()
+        .map(|hit| (&hit.url, &hit.title, &hit.excerpt, crate::retrieval::hash(&hit.text)))
+        .collect::<Vec<_>>();
     let digest = format!(
         "{LIVE_ORIGIN}:{}:{}",
         providers::SEARCH_PROVIDER_KIND,
         crate::retrieval::hash(
-            &json!({ "provider": endpoint, "query": query, "urls": urls }).to_string()
+            &json!({ "provider": endpoint, "query": query, "snapshots": snapshots }).to_string()
         )
     );
     Ok(PreparedRun {
@@ -425,17 +409,19 @@ fn load_run(db: &Connection, run_id: &str) -> Result<Value> {
     ).optional()?.ok_or_else(|| ApiError::missing("研究"))?;
     let (origin, provider) = provenance(&digest);
     let mut stmt = db.prepare(
-        "SELECT id, canonical_url, title, excerpt, state, source_id FROM research_candidates WHERE run_id=?1 ORDER BY position",
+        "SELECT id, canonical_url, title, excerpt, state, source_id, page_text FROM research_candidates WHERE run_id=?1 ORDER BY position",
     )?;
     let candidates = stmt.query_map([run_id], |row| {
-        Ok(json!({
+        let mut item = json!({
             "id": row.get::<_, String>(0)?,
             "url": row.get::<_, String>(1)?,
             "title": row.get::<_, String>(2)?,
             "excerpt": row.get::<_, String>(3)?,
             "state": row.get::<_, String>(4)?,
             "source_id": row.get::<_, Option<String>>(5)?,
-        }))
+        });
+        show_snapshot(&mut item, row.get(6)?);
+        Ok(item)
     })?.collect::<std::result::Result<Vec<_>, _>>()?;
     let imported = candidates.iter().filter(|item| item["state"] == "imported").count();
     Ok(json!({
@@ -547,8 +533,14 @@ async fn decide_run(
 ) -> Result<Json<Value>> {
     let approved: HashSet<String> = body.approved.into_iter().collect();
     let rejected: HashSet<String> = body.rejected.into_iter().collect();
+    let hashes = body.expected_body_hashes;
     if approved.intersection(&rejected).next().is_some() {
         return Err(ApiError::validation("同一条候选不能既批准又拒绝"));
+    }
+    if hashes.as_ref().is_some_and(|map| {
+        map.len() != approved.len() || approved.iter().any(|id| !map.contains_key(id))
+    }) {
+        return Err(ApiError::validation("正文摘要必须与批准的候选一一对应"));
     }
     let detail = state.db(move |db| {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -563,6 +555,15 @@ async fn decide_run(
             let current_rejected: HashSet<String> = detail["candidates"].as_array().unwrap_or(&Vec::new()).iter().filter(|item| item["state"] == "rejected").filter_map(|item| item["id"].as_str().map(str::to_owned)).collect();
             if current_imported != approved || current_rejected != rejected {
                 return Err(jobs::conflict("这次研究已经做出不同的审阅决定"));
+            }
+            if let Some(hashes) = &hashes {
+                for item in detail["candidates"].as_array().into_iter().flatten() {
+                    if let Some(expected) = item["id"].as_str().and_then(|id| hashes.get(id))
+                        && item["body_hash"].as_str() != Some(expected.as_str())
+                    {
+                        return Err(jobs::conflict("这次研究已批准的正文与请求不一致"));
+                    }
+                }
             }
             tx.commit()?;
             return Ok(detail);
@@ -584,9 +585,10 @@ async fn decide_run(
             if state_name != "read" {
                 return Err(ApiError::validation("只能导入已经读过的候选；无法阅读或尚未打开的地址不会入库"));
             }
-            let text = page_text.clone().unwrap_or_default();
-            let source_id = import_web_source(&tx, &notebook_id, title, url, &text)?;
-            tx.execute("UPDATE research_candidates SET state='imported', source_id=?1 WHERE id=?2", params![source_id, candidate_id])?;
+            let expected = hashes.as_ref().and_then(|map| map.get(candidate_id)).map(String::as_str);
+            approve_read_candidate(
+                &tx, &notebook_id, candidate_id, title, url, page_text.as_deref().unwrap_or_default(), expected,
+            )?;
         }
         tx.execute("UPDATE research_runs SET status='decided', updated_at=?1 WHERE id=?2", params![now(), run_id])?;
         let detail = load_run(&tx, &run_id)?;

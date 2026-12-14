@@ -1,0 +1,66 @@
+{
+ "ticket": "R3-T02",
+ "feature": "每条事实主张绑定自己的引用：数值/单位声明按句子/行条款切分，每个数量归属该条款最近的引用；跨引用借值、无数值条款引用、同条款多引用歧义一律拒绝，不进入 cited。",
+ "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/grounded_reply.rs": "df6ad1cbce9545aae713a8424df79efae45800f79899fa1b311c451ccf950692",
+  "crates/notebook-core/src/grounded_reply/measurements.rs": "bee056cb4a8181d2a15d3c041307370416cfdbb8bb068b10787f28aa33b536fb",
+  "tests/claim-outcome.test.mjs": "fa23fb01781e3f6faf27fa33c8140ef81c0d0bd153f6efee4dde62952d61b07d",
+  "tests/ui-doc-blocks.mjs": "0d2f13cfcc15a42a6144597d7b45d431f8f9da4c06618f4176d8dab443f5360f"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "rust-red",
+   "command": "cargo test --locked -p open-notebook-core --lib grounded_reply",
+   "exit_code": 101,
+   "assertion": "RED：新增“借值”回归失败（6 passed / 1 failed）。"
+  },
+  {
+   "step": "probe-red",
+   "command": "node --test ... production_core_probes.mjs",
+   "exit_code": 0,
+   "assertion": "RED：CORE-NUMERIC-REF-UNION observed=cited。"
+  },
+  {
+   "step": "fix",
+   "command": "measurements::verify 改为条款级最近引用归属（含小数不误切、引用跨空白邻接、多引用并列须全部支持）。",
+   "exit_code": 0,
+   "assertion": "无。"
+  },
+  {
+   "step": "rust-green",
+   "command": "cargo test --locked -p open-notebook-core --lib grounded_reply",
+   "exit_code": 0,
+   "assertion": "GREEN：7/7。"
+  },
+  {
+   "step": "e2e-green",
+   "command": "node --test tests/grounded-refusals.test.mjs tests/claim-outcome.test.mjs",
+   "exit_code": 0,
+   "assertion": "GREEN：10/10，新增 R3-T02 e2e 通过。"
+  },
+  {
+   "step": "probe-after",
+   "command": "node --test ... production_core_probes.mjs",
+   "exit_code": 1,
+   "assertion": "借值例不再复现；gap/候选/事务三例仍复现（T04–T06）。"
+  },
+  {
+   "step": "full-gates",
+   "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && npm run test:baseline && npm run test:release && env -u ELECTRON_RUN_AS_NODE npm run test:ui && npm run test:guards",
+   "exit_code": 0,
+   "assertion": "402/0/2、typecheck 0、376/376、23/23、11/11、18/0/3skip、UI 75 PASS、guards 20/20。"
+  }
+ ],
+ "red_evidence": "agent-handoff/verification/gates-20261211/r3-t02/red-transcript.md, r3-t01/core-probes.log",
+ "not_run": [
+  "真实付费模型质量评分（未授权）",
+  "真实安装包与 macOS/Linux 验收（本轮边界外）"
+ ],
+ "notes": "实现采用 CORE_CONTRACTS §2 的行为契约（每 claim 绑定自己的引用、歧义拒绝），未新增 v2 wire 字段；旧信封与四入口共用同一 validator，legacy_unverified 分类不变。gate 过程中发现 ui-doc-blocks 与单文件导入向导自动关闭的断言竞态（SourceImports singleSuccess），以测试侧惰性诊断修复并在 r3-t02-ui2.log 复验；更广的 UI 门禁归因仍属 R3-T30。"
+}

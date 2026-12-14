@@ -1,0 +1,10 @@
+PASS self-test baseline：干净副本通过
+PASS self-test conflicting-queue：被拒绝（活动队列必须唯一且为 agent-handoff/review/development_backlog.json；实际 ['agent-handoff\\review\\development_backlog.json', 'agent-handoff\\review2\\development_backlog.json']）
+PASS self-test first-task-conflict：被拒绝（development_backlog.first_code_task 应为 R3-T02：R3-T99）
+PASS self-test duplicate-task-id：被拒绝（R3 任务必须恰好为 R3-T01–R3-T35 且唯一：实际 35 张）
+PASS self-test state-conflict：被拒绝（STATE.json.first_product_task 应为 R3-T02：R3-T99）
+PASS self-test version-drift：被拒绝（STATE.json.database_schema=49 与代码 schema v50 不一致）
+PASS self-test stale-doc：被拒绝（README.md 仍含过期声明：SQLite v40）
+PASS self-test false-issue-closure：被拒绝（问题 R3-I01 已标 closed，但仍引用未验证任务：['R3-T02']）
+
+PASS self-test：注入的 7 类冲突全部被拒绝，干净副本通过

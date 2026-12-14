@@ -1,0 +1,18 @@
+✔ an actual report due while the desktop is closed runs once and leaves a durable exact-revision notification (4622.1769ms)
+✔ an expired source scope fails before any model request and cancelled schedules stay cancelled (425.5491ms)
+✔ a scheduled job interrupted after remote dispatch is reported as unknown and never silently replays (835.6764ms)
+✔ scheduled study guides and FAQs publish the existing Studio types and a late cancelled reply publishes nothing (1030.2818ms)
+✔ R2-T21: a schedule signature follows the source scope and never silently widens it (332.4661ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (346.9343ms)
+✔ R3-T13/T29: quiz tasks publish and meter only the revision they generated (410.9422ms)
+✔ Studio quizzes grade three formats against the attempted revision and retain scoped source feedback (486.6647ms)
+✔ quiz generation rejects an invalid key and an unsupported quotation before publication (179.433ms)
+✔ quiz publication rechecks the selected associations after generation (179.1904ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7356.9177

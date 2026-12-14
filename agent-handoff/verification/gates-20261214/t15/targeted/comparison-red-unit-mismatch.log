@@ -1,0 +1,49 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:13:5
+   |
+12 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+13 |     ReadingDone,
+   |     ^^^^^^^^^^^
+14 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.89s
+BUILD_EXIT=0
+✖ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (1640.0724ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1730.178
+
+✖ failing tests:
+
+test at tests\comparison.test.mjs:41:1
+✖ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (1640.0724ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'conflict'
+  - 'not_comparable'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/comparison.test.mjs:97:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'conflict',
+    expected: 'not_comparable',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+TEST_EXIT=1

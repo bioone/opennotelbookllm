@@ -1,11 +1,13 @@
 //! Notebook-scoped cinematic authoring and media transport.
 use super::{
-    provider::ReferenceImage,
-    service::{self, VisualInput},
-    store::{self, Kind, Request, SceneEdit, Summary},
-    storyboard,
+    service,
+    store::{self, SceneEdit, Summary},
+    tasks,
 };
-use crate::{ApiError, AppState, Result};
+use crate::{
+    ApiError, AppState, Result,
+    studio_jobs::{self, Reply},
+};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, State},
@@ -43,14 +45,14 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/notebooks/{notebook_id}/cinematic-videos/{id}/cancel", post(cancel))
 }
 
-fn body_as<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
+pub(super) fn body_as<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|_| ApiError::validation("电影式视频的请求字段无效"))
 }
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     !id.trim().is_empty() && id.chars().count() <= 100 && !id.contains('\0')
 }
-fn title(value: &str) -> Result<&str> {
+pub(super) fn title(value: &str) -> Result<&str> {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 200 || trimmed.chars().any(char::is_control)
     {
@@ -58,7 +60,7 @@ fn title(value: &str) -> Result<&str> {
     }
     Ok(trimmed)
 }
-fn revision(value: i64) -> Result<i64> {
+pub(super) fn revision(value: i64) -> Result<i64> {
     if value < 1 {
         return Err(ApiError::validation("电影式视频修订编号无效"));
     }
@@ -76,49 +78,20 @@ async fn list(
     ))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CreateBody {
-    title: String,
-    source_ids: Vec<String>,
-    provider_id: Option<String>,
-    prompt: Option<String>,
-    language: Option<String>,
-    scene_count: Option<usize>,
-}
-
 async fn create(
     State(state): State<AppState>,
     Path(notebook): Path<String>,
     Json(value): Json<Value>,
-) -> Result<Json<Value>> {
-    let body: CreateBody = body_as(value)?;
-    let title = title(&body.title)?.to_owned();
-    if body.source_ids.iter().any(|id| !valid_id(id))
-        || body.provider_id.as_deref().is_some_and(|id| !valid_id(id))
-    {
-        return Err(ApiError::validation("所选资料或模型连接 ID 无效"));
-    }
-    let book = notebook.clone();
-    state
-        .db_read(move |db| store::ensure_capacity(db, &book))
-        .await?;
-    let generated = storyboard::prepare(
-        &state,
-        &notebook,
-        &title,
-        &body.source_ids,
-        body.provider_id,
-        body.prompt.as_deref(),
-        body.language.as_deref(),
-        body.scene_count,
+) -> Result<Reply> {
+    studio_jobs::submit(
+        state,
+        notebook.clone(),
+        "cinematic_video",
+        None,
+        value,
+        move |state, value, task| tasks::create(state, notebook, value, task),
     )
-    .await?;
-    Ok(Json(
-        state
-            .db(move |db| store::create(db, &notebook, &title, generated))
-            .await?,
-    ))
+    .await
 }
 
 async fn detail(
@@ -154,81 +127,36 @@ async fn edit(
     ))
 }
 
-fn default_seconds() -> u32 {
-    6
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct GenerateBody {
-    revision: i64,
-    provider_id: String,
-    #[serde(default = "default_seconds")]
-    seconds: u32,
-    reference_image: Option<ReferenceImage>,
-}
-
 async fn generate(
     State(state): State<AppState>,
     Path((notebook, project, scene)): Path<(String, String, String)>,
     Json(value): Json<Value>,
-) -> Result<Json<Value>> {
-    let body: GenerateBody = body_as(value)?;
-    let revision = revision(body.revision)?;
-    if !valid_id(&body.provider_id) {
-        return Err(ApiError::validation("镜头模型连接 ID 无效"));
-    }
-    if body.seconds != default_seconds() {
-        return Err(ApiError::validation(
-            "当前镜头模型只支持 6 秒，请调整时长后重试",
-        ));
-    }
-    let request = Request {
-        notebook,
-        project,
-        revision,
-        kind: Kind::Generate,
-        scene: Some(scene),
-        model: None,
-        seconds: Some(body.seconds),
-    };
-    Ok(Json(
-        service::generate(
-            state,
-            request,
-            VisualInput {
-                provider_id: body.provider_id,
-                reference: body.reference_image,
-            },
-        )
-        .await?,
-    ))
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct UploadBody {
-    revision: i64,
-    video_base64: String,
+) -> Result<Reply> {
+    studio_jobs::submit(
+        state,
+        notebook.clone(),
+        "cinematic_video",
+        Some(format!("generate:{project}:{scene}")),
+        value,
+        move |state, value, task| tasks::generate(state, notebook, project, scene, value, task),
+    )
+    .await
 }
 
 async fn upload(
     State(state): State<AppState>,
     Path((notebook, project, scene)): Path<(String, String, String)>,
     Json(value): Json<Value>,
-) -> Result<Json<Value>> {
-    let body: UploadBody = body_as(value)?;
-    let request = Request {
-        notebook,
-        project,
-        revision: revision(body.revision)?,
-        kind: Kind::Upload,
-        scene: Some(scene),
-        model: None,
-        seconds: None,
-    };
-    Ok(Json(
-        service::upload(state, request, body.video_base64).await?,
-    ))
+) -> Result<Reply> {
+    studio_jobs::submit(
+        state,
+        notebook.clone(),
+        "cinematic_video",
+        Some(format!("upload:{project}:{scene}")),
+        value,
+        move |state, value, task| tasks::upload(state, notebook, project, scene, value, task),
+    )
+    .await
 }
 
 #[derive(Deserialize)]
@@ -285,38 +213,20 @@ async fn citation(
     ))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RenderBody {
-    revision: i64,
-    speech_provider_id: Option<String>,
-}
 async fn render(
     State(state): State<AppState>,
     Path((notebook, project)): Path<(String, String)>,
     Json(value): Json<Value>,
-) -> Result<Json<Value>> {
-    let body: RenderBody = body_as(value)?;
-    let revision = revision(body.revision)?;
-    if body
-        .speech_provider_id
-        .as_deref()
-        .is_some_and(|id| !valid_id(id))
-    {
-        return Err(ApiError::validation("旁白模型连接 ID 无效"));
-    }
-    let request = Request {
-        notebook,
-        project,
-        revision,
-        kind: Kind::Render,
-        scene: None,
-        model: Some("tts-1".into()),
-        seconds: None,
-    };
-    Ok(Json(
-        service::render(state, request, body.speech_provider_id).await?,
-    ))
+) -> Result<Reply> {
+    studio_jobs::submit(
+        state,
+        notebook.clone(),
+        "cinematic_video",
+        Some(format!("render:{project}")),
+        value,
+        move |state, value, task| tasks::render(state, notebook, project, value, task),
+    )
+    .await
 }
 
 async fn film_media(

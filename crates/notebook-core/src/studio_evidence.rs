@@ -1,9 +1,13 @@
 //! Scoped evidence shared by generated Studio artifacts.
+mod coverage;
+use crate::context_plan::studio::Goal;
 use crate::{
     ApiError, AppState, Result, context_plan, jobs, providers,
     retrieval::{self, Chunk},
     store,
 };
+use coverage::Inventory;
+pub(crate) use coverage::migrate_coverage;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -62,12 +66,12 @@ pub(crate) fn validate_citation(
 }
 
 const MAX_SOURCES: usize = 16;
-const MAX_CANDIDATES_PER_SOURCE: usize = 6;
 const MAX_OFFERED: usize = 24;
 const MAX_EXCERPT_CHARS: usize = 500;
 
 pub(crate) struct StudioGeneration {
     pub(crate) text: String,
+    pub(crate) context_plan: Value,
     sources: Vec<SourceStamp>,
     offered: Vec<Offered>,
 }
@@ -95,7 +99,7 @@ impl StudioGeneration {
         citation["content"] = json!(quote);
         citation["content_hash"] = json!(retrieval::hash(quote));
         citation["excerpt_anchor"] = json!({
-            "start_char": entry.excerpt[..byte_start].chars().count(),
+            "start_char": entry.start_char + entry.excerpt[..byte_start].chars().count(),
             "record_hash": entry.chunk.content_hash,
         });
         Ok(citation)
@@ -114,7 +118,13 @@ struct SourceStamp {
 
 struct SourceGroup {
     stamp: SourceStamp,
-    chunks: Vec<Chunk>,
+    inventory: Inventory,
+    candidates: Vec<Candidate>,
+}
+
+struct Candidate {
+    chunk: Chunk,
+    anchor: Option<usize>,
 }
 
 fn source_stamp(
@@ -144,38 +154,39 @@ fn read_groups(
     db: &Connection,
     notebook_id: &str,
     source_ids: &[String],
+    goal: &Goal,
 ) -> Result<Vec<SourceGroup>> {
     store::notebook(db, notebook_id)?;
-    let mut stmt = db.prepare(&format!(
-        "{} WHERE s.id=?1 ORDER BY c.ordinal LIMIT ?2",
-        store::CHUNK_SELECT
-    ))?;
-    let mut tail = db.prepare(&format!(
-        "{} WHERE s.id=?1 ORDER BY c.ordinal DESC LIMIT 1",
-        store::CHUNK_SELECT
-    ))?;
     source_ids
         .iter()
         .map(|source| {
             let stamp = source_stamp(db, notebook_id, source)?.ok_or_else(|| {
                 ApiError::validation("所选资料不在当前笔记本、尚未就绪或记录的来源版本不可用")
             })?;
-            let mut chunks = stmt
-                .query_map(
-                    params![source, (MAX_CANDIDATES_PER_SOURCE - 1) as i64],
-                    store::chunk_row,
-                )?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
+            // Scope the scan to one selected source at a time. Retain bounded
+            // candidates plus coverage coordinates, never every document body.
+            let chunks = store::source_chunks(db, source)?;
             if chunks.is_empty() {
                 return Err(ApiError::validation("所选资料没有可引用的文字"));
             }
-            let final_chunk = tail.query_row([source], store::chunk_row)?;
-            if !chunks.iter().any(|chunk| chunk.id == final_chunk.id) {
-                // Keep each source's first passage first, then offer its tail
-                // before coming back for other early passages.
-                chunks.insert(1, final_chunk);
-            }
-            Ok(SourceGroup { stamp, chunks })
+            let inventory = Inventory::new(&chunks);
+            let candidates = goal
+                .rank(&chunks, MAX_OFFERED)
+                .into_iter()
+                .map(|(index, anchor)| {
+                    let chunk = chunks[index].clone();
+                    let anchor = anchor.or_else(|| {
+                        (index != 0 && index + 1 == chunks.len())
+                            .then(|| chunk.content.chars().count().saturating_sub(1))
+                    });
+                    Candidate { chunk, anchor }
+                })
+                .collect();
+            Ok(SourceGroup {
+                stamp,
+                inventory,
+                candidates,
+            })
         })
         .collect()
 }
@@ -234,6 +245,7 @@ struct Offered {
     chunk: Chunk,
     version: Option<String>,
     excerpt: String,
+    start_char: usize,
 }
 
 fn prompt_evidence<'a>(chunk: &'a Chunk, number: usize, excerpt: &'a str) -> PromptEvidence<'a> {
@@ -245,20 +257,32 @@ fn prompt_evidence<'a>(chunk: &'a Chunk, number: usize, excerpt: &'a str) -> Pro
     }
 }
 
-fn fit_excerpt(chunk: &Chunk, number: usize, allowance: usize) -> Result<Option<(&str, usize)>> {
-    // Excerpts are contiguous prefixes of their own chunks. Find the longest
-    // fitting Unicode prefix using the model message's actual JSON byte count.
+fn fit_excerpt(
+    candidate: &Candidate,
+    number: usize,
+    allowance: usize,
+) -> Result<Option<(&str, usize, usize)>> {
+    let chunk = &candidate.chunk;
+    // Grow a contiguous Unicode window around the focus hit, charging the
+    // actual JSON bytes including escaped characters and reference metadata.
     let ends: Vec<_> = chunk
         .content
         .char_indices()
         .map(|(byte, _)| byte)
         .chain(std::iter::once(chunk.content.len()))
-        .take(MAX_EXCERPT_CHARS + 1)
         .collect();
-    let (mut start, mut end) = (0, ends.len());
+    let offset = |length: usize| {
+        candidate
+            .anchor
+            .unwrap_or_default()
+            .saturating_sub(length / 3)
+            .min(ends.len() - 1 - length)
+    };
+    let (mut start, mut end) = (0, ends.len().min(MAX_EXCERPT_CHARS + 1));
     while start < end {
         let middle = start + (end - start) / 2;
-        let excerpt = &chunk.content[..ends[middle]];
+        let from = offset(middle);
+        let excerpt = &chunk.content[ends[from]..ends[from + middle]];
         let size = serde_json::to_string(&prompt_evidence(chunk, number, excerpt))?.len();
         if size <= allowance {
             start = middle + 1;
@@ -269,12 +293,13 @@ fn fit_excerpt(chunk: &Chunk, number: usize, allowance: usize) -> Result<Option<
     let Some(index) = start.checked_sub(1) else {
         return Ok(None);
     };
-    let excerpt = chunk.content[..ends[index]].trim_end();
+    let from = offset(index);
+    let excerpt = &chunk.content[ends[from]..ends[from + index]];
     if excerpt.trim().is_empty() {
         return Ok(None);
     }
     let size = serde_json::to_string(&prompt_evidence(chunk, number, excerpt))?.len();
-    Ok(Some((excerpt, size)))
+    Ok(Some((excerpt, size, from)))
 }
 
 fn evidence_for_model(
@@ -295,22 +320,26 @@ fn evidence_for_model(
         .len();
     let mut remaining = input_budget.checked_sub(estimate).ok_or_else(too_small)?;
     let mut offered = Vec::new();
-    for round in 0..MAX_CANDIDATES_PER_SOURCE {
+    for round in 0..MAX_OFFERED {
         for (index, group) in groups.iter().enumerate() {
             if offered.len() == MAX_OFFERED {
                 return Ok(offered);
             }
-            let Some(chunk) = group.chunks.get(round) else {
+            let Some(candidate) = group.candidates.get(round) else {
                 continue;
             };
+            let chunk = &candidate.chunk;
             let comma = usize::from(!offered.is_empty());
-            let share = if round == 0 {
-                remaining / (groups.len() - index)
-            } else {
-                remaining
-            };
-            let Some((excerpt, size)) =
-                fit_excerpt(chunk, offered.len() + 1, share.saturating_sub(comma))?
+            // Keep sharing the budget across sources in later rounds too.
+            // A short source that already exhausted its candidates gets no
+            // reservation at the expense of sources with more to offer.
+            let active = groups[index..]
+                .iter()
+                .filter(|group| group.candidates.len() > round)
+                .count();
+            let share = remaining / active;
+            let Some((excerpt, size, start_char)) =
+                fit_excerpt(candidate, offered.len() + 1, share.saturating_sub(comma))?
             else {
                 if round == 0 {
                     return Err(too_small());
@@ -327,6 +356,7 @@ fn evidence_for_model(
                 chunk: chunk.clone(),
                 version: group.stamp.version.clone(),
                 excerpt: excerpt.to_owned(),
+                start_char,
             });
         }
     }
@@ -341,6 +371,27 @@ pub(crate) async fn generate(
     system: &str,
     input: Value,
 ) -> Result<StudioGeneration> {
+    generate_for(
+        state,
+        notebook_id,
+        source_ids,
+        provider_id,
+        system,
+        input,
+        "media",
+    )
+    .await
+}
+
+pub(crate) async fn generate_for(
+    state: &AppState,
+    notebook_id: &str,
+    source_ids: &[String],
+    provider_id: Option<String>,
+    system: &str,
+    input: Value,
+    task_kind: &'static str,
+) -> Result<StudioGeneration> {
     let fields = input
         .as_object()
         .filter(|fields| !fields.contains_key("evidence"))
@@ -352,14 +403,21 @@ pub(crate) async fn generate(
         return Err(ApiError::validation("请选择 1 至 16 份互不重复的资料"));
     }
     let provider = providers::snapshot(state, provider_id).await?;
+    let focus = input["focus"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| input["title"].as_str())
+        .unwrap_or_default();
+    let goal = Goal::new(task_kind, focus)?;
     let notebook = notebook_id.to_owned();
     let sources = source_ids.to_vec();
-    let groups = state
+    let (groups, goal) = state
         .db_read(move |db| {
             let tx = db.unchecked_transaction()?;
-            let groups = read_groups(&tx, &notebook, &sources)?;
+            let groups = read_groups(&tx, &notebook, &sources, &goal)?;
             tx.commit()?;
-            Ok(groups)
+            Ok((groups, goal))
         })
         .await?;
     let window = context_plan::window(
@@ -377,13 +435,15 @@ pub(crate) async fn generate(
             .map(|(index, entry)| prompt_evidence(&entry.chunk, index + 1, &entry.excerpt))
             .collect(),
     })?;
-    if system.len() + content.len() + 2 * context_plan::MESSAGE_FRAMING > input_budget {
+    let request_estimate = system.len() + content.len() + 2 * context_plan::MESSAGE_FRAMING;
+    if request_estimate > input_budget {
         return Err(ApiError::internal("Studio 模型请求超过规划预算"));
     }
     let message = json!({"role":"user", "content":content});
     let (text, _) = providers::source_chat(state, &provider, system, &[message], output).await?;
     Ok(StudioGeneration {
         text,
+        context_plan: coverage::receipt(&goal, &groups, &offered, window, output, request_estimate),
         sources: groups.into_iter().map(|group| group.stamp).collect(),
         offered,
     })
@@ -409,6 +469,7 @@ fn offered(content: &str, excerpt: &str) -> Offered {
         },
         version: Some(id()),
         excerpt: excerpt.to_owned(),
+        start_char: 0,
     }
 }
 
@@ -416,6 +477,7 @@ fn offered(content: &str, excerpt: &str) -> Offered {
 pub(crate) fn test_generation(content: &str, excerpt: &str) -> StudioGeneration {
     StudioGeneration {
         text: String::new(),
+        context_plan: Value::Null,
         sources: Vec::new(),
         offered: vec![offered(content, excerpt)],
     }
@@ -449,17 +511,27 @@ mod tests {
             [source_id],
         )
         .unwrap();
-        let groups = read_groups(&db, notebook_id, &[source_id.to_owned()]).unwrap();
-        assert_eq!(groups[0].chunks.len(), MAX_CANDIDATES_PER_SOURCE);
-        assert!(groups[0].chunks[1].content.ends_with("文尾。"));
+        let goal = Goal::new("learning_overview", "研究概览").unwrap();
+        let groups = read_groups(&db, notebook_id, &[source_id.to_owned()], &goal).unwrap();
+        assert_eq!(
+            groups[0].candidates.len(),
+            store::source_chunks(&db, source_id).unwrap().len()
+        );
+        assert!(groups[0].candidates[1].chunk.content.ends_with("文尾。"));
         let input = json!({"title":"研究概览"});
         let generation = StudioGeneration {
             text: String::new(),
+            context_plan: Value::Null,
             sources: Vec::new(),
             offered: evidence_for_model(input.as_object().unwrap(), "", &groups, 6144).unwrap(),
         };
         let citation = generation.citation(1, "唯一结论", 1).unwrap();
         assert!(citation.get("version_id").is_none());
+        let tail = generation.citation(2, "文尾。", 1).unwrap();
+        assert_eq!(
+            tail["excerpt_anchor"]["start_char"],
+            generation.offered[1].chunk.content.chars().count() - 3
+        );
     }
 
     #[test]
@@ -478,7 +550,17 @@ mod tests {
                         version: first.version,
                         hash: String::new(),
                     },
-                    chunks: vec![first.chunk, next.chunk],
+                    inventory: Inventory::new(std::slice::from_ref(&first.chunk)),
+                    candidates: vec![
+                        Candidate {
+                            chunk: first.chunk,
+                            anchor: None,
+                        },
+                        Candidate {
+                            chunk: next.chunk,
+                            anchor: None,
+                        },
+                    ],
                 }
             })
             .collect();
@@ -488,8 +570,8 @@ mod tests {
         let system = "Generate a small cited artifact.";
         let chosen = evidence_for_model(fields, system, &groups, budget).unwrap();
         assert!(chosen.len() >= 2);
-        assert_eq!(chosen[0].chunk.id, groups[0].chunks[0].id);
-        assert_eq!(chosen[1].chunk.id, groups[1].chunks[0].id);
+        assert_eq!(chosen[0].chunk.id, groups[0].candidates[0].chunk.id);
+        assert_eq!(chosen[1].chunk.id, groups[1].candidates[0].chunk.id);
         let payload = serde_json::to_string(&Prompt {
             fields,
             evidence: chosen

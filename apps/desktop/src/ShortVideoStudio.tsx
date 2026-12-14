@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Clapperboard, Loader2, RotateCcw, Save } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { useStudioTask } from './useStudioTask'
 import { CreateStoryboard, OrientationField } from './short-videos/CreateStoryboard'
 import { StoryboardScene } from './short-videos/StoryboardScene'
 import { VideoPreview } from './short-videos/VideoPreview'
@@ -31,6 +32,7 @@ export function ShortVideoStudio({ notebookId, initialVideoId, sources, provider
   onChanged: () => void; renderEditor: (content: ReactNode, locked?: boolean) => ReactNode
   renderSource: (citation: SourceCitation, result: SavedCitationResolution, onReturn: () => void) => ReactNode
 }) {
+  const task = useStudioTask(notebookId)
   const base = `/api/notebooks/${notebookId}/short-videos`
   const [detail, setDetail] = useState<ShortVideoDetail | null>(null)
   const [orientation, setOrientation] = useState<Orientation>('portrait')
@@ -83,7 +85,7 @@ export function ShortVideoStudio({ notebookId, initialVideoId, sources, provider
     } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
     finally { pending.current = false; if (alive.current) setWork(null) }
   }
-  function generate(body: CreateShortVideo) { void run('create', () => request<ShortVideoDetail>('POST', base, body)) }
+  function generate(body: CreateShortVideo) { void run('create', () => task.run<ShortVideoDetail>(base, body)) }
   function edit(id: string, patch: Partial<Pick<SceneDraft, 'included' | 'narration' | 'subtitle'>>) {
     setNotice('')
     setScenes(items => items.map(item => item.id === id ? { ...item, ...patch } : item))
@@ -101,6 +103,7 @@ export function ShortVideoStudio({ notebookId, initialVideoId, sources, provider
   }
   if (reading) return renderSource(reading.citation, reading.result, () => { returning.current = true; setReading(null) })
   return renderEditor(<div className="modal-body sv-studio">
+    {task.controls}
     {error && <div className="sv-error" role="alert"><p>{error}</p>{detail
       ? <button type="button" className="text-button" disabled={busy} onClick={() => void run('load', () => request<ShortVideoDetail>('GET', path))}>
         {dirty ? '放弃修改并重新读取' : '重新读取已保存版本'}</button>
@@ -124,7 +127,7 @@ export function ShortVideoStudio({ notebookId, initialVideoId, sources, provider
           onClick={() => void run('save', () => request<ShortVideoDetail>('PATCH', path, { revision: detail.revision, ...payload(orientation, scenes) }))}>
           <Save size={14} />保存分镜</button>
         <button type="button" className="button primary" disabled={dirty || !!problem || busy}
-          onClick={() => void run('render', () => request<ShortVideoDetail>('POST', `${path}/render`, { revision: detail.revision }))}>
+          onClick={() => void run('render', () => task.run<ShortVideoDetail>(`${path}/render`, { revision: detail.revision }))}>
           {work === 'render' ? <Loader2 size={14} className="spin" /> : <Clapperboard size={14} />}
           {work === 'render' ? '正在渲染…' : '渲染短视频'}</button>
       </div>
@@ -132,5 +135,5 @@ export function ShortVideoStudio({ notebookId, initialVideoId, sources, provider
       {detail.render && <>{detail.render.revision !== detail.revision && <p className="sv-hint">当前分镜为第 {detail.revision} 版。下方成片来自第 {detail.render.revision} 版。</p>}
         <VideoPreview path={path} render={detail.render} orientation={detail.orientation} disabled={busy || dirty} /></>}
     </>}
-  </div>, busy || dirty)
+  </div>, (busy && !task.running) || dirty)
 }

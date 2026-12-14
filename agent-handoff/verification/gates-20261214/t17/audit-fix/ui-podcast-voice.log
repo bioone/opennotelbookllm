@@ -1,0 +1,3 @@
+Podcast checkpoint {"pause_ms":3185,"timeline_id":"a7820566-0297-44ea-a997-cc62089790a3","segment":{"position":0,"start_ms":0,"end_ms":6000},"expectedIndex":0}
+Podcast checkpoint {"pause_ms":8285,"timeline_id":"a7820566-0297-44ea-a997-cc62089790a3","segment":{"position":1,"start_ms":6000,"end_ms":15000},"expectedIndex":1}
+PASS synthetic microphone reached STT as 16 kHz PCM (13312/12288/13184 samples); audible host replies cited the two measured lines; natural end, early return and restart after failed STT restored 3185/8285/10429 ms

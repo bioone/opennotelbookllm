@@ -1,0 +1,160 @@
+﻿path,status,task_id,purpose
+AGENT_START_HERE.md,existing,R3-T01,统一唯一交接入口与可验证台账
+agent-handoff/STATE.json,existing,R3-T01,统一唯一交接入口与可验证台账
+scripts/check-handoff-consistency.py,existing,R3-T01,统一唯一交接入口与可验证台账
+agent-handoff/review/development_backlog.json,existing,R3-T01,统一唯一交接入口与可验证台账
+crates/notebook-core/src/grounded_reply.rs,existing,R3-T02,将每条事实主张绑定至自己的引用
+crates/notebook-core/src/grounded_reply/measurements.rs,existing,R3-T02,将每条事实主张绑定至自己的引用
+crates/notebook-core/src/evidence.rs,existing,R3-T02,将每条事实主张绑定至自己的引用
+crates/notebook-core/src/notebook_chat.rs,existing,R3-T02,将每条事实主张绑定至自己的引用
+crates/notebook-core/src/source_chat/answer.rs,existing,R3-T02,将每条事实主张绑定至自己的引用
+crates/notebook-core/src/grounded_reply/claims.rs,proposed_new,R3-T02,将每条事实主张绑定至自己的引用
+crates/notebook-core/src/research_reports.rs,existing,R3-T03,在同一资料快照内生成证据和范围戳
+crates/notebook-core/src/evidence.rs,existing,R3-T03,在同一资料快照内生成证据和范围戳
+crates/notebook-core/src/store.rs,existing,R3-T03,在同一资料快照内生成证据和范围戳
+crates/notebook-core/src/lib.rs,existing,R3-T03,在同一资料快照内生成证据和范围戳
+crates/notebook-core/src/research_reports/snapshot.rs,proposed_new,R3-T03,在同一资料快照内生成证据和范围戳
+crates/notebook-core/src/research_reports.rs,existing,R3-T04,为每个研究缺口记录结果并继续调度
+apps/desktop/src/LibraryResearch.tsx,existing,R3-T04,为每个研究缺口记录结果并继续调度
+crates/notebook-core/src/research_reports/gaps.rs,proposed_new,R3-T04,为每个研究缺口记录结果并继续调度
+crates/notebook-core/src/research_candidates.rs,existing,R3-T05,批准研究候选时保存用户真正审阅的正文
+crates/notebook-core/src/research_reports.rs,existing,R3-T05,批准研究候选时保存用户真正审阅的正文
+crates/notebook-core/src/source_library.rs,existing,R3-T05,批准研究候选时保存用户真正审阅的正文
+crates/notebook-core/src/store.rs,existing,R3-T05,批准研究候选时保存用户真正审阅的正文
+crates/notebook-core/src/transfer.rs,existing,R3-T05,批准研究候选时保存用户真正审阅的正文
+apps/desktop/src/ResearchInbox.tsx,existing,R3-T05,批准研究候选时保存用户真正审阅的正文
+crates/notebook-core/src/research_candidates/publish.rs,proposed_new,R3-T05,批准研究候选时保存用户真正审阅的正文
+crates/notebook-core/src/research_reports.rs,existing,R3-T06,让报告和候选的最终发布成为一次事务
+crates/notebook-core/src/research_candidates.rs,existing,R3-T06,让报告和候选的最终发布成为一次事务
+crates/notebook-core/src/lib.rs,existing,R3-T06,让报告和候选的最终发布成为一次事务
+apps/desktop/src/SlideEditor.tsx,existing,R3-T07,以稳定页身份贯通旁白草稿与场景操作
+crates/notebook-core/src/video.rs,existing,R3-T07,以稳定页身份贯通旁白草稿与场景操作
+crates/notebook-core/src/slides.rs,existing,R3-T07,以稳定页身份贯通旁白草稿与场景操作
+crates/notebook-core/src/video.rs,existing,R3-T08,将画面、旁白、字幕、音频组成同一场景修订
+crates/notebook-core/src/slides.rs,existing,R3-T08,将画面、旁白、字幕、音频组成同一场景修订
+apps/desktop/src/SlideEditor.tsx,existing,R3-T08,将画面、旁白、字幕、音频组成同一场景修订
+tests/video.test.mjs,existing,R3-T08,将画面、旁白、字幕、音频组成同一场景修订
+crates/notebook-core/src/video/scene_revision.rs,proposed_new,R3-T08,将画面、旁白、字幕、音频组成同一场景修订
+crates/notebook-core/src/video.rs,existing,R3-T09,在所有 TTS 前冻结并核验全部输入音频
+tests/video.test.mjs,existing,R3-T09,在所有 TTS 前冻结并核验全部输入音频
+tests/eval/run-model-baseline.mjs,existing,R3-T10,修复质量评测器的身份、拒答和场景执行逻辑
+tests/eval/model-baseline.test.mjs,existing,R3-T10,修复质量评测器的身份、拒答和场景执行逻辑
+tests/eval,existing,R3-T10,修复质量评测器的身份、拒答和场景执行逻辑
+crates/notebook-core/src/context_plan.rs,existing,R3-T11,用任务目标驱动 Studio 证据规划并展示覆盖
+crates/notebook-core/src/studio_evidence.rs,existing,R3-T11,用任务目标驱动 Studio 证据规划并展示覆盖
+crates/notebook-core/src/quizzes.rs,existing,R3-T11,用任务目标驱动 Studio 证据规划并展示覆盖
+crates/notebook-core/src/learning_overviews.rs,existing,R3-T11,用任务目标驱动 Studio 证据规划并展示覆盖
+crates/notebook-core/src/mind_maps.rs,existing,R3-T11,用任务目标驱动 Studio 证据规划并展示覆盖
+crates/notebook-core/src/context_plan/studio.rs,proposed_new,R3-T11,用任务目标驱动 Studio 证据规划并展示覆盖
+apps/desktop/src/ContextCoverage.tsx,proposed_new,R3-T11,用任务目标驱动 Studio 证据规划并展示覆盖
+crates/notebook-core/src/retrieval.rs,existing,R3-T12,建立可重建的持久词法索引并测规模
+crates/notebook-core/src/store.rs,existing,R3-T12,建立可重建的持久词法索引并测规模
+crates/notebook-core/src/library_search.rs,existing,R3-T12,建立可重建的持久词法索引并测规模
+crates/notebook-core/src/index_rebuild.rs,existing,R3-T12,建立可重建的持久词法索引并测规模
+crates/notebook-core/tests/retrieval_scale.rs,existing,R3-T12,建立可重建的持久词法索引并测规模
+crates/notebook-core/src/retrieval/lexical_index.rs,proposed_new,R3-T12,建立可重建的持久词法索引并测规模
+crates/notebook-core/src/jobs.rs,existing,R3-T13,把研究与 Studio 接入现有持久任务和事件流
+crates/notebook-core/src/job_steps.rs,existing,R3-T13,把研究与 Studio 接入现有持久任务和事件流
+crates/notebook-core/src/research_reports.rs,existing,R3-T13,把研究与 Studio 接入现有持久任务和事件流
+crates/notebook-core/src/job_notifications.rs,existing,R3-T13,把研究与 Studio 接入现有持久任务和事件流
+apps/desktop/src/TaskCenter.tsx,existing,R3-T13,把研究与 Studio 接入现有持久任务和事件流
+crates/notebook-core/src/capabilities.rs,proposed_new,R3-T13,把研究与 Studio 接入现有持久任务和事件流
+crates/notebook-doc-import,existing,R3-T14,补齐复杂文档结构和解析质量评测
+crates/notebook-core/src/document_worker.rs,existing,R3-T14,补齐复杂文档结构和解析质量评测
+crates/notebook-core/src/anchors.rs,existing,R3-T14,补齐复杂文档结构和解析质量评测
+apps/desktop/src/PdfViewer.tsx,existing,R3-T14,补齐复杂文档结构和解析质量评测
+apps/desktop/src/EpubReader.tsx,existing,R3-T14,补齐复杂文档结构和解析质量评测
+tests/eval/document-gold,proposed_new,R3-T14,补齐复杂文档结构和解析质量评测
+crates/notebook-core/src/ask.rs,existing,R3-T15,形成跨论文比较的结构化证据工作流
+crates/notebook-core/src/data_tables.rs,existing,R3-T15,形成跨论文比较的结构化证据工作流
+crates/notebook-core/src/research_reports.rs,existing,R3-T15,形成跨论文比较的结构化证据工作流
+apps/desktop/src/DataTableEditor.tsx,existing,R3-T15,形成跨论文比较的结构化证据工作流
+crates/notebook-core/src/research_reports/comparison.rs,proposed_new,R3-T15,形成跨论文比较的结构化证据工作流
+crates/notebook-core/src/artifacts.rs,existing,R3-T16,扩展报告与幻灯片为可审阅内容计划
+crates/notebook-core/src/slides.rs,existing,R3-T16,扩展报告与幻灯片为可审阅内容计划
+apps/desktop/src/ArtifactEditor.tsx,existing,R3-T16,扩展报告与幻灯片为可审阅内容计划
+apps/desktop/src/SlideEditor.tsx,existing,R3-T16,扩展报告与幻灯片为可审阅内容计划
+crates/notebook-core/src/slides/content_plan.rs,proposed_new,R3-T16,扩展报告与幻灯片为可审阅内容计划
+crates/notebook-core/src/podcast.rs,existing,R3-T17,把播客升级为基于资料的分段内容与音频流水线
+crates/notebook-core/src/podcast_playback.rs,existing,R3-T17,把播客升级为基于资料的分段内容与音频流水线
+apps/desktop/src/PodcastStudio.tsx,existing,R3-T17,把播客升级为基于资料的分段内容与音频流水线
+crates/notebook-core/src/podcast/segments.rs,proposed_new,R3-T17,把播客升级为基于资料的分段内容与音频流水线
+crates/notebook-core/src/quizzes.rs,existing,R3-T18,在现有测验与学习概览上增加学习目标证据
+crates/notebook-core/src/learning.rs,existing,R3-T18,在现有测验与学习概览上增加学习目标证据
+crates/notebook-core/src/learning_overviews.rs,existing,R3-T18,在现有测验与学习概览上增加学习目标证据
+apps/desktop/src/QuizStudio.tsx,existing,R3-T18,在现有测验与学习概览上增加学习目标证据
+apps/desktop/src/LearningOverviewStudio.tsx,existing,R3-T18,在现有测验与学习概览上增加学习目标证据
+crates/notebook-core/src/learning/objectives.rs,proposed_new,R3-T18,在现有测验与学习概览上增加学习目标证据
+apps/desktop/src/LearningGoals.tsx,proposed_new,R3-T18,在现有测验与学习概览上增加学习目标证据
+crates/notebook-core/src/learning.rs,existing,R3-T19,为评估证据建立可解释的复习策略
+crates/notebook-core/src/job_notifications.rs,existing,R3-T19,为评估证据建立可解释的复习策略
+apps/desktop/src/StudySession.tsx,existing,R3-T19,为评估证据建立可解释的复习策略
+crates/notebook-core/src/learning/policy.rs,proposed_new,R3-T19,为评估证据建立可解释的复习策略
+crates/notebook-core/src/learning/review_queue.rs,proposed_new,R3-T19,为评估证据建立可解释的复习策略
+crates/notebook-core/src/learning.rs,existing,R3-T20,补自动出卡、翻面练习与到期复习入口
+apps/desktop/src/StudySession.tsx,existing,R3-T20,补自动出卡、翻面练习与到期复习入口
+apps/desktop/src/FlashcardStudio.tsx,proposed_new,R3-T20,补自动出卡、翻面练习与到期复习入口
+apps/desktop/src/App.tsx,existing,R3-T21,统一成果入口与任务返回体验
+apps/desktop/src/TaskCenter.tsx,existing,R3-T21,统一成果入口与任务返回体验
+crates/notebook-core/src/api.rs,existing,R3-T21,统一成果入口与任务返回体验
+apps/desktop/src/ArtifactLibrary.tsx,proposed_new,R3-T21,统一成果入口与任务返回体验
+crates/notebook-core/src/artifact_catalog.rs,proposed_new,R3-T21,统一成果入口与任务返回体验
+apps/desktop/package.json,existing,R3-T22,对真实安装物做发布、升级恢复和许可验收
+apps/desktop/electron/main.cjs,existing,R3-T22,对真实安装物做发布、升级恢复和许可验收
+scripts,existing,R3-T22,对真实安装物做发布、升级恢复和许可验收
+tests/install-verification.test.mjs,existing,R3-T22,对真实安装物做发布、升级恢复和许可验收
+licenses/DISTRIBUTED_COMPONENTS.json,existing,R3-T22,对真实安装物做发布、升级恢复和许可验收
+THIRD_PARTY_NOTICES.md,existing,R3-T22,对真实安装物做发布、升级恢复和许可验收
+tests/eval,existing,R3-T23,完成同资料同问题的真实模型质量基线
+tests/eval/model-baseline.test.mjs,existing,R3-T23,完成同资料同问题的真实模型质量基线
+docs/validation.md,existing,R3-T23,完成同资料同问题的真实模型质量基线
+tests/eval/gold-v2,proposed_new,R3-T23,完成同资料同问题的真实模型质量基线
+crates/notebook-core/src/connected_apps.rs,existing,R3-T24,加入受限分析与代码执行能力
+crates/notebook-core/src/egress.rs,existing,R3-T24,加入受限分析与代码执行能力
+apps/desktop/src/TaskCenter.tsx,existing,R3-T24,加入受限分析与代码执行能力
+crates/notebook-core/src/analysis_runtime.rs,proposed_new,R3-T24,加入受限分析与代码执行能力
+apps/desktop/src/AnalysisStudio.tsx,proposed_new,R3-T24,加入受限分析与代码执行能力
+apps/desktop/electron/main.cjs,existing,R3-T25,生成可隔离预览和导出的交互成果
+apps/desktop/electron/policy.cjs,existing,R3-T25,生成可隔离预览和导出的交互成果
+crates/notebook-core/src/artifacts.rs,existing,R3-T25,生成可隔离预览和导出的交互成果
+apps/desktop/src/InteractiveArtifact.tsx,proposed_new,R3-T25,生成可隔离预览和导出的交互成果
+crates/notebook-core/src/interactive_artifacts.rs,proposed_new,R3-T25,生成可隔离预览和导出的交互成果
+crates/notebook-core/src/connected_apps.rs,existing,R3-T26,增加由用户控制的外部工具调用方向
+crates/notebook-core/src/mcp.rs,existing,R3-T26,增加由用户控制的外部工具调用方向
+crates/notebook-core/src/egress.rs,existing,R3-T26,增加由用户控制的外部工具调用方向
+apps/desktop/src/ConnectorsDialog.tsx,existing,R3-T26,增加由用户控制的外部工具调用方向
+crates/notebook-core/src/tool_clients.rs,proposed_new,R3-T26,增加由用户控制的外部工具调用方向
+crates/notebook-core/src/store.rs,existing,R3-T27,补齐协作与公开笔记本的独立产品方案
+crates/notebook-core/src/mcp.rs,existing,R3-T27,补齐协作与公开笔记本的独立产品方案
+docs/design/collaboration.md,proposed_new,R3-T27,补齐协作与公开笔记本的独立产品方案
+crates/notebook-core/src/source_library.rs,existing,R3-T28,规划 Drive 和跨应用同步的版本冲突契约
+crates/notebook-core/src/egress.rs,existing,R3-T28,规划 Drive 和跨应用同步的版本冲突契约
+apps/desktop/src/SourceImports.tsx,existing,R3-T28,规划 Drive 和跨应用同步的版本冲突契约
+docs/design/sync-connectors.md,proposed_new,R3-T28,规划 Drive 和跨应用同步的版本冲突契约
+crates/notebook-core/src/providers.rs,existing,R3-T29,统一模型能力、费用预算与实际用量记录
+crates/notebook-core/src/context_plan.rs,existing,R3-T29,统一模型能力、费用预算与实际用量记录
+crates/notebook-core/src/egress.rs,existing,R3-T29,统一模型能力、费用预算与实际用量记录
+apps/desktop/src/ChatPreferences.tsx,existing,R3-T29,统一模型能力、费用预算与实际用量记录
+apps/desktop/src/TaskCenter.tsx,existing,R3-T29,统一模型能力、费用预算与实际用量记录
+crates/notebook-core/src/usage_ledger.rs,proposed_new,R3-T29,统一模型能力、费用预算与实际用量记录
+tests/ui-smoke.mjs,existing,R3-T30,闭合本轮 UI 门禁失败并保留可解释回执
+tests/ui-render-stability.mjs,existing,R3-T30,闭合本轮 UI 门禁失败并保留可解释回执
+tests/ui-document-import.mjs,existing,R3-T30,闭合本轮 UI 门禁失败并保留可解释回执
+tests/electron-harness.cjs,existing,R3-T30,闭合本轮 UI 门禁失败并保留可解释回执
+apps/desktop/src/PdfViewer.tsx,existing,R3-T30,闭合本轮 UI 门禁失败并保留可解释回执
+apps/desktop/src/RichMarkdown.tsx,existing,R3-T30,闭合本轮 UI 门禁失败并保留可解释回执
+apps/desktop/src/App.tsx,existing,R3-T31,完善大量笔记本组织与桌面可访问操作
+apps/desktop/src/NotebookSearch.tsx,existing,R3-T31,完善大量笔记本组织与桌面可访问操作
+apps/desktop/src/SourceLibrary.tsx,existing,R3-T31,完善大量笔记本组织与桌面可访问操作
+apps/desktop/src/NotebookHome.tsx,proposed_new,R3-T31,完善大量笔记本组织与桌面可访问操作
+docs,existing,R3-T32,保留移动采集和实时语音为完整目标
+docs/design/mobile-capture.md,proposed_new,R3-T32,保留移动采集和实时语音为完整目标
+crates/notebook-core/src/source_guide.rs,existing,R3-T33,让来源导览使用实际覆盖范围
+apps/desktop/src/App.tsx,existing,R3-T33,让来源导览使用实际覆盖范围
+crates/notebook-core/src/video.rs,existing,R3-T34,评估可选科研动画 worker 的价值与边界
+crates/notebook-core/src/document_worker.rs,existing,R3-T34,评估可选科研动画 worker 的价值与边界
+docs/design/scientific-animation-worker.md,proposed_new,R3-T34,评估可选科研动画 worker 的价值与边界
+crates/notebook-core/src/infographics.rs,existing,R3-T35,将漫画能力作为新增扩展单独评估
+crates/notebook-core/src/artifacts.rs,existing,R3-T35,将漫画能力作为新增扩展单独评估
+docs/design/comic-artifact.md,proposed_new,R3-T35,将漫画能力作为新增扩展单独评估
+tests/ui-podcast-voice.mjs,existing,R3-T30,闭合本轮 UI 门禁失败并保留可解释回执

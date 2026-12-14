@@ -20,7 +20,7 @@ type Hit = { id: string; title: string; content: string } & (
 export type SearchTarget = { sourceId: string; insightId?: string; chunkId?: string }
 export type SearchNoteTarget = { id: string; notebook_id: string }
 type Query = { query: string; notebook_ids: string[]; kinds: Kind[]; mode: Mode; limit: number; offset: number; expectedRanking?: string }
-type Page = { mode: string; results: Hit[]; total_count: number; next_offset: number | null; ranking_id?: string }
+type Page = { receipt?: { lexical?: { path: string; fallback?: string } | null }; mode: string; results: Hit[]; total_count: number; next_offset: number | null; ranking_id?: string }
 type Reply = { query: Query; revision: number; page?: Page; error?: string; restartReason?: string }
 
 const resultMode = (page: Page): Mode => page.mode === 'vector' || page.mode === 'hybrid' ? page.mode : 'text'
@@ -49,7 +49,7 @@ export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSour
     if (!query) return
     let live = true
     const { expectedRanking, ...body } = query
-    request<Page>('POST', '/api/search', body).then(page => {
+    request<Page>('POST', '/api/search', body.mode === 'text' ? { ...body, explain: true } : body).then(page => {
       if (!live) return
       if (query.offset && expectedRanking && expectedRanking !== rankingKey(page)) {
         setReply({ query, revision: searchRevision, restartReason: '检索排序已改变，请从第一页重新开始。' })
@@ -112,6 +112,11 @@ export function LibrarySearch({ notebooks, revision, defaultProvider, onOpenSour
         <button className="button secondary" onClick={() => show({ ...query, offset: 0, expectedRanking: undefined })}>返回第一页</button>
       </div>}
       {result && query && <>
+        {result.receipt?.lexical?.path === 'scan' && <p className="search-fallback">
+          {result.receipt.lexical.fallback === 'background_build'
+            ? '搜索时索引仍在后台建立，本次已直接检索所选范围的原文。'
+            : '搜索时索引尚未就绪，本次已直接检索所选范围的原文。'}
+        </p>}
         {searchFallback[result.mode] && <p className="search-fallback">{searchFallback[result.mode]}</p>}
         <p className="search-summary" role="status"><strong>找到 {result.total_count} 条结果</strong><span>{modes[resultMode(result)]} · 按相关性</span></p>
         {!result.total_count && <div className="pane-empty"><Search size={25} /><h3>没有找到相关结果</h3><p>试试其他关键词、扩大笔记本范围或调整类型。</p></div>}

@@ -1,0 +1,24 @@
+✔ R3-T14: table rows, captions and equations retain physical page positions and units (1764.1509ms)
+✔ R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes (394.7399ms)
+✔ R3-T14: borderless rows continue across physical pages without interleaving prose columns (263.8429ms)
+✔ R3-T14: OCR supplements do not inherit the native running header locator (900.7045ms)
+✔ T04-B: a two column page is read band by band, not half by half (408.0671ms)
+✔ the existing EPUB fixture retains its flattened text and gains contiguous chapter ranges (1367.2717ms)
+✔ R3-T14: Chinese EPUB nested contents use spine order and scalar offsets in saved chunks (384.432ms)
+✔ EPUB navigation follows the spine and splits two headings in the same XHTML without text or Unicode drift (129.5694ms)
+✔ EPUB ingestion uses the same chapter chunks for embedding, portable restore and physical file identity (933.5621ms)
+✔ a changed EPUB snapshot or invalid chapter offsets never publish a source or call a model (305.3427ms)
+✔ R2-T05: a detached EPUB with historical citations round-trips without re-attaching the source (572.2176ms)
+✔ R3-T14: PDF workers stop before and after spawn and discard late messages (2.3017ms)
+✔ R3-T14: oversize and malformed PDF inputs fail without producing pages (165.5412ms)
+✔ R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue (10.4912ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (1006.3882ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (579.8979ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5725.9865

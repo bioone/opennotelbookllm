@@ -27,6 +27,8 @@ pub(super) struct MapDetail {
     #[serde(flatten)]
     map: MapSummary,
     root: MindNode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_plan: Option<Value>,
 }
 
 pub(crate) fn migrate(db: &Connection) -> Result<()> {
@@ -97,13 +99,13 @@ pub(super) fn encode_tree(root: &MindNode) -> Result<(String, usize)> {
 }
 
 pub(super) fn detail(db: &Connection, notebook_id: &str, map_id: &str) -> Result<MapDetail> {
-    let (map, encoded): (MapSummary, String) = db
+    let (map, encoded, plan): (MapSummary, String, Option<String>) = db
         .query_row(
             &format!(
-                "SELECT {SUMMARY_FIELDS},tree_json FROM mind_maps WHERE notebook_id=?1 AND id=?2"
+                "SELECT {SUMMARY_FIELDS},tree_json,context_plan_json FROM mind_maps WHERE notebook_id=?1 AND id=?2"
             ),
             params![notebook_id, map_id],
-            |row| Ok((read_summary(row)?, row.get(6)?)),
+            |row| Ok((read_summary(row)?, row.get(6)?, row.get(7)?)),
         )
         .optional()?
         .ok_or_else(|| ApiError::missing("思维导图"))?;
@@ -114,7 +116,11 @@ pub(super) fn detail(db: &Connection, notebook_id: &str, map_id: &str) -> Result
     if validate_tree(&root)? != map.node_count as usize {
         return Err(ApiError::internal("思维导图节点数量与已保存记录不符"));
     }
-    Ok(MapDetail { map, root })
+    Ok(MapDetail {
+        map,
+        root,
+        context_plan: plan.as_deref().map(serde_json::from_str).transpose()?,
+    })
 }
 
 pub(super) fn publish(
@@ -122,6 +128,7 @@ pub(super) fn publish(
     notebook_id: &str,
     title: String,
     generated: GeneratedMap,
+    ticket: &crate::studio_jobs::Ticket,
 ) -> Result<MapDetail> {
     let (encoded, node_count) = encode_tree(&generated.root)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -136,8 +143,8 @@ pub(super) fn publish(
         updated_at: now(),
     };
     tx.execute(
-        "INSERT INTO mind_maps(id,notebook_id,title,revision,node_count,tree_json,updated_at)
-         VALUES(?1,?2,?3,?4,?5,?6,?7)",
+        "INSERT INTO mind_maps(id,notebook_id,title,revision,node_count,tree_json,updated_at,context_plan_json)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
         params![
             map.id,
             map.notebook_id,
@@ -145,14 +152,17 @@ pub(super) fn publish(
             map.revision,
             map.node_count,
             encoded,
-            map.updated_at
+            map.updated_at,
+            generated.evidence.context_plan.to_string()
         ],
     )?;
     store::touch(&tx, notebook_id)?;
+    ticket.publish(&tx, &map.id, Some(&map.revision.to_string()))?;
     tx.commit()?;
     Ok(MapDetail {
         map,
         root: generated.root,
+        context_plan: Some(generated.evidence.context_plan),
     })
 }
 

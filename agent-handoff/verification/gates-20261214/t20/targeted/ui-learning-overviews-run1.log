@@ -1,0 +1,105 @@
+[
+  '学习概览\n' +
+    '从河岸到山径\n' +
+    '\n' +
+    '已完成 1 / 2 章\n' +
+    '\n' +
+    '部分覆盖已送出 6/22 个片段，其中 4 个仅送出部分正文，另有 16 个未送出\n' +
+    '章节目录\n' +
+    '1\n' +
+    '河岸观测\n' +
+    '2\n' +
+    '山径路标\n' +
+    '山径路标\n' +
+    '标记本章完成\n' +
+    '\n' +
+    '把入口、木桥和终点连起来，沿路线核对三个位置。\n' +
+    '\n' +
+    '[1] 山径名录\n' +
+    '\n' +
+    '怎样用路标确认走到了终点？\n' +
+    '\n' +
+    '在对话中追问\n' +
+    '追加到现有草稿，沿用对话已选的资料。\n' +
+    '章节活动\n' +
+    '思维导图\n' +
+    '推荐\n' +
+    '加入已有思维导图\n' +
+    '山径核对图\n' +
+    '添加思维导图\n' +
+    '新建思维导图\n' +
+    '学习卡片\n' +
+    '推荐\n' +
+    '已加入\n' +
+    '路标记忆卡\n' +
+    '移除\n' +
+    '新建学习卡片\n' +
+    '加入其他学习卡片会替换本章关联，原作品仍保存在工作室。\n' +
+    '测验\n' +
+    '推荐\n' +
+    '新建测验\n' +
+    '当前学习活动\n' +
+    '收起学习活动\n' +
+    '\n' +
+    '路标记忆卡 · 第 2 张 / 3\n' +
+    '\n' +
+    '在哪里转向？\n' +
+    '\n' +
+    '引文 走到木桥后转向东侧。\n' +
+    '\n' +
+    '熟练度 未学习 · 卡片第 1 版 · 资料版本 d5c786891eda\n' +
+    '\n' +
+    '答案\n' +
+    '上一张\n' +
+    '下一张\n' +
+    '标记需复习\n' +
+    '标为已掌握\n' +
+    '开始翻面练习\n' +
+    '撤销未保存的修改\n' +
+    '保存答案'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: '学习概览', exact: true }).getByRole('button', { name: '收起学习活动', exact: true })[22m
+[2m    - locator resolved to <button disabled type="button" class="text-button">…</button>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not enabled[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is not enabled[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    23 × waiting for element to be visible, enabled and stable[22m
+[2m       - element is not enabled[22m
+[2m     - retrying click action[22m
+[2m       - waiting 500ms[22m
+
+    at closeActivity (E:\electron\notebook\open-notebook-rust\tests\ui-learning-overviews.mjs:108:38)
+    at E:\electron\notebook\open-notebook-rust\tests\ui-learning-overviews.mjs:205:9 {
+  log: [
+    "  - waiting for getByRole('dialog', { name: '学习概览', exact: true }).getByRole('button', { name: '收起学习活动', exact: true })",
+    '    - locator resolved to <button disabled type="button" class="text-button">…</button>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not enabled',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is not enabled',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    23 × waiting for element to be visible, enabled and stable',
+    '       - element is not enabled',
+    '     - retrying click action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

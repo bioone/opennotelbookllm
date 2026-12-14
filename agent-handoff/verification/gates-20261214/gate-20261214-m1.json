@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "date": "2026-12-14",
+  "platform": "Windows x64, Node v26.13.1, Electron 45.6.1",
+  "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+  "changes_uncommitted": true,
+  "tickets": {
+    "R3-T02": "按句法边界和数值、引文组顺序验证。修复同句借值，覆盖小数、连续前后置及多种格式。报告块另行校验显式量值。旧协议仍可读，未引入完整 v2 模型格式。",
+    "R3-T03": "研究证据范围戳包含资料和关联修订，改名、解绑重绑后会拒绝过期报告。只复核实际发送的资料。导入的报告显示历史快照。",
+    "R3-T04": "每个补证问题分别记录结果，空结果不中断其余问题，保留未检索与缺证问题，按预算与轮次停止。",
+    "R3-T05": "两个入口共用候选审批。依据只读的 page_text 与摘要校验，分离同 URL 新正文，重开、重试和副本保留审阅快照。未给历史记录回填已验证状态。",
+    "R3-T06": "发布事务覆盖范围校验、候选与完成状态。第二条候选失败和完成写入失败均回滚。保留失败记录，不重放模型。",
+    "R3-T07": "按页面身份绑定草稿和原场景，缺失或旧身份呈只读。Electron 通过重排夹具、删除、重开、撤销、局部重建。",
+    "R3-T08": "场景修订与审计摘要、发布目录暂存和数据库错误回滚已落地。仍需补齐人工审阅状态流、强退后恢复及语义质量验收。",
+    "R3-T09": "首次合成前解码并冻结所有上传音频，缺失输入零次合成，预检后替换不影响本轮结果。",
+    "R3-T10": "真实引用映射、拒答、来源换版与撤回、失败分母与退出码使用独立本地 fixture 验证，未调用真实模型。",
+    "R3-T30": "Windows 可见桌面回归覆盖 UI smoke、PDF 绘制、四宽度引用按钮与键盘、播客实际暂停点。未复测原 Linux 无显示环境。"
+  },
+  "source_sha256": {
+    "apps/desktop/electron/policy.cjs": "9a433452a5536aa4d6de65a935227b6c5cd0c6f3aacab7f2aa7c6aa367381109",
+    "apps/desktop/src/AnswerOutcomeNotice.tsx": "3efedf8baacd9e377385df16e0b0b0e5f36aa09716660d6d71cfff0c72f3608f",
+    "apps/desktop/src/App.tsx": "628bcc4a95c4e449bb41dad3374357c7831c231fc456d593cf6baf2b92846b13",
+    "apps/desktop/src/CitationMarkdown.tsx": "568cc67d1332ebac695269861faeff7bcac61efb5e855b00a20f75fe8adaa9cc",
+    "apps/desktop/src/DeepResearch.tsx": "621b5af69c9b70c61e9ffbf8a0a2a73675dd47c47d390c92bf353aaf70701465",
+    "apps/desktop/src/LibraryAsk.tsx": "0131e31d2bdafb810ad34b71c000b5389737a7d51c95690365ae3a36b70f5ae3",
+    "apps/desktop/src/MessageRow.tsx": "bda60caab98b1491d287d6ae234ac7b157fc2a0420a4605efc8744481553815c",
+    "apps/desktop/src/Modal.tsx": "bf59ce9f67becb514e47e7bb872f9f769e10624860781a3cf18db0a8f20e6d05",
+    "apps/desktop/src/NoteDialog.tsx": "67937ad4b282fdc24a007e4b9e1d107022d3c9c6d33815857ae4b3687a882a86",
+    "apps/desktop/src/PdfViewer.tsx": "e8af0644a8b86db35ac7fdd4444d96ee4546941729e3763dec3bd15b662ce92f",
+    "apps/desktop/src/ResearchInbox.tsx": "40a731d4dd7db05c2372cc5251bdec52133fc516e268f5f415ac1e5860cf6752",
+    "apps/desktop/src/SlideEditor.tsx": "56612ae3d390c65ccda34b28dbca7c2f360d5d18addfef9e88aacd63b9edcfaf",
+    "apps/desktop/src/library-ask.css": "78530b8f6d3c56f1dd5a65903833feddaf87629e67d01e6361ae7022c150ba72",
+    "apps/desktop/src/slides/SceneNarration.tsx": "2c0b5403cba040b5944db20bd37fb68e0320904ad17ecee2e1bd04008d0fb3cf",
+    "apps/desktop/src/slides/sceneBindings.ts": "bd535aa8f375c1e01748ab9cdd6d906bac27d268cfe02a71867424cf81b2f4e9",
+    "apps/desktop/src/types.ts": "fdc57c3e0107fd6f3a1a714c4000bebffa06e93b0b8fdc47e1402050cf1345ff",
+    "crates/notebook-core/src/api.rs": "174e7896b54b74e8874971a77adba0e090099238d58515977998ac50c132d996",
+    "crates/notebook-core/src/api/notes.rs": "a451e665db86336449a9994891aa98df267142c425fecad08058f7df065d9f6b",
+    "crates/notebook-core/src/grounded_reply.rs": "597cc6023bf076954d28d4d5ce911f88f40dace066481e5c72d920943012fa51",
+    "crates/notebook-core/src/grounded_reply/claims.rs": "72274c2658578cc40e15cf71061937b7acca63c05fad3953f4e85f140a5d82a7",
+    "crates/notebook-core/src/grounded_reply/measurements.rs": "4bc97edcd3ed6650e4d80ada3ba451a27edb3273be0e7aabccd1da8e81052d2f",
+    "crates/notebook-core/src/insights.rs": "2b1cd4b4a39899657fed7a7f5fce9ce872efffb1701e966cb4080af539697db1",
+    "crates/notebook-core/src/note_revisions.rs": "56ba9ce6b5c38b346a7bab736498bcb344c412e22950342e4d2fb5f95eccb198",
+    "crates/notebook-core/src/portable_copy.rs": "aa280feed8e9820b6924486458704f0a59b1703d774de3f2e38942d0a4ada012",
+    "crates/notebook-core/src/research_candidates.rs": "63ebd90226041dfad9db753506d0cf2e4668380ee5d74dc3d7aabfa7e4d3014d",
+    "crates/notebook-core/src/research_candidates/publish.rs": "c6a4c88b845088b4cc95e158ccbc750f0bc8c907884aca7265e8c64bca63d09a",
+    "crates/notebook-core/src/research_reports.rs": "bf8ca2743d0406148703a3c7fc8b1111020e462d86b3fb5a38790a518ce42439",
+    "crates/notebook-core/src/research_reports/candidates.rs": "48c866019aee0f9d1dc734109960c69394fce832eb0442cdd0a208170193ffb2",
+    "crates/notebook-core/src/research_reports/gaps.rs": "e0045cca0d06e5879c44a5a1e8038db0bbc4ec9b142a21c9f4d64633f38612b9",
+    "crates/notebook-core/src/research_reports/publication.rs": "30b9bbdf1422dcdbf0621ebde9aa9e3374e518fa130de46a33af1966a84728ee",
+    "crates/notebook-core/src/research_reports/search.rs": "da575d0b0e2df9d88162aa7ce6edf4b7c79e722c986bbd2867e8744201f91dfb",
+    "crates/notebook-core/src/research_reports/snapshot.rs": "1554be433c47ab8de955ca93b2b0ccb8177be82b300bd878bd9607a906f6234b",
+    "crates/notebook-core/src/research_reports/synthesis.rs": "9e5270909ceb57c855fb37afe89adf9236d4354b814ab4f5ca3f115cdb2090b4",
+    "crates/notebook-core/src/research_reports/tests.rs": "fff3e8e5712ab39dc3edf414434e76c065ab2bc8cc1c020b6d442e08733723aa",
+    "crates/notebook-core/src/research_reports/views.rs": "a7cee66999599c8286bd12f71cb5338964cd21cc58e9e8cbaedfabc868016f6f",
+    "crates/notebook-core/src/slides.rs": "23fd39b51c77dce478d2eeb6169a679b561b05acf7b07de1dd91eec15bd4bbca",
+    "crates/notebook-core/src/source_chat/backup.rs": "573eab7ed17a1326f0ad208020528f0c25b87d0766e1f758932fa53947a99226",
+    "crates/notebook-core/src/store.rs": "21dfacec09f149937af11d39f071d41b5bdb89785419219fd92d83bffd005103",
+    "crates/notebook-core/src/transfer.rs": "6fd6a44aab6357712af20213562bb26d285481591713c33db102e88b8d99da20",
+    "crates/notebook-core/src/transfer/identity.rs": "e6805a4601702ac6bc5362f25b8fc85b90527434d57b16889a7e73eb797b2806",
+    "crates/notebook-core/src/transfer/reports.rs": "1f1eeef7d4812f37ff0e0d73f70ab3f053c32e5ae05628df1dcd50da62b916af",
+    "crates/notebook-core/src/video.rs": "17baed06a9e3e80fd9244e2067d956f950f1addbb678c6ea9dadb80d1f2570c2",
+    "crates/notebook-core/src/video/preflight.rs": "32aa32283d62bc49e001cee0438c96ff1f289d4ace6557bd5dc7d4d06f5b7884",
+    "crates/notebook-core/src/video/publication.rs": "21ae5d1b432bf5611aaf10e7a1478f06fbd595fd496f5d35c007e4f26a3d4b70",
+    "crates/notebook-core/src/video/render_files.rs": "5bea7b8423f6ddb47533f773ca470d91278c130514286bc519d01798823602dc",
+    "crates/notebook-core/src/video/render_requests.rs": "d581812aba0e19867a6eb36b1bdc5aac4998d112bcaf7f9d412c7569935d99c5",
+    "crates/notebook-core/src/video/scene_revision.rs": "f3d7de89dd808451c66dff5407bebea9ba439f96d77a9c82f8163b3737681527",
+    "crates/notebook-core/src/video/tests.rs": "ba23318ebd3310ee95f8e4a158f723c4c73ab817607031d89ed400e1a4bd7243",
+    "docs/architecture-and-migration.md": "6104533570629addcaf9be454642252554534af9a0592cecb5563553bee7d5cd",
+    "docs/contract.md": "5cffed9f9cc1337bc6d7b6dd3a71f613bd687dcbf33f225056e07d42da21fcb8",
+    "scripts/check-handoff-consistency.py": "0e0a562a9a38255a6d7cc25b5f9d9c7e93fc6c5f134b42276d52286af37ffa0b",
+    "tests/claim-outcome.test.mjs": "7b11513693af626f417c497f8b5bd3fc7d279ee2dc813da46c6e48f42fd858d0",
+    "tests/eval/baseline/fixture-checks.mjs": "119628d1e5566c5259196627e8147fdf5c8256926dbda85ae10397c4d38e51f3",
+    "tests/eval/baseline/grade.mjs": "2e105cfada09588ca7e5424feaf5e9892c612b4eb5f8be6b4f511311fc055eb4",
+    "tests/eval/baseline/receipt.mjs": "7559c1283965a1d1b7cd88c6db430652dfa37321de747e654b2f5024450419f4",
+    "tests/eval/baseline/scenario.mjs": "0fa3d011fd76a485df1ea8f922ddee23ffe353b6aaba7719d843a276b5182377",
+    "tests/eval/baseline/source-update.mjs": "63b0a2e19b4edcc53fb42fe6fad1627e78a56b31546fd7641c796fbc957cdfc9",
+    "tests/eval/compare-products.md": "52b24faaf37e96393113a732986a651fa6b3ae378229af916be6ab18b1ee1fb0",
+    "tests/eval/model-baseline.test.mjs": "067f6bd7be0ae9b9a855fb75b156dc9ba68b179097a3ce5dc545c94928938631",
+    "tests/eval/model-run-receipt.schema.json": "415e8e7b088bd2902eb378122bcd359f79c49fa1ce2f186ad14105a2c18185c3",
+    "tests/eval/run-model-baseline.mjs": "6e8f91bbb4b5a9eba2de18f5cd9f24150bae0500fba57867f03d1d086ec92f89",
+    "tests/note-revisions.test.mjs": "a853e73da609e26e68767920f6b89b245c54f78d5ee829f3ce3f99fb45b56544",
+    "tests/portable-copy.test.mjs": "26fe6bf4202ffd6461bf7c809978ce995c80eedff6963007687e35c923d918e4",
+    "tests/research-reports.test.mjs": "48f15ac563cf048456e998f991030babbde151019221486e7210a4948f8d2dba",
+    "tests/research.test.mjs": "129d07a629fbb9094b237d8f3fd8465fb5d780d4589b6c9e9257fdce03de9aa1",
+    "tests/research/approval.mjs": "72dde82ad8491f8e3b9c81aef9b469220cfd2fdaa48255a3a4ac887d3d95a7c7",
+    "tests/research/report-checks.mjs": "d8ff6547b46b5c85912dc18b9ae7fbb30ae4dcc75a1194f26ab402fa35a0ccbe",
+    "tests/slides.test.mjs": "99759b692c4665fb20d84b8b502eee6751e53b40ff5e63d8742d59d7c9003c05",
+    "tests/ui-deep-research.mjs": "68c1517f772d177e1cf8f9dc8a6cfcda7dba77ee45dde6878a768a566c178789",
+    "tests/ui-doc-blocks.mjs": "0d2f13cfcc15a42a6144597d7b45d431f8f9da4c06618f4176d8dab443f5360f",
+    "tests/ui-document-import.mjs": "8f1ff47ace5a385b4d5ddc420208d77465f6291d1eeaec242e78489216ff59d4",
+    "tests/ui-explainer-video.mjs": "415e513aaf86b1476500264611e74113b76ac4da8694586a6eaffd03c1c1f34f",
+    "tests/ui-note-history.mjs": "59cfb15102cd5ca8ac969bc8096fbb74f0a827299769af1e414a1b24afa50b7a",
+    "tests/ui-podcast-voice.mjs": "66827b72973818003f09b2c4d3754e56fc6f0c12a65f2737f6a0f48f4d60a542",
+    "tests/ui-render-stability.mjs": "bf50914cee75978a7308cb8bde58efcd515bfe76ba876cb709507b688ba31d85",
+    "tests/video-publication.mjs": "b26d14333effe531fba7b668d34dc62cd7a0ebbc62f8ea2cc043a3229efb4e58",
+    "tests/video.test.mjs": "bfeb227e7cc755e9b710ffce9e21ce77cb7ae734d382c483947a9f33637ecb4f"
+  },
+  "evidence_scope": "Combined verification of the working tree. No claim of per-ticket isolated full gate runs.",
+  "not_run": [
+    "real model quality",
+    "installation and upgrade lifecycle",
+    "Linux headless reproduction",
+    "macOS",
+    "power loss recovery"
+  ],
+  "initial_findings": [
+    "旧程序同句含两处后置引文时将乙的 42 ms 错标为有据，正确 900 ms 反被拒。修复前 HTTP 用例 Missing expected rejection。",
+    "模拟 note_revisions 插入失败后旧程序返回 500，notes 正文已改变。501 个版本导出后导入返回 400。同库复制可能共用资料会话或因 ID 冲突回滚。",
+    "两个 deck 修改单位返回 500。删除 A 后 B 按位置选中 A 的旧旁白。混合音频缺失时旧程序先发出一次 TTS。最终 UPDATE 失败时旧 VTT 已被替换。",
+    "初始 HTTP 探针可复现同 URL 审批错绑旧正文、报告失败遗留候选。新回归在旧二进制上可复现第二个 INSERT 和最终 UPDATE 失败时的残留、改名与重新关联后仍发布、引用外借值。",
+    "首次临时副本验证因旧来源指针而失败。下一轮发现未解问题顺序错位、v22 导入允许非对象。完成修复并重建后上述用例通过。",
+    "首轮 UI smoke 在回答转笔记后超时，修复返回对象的 note 解包后重跑全部脚本通过。新增 CSS 临界宽度回归曾卡在原生窗口尺寸等待，改用明确 CSS viewport 并继续断言精确宽度与点击命中。",
+    "未配置提供方直接运行评测器时返回 Not Run 和退出码 2。测试用 loopback fixture 单独验证全部 10 个样例。实际模型质量未测。",
+    "早期构建出现跨模块导入与异步迭代器编译错误，已修复。初次并行门禁遇到旧二进制拒绝、临时软链接 EPERM、运行中的 Windows exe 占用。重建、在可创建临时链接的环境复跑集成、关闭界面后复跑 Rust。"
+  ],
+  "commands": [
+    {
+      "command": "cargo build --locked --offline -p open-notebook-core -j 2",
+      "exit_code": 0,
+      "assertion": "本机构建成功",
+      "evidence": "agent-handoff/verification/gates-20261214/build-final.log",
+      "sha256": "db648dc525df37d4ddcecdd4ff5b1f68a006c9766624a2f1322cc2dcec2fd7e1"
+    },
+    {
+      "command": "cargo test --locked --offline --workspace -j 2",
+      "exit_code": 0,
+      "assertion": "408 pass, 0 fail, 2 ignored",
+      "evidence": "agent-handoff/verification/gates-20261214/workspace-verified.log",
+      "sha256": "0c0ddefaa5cc2ca30f75a6d9feba871f197f6591dabcee97be4cceed2d2cd82f"
+    },
+    {
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "assertion": "TypeScript 通过",
+      "evidence": "agent-handoff/verification/gates-20261214/typecheck.log",
+      "sha256": "d004ba105647317fbc19eea77405b105db889c703b82fc092364dd04c2ff804b"
+    },
+    {
+      "command": "npm run build:web",
+      "exit_code": 0,
+      "assertion": "含 tsc --noEmit。打包成功，保留大于 500 kB 的体积提醒",
+      "evidence": "agent-handoff/verification/gates-20261214/web-verified.log",
+      "sha256": "f4d151ed7cc0925628ce15cef0ceae685fedb4c2050547607a6e140de69cc50d"
+    },
+    {
+      "command": "npm run test:integration",
+      "exit_code": 0,
+      "assertion": "405/405，含本地模型评测 fixture 与 v22 兼容回归",
+      "evidence": "agent-handoff/verification/gates-20261214/integration-final.log",
+      "sha256": "65d1305fcb18da3041777b23bcb4dab48cba56b894aade26bfbeb84281c41ad7"
+    },
+    {
+      "command": "npm run test:desktop",
+      "exit_code": 0,
+      "assertion": "23/23",
+      "evidence": "agent-handoff/verification/gates-20261214/desktop.log",
+      "sha256": "31bf7deb4f6bb25c8a9314c4242342f8ff46d08c65e93b1776cb7ce33338ac79"
+    },
+    {
+      "command": "npm run test:baseline",
+      "exit_code": 0,
+      "assertion": "11/11",
+      "evidence": "agent-handoff/verification/gates-20261214/baseline-final.log",
+      "sha256": "6c1d516fe5b31a2c01256e2b1517976193d8c75640cff54f21582168fd33981a"
+    },
+    {
+      "command": "npm run test:release",
+      "exit_code": 0,
+      "assertion": "18 pass, 3 skipped，缺目标安装物",
+      "evidence": "agent-handoff/verification/gates-20261214/release-final.log",
+      "sha256": "2f29f5f07325d6e3f6c97e3ce8a4746f2fb262e75f1e3d9771327ba197210c9b"
+    },
+    {
+      "command": "npm run test:guards",
+      "exit_code": 0,
+      "assertion": "20/20",
+      "evidence": "agent-handoff/verification/gates-20261214/guards.log",
+      "sha256": "bfe43b38f6233f5ca515347510db2b1efc1fd42ad9d0267301164321598df3da"
+    },
+    {
+      "command": "npm run test:ui (ELECTRON_RUN_AS_NODE unset)",
+      "exit_code": 0,
+      "assertion": "31 个脚本完整执行，75 条 PASS。随后增强 PDF 与测量断言，重建 UI 并单独复验三项",
+      "evidence": "agent-handoff/verification/gates-20261214/ui-verified.log",
+      "sha256": "db62d1d5fee149321d12992e960e79e4ae6a05f6a909560aa4024efbf183c530"
+    },
+    {
+      "command": "node tests/ui-render-stability.mjs",
+      "exit_code": 0,
+      "assertion": "3 次任务轮询保持节点、普通点击、Enter 键打开引用，1000/1190/1191/1280 四个 CSS 宽度通过",
+      "evidence": "agent-handoff/verification/gates-20261214/citation-keyboard.log",
+      "sha256": "d05f263a70fd401b1ea4d30baa3d0990cd6d4fc84cd41bd6483e103c5b78297b"
+    },
+    {
+      "command": "node tests/ui-document-import.mjs",
+      "exit_code": 0,
+      "assertion": "等待 PDF.js 完成，再测图形像素、原件身份和缩放",
+      "evidence": "agent-handoff/verification/gates-20261214/check-document-import.log",
+      "sha256": "cb958030a229b22054ec246a2afd5c6ad6649cdccfcba03b33b64b27a91e9faf"
+    },
+    {
+      "command": "node tests/ui-podcast-voice.mjs",
+      "exit_code": 0,
+      "assertion": "暂停点与台词时间线、证据、第二次插问、失败重启和恢复通过",
+      "evidence": "agent-handoff/verification/gates-20261214/check-podcast-voice.log",
+      "sha256": "258cf85a74fde46fd7e8f3419fded4ecd1c7019627a27f9b425b60aeb14474c6"
+    },
+    {
+      "command": "node --test --test-concurrency=2 tests/claim-outcome.test.mjs tests/grounded-refusals.test.mjs tests/research-reports.test.mjs tests/research.test.mjs tests/slides.test.mjs tests/portable-copy.test.mjs tests/note-revisions.test.mjs tests/source-chat.test.mjs tests/eval/model-baseline.test.mjs tests/video.test.mjs",
+      "exit_code": 0,
+      "assertion": "全部 118 项定向回归通过",
+      "evidence": "agent-handoff/verification/gates-20261214/targeted-final.log",
+      "sha256": "0fa23375586b6b80b4759ffd91574fb71d95db2184cca0c2ab875e2e8e133933"
+    }
+  ],
+  "ui_render_stability": {
+    "platform": "win32",
+    "headless": false,
+    "checks": {
+      "citation_rendered": true,
+      "hidden": false,
+      "raf_p95_ms": 6,
+      "activity_polls_observed": 3,
+      "citation_connected_after_polls": true,
+      "citation_is_button": true,
+      "reader_opened": true,
+      "center_hit": {
+        "1000": true,
+        "1190": true,
+        "1191": true,
+        "1280": true
+      },
+      "keyboard_opened": true
+    },
+    "not_checked": [],
+    "status": "passed"
+  }
+}

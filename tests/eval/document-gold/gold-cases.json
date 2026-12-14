@@ -1,0 +1,155 @@
+{
+  "schema": "document-gold-cases/v1",
+  "note": "Repo-authored controlled document samples. Expectations were written from the drawing instructions, not from an independent annotation pass. human_review=not_run everywhere: this evidence cannot extrapolate real-world recognition rates, and it must not be reported as human-reviewed gold.",
+  "cases": [
+    {
+      "case_id": "two-column-01",
+      "fixture_class": "two_column_paper",
+      "sample_ref": "tests/doc-block-fixture.mjs#twoColumnPdf",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "two-column-study",
+      "expected": {
+        "blocks": [
+          { "text": "TWO COLUMN STUDY OF BLOCK READING ORDER", "kind": "title", "ordinal": 0, "line_count": 1, "column": 0, "column_index": -1, "quality": "text_layer" },
+          { "text": "Left column first line. Left column second line.", "kind": "paragraph", "ordinal": 1, "line_count": 2, "column": 1, "column_index": 0, "quality": "text_layer" },
+          { "text": "Right column first line. Right column second line.", "kind": "paragraph", "ordinal": 2, "line_count": 2, "column": 1, "column_index": 1, "quality": "text_layer" },
+          { "text": "SUMMARY: both columns end with one shared paragraph line.", "kind": "paragraph", "ordinal": 3, "line_count": 1, "column": 0, "column_index": -1, "quality": "text_layer" }
+        ],
+        "title_crosses_gutter": true,
+        "summary_crosses_gutter": true,
+        "left_starts_left_of_right": true
+      },
+      "forbidden": ["interleaved_column_order", "summary_cut_into_columns"]
+    },
+    {
+      "case_id": "table-continuation-01",
+      "fixture_class": "cross_page_table",
+      "sample_ref": "tests/eval/document-gold/layout.mjs#multiPageTable",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "sensor-trials",
+      "expected": {
+        "blocks": [
+          { "page": 1, "kind": "caption", "text": "Table 3. Sensor trials" },
+          { "page": 1, "kind": "table_row", "text": "Sample Delay Voltage" },
+          { "page": 1, "kind": "table_row", "text": "Alpha 42 ms 3.2 V" },
+          { "page": 1, "kind": "table_row", "text": "Beta 18 ms 3.1 V" },
+          { "page": 2, "kind": "table_row", "text": "Sample Delay Voltage" },
+          { "page": 2, "kind": "table_row", "text": "Gamma 900 ms 4.8 V" },
+          { "page": 2, "kind": "table_row", "text": "Delta 7 ms 4.9 V" },
+          { "page": 2, "kind": "caption", "text": "Fig.3: Sampling window" },
+          { "page": 2, "kind": "equation", "text": "f(x) = x^2 + 1 (7)" },
+          { "page": 2, "kind": "paragraph", "text": "Figure 4 shows the next trial." },
+          { "page": 3, "kind": "paragraph", "text": "Left trial took 42 ms. The next run took 11 ms." },
+          { "page": 3, "kind": "paragraph", "text": "Right trial took 90 ms. The next run took 13 ms." }
+        ],
+        "table_continuations": [
+          { "page": 1, "continued": false, "repeated_header": false },
+          { "page": 1, "continued": false, "repeated_header": false },
+          { "page": 1, "continued": false, "repeated_header": false },
+          { "page": 1, "continued": true, "repeated_header": true },
+          { "page": 1, "continued": true, "repeated_header": false },
+          { "page": 1, "continued": true, "repeated_header": false }
+        ],
+        "column_index_tail": [0, 1],
+        "units": [
+          { "block": 2, "tokens": ["42 ms", "3.2 V"] },
+          { "block": 5, "tokens": ["900 ms", "4.8 V"] },
+          { "block": 6, "tokens": ["7 ms", "4.9 V"] }
+        ],
+        "anchor": { "page": 2, "phrase": "900 ms", "occurrence": 0, "x": 0.37254901960784315, "y": 0.08838383838383838, "tolerance": 0.001, "within_block": 5 },
+        "duplicate": { "version_preserved": true, "blocks_preserved": true, "reimport_blocks_preserved": true }
+      },
+      "forbidden": ["wrong_page", "wrong_unit", "header_as_data", "non_adjacent_join"]
+    },
+    {
+      "case_id": "caption-formula-01",
+      "fixture_class": "captions_and_formulas",
+      "sample_ref": "tests/eval/document-gold/report.mjs#captionFormulaPdf",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "sensor-response",
+      "expected": {
+        "blocks": [
+          { "page": 1, "kind": "caption", "text": "Table 1. Sensor response" },
+          { "page": 1, "kind": "table_row", "text": "Sample | Delay | Temperature" },
+          { "page": 1, "kind": "table_row", "text": "Alpha | 42 ms | 20 C" },
+          { "page": 1, "kind": "paragraph", "text": "The ratio = 4 - 2 for the control." },
+          { "page": 2, "kind": "caption", "text": "Table 1. Sensor response continued" },
+          { "page": 2, "kind": "table_row", "text": "Beta | 900 ms | 35 C" },
+          { "page": 2, "kind": "caption", "text": "Figure 2: Sensor schematic" },
+          { "page": 2, "kind": "equation", "text": "E = m c^2" },
+          { "page": 2, "kind": "paragraph", "text": "Figure out the calibration before use." }
+        ],
+        "units": [
+          { "block": 2, "tokens": ["42 ms", "20 C"] },
+          { "block": 5, "tokens": ["900 ms", "35 C"] }
+        ],
+        "y_monotonic_within_page": true,
+        "inferred_role_non_paragraph": true
+      },
+      "forbidden": ["figure_mention_as_caption", "prose_equals_as_equation", "formula_superscript_lost"]
+    },
+    {
+      "case_id": "scanned-mixed-01",
+      "fixture_class": "scanned_and_mixed_page",
+      "sample_ref": "tests/ocr-fixture.mjs#scanFixtures",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "mixed-scan-header",
+      "expected": {
+        "content_includes": ["OFFLINE SCAN CHECK", "Local text recognition works.", "Native text stays on page one."],
+        "page1_block_texts": ["Native text stays on page one."],
+        "page2_block_texts": ["DIGITAL PAGE HEADER"],
+        "page2_includes_ocr": true,
+        "page2_quality": "text_layer",
+        "page2_heading_has_box": true,
+        "ocr_anchor_status": 404
+      },
+      "forbidden": ["body_inherits_header_box", "ocr_failure_reported_as_complete", "blank_page_as_full_text"]
+    },
+    {
+      "case_id": "chinese-epub-01",
+      "fixture_class": "chinese_epub",
+      "sample_ref": "tests/eval/document-gold/chinese-epub.mjs#chineseBook",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "中文现场记录",
+      "expected": {
+        "chapter_titles": ["开机检查", "校准流程", "现场复核"],
+        "chapter_texts": ["第一章🧪\n\n预热。", "校准\n\n样本🌊为 42 ms。", "第二章\n\n复核为 900 ms。"],
+        "chunk_count": 3,
+        "digest_matches": true,
+        "units": ["42 ms", "900 ms"],
+        "zip_order_first_forbidden": "第二章",
+        "chunk_contains": [
+          { "chunk": 0, "phrase": "第一章🧪" },
+          { "chunk": 1, "phrase": "样本🌊为 42 ms。" },
+          { "chunk": 2, "phrase": "复核为 900 ms。" }
+        ],
+        "chunk_absent": [
+          { "chunk": 0, "phrase": "复核为 900 ms。" },
+          { "chunk": 2, "phrase": "样本🌊为 42 ms。" }
+        ]
+      },
+      "forbidden": ["zip_order_as_spine", "parent_section_dropped", "non_bmp_drift"]
+    },
+    {
+      "case_id": "version-01",
+      "fixture_class": "version_identity",
+      "sample_ref": "tests/eval/document-gold/report.mjs#twoColumnVariantPdf",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "version-identity",
+      "expected": {
+        "duplicate_version_preserved": true,
+        "duplicate_blocks_preserved": true,
+        "revised_new_source": true,
+        "revised_new_version": true,
+        "old_source_content_unchanged": true
+      },
+      "forbidden": ["duplicate_as_reparse", "silent_overwrite"]
+    }
+  ]
+}

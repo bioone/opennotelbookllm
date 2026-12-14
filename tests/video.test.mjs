@@ -22,6 +22,13 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { binary, root, startCore, mockProvider } from './fixtures.mjs'
 import { wav } from './audio-fixtures.mjs'
+import { videoPublicationTests } from './video-publication.mjs'
+import { videoReviewTests } from './video-review.mjs'
+import { explainerJobTests } from './video-jobs.mjs'
+
+videoPublicationTests({ reviewedDeck, stageNarration })
+videoReviewTests({ reviewedDeck, stageNarration })
+explainerJobTests({ reviewedDeck, stageNarration })
 
 const cells = [
   { sheet: '测量', coordinate: 'B1', raw: '42 mM', unit: 'mM', missing: false },
@@ -934,6 +941,7 @@ test('T15-E: a page whose numbers moved blocks the build until it is checked', {
     // Only an explicit rewrite clears it; the rebuild then records the new basis.
     const adopted = await request('PATCH', `/api/slides/${deck.id}/pages/${flagged.pages[0].id}`, { adopt_source_value: true })
     assert.equal(adopted.pages[0].review_state, 'ready')
+    await assert.rejects(request('POST', `/api/slides/${deck.id}/video`, { scenes: await lines() }), /旁白|字幕/)
     const rebuilt = await request('PATCH', `/api/videos/${first.id}/scenes/1`, { narration: '第一场说明浓度是 99。', subtitle: '浓度 99 mM' })
     assert.equal(rebuilt.scenes[0].page.content_hash, adopted.pages[0].content_hash)
     assert.deepEqual(rebuilt.scenes[0].evidence.numbers, [{ label: '数值', value: '99', unit: 'mM', source_cell: '测量!B1' }])
@@ -993,6 +1001,9 @@ test('R2-T19: the speech provider is not called before the deck is checked, and 
     // A line the core would refuse costs nothing.
     const adopted = await request('PATCH', `/api/slides/${deck.id}/pages/${flagged.pages[0].id}`, { adopt_source_value: true })
     assert.equal(adopted.pages[0].review_state, 'ready')
+    await assert.rejects(request('POST', `/api/slides/${deck.id}/video`, { scenes: lines, speak: true }), /旁白|字幕/)
+    assert.equal(speechAttempts(), 0, 'a stale measurement must be caught before speech')
+    lines[0] = { narration: '第一场说明浓度是 99。', subtitle: '浓度 99 mM' }
     await assert.rejects(
       request('POST', `/api/slides/${deck.id}/video`, { scenes: [lines[0], { narration: '第二场。', subtitle: '带 --> 的非法字幕' }], speak: true }),
       /时间码|字幕/,
@@ -1058,7 +1069,20 @@ test('R2-T20: a rebuilt scene keeps its stable page identity and the audit of th
     const newHash = adopted.pages[0].content_hash
     assert.notEqual(newHash, pageA.content_hash)
 
-    const rebuilt = await request('PATCH', `/api/videos/${video.id}/scenes/1`, { narration: first.scenes[0].narration, subtitle: first.scenes[0].subtitle })
+    const url = `/api/videos/${video.id}/scenes/1`
+    await assert.rejects(request('PATCH', url, { narration: first.scenes[0].narration, subtitle: first.scenes[0].subtitle }), /旁白|字幕/)
+    await assert.rejects(request('PATCH', url, { narration: '浓度 42 mM', subtitle: '浓度 99 mM' }), /旁白/)
+    await assert.rejects(request('PATCH', url, { narration: '浓度 99 mM', subtitle: '浓度 42 mM' }), /字幕/)
+    const historical = await request('GET', `/api/videos/${video.id}`)
+    assert.equal(historical.scenes[0].source_state, 'changed')
+    assert.equal(historical.scenes[0].content_review, 'needs_review')
+    assert.equal(historical.scenes[0].page.content_hash, pageA.content_hash)
+    assert.equal(historical.final_sha256, first.final_sha256)
+    const rebuilt = await request('PATCH', url, { narration: '浓度 99 mM', subtitle: '浓度 99 mM' })
+    assert.equal(rebuilt.scenes[0].audio_state, 'absent')
+    assert.equal(rebuilt.scenes[0].source_state, 'current')
+    assert.notEqual(rebuilt.scenes[0].revision_id, first.scenes[0].revision_id)
+    assert.equal(rebuilt.scenes[1].revision_id, first.scenes[1].revision_id)
     // The rebuilt scene's input and audit are one generation: the page it was
     // rebuilt from, with that page's current hash and numbers.
     assert.equal(rebuilt.scenes[0].page.id, pageA.id)

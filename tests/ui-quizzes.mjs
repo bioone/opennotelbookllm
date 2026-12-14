@@ -9,6 +9,8 @@ import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.m
 const require = createRequire(import.meta.url)
 const notebookName = '林地观测练习'
 const quizName = '观测日志小测'
+const originalFocus = '沿岸的取样地点'
+const revisedFocus = '林间路线与观测项目'
 const sourceA = '东岸观测记录'
 const sourceB = '林地路径记录'
 const sourceAText = '值班记录分为两项。清晨取样点在东岸。记录员测量了风速和气温。'
@@ -100,13 +102,18 @@ try {
 
   await button(studio(), '新建测验').click()
   await dialog().getByRole('textbox', { name: '测验标题' }).fill(quizName)
+  await dialog().getByRole('textbox', { name: '出题重点' }).fill(originalFocus)
   await dialog().getByRole('combobox', { name: '出题模型' }).selectOption(model.id)
   await dialog().getByRole('spinbutton', { name: '题目数量' }).fill('3')
   for (const name of [sourceA, sourceB]) await dialog().getByRole('checkbox', { name, exact: true }).check()
   for (const name of ['单选题', '多选题', '填空题']) assert.ok(await dialog().getByRole('checkbox', { name, exact: true }).isChecked())
   await button(dialog(), '生成测验').click()
+  const coverage = () => dialog().getByTestId('studio-coverage')
+  await coverage().locator('summary').click({ timeout: 20_000 })
+  assert.ok((await coverage().getByTestId('coverage-focus').innerText()).includes(originalFocus))
   await button(dialog(), '开始作答').click({ timeout: 20_000 })
   await group(0).waitFor()
+  assert.equal(await coverage().count(), 0, 'the selection report must not appear in an active attempt')
   const [quiz] = await call('GET', base)
   const quizPath = base + '/' + quiz.id
   const [firstAttempt] = (await call('GET', quizPath)).attempts
@@ -173,10 +180,15 @@ try {
   assert.equal(provider.calls.filter(c => c.path.endsWith('/chat/completions')).length, 1)
   await button(dialog(), '返回测验概览').click()
   await button(dialog(), '重新出题').click()
+  const focusInput = dialog().getByRole('textbox', { name: '出题重点' })
+  assert.equal(await focusInput.inputValue(), originalFocus)
+  await focusInput.fill(revisedFocus)
   await dialog().getByRole('combobox', { name: '出题模型' }).selectOption(model.id)
   for (const name of [sourceA, sourceB]) await dialog().getByRole('checkbox', { name, exact: true }).check()
   await button(dialog(), '生成新版本').click()
   await dialog().getByText('第 2 版 · 3 题', { exact: true }).waitFor()
+  await coverage().locator('summary').click()
+  assert.ok((await coverage().getByTestId('coverage-focus').innerText()).includes(revisedFocus))
   await button(dialog(), '开始作答').click()
   await dialog().getByRole('group', { name: revisedQuestion, exact: true }).waitFor()
   assert.equal(await group(0).count(), 0)

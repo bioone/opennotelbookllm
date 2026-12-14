@@ -71,6 +71,8 @@ pub(super) struct OverviewDetail {
     created_at: String,
     chapters: Vec<Chapter>,
     progress: Progress,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_plan: Option<Value>,
 }
 
 const OVERVIEWS: &str =
@@ -182,7 +184,7 @@ pub(super) fn owns_activity(
 }
 
 fn load_detail(db: &Connection, notebook_id: &str, overview_id: &str) -> Result<OverviewDetail> {
-    let (summary, created_at, encoded, version, current_chapter_id, completed, activities): (
+    let (summary, created_at, encoded, version, current_chapter_id, completed, activities, plan): (
         OverviewSummary,
         String,
         String,
@@ -190,11 +192,12 @@ fn load_detail(db: &Connection, notebook_id: &str, overview_id: &str) -> Result<
         String,
         String,
         String,
+        Option<String>,
     ) = db
         .query_row(
             &format!(
                 "SELECT {SUMMARY},o.created_at,o.chapters_json,p.version,p.current_chapter_id,
-                        p.completed_json,p.activities_json
+                        p.completed_json,p.activities_json,o.context_plan_json
                  {OVERVIEWS} AND o.id=?2"
             ),
             params![notebook_id, overview_id],
@@ -207,6 +210,7 @@ fn load_detail(db: &Connection, notebook_id: &str, overview_id: &str) -> Result<
                     row.get(8)?,
                     row.get(9)?,
                     row.get(10)?,
+                    row.get(11)?,
                 ))
             },
         )
@@ -239,6 +243,7 @@ fn load_detail(db: &Connection, notebook_id: &str, overview_id: &str) -> Result<
         created_at,
         chapters,
         progress,
+        context_plan: plan.as_deref().map(serde_json::from_str).transpose()?,
     })
 }
 
@@ -256,6 +261,7 @@ pub(super) fn publish(
     notebook_id: &str,
     title: &str,
     generated: GeneratedOverview,
+    ticket: &crate::studio_jobs::Ticket,
 ) -> Result<OverviewDetail> {
     let encoded = encode_chapters(&generated.chapters)?;
     let current_chapter_id = generated
@@ -270,9 +276,9 @@ pub(super) fn publish(
     let overview_id = id();
     let timestamp = now();
     tx.execute(
-        "INSERT INTO learning_overviews(id,notebook_id,title,chapter_count,chapters_json,created_at)
-         VALUES(?1,?2,?3,?4,?5,?6)",
-        params![overview_id, notebook_id, title, generated.chapters.len() as u32, encoded, timestamp],
+        "INSERT INTO learning_overviews(id,notebook_id,title,chapter_count,chapters_json,created_at,context_plan_json)
+         VALUES(?1,?2,?3,?4,?5,?6,?7)",
+        params![overview_id, notebook_id, title, generated.chapters.len() as u32, encoded, timestamp, generated.evidence.context_plan.to_string()],
     )?;
     tx.execute(
         "INSERT INTO learning_overview_progress(
@@ -282,6 +288,7 @@ pub(super) fn publish(
     )?;
     store::touch(&tx, notebook_id)?;
     let detail = load_detail(&tx, notebook_id, &overview_id)?;
+    ticket.publish(&tx, &overview_id, None)?;
     tx.commit()?;
     Ok(detail)
 }

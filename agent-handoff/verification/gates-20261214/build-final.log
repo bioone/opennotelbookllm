@@ -1,0 +1,3 @@
+    Blocking waiting for file lock on build directory
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 53s

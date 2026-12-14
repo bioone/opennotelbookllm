@@ -1,0 +1,343 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "final",
+  "title": "收尾：全量门禁、台账同步与交付报告",
+  "status": "complete",
+  "reason": "按 8.2 模板在冻结修订上完成全量门禁（14 步全部 exit 0，ui 76 行 PASS）；9.3 台账已同步；9.4 五问交付报告与 Not Run 清单已写入 review/delivery-report-20261214.md。R3-T15 因比较入口未实现与人工 gold 缺失保持 in_progress，不标完成。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "playwright": "1.65.2",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "gate_summary": {
+    "handoff": {
+      "exit": 0
+    },
+    "selftest": {
+      "exit": 0
+    },
+    "buildCore": {
+      "exit": 0
+    },
+    "rust": {
+      "exit": 0,
+      "passed": 460,
+      "failed": 0,
+      "ignored": 2
+    },
+    "rebuild": {
+      "exit": 0
+    },
+    "fresh": {
+      "exit": 0
+    },
+    "typecheck": {
+      "exit": 0
+    },
+    "buildWeb": {
+      "exit": 0
+    },
+    "guards": {
+      "exit": 0,
+      "passed": 20,
+      "failed": 0
+    },
+    "integration": {
+      "exit": 0,
+      "passed": 492,
+      "failed": 0
+    },
+    "desktop": {
+      "exit": 0,
+      "passed": 27,
+      "failed": 0
+    },
+    "baseline": {
+      "exit": 0,
+      "passed": 11,
+      "failed": 0
+    },
+    "release": {
+      "exit": 0,
+      "passed": 18,
+      "skipped": 3,
+      "reasons": "no unpacked build / no ON_INSTALLER env"
+    },
+    "ui": {
+      "exit": 0,
+      "scripts": 31,
+      "pass_lines": 76,
+      "artifact": "test-output/ui-validation.json"
+    }
+  },
+  "criteria": [
+    {
+      "requirement": "8.2 全量门禁逐项记录退出码/通过失败跳过数与产物",
+      "verdict": "PASS",
+      "observed": "14 步 batch 全部 exit 0；rust 460/0/2（ignored：真实网络端点测试、检索规模延迟/RSS 重测）；integration 492/492；desktop 27/27；baseline 11/11；release 18 通过/3 跳过（原因已记录）；guards 20/20；ui 31 脚本 76 行 PASS + test-output/ui-validation.json",
+      "evidence": "gate/commands.jsonl, gate/*.log"
+    },
+    {
+      "requirement": "两条一致性检查与 --self-test 退出 0",
+      "verdict": "PASS",
+      "observed": "handoff 与 selftest 均在门禁首两步入账 exit 0",
+      "evidence": "gate/commands.jsonl"
+    },
+    {
+      "requirement": "9.3 台账同步",
+      "verdict": "PASS",
+      "observed": "development_backlog.json、STATE.json（tickets/runs/checkpoint/next_action/next_command）、WORKLOG.md、evaluation_plan.json 已同步；issue_register 无可关闭问题（所有票未全部 verified 前不关）",
+      "evidence": "agent-handoff/STATE.json, agent-handoff/review/development_backlog.json"
+    },
+    {
+      "requirement": "9.4 五问交付报告",
+      "verdict": "PASS",
+      "observed": "review/delivery-report-20261214.md 含可见成果、实测数字、未覆盖风险、下一票、正式回执路径与 Not Run 清单",
+      "evidence": "agent-handoff/review/delivery-report-20261214.md"
+    },
+    {
+      "requirement": "不把跳过/未跑写成覆盖全部",
+      "verdict": "PASS",
+      "observed": "Not Run 清单逐条含缺失条件与理由；R3-T15 保持 in_progress",
+      "evidence": "review/delivery-report-20261214.md"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "final",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:41:47Z",
+      "ended_utc": "2026-12-14T11:41:48Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/handoff.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:41:48Z",
+      "ended_utc": "2026-12-14T11:41:52Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/selftest.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:41:52Z",
+      "ended_utc": "2026-12-14T11:41:53Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/buildCore.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:41:53Z",
+      "ended_utc": "2026-12-14T11:43:15Z",
+      "exit_code": 0,
+      "core_after_sha256": "6001b24dc6972949d6fadc9e9b18d168e9990107a4e947ff960c0b5656a64b5d",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/rust.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:43:16Z",
+      "ended_utc": "2026-12-14T11:43:16Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/rebuild.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:43:17Z",
+      "ended_utc": "2026-12-14T11:43:17Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/fresh.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:43:17Z",
+      "ended_utc": "2026-12-14T11:43:19Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/typecheck.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:43:19Z",
+      "ended_utc": "2026-12-14T11:43:22Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/buildWeb.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:43:22Z",
+      "ended_utc": "2026-12-14T11:43:23Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/guards.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:43:23Z",
+      "ended_utc": "2026-12-14T11:44:09Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/integration.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:44:10Z",
+      "ended_utc": "2026-12-14T11:44:13Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/desktop.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:44:13Z",
+      "ended_utc": "2026-12-14T11:44:58Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/baseline.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:44:58Z",
+      "ended_utc": "2026-12-14T11:45:02Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/release.log"
+    },
+    {
+      "ticket": "final",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:45:05Z",
+      "ended_utc": "2026-12-14T11:49:03Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/final/gate/ui.log"
+    }
+  ],
+  "not_run": [
+    "real paid models / external data sending (no authorization)",
+    "Linux/macOS machines, installer signing/publishing (no environment)",
+    "T14 human gold annotation -> T15 full closure, T23 full acceptance",
+    "real mobile devices, network switching, realtime voice (T32)",
+    "real animation worker/rendering and human math review (T34)",
+    "real comic rendering, human readability/consistency review (T35)"
+  ]
+}

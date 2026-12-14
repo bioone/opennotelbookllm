@@ -1,0 +1,9 @@
+cargo-test exit=0
+typecheck exit=1
+integration exit=0
+desktop exit=0
+baseline exit=0
+release exit=0
+typecheck exit=0
+guards exit=0
+ui exit=0

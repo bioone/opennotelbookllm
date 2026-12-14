@@ -1,0 +1,16 @@
+✔ T18-A: interrupting at a fixed millisecond answers with the active line evidence and resumes the same position (689.8317ms)
+✔ finish flushes the final PCM16 samples before reporting completion (5.9421ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (228.4204ms)
+✔ voice interruption uses measured playback time, returns audible grounded speech and resumes the saved position (763.0968ms)
+✔ the voice workflow stops after resume or unsupported evidence, and rejects a detached source (587.1955ms)
+✔ legacy audio stays usable until reviewed lines publish a verifiable voice timeline (720.3422ms)
+✔ podcast synthesis uses durable receipts, handles cancellation and retry, and preserves unrelated audio (7313.0041ms)
+✔ T13-A: an invalid script is held for correction and never calls speech synthesis (458.1297ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8114.2276

@@ -1,0 +1,493 @@
+{
+  "schema": 1,
+  "checked_on": "2026-12-11",
+  "status": "review_proposals_not_product_changes",
+  "local_baseline": {
+    "schema_version": 50,
+    "bundle_version": 22,
+    "source_archive_sha256": "66ef48d48c44127b765f653cc2b93b466d220cd77f9d569b0bb001e17048c0e0"
+  },
+  "id_policy": "R3-REF IDs are contribution IDs; parent review assigns final work-item IDs. Migration sequence numbers are intentionally not reserved here.",
+  "source_index": "upstream_refs.json",
+  "cards": [
+    {
+      "id": "R3-REF01",
+      "priority": "P1_foundation",
+      "title": "在现有 jobs 上统一长任务提交、回放与中断语义",
+      "related_feature_ids": [
+        "G34",
+        "G36",
+        "G40",
+        "G62"
+      ],
+      "classification": "incremental_integration",
+      "existing_assets": [
+        "crates/notebook-core/src/job_steps.rs: jobs.idempotency_key、workflow_steps、job_events、seq 游标、unknown_remote、resume_job 已存在。",
+        "crates/notebook-core/src/research_reports.rs: start_report 已先落 running 报告再调用模型；任务由 tokio::spawn 承载；reconcile_on_startup 已标 interrupted；read/list 已存在。",
+        "React 已有任务通知和报告重开能力，不再创建第二套任务中心。"
+      ],
+      "remaining_gap": "将报告与各 Studio 执行链逐个接入统一的可观察任务契约；当前报告处理器仍等待完成。事件重放、任务重试和收费步骤是否可以重试必须分开表达。",
+      "upstream": [
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/app/service.py",
+          "symbols": [
+            "TurnApplicationService.start_turn",
+            "TurnApplicationService.subscribe_turn"
+          ],
+          "borrow": "客户端提交 ID、请求摘要、持久事件 seq、重连回放。"
+        },
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/runtime/coordination/recovery.py",
+          "symbols": [
+            "TurnRecoveryService.recover_turn"
+          ],
+          "borrow": "通过执行者存活/租约检查记录 worker_lost 可重试失败，不伪装续跑。"
+        }
+      ],
+      "proposed_contract": {
+        "rust": "新增领域适配层（名称建议 JobSubmission/JobReceipt），复用 jobs.id 与既有 scope/idempotency_key。Submit { client_submission_id, input_digest, scope_snapshot, budget, recipe } 返回 { job_id, artifact_id?, last_seq, state }；订阅复用 /api/jobs/{id}/events?after_seq=N。具体路由需与现有 API 合并。",
+        "react": "统一 useJobReceipt(jobId) 持久记录 job_id + last_seq；界面关闭后重开从服务端读取状态。done 与 artifact_ready 分开；interrupted/unknown_remote 呈现可操作原因。",
+        "durability": "先提交 recipe/scope/预算和 receipt，再做外部调用。取消需要作用于实际 worker，不能只关闭 SSE。",
+        "billing": "不得承诺 exactly-once。远程结果未知沿用 unknown_remote，显式核对/恢复；确定未发出的本地步骤可安全重试。"
+      },
+      "migration": "仅在现有 jobs/steps/events 增加缺少的领域映射与索引，迁移编号由总集成者分配。旧 research_reports 的终态数据继续可读；running 的迁移只转 interrupted，不能自动重复收费。",
+      "acceptance": [
+        "同 client_submission_id、同 input_digest 重投返回同 job；同 ID 不同内容拒绝，并且不发生第二次模型调用。",
+        "提交后关闭 renderer/断开流再重开，seq 不丢且不重复呈现；产物链接仍能打开。",
+        "分别在首个调用前、收到结果但提交前、提交后杀 core，恢复结果分别为安全重试/unknown_remote 或持久完成，不将未知远程副作用自动重放。",
+        "撤销来源后仅允许读取历史快照；新发布执行既有 scope/source-version 校验。",
+        "预算拒绝和全部输入预检在任何收费调用前完成。"
+      ],
+      "dependencies": [
+        "先合并本轮确定的来源版本、媒体预检和局部重建缺陷修复"
+      ],
+      "non_goals": [
+        "不增加 Python runtime",
+        "不引入另一套 workflow 数据库",
+        "不宣称所有任务都支持任意步骤续跑"
+      ],
+      "risks": [
+        "API 迁移导致客户端重复提交；需保留旧入口适配并共享幂等键",
+        "数据库事务不得跨 await 模型调用"
+      ],
+      "rollback": "按任务 kind 启用适配器；禁用新 recipe 后保留已有任务和产物只读，不能回滚删除记录。",
+      "license_boundary": "参考设计时记录 commit；若移植 DeepTutor 实质性代码，按 Apache-2.0 保留许可/NOTICE 与修改说明。"
+    },
+    {
+      "id": "R3-REF02",
+      "priority": "P1_quality_gate",
+      "title": "先修复评测器，再运行付费模型质量基线",
+      "related_feature_ids": [
+        "G26",
+        "G27",
+        "G29",
+        "G30",
+        "G31",
+        "G66"
+      ],
+      "classification": "validation_defect_and_measurement",
+      "existing_assets": [
+        "tests/eval/review2-cases.jsonl 已提供 10 个分层案例与声明的标注。",
+        "tests/eval/run-model-baseline.mjs 已可生成诚实 not_run 回执；缺 provider 的路径不能等同真实评分链可用。",
+        "生产代码已有 evidence/citation snapshot 与 resolver，可作为结构化评价依据。"
+      ],
+      "remaining_gap": "当前实际 grader 把人工 src-* alias 与回答裸字符串比较；拒答不检查禁止事实；撤回空答可通过；来源更新/撤回未执行生命周期动作；云 provider 路径缺常规 egress policy 设置；失败回执未设置失败退出码。",
+      "upstream": [
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/services/rag/eval/dataset.py",
+          "symbols": [
+            "EvalCase"
+          ],
+          "borrow": "冻结 query、gold 原文证据与校验后的案例结构。"
+        },
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/services/rag/eval/runner.py",
+          "symbols": [
+            "RetrievalEvaluator.evaluate",
+            "RetrievalEvaluator.evaluate_case"
+          ],
+          "borrow": "调用生产检索入口，记录 ranked evidence、改写、每案错误；质量分母与全部执行成功率分开。"
+        }
+      ],
+      "proposed_contract": {
+        "fixture": "Case { actions: [create_source, chat, update_source, unlink_source, resolve_historical_citation], gold: { claims, forbidden_claims, source_aliases, version_aliases, outcome }, seed }。将别名映射到实际 API IDs，不要求模型输出内部主键。",
+        "grader": "两层判断：结构化 citation_resolver 结果/版本/成员范围 与 claim support/contradiction/insufficiency 分开。规则覆盖数字/单位/禁止事实；语义 rubric 或模型 judge 的不确定结果留给人工复核。",
+        "receipt": "记录 selected/attempted/completed/scored/failed/not_run 的独立计数、actual_grader_version/hash、corpus/prompt/source snapshot hashes、provider/model、真实 usage 和时间。Wilson 区间若未计算就 null + reason。",
+        "exit_codes": "成功为 0；未授权且未运行保留 2；执行失败、评分失败或不完整默认非 0。--limit 运行标 partial，不声称全基线 passed。",
+        "egress": "明确 ON_EVAL_ALLOW_REMOTE 等用户选择后通过应用既有 policy API/配置启用允许的 host；默认仍 local_only，不能绕过生产外发校验。"
+      },
+      "migration": "评测格式升级加 schema/version；旧回执保持历史可读且注明 old_grader_unvalidated。不要改写旧结果为新分数。",
+      "acceptance": [
+        "已有 eval_grader_probe.mjs 的三个 grader 反例修复后必须不再误判。",
+        "正确回答用 [1] 引用真实 resolver 证据时通过；仅在正文写 src-dry 但引用不支持结论时失败。",
+        "包含拒答词却附带禁止的 42 ms/12 小时的回答失败；空回答不能当作成功 refusal_or_partial。",
+        "来源从 42 ms 更新到 99 ms 后：新问答反映新版本；旧消息引用仍返回旧快照；解绑后拒答/范围失效按案例定义验收。",
+        "真实可控 fixture provider 的成功/拒绝/网络错误三个路径均执行，分别核对输出回执与进程退出码。",
+        "运行远程模型需显式授权；未运行时准确率、费用、置信区间为 null，不能填 fixture 分数。",
+        "质量按场景报告（长文、跨来源、冲突、拒答、历史版本）；10 个案例不足以作总体准确率承诺。"
+      ],
+      "dependencies": [
+        "依赖已修复的实际来源/引用生命周期；先以本地受控 provider 验证 runner，再请求真实模型调用条件"
+      ],
+      "non_goals": [
+        "不改生产答案以迎合测试字符串",
+        "不以 judge 单一分数证明事实正确",
+        "不把检索性能与回答语义合并成一个百分数"
+      ],
+      "risks": [
+        "错误 grader 会误拒正确引用、误收幻觉；当前新基线不能作为发布质量证据"
+      ],
+      "rollback": "旧运行器保留仅 not_run/格式兼容用途，真实评分路径门禁在完成修复前显式禁用。",
+      "license_boundary": "可独立用 Rust/JS 实现指标；如复制上游评测代码遵守 Apache-2.0。"
+    },
+    {
+      "id": "R3-REF03",
+      "priority": "P1_existing_guarantee",
+      "title": "扩展检索后端时保持 typed scope 和证据身份",
+      "related_feature_ids": [
+        "G20",
+        "G23",
+        "G25",
+        "G27",
+        "G29"
+      ],
+      "classification": "preserve_existing_invariant",
+      "existing_assets": [
+        "最新研究链已投影 source/note/insight、固化摘录和 scope；不要再按 R2 结论假定 typed 证据完全缺失。",
+        "普通 Chat/Ask 已有范围戳、版本引用与上下文预算；后续检索适配器需进入同一通道。"
+      ],
+      "remaining_gap": "不是立刻增加 GraphRAG，而是规定任何新检索后端对选源能力的声明、拒绝行为及 provenance；杜绝范围不支持时静默检索全库。",
+      "upstream": [
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/services/rag/service.py",
+          "symbols": [
+            "RAGService.search"
+          ],
+          "borrow": "document_keys 有值而后端缺 scope 能力时返回 document_scope_unsupported。"
+        },
+        {
+          "url": "https://github.com/lfnovo/open-notebook/blob/6590c0514ab57cfccad6b3a72ba63d6da474b164/open_notebook/utils/context_builder.py",
+          "symbols": [
+            "format_source_context",
+            "_rendered_source_context_tokens"
+          ],
+          "borrow": "同一渲染器用于实际上下文与 token 估计。"
+        }
+      ],
+      "proposed_contract": {
+        "rust": "在既有 retrieval 类型上加 capabilities.supports_typed_scope；SearchRequest 传 immutable ScopeSnapshot 与 query；返回 EvidenceRef { kind, object_id, version_id, excerpt_hash, locator, rank, query_lineage }。沿用现有字段命名，不能另造第二份证据身份。",
+        "failure": "后端无法严格执行选源，返回 scope_unsupported；任何降级必须仍保持同样范围，不得退全库。",
+        "budget": "预算计算复用实际发送的串行化上下文；中文、表格、长引用分别有案例，不沿用空格计数的固定估算。",
+        "rewrite": "保留原 query 与 rewrite；改写失败可回到原 query，不能抹掉用户指定来源/否定条件。"
+      },
+      "migration": "在适配器元数据加 capability 默认 false；现有已验证本地检索明确置 true，不需要搬迁来源数据。",
+      "acceptance": [
+        "同一个 keyword 出现在本 Notebook 与另一 Notebook，只返回授权 typed 范围。",
+        "选了 note/insight 时返回它们原始 kind 与版本，不能冒充 source 或忽略其来源撤销。",
+        "能力不支持的后端在第一次 retrieval/模型调用前明确拒绝。",
+        "长中文来源末尾、冲突条款、表格脚注均进入分层 corpus；预算使用与实际 payload 相同渲染结果。",
+        "scope/version 在生成途中变化时，提交时复核并保留历史快照语义。"
+      ],
+      "dependencies": [
+        "先合并 core audit 的研究报告范围/归属残留修复"
+      ],
+      "non_goals": [
+        "不替换现有 SQLite/FTS/向量实现只为对齐名称",
+        "不把 PageIndex 等 reasoning 路径硬当 ranked RAG backend"
+      ],
+      "risks": [
+        "新 metadata 能力标注错误造成范围外泄；需 fail closed"
+      ],
+      "rollback": "新后端默认关闭，可回退现有生产检索；不修改现有持久证据格式。",
+      "license_boundary": "设计适配可独立实现；第三方检索服务、模型和数据另有许可/费用条件。"
+    },
+    {
+      "id": "R3-REF04",
+      "priority": "P2_learning",
+      "title": "在已有概览与测验上增加学习目标和独立作答证据",
+      "related_feature_ids": [
+        "G47",
+        "G48",
+        "G49"
+      ],
+      "classification": "incremental_domain_extension",
+      "existing_assets": [
+        "learning_overviews 已有章节阅读/完成进度和活动链接；LearningOverviewStudio.tsx 已内嵌 Quiz、Flashcards、MindMap。",
+        "quizzes/store.rs 已持久保存 quiz_revisions 与 quiz_attempts，不新建第二套答案历史。",
+        "learning.rs 已有卡片修订与 new/review/known 用户标记；这些是自评，不可静默升级成系统测得掌握。"
+      ],
+      "remaining_gap": "缺少目标维度与独立/提示后作答的区别、可解释掌握证据和到期复习；当前基础活动串联应保留。",
+      "upstream": [
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/learning/policy.py",
+          "symbols": [
+            "independent_outcomes",
+            "is_assessed_mastered",
+            "learning_stage",
+            "mastery_source",
+            "next_objective"
+          ],
+          "borrow": "独立作答过滤、自评/系统判定分开、待答/复习/新目标的显式策略。"
+        },
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/learning/service.py",
+          "symbols": [
+            "LearningService.grade_interaction_semantic"
+          ],
+          "borrow": "模型判分前后校验 interaction/objective/source 快照，模型调用不占 DB 事务。"
+        }
+      ],
+      "proposed_contract": {
+        "rust": "LearningObjective { id, notebook_id, chapter_id?, revision, source_snapshot, target_skill }；AttemptEvidence 只引用已有 quiz_attempt_id/revision 或 card interaction，另存 assistance_level, feedback_seen, outcome, invalidated_at；MasteryProjection { state, source: learner|rule|semantic_review, evidence_ids, due_at, policy_version }。",
+        "react": "沿用嵌入活动；显式提示“提示后答对”和“独立答对”，允许查看判定依据/更正；用户自评与系统判断并列。",
+        "grading": "确定性客观题优先用现有判分；开放题 judge 是建议结果，低置信/争议可复核。提交时 CAS 检查 objective revision、attempt revision、来源版本。",
+        "review": "可先用可解释的间隔规则，记录 policy_version；不把规则分数称为掌握概率。"
+      },
+      "migration": "新增目标、证据关联和投影表；旧 known 状态迁移为 source=learner，不伪造独立正确答题事件。所有活动继续原生持有并由 overview 链接。",
+      "acceptance": [
+        "看提示后答对不会获得与独立答对相同的 assessed_mastered。",
+        "重判/作废某次答题后投影可重算，原始答题不丢失。",
+        "来源更新或题目修订发生于 judge 等待中，旧结果不得覆盖新状态。",
+        "旧学习概览、原活动和章节进度可以无损加载；解绑活动不删除原生 artifact。",
+        "下一活动优先处理待答/到期复习；每条建议显示依据；人工覆盖保留审计。",
+        "学习效果需要实际用户研究，单元测试通过不等于证明教学优于其他产品。"
+      ],
+      "dependencies": [
+        "现有测验/活动生命周期稳定",
+        "R3-REF01 可后置，仅长评测任务需要"
+      ],
+      "non_goals": [
+        "不重新实现内嵌测验/卡片",
+        "不宣称心理测量学的概率校准",
+        "不将 Gemini Apps Study notebooks 当作独立 Notebook 已有功能计入旧分母"
+      ],
+      "risks": [
+        "错误合并自评和测评会误导用户；模型判分需可纠正"
+      ],
+      "rollback": "新投影可重建且功能可关闭；原生 quiz/card/overview 数据保持可用。",
+      "license_boundary": "上游 policy 源码若直接移植需 Apache-2.0 notices；规则独立实现保留设计参考。"
+    },
+    {
+      "id": "R3-REF05",
+      "priority": "P2_long_form",
+      "title": "把长篇学习内容拆成可部分完成的章节块",
+      "related_feature_ids": [
+        "G27",
+        "G43",
+        "G49",
+        "G40"
+      ],
+      "classification": "incremental_generation_extension",
+      "existing_assets": [
+        "learning_overviews/model.rs 有稳定章节 ID、引用和推荐活动；store.rs 持久章节进度和活动链接。",
+        "现有 overview 为 2–6 章且每章正文限制 6000 字符；不要直接放大长度而跳过预算/失败恢复。"
+      ],
+      "remaining_gap": "引入可审核计划、章节/块级状态与局部重做，避免一个长生成失败后全部重做；这不同于从零实现交互概览。",
+      "upstream": [
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/book/compiler.py",
+          "symbols": [
+            "BookCompiler.compile_page"
+          ],
+          "borrow": "block 有界并发、READY 块复用、page READY/PARTIAL/ERROR。"
+        },
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/book/engine.py",
+          "symbols": [
+            "BookEngine.pause_book",
+            "BookEngine.resume_book",
+            "BookEngine.maybe_resume_on_open"
+          ],
+          "borrow": "显式暂停和续作保留已完成内容；需注意上游 stalled COMPILING 可能打开即自动恢复。"
+        }
+      ],
+      "proposed_contract": {
+        "rust": "OverviewPlanRevision { id, source_snapshot, chapters, budget }；GenerationBlock { id, plan_revision, chapter_id, input_hash, state, output_revision, error }，状态 planned/running/ready/failed/cancelled；复用 jobs 事件与 receipt。",
+        "react": "先审核计划与估算，再按章节显示 ready/partial；只重做被选中块。保留现有 activity IDs，生成器不能伪造或替换已关联活动。",
+        "resume_policy": "本项目建议 interrupted 只展示并等待显式续作；这是本地设计选择，不声称 DeepTutor 所有 reopen 都无调用。",
+        "invalidation": "source/plan revision 改变后重用需比较 input_hash；历史完成内容保留 revision，当前计划标 stale。"
+      },
+      "migration": "在 existing overview 之上新增 plan/block 状态；旧章节视为已完成 legacy plan，不重新收费生成。块状态独立于用户阅读进度。",
+      "acceptance": [
+        "六块中两块成功后一块失败，已成功内容仍可阅读，重试只执行未完成且未发生未知远程副作用的块。",
+        "暂停后重启/重开不擅自发生收费调用；显式继续可保留 ready output。",
+        "同一次计划重复点击开始只创建一个 job。",
+        "更改某章证据只使相关块 stale；无关章节与已关联 quiz/card 仍可访问。",
+        "块级引用均可定位至生成时版本；计划变更后旧引用仍为旧版本。"
+      ],
+      "dependencies": [
+        "R3-REF01 的任务契约",
+        "章节稳定身份和媒体相同的版本一致性约束"
+      ],
+      "non_goals": [
+        "不复制 Python Book runtime",
+        "不把阅读完成等同知识掌握",
+        "不承诺任意 model call 中途接着生成"
+      ],
+      "risks": [
+        "块粒度太细增加调用成本；先用少量有意义章节做 budget 试验"
+      ],
+      "rollback": "新长篇模式 feature flag；旧 overview 读写继续存在，partial 产物仍可导出已完成章节。",
+      "license_boundary": "参考 Apache-2.0 的增量编译思想；实质性代码移植保留相应声明。"
+    },
+    {
+      "id": "R3-REF06",
+      "priority": "P2_audio_quality",
+      "title": "在现有播客链上增加来源驱动的内容计划与版本化片段",
+      "related_feature_ids": [
+        "G50",
+        "G51",
+        "G40"
+      ],
+      "classification": "incremental_content_pipeline",
+      "existing_assets": [
+        "podcast.rs 已有提纲、脚本、确认合成、音频文件/播放及相关任务。",
+        "当前 generate_speech prompt 主要使用 title/outline/briefing，并要求最多 6 句、每句最多 180 字符；不能以已有播放链宣称完整长音频概览。",
+        "evidence_corpus 已能收集来源 chunks，但需要把选定证据及计划实际送入脚本生成。"
+      ],
+      "remaining_gap": "先让脚本生成可追溯地覆盖来源，再增加长度、段落重做和音频断点；不要以拉长简报代替资料综述。",
+      "upstream": [
+        {
+          "url": "https://github.com/lfnovo/open-notebook/blob/6590c0514ab57cfccad6b3a72ba63d6da474b164/commands/podcast_commands.py",
+          "symbols": [
+            "generate_podcast_command"
+          ],
+          "borrow": "内容与 briefing/profile 分离、音频失败前保留 transcript/outline。"
+        }
+      ],
+      "proposed_contract": {
+        "rust": "PodcastPlan { evidence_snapshot, objectives, segments:[{id, source_refs, purpose, speaker_roles, duration_budget}], language }；ScriptRevision 与 AudioSegmentRevision 分别持有 text_hash、voice_config_hash、source_snapshot_hash；rendered episode 引用精确 segment revisions。",
+        "react": "沿用提纲审核/确认合成；允许逐段审核和仅重做变化段。明确文本就绪/部分音频/完整音频状态，不用一个 success 覆盖。",
+        "ordering": "全量源和音频 key 预检 → 用户确认计划/脚本 → 逐段受预算合成 → 解码验证/拼接 → 完成回执。",
+        "failure": "脚本持久保存与音频成功分开；没有有效音频路径且无法解码，绝不标可播放成功。"
+      },
+      "migration": "旧 episode 作为 legacy script revision 保留；旧音频只绑定其原脚本，修改脚本不得复用旧音频并重新标注新依据。",
+      "acceptance": [
+        "不同资料但相同 briefing 产生不同且有证据对应的脚本，覆盖正文尾部关键结论。",
+        "单段修订使对应音频 stale，未变段仍可重用；音频字幕与脚本 hash 一致。",
+        "任何一个外部音频 key、证据或 voice 无效时，首次付费 TTS 前拒绝整个批次。",
+        "TTS 中途失败仍可读/导出脚本，UI 显示缺失段且不伪装完整 episode。",
+        "实际音频用解码/ffprobe/时长/字幕同步验证；真实声音自然度与教学质量单独抽检。",
+        "暂停/重启不重复已确认且可核验的远程合成；未知远程状态按 R3-REF01 处理。"
+      ],
+      "dependencies": [
+        "先修本轮媒体版本绑定与全量预检问题",
+        "R3-REF01 可用于长期分段任务"
+      ],
+      "non_goals": [
+        "不引入整个 podcast_creator/Python 依赖树仅为复用业务流程",
+        "不把长音频时长等同内容质量"
+      ],
+      "risks": [
+        "长音频费用和等待明显上升；计划阶段必须显示长度/预算并可取消"
+      ],
+      "rollback": "保留当前短播客模式；新分段模式开关关闭后旧 episodes 仍可播放。",
+      "license_boundary": "Open Notebook MIT 不自动覆盖 podcast_creator、TTS 服务、声音或模型许可；单独核对实际采用部分。"
+    },
+    {
+      "id": "R3-REF07",
+      "priority": "P2_provider_compatibility",
+      "title": "在 ProviderSnapshot 之上增加可验证能力表",
+      "related_feature_ids": [
+        "G33",
+        "G66",
+        "G50",
+        "G54"
+      ],
+      "classification": "incremental_provider_metadata",
+      "existing_assets": [
+        "providers.rs 已有 endpoint-bound ProviderCredential 和 ProviderSnapshot；快照绑定 URL/模型/key，禁止秘密序列化。",
+        "当前模型窗口、默认 provider 等配置已存在；不要创建平行 provider_registry 作为第二个真相。"
+      ],
+      "remaining_gap": "用能力表驱动 UI 和执行预检，让用户预先知道模型是否支持结构化输出、流式、图像、TTS 等；不能只凭 provider 名称推定能力。",
+      "upstream": [
+        {
+          "url": "https://github.com/lfnovo/open-notebook/blob/6590c0514ab57cfccad6b3a72ba63d6da474b164/open_notebook/ai/provider_registry.py",
+          "symbols": [
+            "ProviderSpec"
+          ],
+          "borrow": "modalities、凭证方式、test model、discovery 与前端可消费元数据。"
+        }
+      ],
+      "proposed_contract": {
+        "rust": "在现有 ProviderInfo/Snapshot 增补 Capabilities { structured_output, streaming, vision, tools, speech, max_context, max_output, evidence: configured|probe|catalog, checked_at }；请求开始取单一快照。",
+        "react": "同一 capabilities 显示可用 Studio 操作和具体不满足条件；不能将按钮隐藏当作后端授权。",
+        "validation": "模型名/endpoint 改动即使 provider_id 相同也应失效旧探测；每项能力标来源与可信度。",
+        "finish_reason": "统一归一化 stop/length/tool/error 等终止原因，截断的结构化产物不能直接标成功；模型特定差异留适配层。"
+      },
+      "migration": "新字段默认 unknown；旧配置仍可做已有基本对话。动态探测需明确可能产生调用，避免启动时无提示自动计费。",
+      "acceptance": [
+        "切换 endpoint/model 后旧能力不能继续沿用；旧密钥仍不送往新 endpoint。",
+        "缺 structured output 的模型走清晰支持的降级策略或拒绝，不静默生成不可解析 artifact。",
+        "capability unknown 不显示“已验证”；真实探测和静态目录可区分。",
+        "length 截断情况下保留 partial/raw 输出以诊断，但不创建完整 artifact。",
+        "前后端能力响应来自同一 provider snapshot，禁用动作绕 UI 直接调用也会预检。"
+      ],
+      "dependencies": [
+        "现有 provider/egress 安全边界不得回退"
+      ],
+      "non_goals": [
+        "不宣称增加一条 registry 配置即可完整接入供应商；上游也明确还需适配其他文件",
+        "不自动扫描全部模型并收费"
+      ],
+      "risks": [
+        "能力目录过期；需 unknown 状态和执行时验证"
+      ],
+      "rollback": "能力表可降为 unknown 后回到原支持路径，保留 endpoint/key 绑定。",
+      "license_boundary": "registry 代码直接拷贝遵守 MIT；供应商 API 条款另行适用。"
+    },
+    {
+      "id": "R3-REF08",
+      "priority": "P1_before_distribution",
+      "title": "借鉴运行包验证，保留 Electron + Rust 原生发布",
+      "related_feature_ids": [
+        "G65",
+        "G64",
+        "G66"
+      ],
+      "classification": "distribution_hardening",
+      "existing_assets": [
+        "当前项目是 React renderer + Electron shell + Rust core，已有 electron-builder/原生 sidecar 方向；不需要为了采用 DeepTutor 的领域设计嵌入 Python。",
+        "apps/desktop/package.json 描述本地 Rust core；发布是否可用需以各目标平台产物门禁为准。"
+      ],
+      "remaining_gap": "把当前 sidecar/资源打包成可验证的版本组合，确保成品找得到本地 core、离线依赖和媒体资源，并有安全更新/回滚证据；本卡不声称这些门禁本轮全部已跑。",
+      "upstream": [
+        {
+          "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/apps/desktop/src/bundles.mjs",
+          "symbols": [
+            "verifyManifest",
+            "installBundle"
+          ],
+          "borrow": "protocol/platform/arch/runtime ID 校验、签名/sha256、staging 安装及原子替换。"
+        }
+      ],
+      "proposed_contract": {
+        "manifest": "ArtifactManifest { app_version, core_protocol, platform, arch, core_binary_sha256, assets_manifest_sha256, signing_key_id, signature, min_compatible_db }；是否分离 runtime bundle 取决于体积/更新需求，不是必须。",
+        "rust_electron": "Electron 启动固定 app-owned sidecar，握手验证 protocol/capabilities；renderer 不决定可执行路径。首次运行初始化位于用户数据目录，安装目录只读也可运行。",
+        "update": "下载→验证→staging→启动/握手→切换；数据库升级与二进制回滚兼容性需独立设计，不能只有文件回滚。",
+        "telemetry": "启动错误向用户给清楚阶段/日志位置，日志不包含 key、私有原文；仍坚持默认本地外发策略。"
+      },
+      "migration": "不改变产品主体语言。打包脚本与 release manifest 独立增量；已有数据库迁移在升级前备份并声明 downgrade 界限。",
+      "acceptance": [
+        "目标 OS/架构干净机器安装后无需 Python、Node 或 Rust 工具链；core/ocr/media 资源可定位且启动。",
+        "坏签名、错误架构、协议不兼容、下载截断均拒绝替换当前可运行版本。",
+        "安装路径含空格/中文、只读目录、多实例和端口占用有成品验证。",
+        "升级失败后旧版本仍可启动；如 DB 已不可逆升级，必须用备份恢复流程而不能直接旧二进制开新库。",
+        "成品中实际不外发的路径可离线运行；需要云模型的动作明确提示其 provider，而不宣称整个产品完全离线。"
+      ],
+      "dependencies": [
+        "父审计的 release/capability gates 结果；确认 updater 是否在当前范围内"
+      ],
+      "non_goals": [
+        "不把 DeepTutor 可用 exe 当作本项目已具备 Windows 成品的证据",
+        "不引入 Python 作为核心必须依赖",
+        "不把进程隔离或 venv 称为 OS 安全沙箱"
+      ],
+      "risks": [
+        "签名密钥和更新链属于独立运营职责；未建妥时先提供手动签名安装包"
+      ],
+      "rollback": "先保留手动安装/完整包升级；自动 updater 可后置，发布不可省去验证。",
+      "license_boundary": "Apache-2.0 运行包代码的复制需保留 notice；本项目包含的媒体/OCR/runtime 依赖需按实际 distribution 逐项收集许可证，无全依赖法律保证。"
+    }
+  ]
+}

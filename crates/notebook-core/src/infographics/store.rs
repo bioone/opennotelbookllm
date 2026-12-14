@@ -208,6 +208,7 @@ pub(super) fn create(
     title: String,
     settings: Settings,
     generated: GeneratedInfographic,
+    ticket: &crate::studio_jobs::Ticket,
 ) -> Result<GraphicDetail> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     ensure_capacity(&tx, notebook)?;
@@ -230,6 +231,7 @@ pub(super) fn create(
     )?;
     write_revision(&tx, &graphic, &graphic.updated_at)?;
     store::touch(&tx, notebook)?;
+    ticket.publish(&tx, &graphic.id, Some(&graphic.revision.to_string()))?;
     tx.commit()?;
     Ok(graphic)
 }

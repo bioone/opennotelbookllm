@@ -401,6 +401,7 @@ pub(super) fn create(
     notebook: &str,
     title: &str,
     generated: GeneratedStoryboard,
+    task: &crate::studio_jobs::Ticket,
 ) -> Result<Value> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     ensure_capacity(&tx, notebook)?;
@@ -419,6 +420,7 @@ pub(super) fn create(
     )?;
     store::touch(&tx, notebook)?;
     let value = output(&tx, &load(&tx, notebook, &project)?)?;
+    task.publish(&tx, &project, Some("1"))?;
     tx.commit()?;
     Ok(value)
 }
@@ -651,6 +653,7 @@ fn evidence_stamps(
 }
 
 pub(super) struct Request {
+    pub(super) task: crate::studio_jobs::Ticket,
     pub(super) notebook: String,
     pub(super) project: String,
     pub(super) revision: i64,
@@ -679,6 +682,7 @@ impl Ticket {
 
 pub(super) fn reserve(db: &mut Connection, request: Request) -> Result<Ticket> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    request.task.check(&tx)?;
     let draft = load(&tx, &request.notebook, &request.project)?;
     ensure_revision(&draft, request.revision)?;
     if activity(&tx, &request.project)?.is_some_and(|op| op.status == "running") {
@@ -717,7 +721,7 @@ pub(super) fn reserve(db: &mut Connection, request: Request) -> Result<Ticket> {
         &draft.slots,
         request.scene.as_deref(),
     )?;
-    let token = id();
+    let token = request.task.id().to_owned();
     tx.execute(
         "INSERT INTO cinematic_operations(id,video_id,kind,base_revision,scene_id,status,model,requested_seconds,calls,created_at,updated_at)
          VALUES(?1,?2,?3,?4,?5,'running',?6,?7,0,?8,?8)",
@@ -735,6 +739,7 @@ pub(super) fn reserve(db: &mut Connection, request: Request) -> Result<Ticket> {
 
 fn check(db: &Connection, ticket: &Ticket) -> Result<Draft> {
     let request = &ticket.request;
+    request.task.check(db)?;
     let draft = load(db, &request.notebook, &request.project)?;
     ensure_revision(&draft, request.revision)?;
     if !activity(db, &request.project)?
@@ -783,7 +788,12 @@ fn finish(db: &Connection, ticket: &Ticket, status: &str) -> Result<()> {
 }
 
 pub(super) fn fail(db: &Connection, ticket: &Ticket) -> Result<()> {
-    finish(db, ticket, "failed")
+    let status = if ticket.request.task.check(db).is_err() {
+        "cancelled"
+    } else {
+        "failed"
+    };
+    finish(db, ticket, status)
 }
 
 pub(super) fn cancel(
@@ -795,6 +805,9 @@ pub(super) fn cancel(
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let draft = load(&tx, notebook, project)?;
     ensure_revision(&draft, revision)?;
+    if let Some(active) = activity(&tx, project)? && active.status == "running" {
+        crate::studio_jobs::cancel(&tx, &active.id)?;
+    }
     tx.execute("UPDATE cinematic_operations SET status='cancelled',updated_at=?1 WHERE video_id=?2 AND status='running'",
         params![now(),project])?;
     let value = output(&tx, &draft)?;
@@ -807,6 +820,7 @@ pub(super) fn reuse(db: &mut Connection, ticket: &Ticket) -> Result<Value> {
     let draft = check(&tx, ticket)?;
     finish(&tx, ticket, "completed")?;
     let value = output(&tx, &draft)?;
+    ticket.request.task.publish(&tx, &ticket.request.project, Some(&draft.revision.to_string()))?;
     tx.commit()?;
     Ok(value)
 }
@@ -833,6 +847,7 @@ pub(super) fn publish_clip(
     )?;
     finish(&tx, ticket, "completed")?;
     let value = output(&tx, &draft)?;
+    ticket.request.task.publish(&tx, &ticket.request.project, Some(&draft.revision.to_string()))?;
     tx.commit()?;
     Ok((value, previous))
 }
@@ -869,6 +884,7 @@ pub(super) fn publish_film(
     finish(&tx, ticket, "completed")?;
     store::touch(&tx, &ticket.request.notebook)?;
     let value = output(&tx, &draft)?;
+    ticket.request.task.publish(&tx, &ticket.request.project, Some(&draft.revision.to_string()))?;
     tx.commit()?;
     Ok(value)
 }

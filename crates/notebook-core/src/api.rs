@@ -17,19 +17,25 @@ use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+mod notes;
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .merge(crate::ask::routes())
         .merge(crate::source_chat::routes())
+        .merge(notes::routes())
         .merge(crate::note_revisions::routes())
         .merge(crate::source_library::routes())
         .merge(crate::source_guide::routes())
         .merge(crate::source_tags::routes())
         .merge(crate::jobs::routes())
+        .merge(crate::usage_ledger::routes())
         .merge(crate::job_notifications::routes())
         .merge(crate::job_steps::routes())
         .merge(crate::artifacts::routes())
         .merge(crate::data_tables::routes())
+        .merge(crate::interactive::routes())
+        .merge(crate::outbound_tools::routes())
         .merge(crate::research_candidates::routes())
         .merge(crate::portable_copy::routes())
         .merge(crate::connected_apps::routes())
@@ -82,11 +88,6 @@ pub fn router(state: AppState) -> Router {
             post(insights::save_as_note),
         )
         .route("/api/search", post(search))
-        .route("/api/notes", post(create_note))
-        .route(
-            "/api/notes/{id}",
-            get(note_detail).patch(update_note).delete(delete_note),
-        )
         .route(
             "/api/notebooks/{notebook_id}/messages/{message_id}/save-as-note",
             post(save_answer_as_note),
@@ -226,6 +227,8 @@ async fn delete_notebook(
     state.db(move|db|{
         let tx = db.transaction()?;
         store::notebook(&tx, &id)?;
+        crate::research_reports::cancel_for_notebook(&tx, &id)?;
+        crate::studio_jobs::cancel_for_notebook(&tx, &id)?;
         tx.execute("UPDATE jobs SET status='cancelled',error='关联笔记本已删除',updated_at=?1 WHERE notebook_id=?2 AND status IN ('queued','running')",params![now(),id])?;
         tx.execute("DELETE FROM notebooks WHERE id=?1",[id])?;
         tx.commit()?;
@@ -303,6 +306,7 @@ async fn workspace(State(state): State<AppState>, Path(id): Path<String>) -> Res
             "sessions": store::list_sessions(db, &id)?,
             "jobs": store::list_jobs(db, &id)?,
             "artifacts": crate::artifacts::list_for_notebook(db, &id)?,
+            "artifact_catalog": crate::artifact_catalog::summaries(db, &id)?,
             "decks": crate::learning::list_for_notebook(db, &id)?,
             "data_tables": crate::data_tables::list_for_notebook(db, &id)?,
             "mind_maps": crate::mind_maps::list_for_notebook(db, &id)?,
@@ -408,8 +412,7 @@ async fn create_source(
         return Err(ApiError::validation("文档资料不能包含页码"));
     }
     validate_pages(&pages)?;
-    Ok(Json(
-        state
+    let source = state
             .db(move |db| {
                 let tx = db.transaction()?;
                 // A web source is identified by its address, so two addresses
@@ -463,8 +466,9 @@ async fn create_source(
                 tx.commit()?;
                 store::source(db, &source_id)
             })
-            .await?,
-    ))
+            .await?;
+    retrieval::lexical_index::after_import(&state);
+    Ok(Json(source))
 }
 /// The source with its text, chunks and block structure.
 ///
@@ -825,13 +829,6 @@ async fn search(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
         .collect::<Vec<_>>();
     Ok(Json(json!({"results":results,"mode":mode})))
 }
-async fn note_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    state
-        .db_read(move |db| store::note_detail(db, &id))
-        .await
-        .map(Json)
-}
-
 /// The in-page box of one occurrence of a phrase. The box is normalized to the
 /// page as shown, so a renderer can hit it at any scale.
 async fn source_anchor(
@@ -980,51 +977,6 @@ async fn save_answer_as_note(
     ))
 }
 
-async fn create_note(
-    State(state): State<AppState>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>> {
-    let notebook = required(&body, "notebook_id", 100)?;
-    let title = required(&body, "title", 500)?;
-    let content = optional_text(&body, "content", 2_000_000)?.unwrap_or_default();
-    let kind = optional_text(&body, "kind", 30)?.unwrap_or_else(|| "manual".into());
-    if !matches!(kind.as_str(), "manual" | "answer" | "transformation") {
-        return Err(ApiError::validation("笔记类型无效"));
-    }
-    Ok(Json(
-        state
-            .db(move |db| store::create_note(db, &notebook, &title, &content, &kind))
-            .await?,
-    ))
-}
-async fn update_note(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>> {
-    let title = optional_text(&body, "title", 500)?;
-    if title.as_ref().is_some_and(|v| v.trim().is_empty()) {
-        return Err(ApiError::validation("笔记标题不能为空"));
-    }
-    let content = optional_text(&body, "content", 2_000_000)?;
-    // An edit may not blank a note. Refused before the row changes, so a rejected
-    // save leaves neither an empty note nor an empty revision behind.
-    if content.as_ref().is_some_and(|value| value.trim().is_empty()) {
-        return Err(ApiError::validation("笔记正文不能为空，修改未保存"));
-    }
-    Ok(Json(state.db(move|db|{let previous=store::note(db,&id)?;db.execute("UPDATE notes SET title=COALESCE(?1,title),content=COALESCE(?2,content),updated_at=?3 WHERE id=?4",params![title,content,now(),id])?;crate::note_revisions::record(db,&id)?;store::touch(db,previous["notebook_id"].as_str().unwrap_or_default())?;store::note_detail(db,&id)}).await?))
-}
-async fn delete_note(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
-    state
-        .db(move |db| {
-            let note = store::note(db, &id)?;
-            db.execute("DELETE FROM notes WHERE id=?1", [id])?;
-            store::touch(db, note["notebook_id"].as_str().unwrap_or_default())?;
-            Ok(())
-        })
-        .await?;
-    Ok(Json(json!({"ok":true})))
-}
 async fn create_session(
     State(state): State<AppState>,
     Json(body): Json<Value>,
@@ -1358,23 +1310,20 @@ async fn run_transformation(
         format!("{answer}\n\n---\n来源：\n{references}")
     };
     let title = transformation.title;
-    Ok(Json(
-        state
-            .db(move |db| {
-                let current = store::scoped_chunks(db, &notebook, selection.as_deref())?;
-                let ids = current
-                    .iter()
-                    .map(|c| c.id.as_str())
-                    .collect::<HashSet<_>>();
-                if chunks.iter().any(|c| !ids.contains(c.id.as_str())) {
-                    return Err(ApiError::validation(
-                        "生成期间资料范围改变，未保存结果，请重试",
-                    ));
-                }
-                store::create_note(db, &notebook, &title, &content, "transformation")
-            })
-            .await?,
-    ))
+    notes::write(&state, move |db| {
+        let current = store::scoped_chunks(db, &notebook, selection.as_deref())?;
+        let ids = current
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<HashSet<_>>();
+        if chunks.iter().any(|c| !ids.contains(c.id.as_str())) {
+            return Err(ApiError::validation(
+                "生成期间资料范围改变，未保存结果，请重试",
+            ));
+        }
+        store::create_note(db, &notebook, &title, &content, "transformation")
+    })
+    .await
 }
 async fn decrypt_credentials(
     Json(body): Json<Value>,
@@ -1408,7 +1357,7 @@ async fn import_notebook(
         .get("bundle")
         .cloned()
         .ok_or_else(|| ApiError::validation("缺少 bundle"))?;
-    Ok(Json(
-        state.db(move |db| transfer::import(db, &bundle)).await?,
-    ))
+    let book = state.db(move |db| transfer::import(db, &bundle)).await?;
+    retrieval::lexical_index::after_import(&state);
+    Ok(Json(book))
 }

@@ -1,0 +1,69 @@
+PASS the episode lists its three lines with frozen scope sources and per-line evidence markers
+SCRIPT JOB {"id":"39f1fb0c-141a-4f2d-b3f4-9d926084517f","status":"completed"}
+VOICE WAIT false {"id":"007ff2b9-d36e-47b1-9eb1-ea63cc33be50","status":"running","previousId":"39f1fb0c-141a-4f2d-b3f4-9d926084517f"}
+播客提纲
+
+先生成可核对的讨论提纲，再合成或播放节目音频。
+
+为「台词编辑验收」编写简报，确认台词后生成可播放的节目。
+
+参与角色
+主持人 · 串联问题
+研究员 · 依据简报回答
+评论员 · 指出局限
+节目标题节目简报
+生成提纲
+三段证据节目
+提纲已生成
+## 提纲
+依次核对三段证据。
+生成台词时冻结的选源范围
+选源资料甲
+版本 db1a6b9d
+选源资料乙
+版本 f3b5ddc8
+
+请逐句核对。保存只修改这一句；未改动的句子在重新合成时复用已有缓存片段。
+
+主持人
+第 1 句
+
+A 段先核对第一段证据。编辑
+
+证据：第一段证据标记甲。
+研究员
+第 2 句
+
+B 段再核对第二段证据。编辑
+
+证据：第二段证据标记乙。
+主持人
+第 3 句
+
+C 段收束第三段证据。编辑
+
+证据：第三段证据标记丙。
+
+播客任务排队中
+
+取消合成
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: {"id":"007ff2b9-d36e-47b1-9eb1-ea63cc33be50","kind":"podcast_speech","status":"running","error":null,"source_id":null,"notebook_id":"fe7f3011-8274-4bf5-a11a-66bf75ede56d","created_at":"2026-12-14T12:27:22.170Z","updated_at":"2026-12-14T12:27:22.175Z","phase":"provider","progress":{"done":0,"total":3},"retry_of":null,"retryable":false,"result":null,"resumable":false,"remote_state":"none","not_before":null}
++ actual - expected
+
++ 'running'
+- 'completed'
+
+    at file:///E:/electron/notebook/open-notebook-rust/tests/ui-podcast-lines.mjs:148:10 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 'running',
+  expected: 'completed',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.1

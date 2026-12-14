@@ -7,6 +7,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mockProvider, startCore, waitForJob } from './fixtures.mjs'
 import { wav } from './audio-fixtures.mjs'
+import { runVideoJob } from './video-jobs.mjs'
 
 const readings = [
   ['启动电压', '低负载条件下的测量电压是 45 mV。'],
@@ -52,6 +53,15 @@ async function setup(t, options = {}) {
 }
 
 const speechCount = provider => provider.calls.filter(item => item.path.endsWith('/audio/speech')).length
+
+test('R3-T13 short video creation replay incurs a single model call', async t => {
+  const { request, provider, book, parameters } = await setup(t)
+  const { ref, jobId } = await runVideoJob(request, 'short_video', collection(book), parameters)
+  const created = await request('GET', collection(book) + '/' + ref.id)
+  assert.equal(String(created.revision), ref.revision_id)
+  assert.equal(provider.calls.filter(item => item.path.endsWith('/chat/completions')).length, 1)
+  assert.equal((await request('GET', '/api/jobs/' + jobId + '/usage')).chat_requests, 1)
+})
 const encoderReady = [process.env.ON_FFMPEG ?? 'ffmpeg', process.env.ON_FFPROBE ?? 'ffprobe']
   .every(command => spawnSync(command, ['-version'], { windowsHide: true, timeout: 5000 }).status === 0)
 const skipEncoding = !encoderReady && process.env.ON_REQUIRE_ENCODER !== '1' ? 'local ffmpeg and ffprobe required' : false
@@ -84,7 +94,15 @@ test('Short video keeps selected facts and produces a measured portrait MP4 with
   assert.deepEqual(draft.scenes.map(scene => scene.id), [second.id, first.id])
   await assert.rejects(request('POST', `${base}/render`, { revision: short.revision }), error => error.status === 409)
   assert.equal(speechCount(provider), 0)
+  const limitPath = `/api/notebooks/${book.id}/usage`
+  await request('PATCH', limitPath, { request_limit: 2 }) // One storyboard request already consumed.
+  await assert.rejects(request('POST', base + '/render', { revision: draft.revision }), e => e.code === 'usage_budget_exhausted')
+  assert.equal(speechCount(provider), 0)
+  await request('PATCH', limitPath, { request_limit: null })
   const rendered = await request('POST', `${base}/render`, { revision: draft.revision })
+  const { ref } = await runVideoJob(request, 'short_video', base + '/render', { revision: draft.revision })
+  assert.equal(ref.id, short.id)
+  assert.equal(ref.revision_id, String(draft.revision))
   assert.equal(rendered.render.revision, draft.revision)
   assert(Math.abs(rendered.render.duration_ms - 58_000) < 150)
   assert.equal(speechCount(provider), 2)

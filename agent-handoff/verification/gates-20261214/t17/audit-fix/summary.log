@@ -1,0 +1,19 @@
+R3-T17 audit fix: desktop UI for editing podcast lines
+Date: 2026-12-14
+
+Files changed:
+- apps/desktop/src/PodcastStudio.tsx (scope markers, detail fetch, PATCH save, stale 409 handling, tts_requests reuse summary)
+- apps/desktop/src/PodcastLineEditor.tsx (new per-line editor)
+- tests/ui-podcast-lines.mjs (new standalone Electron+Playwright test, 7 PASS, not registered in package.json)
+
+Commands (env unset ON_CORE_BIN ELECTRON_RUN_AS_NODE CARGO_TARGET_DIR):
+- node tests/ui-podcast-lines.mjs            exit 0, 7 PASS (runs 5/6/7 after fixes)
+- npm.cmd run typecheck                      exit 0
+- npm.cmd run build:web                      exit 0
+- node tests/ui-podcast-voice.mjs            exit 0, 1 PASS
+- node --test tests/podcast-segments.test.mjs exit 0, 7/7 pass
+- node tests/ui-smoke.mjs (extra)            exit 0, 42 PASS lines
+- node tests/ui-workspace.mjs (extra)        exit 0, 1 PASS
+
+Logs: test-output/pi/t17/audit-fix/*.log
+Registration still required by the user: "test:ui" chain must add tests/ui-podcast-lines.mjs.

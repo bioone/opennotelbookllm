@@ -1,0 +1,23 @@
+warning: unused import: `post`
+ --> crates\notebook-core\src\learning\review_events.rs:8:20
+  |
+8 |     routing::{get, post},
+  |                    ^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:13:5
+   |
+12 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+13 |     ReadingDone,
+   |     ^^^^^^^^^^^
+14 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib) generated 2 warnings (run `cargo fix --lib -p open-notebook-core` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.12s

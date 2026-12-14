@@ -299,6 +299,7 @@ pub(super) fn create(
     title: &str,
     orientation: Orientation,
     generated: GeneratedStoryboard,
+    task: &crate::studio_jobs::Ticket,
 ) -> Result<ShortDetail> {
     let encoded = encode_scenes(&generated.scenes)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -311,6 +312,7 @@ pub(super) fn create(
         params![short_id, notebook, title, orientation_text(&orientation), encoded, now()],
     )?;
     store::touch(&tx, notebook)?;
+    task.publish(&tx, &short_id, Some("1"))?;
     tx.commit()?;
     Ok(ShortDetail {
         id: short_id,
@@ -461,6 +463,7 @@ fn source_stamps(db: &Connection, notebook: &str, scenes: &[Scene]) -> Result<Ve
 }
 
 pub(super) struct Ticket {
+    task: crate::studio_jobs::Ticket,
     pub(super) notebook: String,
     pub(super) short_id: String,
     pub(super) revision: i64,
@@ -476,8 +479,10 @@ pub(super) fn reserve(
     notebook: String,
     short_id: String,
     revision: i64,
+    task: crate::studio_jobs::Ticket,
 ) -> Result<Ticket> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    task.check(&tx)?;
     let draft = load_draft(&tx, &notebook, &short_id)?;
     if draft.revision != revision {
         return Err(revision_conflict());
@@ -486,7 +491,7 @@ pub(super) fn reserve(
         return Err(jobs::conflict("这份短片正在渲染，请等待完成后再试"));
     }
     let sources = source_stamps(&tx, &notebook, &draft.scenes)?;
-    let token = id();
+    let token = task.id().to_owned();
     let changed = tx.execute(
         "UPDATE short_videos SET active_render_id=?1
          WHERE notebook_id=?2 AND id=?3 AND revision=?4 AND active_render_id IS NULL",
@@ -497,6 +502,7 @@ pub(super) fn reserve(
     }
     tx.commit()?;
     Ok(Ticket {
+        task,
         notebook,
         short_id,
         revision,
@@ -509,6 +515,7 @@ pub(super) fn reserve(
 }
 
 fn check_ticket(db: &Connection, ticket: &Ticket) -> Result<Draft> {
+    ticket.task.check(db)?;
     let draft = load_draft(db, &ticket.notebook, &ticket.short_id)?;
     if draft.revision != ticket.revision || draft.active.as_deref() != Some(ticket.token.as_str()) {
         return Err(revision_conflict());
@@ -537,6 +544,7 @@ pub(super) fn reuse(db: &mut Connection, ticket: &Ticket) -> Result<ShortDetail>
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let draft = check_ticket(&tx, ticket)?;
     release(&tx, ticket)?;
+    ticket.task.publish(&tx, &ticket.short_id, Some(&ticket.revision.to_string()))?;
     tx.commit()?;
     Ok(draft.detail())
 }
@@ -563,6 +571,7 @@ pub(super) fn publish(
         return Err(revision_conflict());
     }
     store::touch(&tx, &ticket.notebook)?;
+    ticket.task.publish(&tx, &ticket.short_id, Some(&ticket.revision.to_string()))?;
     tx.commit()?;
     draft.media = media;
     Ok(draft.detail())

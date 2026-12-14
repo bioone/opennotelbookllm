@@ -236,7 +236,8 @@ pub(crate) fn restore(
     old_source_id: &str,
     source_id: &str,
     entry: &Value,
-) -> Result<String> {
+    ids: &mut crate::transfer::ChildIds,
+) -> Result<()> {
     let insight_id = required(entry, "id", 36)?;
     let created_at = required(entry, "created_at", 50)?;
     if !uuid::Uuid::parse_str(&insight_id).is_ok_and(|parsed| parsed.to_string() == insight_id)
@@ -248,7 +249,7 @@ pub(crate) fn restore(
         ));
     }
     let insight = Insight {
-        id: insight_id,
+        id: ids.register_insight(insight_id, old_source_id)?,
         source_id: source_id.to_owned(),
         title: required(entry, "title", 200)?,
         content: required(entry, "content", 100_000)?,
@@ -270,7 +271,7 @@ pub(crate) fn restore(
     } else {
         insert(db, &insight)?;
     }
-    Ok(insight.id)
+    Ok(())
 }
 
 pub(crate) async fn get_library(

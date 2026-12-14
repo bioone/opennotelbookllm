@@ -1,0 +1,36 @@
+✔ large lexical searches answer from the live scope while background work is pending (604.7893ms)
+✔ large imports and reopen prebuild the lexical index without a query (1418.9575ms)
+✔ lexical refresh commits short batches and falls back after a later batch fails (364.098ms)
+✔ lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure (566.2749ms)
+✔ persisted lexical candidates read only matching bodies in scope and repair stale postings (691.1743ms)
+✔ library search scopes parent records before relevance ranking and exact pagination (646.5053ms)
+✔ vector pages use only current in-scope indexed sources and send only the query (460.4725ms)
+✔ equal scores have stable identities across pages past legacy candidate limits and after reopening (727.3554ms)
+✔ staged and failed batch imports cannot enter search before atomic publication (489.1407ms)
+✔ global library searches and pages across notebooks, including unlinked sources (366.8268ms)
+✔ bulk linking is atomic and idempotent; metadata is shared without replacing content (339.7481ms)
+✔ undoing a title edit does not replay invalidated history in either chat mode (387.3164ms)
+✔ native backup restores topics on a fresh source without overwriting an existing shared copy (316.477ms)
+✔ global deletion preserves historical evidence and removes only owned local originals (527.1949ms)
+✔ web refresh uses the saved URL, rejects private destinations, and preserves committed content on failure (335.7855ms)
+✔ import into the global library does not require a notebook (280.6685ms)
+✔ cleanup refuses a redirected workspace assets directory (277.0976ms)
+✔ a v6 SQLite workspace reopens as v11 without changing its source IDs, links, chunks or originals (678.1172ms)
+✔ T03-B: two addresses serving the same words stay two sources (301.7744ms)
+✔ T03-B: the same address imported twice reuses one source (281.2606ms)
+✔ T03-B: URL normalization decides whether two addresses are one provenance (299.8886ms)
+✔ T03-B: a non-http address and a malformed URL are refused (272.1043ms)
+✔ T03-B: the requested address is stored and the final address is recorded separately (284.6304ms)
+✔ FIX: a web address carrying credentials is refused before anything is stored (318.6769ms)
+✔ T05-A: a caption source keeps its timings and a description source has none (291.2698ms)
+✔ T05-B: a failed caption track leaves an explanation next to the media kind (366.5383ms)
+✔ R2-T02: a notebook bundle keeps web addresses apart and restores a moved body as its own snapshot (395.0053ms)
+✔ R2-T03: the caption track and its timings survive the notebook exchange, and a bad track is refused (592.3832ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7129.7512

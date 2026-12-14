@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Download, Minus, Plus, RotateCcw, Save } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { useStudioTask } from './useStudioTask'
 import { InfographicCanvas } from './infographics/InfographicCanvas'
 import { InfographicCreate, InfographicLook } from './infographics/InfographicCreate'
 import { CardEditor } from './infographics/CardEditor'
@@ -21,6 +22,7 @@ export function InfographicStudio({ notebookId, initialInfographicId, providers,
   renderCell: (cell: InfographicCell, onReturn: () => void) => ReactNode
 }) {
   const base = `/api/notebooks/${notebookId}/infographics`
+  const task = useStudioTask(notebookId)
   const [graphic, setGraphic] = useState<InfographicDetail | null>(null)
   const [edits, setEdits] = useState<Edits>({})
   const [conflicts, setConflicts] = useState<string[]>([])
@@ -68,7 +70,7 @@ export function InfographicStudio({ notebookId, initialInfographicId, providers,
     finally { pending.current = false; if (live.current) setBusy(false) }
   }
   function create(body: InfographicCreateInput) {
-    void run(() => request<InfographicDetail>('POST', base, body), data => { setGraphic(data); onChanged() })
+    void run(() => task.run<InfographicDetail>(base, body), data => { setGraphic(data); onChanged() })
   }
   function undo() { setEdits({}); setConflicts([]); setError(''); setNotice('') }
   function change(key: string, value: string) {
@@ -106,6 +108,7 @@ export function InfographicStudio({ notebookId, initialInfographicId, providers,
   const incomplete = preview && (!preview.title.trim() || preview.cards.some(card => !card.heading.trim() || !card.body.trim()))
 
   return renderEditor(<div className="modal-body ig-studio">
+    {task.controls}
     {error && <div role="alert" className="ig-error"><p>{error}</p>
       {graphic && <button type="button" className="text-button" disabled={busy} onClick={refresh}>{dirty ? '读取最新版本并保留草稿' : '重新读取信息图'}</button>}
       {!graphic && initialInfographicId && <button type="button" className="text-button" disabled={busy} onClick={() => setRetry(n => n + 1)}>重试</button>}
@@ -147,5 +150,5 @@ export function InfographicStudio({ notebookId, initialInfographicId, providers,
         <button type="button" className="button primary" disabled={busy || !dirty || !!incomplete || conflicts.length > 0} onClick={save}><Save size={14} />保存信息图</button>
       </footer>
     </>}
-  </div>, busy || dirty)
+  </div>, (busy && !task.running) || dirty)
 }

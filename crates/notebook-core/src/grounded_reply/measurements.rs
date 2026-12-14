@@ -1,12 +1,9 @@
 //! A narrow check for explicit measurements, not a general entailment judge.
 //! A bare number can be a label, date, sample ID or list index and is ignored.
-use super::{VerifiedQuote, invalid};
+use super::invalid;
 use crate::{ApiError, Result};
 use regex::Regex;
-use std::{
-    collections::{HashMap, HashSet},
-    sync::LazyLock,
-};
+use std::{collections::HashSet, sync::LazyLock};
 
 static MEASURE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -17,11 +14,9 @@ static MEASURE: LazyLock<Regex> = LazyLock::new(|| {
     |毫秒|微秒|纳秒|分钟|小时|秒|千米|公里|厘米|毫米|微米|纳米|米|千克|公斤|毫克|微克|纳克|克|毫升|微升|纳升|升|毫伏|微伏|伏特|伏|摄氏度|华氏度|个百分点|百分点)"
 ).expect("explicit number and unit")
 });
-static LABEL: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\[([0-9]+)\]").expect("numeric citation label"));
 
 #[derive(PartialEq, Eq, Hash)]
-struct Quantity {
+pub(super) struct Quantity {
     dimension: &'static str,
     comparison: String,
     sign: char,
@@ -154,8 +149,11 @@ fn number(
     })
 }
 
-fn quantities(text: &str, within: std::ops::Range<usize>) -> Result<HashSet<Quantity>> {
-    let mut found = HashSet::new();
+pub(super) fn occurrences(
+    text: &str,
+    within: std::ops::Range<usize>,
+) -> Result<Vec<(usize, usize, Quantity)>> {
+    let mut found = Vec::new();
     for cap in MEASURE.captures_iter(text) {
         let span = cap.get(0).expect("entire measurement");
         if span.start() < within.start || span.end() > within.end {
@@ -172,83 +170,37 @@ fn quantities(text: &str, within: std::ops::Range<usize>) -> Result<HashSet<Quan
             continue;
         }
         if let Some(scale) = unit(&cap["u"]) {
-            found.insert(number(
-                &cap["n"],
-                cap.name("cmp").map_or("", |m| m.as_str()),
-                scale,
-            )?);
+            found.push((
+                span.start(),
+                span.end(),
+                number(&cap["n"], cap.name("cmp").map_or("", |m| m.as_str()), scale)?,
+            ));
         }
     }
     Ok(found)
 }
 
-struct Group {
-    start: usize,
-    end: usize,
-    refs: Vec<usize>,
+pub(super) fn quantities(text: &str, within: std::ops::Range<usize>) -> Result<HashSet<Quantity>> {
+    Ok(occurrences(text, within)?
+        .into_iter()
+        .map(|(_, _, quantity)| quantity)
+        .collect())
 }
 
-pub(super) fn verify(answer: &str, quotes: &[VerifiedQuote], excerpts: &[&str]) -> Result<()> {
-    let mut by_ref = HashMap::new();
-    for q in quotes {
-        let record = excerpts[q.reference - 1];
-        let byte = record
-            .char_indices()
-            .nth(q.start_char)
-            .ok_or_else(invalid)?
-            .0;
-        let supported = quantities(record, byte..byte + q.quote.len())?;
-        // The model must not make a valid-looking quote by cutting a number or
-        // source unit, for example "42 ms" beginning inside "142 ms".
-        if !quantities(&q.quote, 0..q.quote.len())?.is_subset(&supported) {
-            return Err(invalid());
-        }
-        by_ref.insert(q.reference, supported);
-    }
-    let mut groups: Vec<Group> = Vec::new();
-    for cap in LABEL.captures_iter(answer) {
-        let m = cap.get(0).expect("entire label");
-        let label = cap[1].parse::<usize>().map_err(|_| invalid())?;
-        if let Some(last) = groups.last_mut()
-            && answer[last.end..m.start()]
-                .chars()
-                .all(|c| c.is_whitespace() || matches!(c, ',' | '，' | '、'))
-        {
-            last.end = m.end();
-            last.refs.push(label);
-        } else {
-            groups.push(Group {
-                start: m.start(),
-                end: m.end(),
-                refs: vec![label],
-            });
+/// Report citations belong to the whole block. The caller resolves only that
+/// block's references against the excerpts sent to this synthesis stage.
+pub(crate) fn verify_report_block(text: &str, excerpts: &[&str]) -> Result<()> {
+    let mut missing = quantities(text, 0..text.len())?;
+    for excerpt in excerpts {
+        if !missing.is_empty() {
+            let supported = quantities(excerpt, 0..excerpt.len())?;
+            missing.retain(|value| !supported.contains(value));
         }
     }
-    let check = |text: &str, labels: &[usize]| -> Result<()> {
-        let claims = quantities(text, 0..text.len())?;
-        if claims.iter().any(|claim| {
-            !labels
-                .iter()
-                .any(|r| by_ref.get(r).is_some_and(|set| set.contains(claim)))
-        }) {
-            return Err(ApiError::provider(
-                "回答中的数值或单位与该处引用的原文不符，本次回答未保存",
-            ));
-        }
-        Ok(())
-    };
-    let first = groups.first().ok_or_else(invalid)?;
-    // Text before the first label can only be supported by that label; text
-    // between two labels can sit on either side of the numbers ("80 ms [1]"
-    // or "[1] 80 ms"), so both bracketing labels are available to it. There is
-    // no whole-answer leading/trailing guess: a heading before the first label
-    // must not flip how later claims are attributed.
-    check(&answer[..first.start], &first.refs)?;
-    for pair in groups.windows(2) {
-        let mut refs = pair[0].refs.clone();
-        refs.extend(pair[1].refs.iter().copied());
-        check(&answer[pair[0].end..pair[1].start], &refs)?;
+    if excerpts.is_empty() || !missing.is_empty() {
+        return Err(ApiError::provider(
+            "报告要点中的数值或单位与该处引用的原文不符，本次报告未发布",
+        ));
     }
-    let last = groups.last().expect("there is a first group");
-    check(&answer[last.end..], &last.refs)
+    Ok(())
 }

@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
+mod speech;
+pub(crate) use speech::fail_podcast;
+
 type Accepted = (StatusCode, Json<Value>);
 
 pub(crate) fn routes() -> Router<AppState> {
@@ -303,6 +306,12 @@ async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result
         state
             .db(move |db| {
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                if crate::studio_jobs::cancel(&tx, &id)? {
+                    let receipt = store::job(&tx, &id)?;
+                    tx.commit()?;
+                    cancellations.send_replace(());
+                    return Ok(receipt);
+                }
                 let changed = tx.execute(
                     "UPDATE jobs SET status='cancelled',updated_at=?1 WHERE id=?2 AND (
             status IN ('queued','running') OR (kind='source_import' AND status='failed' AND
@@ -310,6 +319,7 @@ async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> Result
                     params![now(), id],
                 )?;
                 let asset = if changed != 0 {
+                    crate::research_reports::cancel_job(&tx, &id)?;
                     tx.execute("DELETE FROM index_work WHERE job_id=?1", [&id])?;
                     tx.execute(
                         "UPDATE workflow_steps SET state='cancelled', updated_at=?1 WHERE job_id=?2 AND state IN ('pending','running')",
@@ -574,7 +584,11 @@ impl Ticket {
                 if !task.check(&tx, "running")? {
                     return Ok(());
                 }
-                let result = publish(&tx)?.map(|value| value.to_string());
+                let mut result = publish(&tx)?;
+                if let Guard::Podcast { episode, .. } = &task.guard {
+                    speech::complete(&tx, &task.id, episode, result.as_mut())?;
+                }
+                let result = result.map(|value| value.to_string());
                 tx.execute(
                     "UPDATE jobs SET status='completed',phase='done',result=?1,updated_at=?2 WHERE id=?3",
                     params![result, now(), task.id],
@@ -640,6 +654,9 @@ pub(crate) async fn claim(state: &AppState, ticket: &Ticket) -> Result<bool> {
                 "UPDATE jobs SET status='running',phase='prepare',updated_at=?1 WHERE id=?2",
                 params![now(), task.id],
             )?;
+            if let Guard::Podcast { episode, .. } = &task.guard {
+                speech::begin(&tx, &task.id, episode)?;
+            }
             tx.commit()?;
             Ok(true)
         })

@@ -1,0 +1,11 @@
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (1725.5809ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (494.1194ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (380.7317ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2796.5361

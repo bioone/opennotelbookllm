@@ -1,0 +1,990 @@
+{
+  "schema_version": "2.0",
+  "evaluations": [
+    {
+      "evaluation_id": "R2-E01",
+      "task_ids": [
+        "R2-T01"
+      ],
+      "issue_ids": [
+        "R2-I01"
+      ],
+      "feature_ids": [
+        "G03",
+        "G15",
+        "G23"
+      ],
+      "name": "统一主批量网页导入的 URL 身份",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "通过测试专用可注入fetch/transport或已有公开受控fixture，A/B不同URL同正文各有独立source/chunks与正确引用；生产SSRF拒绝loopback/私网仍通过",
+        "同URL重复导入遵守现有去重，重定向requested/final分别保存",
+        "取消/失败/过期票据不留下部分来源"
+      ],
+      "commands": [
+        "node --test tests/source-imports.test.mjs tests/source-library.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E02",
+      "task_ids": [
+        "R2-T02"
+      ],
+      "issue_ids": [
+        "R2-I01"
+      ],
+      "feature_ids": [
+        "G03",
+        "G15",
+        "G23"
+      ],
+      "name": "修复网页 JSON 交换身份和快照去重",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "本包source_runtime_repro的R2S01-json反例变为2→2，两个URL与引用不串",
+        "同URL异正文保留两份可追溯快照，目标当前正文不变",
+        "老bundle成功导入，失败事务不创建半个笔记本"
+      ],
+      "commands": [
+        "node --test tests/portable-copy.test.mjs tests/source-library.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E03",
+      "task_ids": [
+        "R2-T03"
+      ],
+      "issue_ids": [
+        "R2-I02"
+      ],
+      "feature_ids": [
+        "G15",
+        "G16",
+        "G24"
+      ],
+      "name": "原子保存网页正文与媒体信息",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "caption→新caption/description/普通页均同步，旧cues不会配新正文",
+        "JSON往返四媒体字段和时间点完整",
+        "故障和取消保留上一份完整快照，不能混代"
+      ],
+      "commands": [
+        "node --test tests/source-imports.test.mjs tests/source-library.test.mjs tests/portable-copy.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E04",
+      "task_ids": [
+        "R2-T04"
+      ],
+      "issue_ids": [
+        "R2-I03"
+      ],
+      "feature_ids": [
+        "G06",
+        "G19"
+      ],
+      "name": "将 EPUB 原件纳入整库备份完整性核验",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "正常真实EPUB+PDF+图片整库往返字节一致",
+        "缺EPUB与同长度翻转一个字节均失败并定位source",
+        "portable无原件快照仍可恢复；旧有效备份未被失败过程覆盖"
+      ],
+      "commands": [
+        "cargo test --locked -p open-notebook-core --test workspace_backup"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E05",
+      "task_ids": [
+        "R2-T05"
+      ],
+      "issue_ids": [
+        "R2-I04"
+      ],
+      "feature_ids": [
+        "G03",
+        "G06",
+        "G19",
+        "G59"
+      ],
+      "name": "修复解绑 EPUB 历史引用的可移植往返",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "真实EPUB导入→旧引用→unlink→export→import不再400",
+        "原文快照可查，目标笔记本不自动增加来源成员",
+        "legacy与anchor两种引文都测，已删除源与无章节源覆盖"
+      ],
+      "commands": [
+        "node --test tests/portable-copy.test.mjs tests/epub-chapters.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E06",
+      "task_ids": [
+        "R2-T06"
+      ],
+      "issue_ids": [
+        "R2-I05"
+      ],
+      "feature_ids": [
+        "G30",
+        "G31"
+      ],
+      "name": "新生成回答统一执行结构化依据验证",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "42ms证据→900ms[1]在notebook/source buffered/streamed四入口都不发布cited",
+        "旧bundle文本仍可阅读并保留未验证状态",
+        "正确结构化答案、拒答与编号越界回归均保持"
+      ],
+      "commands": [
+        "cargo test --locked -p open-notebook-core --lib grounded_reply",
+        "node --test tests/grounded-refusals.test.mjs tests/streaming.test.mjs tests/source-chat.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E07",
+      "task_ids": [
+        "R2-T07"
+      ],
+      "issue_ids": [
+        "R2-I06"
+      ],
+      "feature_ids": [
+        "G27",
+        "G36",
+        "G66"
+      ],
+      "name": "让深入研究复用完整模型窗口预算",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "4K/8K/16K×中英×0/1/2轮接收端复算从不超窗",
+        "4K窗口不再发送4096输出另加输入",
+        "容量不足无假完成，未发送材料不出现在已读列表"
+      ],
+      "commands": [
+        "node --test tests/research-reports.test.mjs tests/ask-budget.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E08",
+      "task_ids": [
+        "R2-T08"
+      ],
+      "issue_ids": [
+        "R2-I07"
+      ],
+      "feature_ids": [
+        "G20",
+        "G25",
+        "G29",
+        "G30",
+        "G36",
+        "G44"
+      ],
+      "name": "修复深研证据类型和发布前范围复核",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "同一来源原文+两洞见+独立笔记四项保留正确类型与标题",
+        "模型暂停后unlink/edit/reparse，旧结果不能冒充当前依据发布",
+        "存储excerpt的hash可独立复算，当前与历史定位有明确状态"
+      ],
+      "commands": [
+        "node --test tests/research-reports.test.mjs tests/note-evidence.test.mjs tests/citation-locator.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E09",
+      "task_ids": [
+        "R2-T09"
+      ],
+      "issue_ids": [
+        "R2-I08"
+      ],
+      "feature_ids": [
+        "G29",
+        "G32"
+      ],
+      "name": "Ask 原结果点击引用走服务器 resolver",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "网页v1→v2后旧Ask引用显示v1快照且无声跳新文本被阻止",
+        "note/insight修改、unlink、chunk失效均显示正确状态",
+        "未变PDF正常定位，伪造job/ref拒绝"
+      ],
+      "commands": [
+        "node --test tests/ask.test.mjs tests/citation-locator.test.mjs",
+        "node tests/ui-ask-citations.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E10",
+      "task_ids": [
+        "R2-T10"
+      ],
+      "issue_ids": [
+        "R2-I09"
+      ],
+      "feature_ids": [
+        "G27"
+      ],
+      "name": "单资料对话使用问句相关的长文检索",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "4K/8K中英文头中尾埋点，实际发出的证据含目标片段",
+        "另一资料同名关键词不得进入prompt",
+        "整章超窗明确说明或分阶段，不静默只读头部"
+      ],
+      "commands": [
+        "node --test tests/source-chat.test.mjs tests/context-acceptance.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E11",
+      "task_ids": [
+        "R2-T11"
+      ],
+      "issue_ids": [
+        "R2-I10"
+      ],
+      "feature_ids": [
+        "G31",
+        "G32"
+      ],
+      "name": "允许 Ask 最终汇总撤回为证据不足",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "非空individual→仅unsupported gap汇总，应completed/no_evidence可保存笔记",
+        "部分支持+gap为partial，空乱码仍failed",
+        "不能为过关恢复已被最终模型撤回的错误结论"
+      ],
+      "commands": [
+        "node --test tests/ask.test.mjs tests/grounded-refusals.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E12",
+      "task_ids": [
+        "R2-T12"
+      ],
+      "issue_ids": [
+        "R2-I11"
+      ],
+      "feature_ids": [
+        "G30",
+        "G31"
+      ],
+      "name": "将数值校验绑定至具体 claim 和引用",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "标题+前置引用、列表、表格、后置、多引用正例均通过",
+        "换数字/单位/条件的负例继续拒绝",
+        "80ms[1]与120ms[2]绑定不会互换"
+      ],
+      "commands": [
+        "cargo test --locked -p open-notebook-core --lib grounded_reply",
+        "node --test tests/grounded-refusals.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E13",
+      "task_ids": [
+        "R2-T13"
+      ],
+      "issue_ids": [
+        "R2-I12"
+      ],
+      "feature_ids": [
+        "G36"
+      ],
+      "name": "深入研究遍历未尝试缺口并记录停机原因",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "gaps=[A,B]、A搜索后仍在，剩余一次应查B",
+        "A不重复查，预算耗尽不发额外请求",
+        "区分all_gaps_attempted/no_hits/budget_exhausted"
+      ],
+      "commands": [
+        "node --test tests/research-reports.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E14",
+      "task_ids": [
+        "R2-T14"
+      ],
+      "issue_ids": [
+        "R2-I13"
+      ],
+      "feature_ids": [
+        "G32",
+        "G36",
+        "G37",
+        "G40",
+        "G44",
+        "G59",
+        "G61"
+      ],
+      "name": "让研究报告可按笔记本找回和重开",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "生成→关闭面板→重启→按本找回同id和同excerpt",
+        "中断可辨认且不自动重复收费请求",
+        "切换本不混入其他本报告；空列表有明确入口"
+      ],
+      "commands": [
+        "node --test tests/research-reports.test.mjs",
+        "npm run build:web",
+        "node tests/ui-deep-research.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E15",
+      "task_ids": [
+        "R2-T15"
+      ],
+      "issue_ids": [
+        "R2-I13"
+      ],
+      "feature_ids": [
+        "G36",
+        "G37",
+        "G40",
+        "G44",
+        "G59",
+        "G61"
+      ],
+      "name": "把深研发现送入现有候选审阅和交换链",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "旧报告候选进入收件箱且回链原report/round，重复提交不重复",
+        "读取页面后人工批准才入库，搜索摘要不冒充全文",
+        "报告导出/导入保留引用快照和候选来源；失败不残留半条"
+      ],
+      "commands": [
+        "node --test tests/research-reports.test.mjs tests/research.test.mjs tests/portable-copy.test.mjs",
+        "node tests/ui-deep-research.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E16",
+      "task_ids": [
+        "R2-T16"
+      ],
+      "issue_ids": [
+        "R2-I14"
+      ],
+      "feature_ids": [
+        "G41",
+        "G42",
+        "G43",
+        "G44",
+        "G59"
+      ],
+      "name": "修复历史作品恢复的当前版本 CAS",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "R2当前查看R1，真实UI点击恢复生成R3，内容等于R1",
+        "另一窗口已改成R3时恢复返回冲突且不覆盖",
+        "正常版本浏览和编辑保留"
+      ],
+      "commands": [
+        "node --test tests/artifacts.test.mjs",
+        "npm run build:web",
+        "node tests/ui-artifact-history.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E17",
+      "task_ids": [
+        "R2-T17"
+      ],
+      "issue_ids": [
+        "R2-I15"
+      ],
+      "feature_ids": [
+        "G41",
+        "G42",
+        "G43",
+        "G44",
+        "G59"
+      ],
+      "name": "让作品导出固定所见修订",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "查看R1实际下载MD/HTML含OLD且不含R2 NEW",
+        "当前R2导出仍正确，越权revision拒绝",
+        "导出期间head前移不影响已指定R1"
+      ],
+      "commands": [
+        "node --test tests/artifact-export.test.mjs",
+        "npm run build:web",
+        "node tests/ui-artifact-history.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E18",
+      "task_ids": [
+        "R2-T18"
+      ],
+      "issue_ids": [
+        "R2-I16"
+      ],
+      "feature_ids": [
+        "G52",
+        "G56",
+        "G57",
+        "G59",
+        "G61"
+      ],
+      "name": "给幻灯片与叙述视频增加列表和重开入口",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "已有两页deck关闭/重启后可从卡片打开原id并导出PPTX",
+        "同deck叙述音频与视频可继续查看",
+        "跨本列表隔离，新建不覆盖已有deck"
+      ],
+      "commands": [
+        "node --test tests/slides.test.mjs tests/video.test.mjs",
+        "npm run build:web",
+        "node tests/ui-slide-outline.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E19",
+      "task_ids": [
+        "R2-T19"
+      ],
+      "issue_ids": [
+        "R2-I17"
+      ],
+      "feature_ids": [
+        "G52",
+        "G66"
+      ],
+      "name": "视频发出 TTS 前完成预检并清理临时文件",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "不存在deck/页数错误/needs_review/非法旁白均0次TTS",
+        "第二句TTS失败或取消后新增暂存文件0，旧render SHA不变",
+        "合成期间页改变不发布新render，清理本次暂存"
+      ],
+      "commands": [
+        "node --test tests/video.test.mjs",
+        "node tests/ui-explainer-video.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E20",
+      "task_ids": [
+        "R2-T20"
+      ],
+      "issue_ids": [
+        "R2-I18"
+      ],
+      "feature_ids": [
+        "G52",
+        "G57",
+        "G59"
+      ],
+      "name": "分场重建使用稳定页身份和同一证据版本",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "42→99重建目标场时input与audit同代",
+        "未改B的片段/音频SHA与audit不变",
+        "删A导致B前移，旧A不能自动变成B",
+        "错误时旧render与旧audit一致保留"
+      ],
+      "commands": [
+        "node --test tests/video.test.mjs tests/slides.test.mjs",
+        "node tests/ui-explainer-video.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E21",
+      "task_ids": [
+        "R2-T21"
+      ],
+      "issue_ids": [
+        "R2-I19"
+      ],
+      "feature_ids": [
+        "G42",
+        "G43",
+        "G44",
+        "G62"
+      ],
+      "name": "结构化作品即时和预约显式选源",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "全本>50k而A200字，选A可生成且prompt不含B标记",
+        "即时/预约同范围同签名，换范围新签名",
+        "空选不能静默退回全本，已移除来源显式拒绝"
+      ],
+      "commands": [
+        "node --test tests/artifacts.test.mjs tests/job-notifications.test.mjs",
+        "node tests/ui-artifact-history.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E22",
+      "task_ids": [
+        "R2-T22"
+      ],
+      "issue_ids": [
+        "R2-I20"
+      ],
+      "feature_ids": [
+        "G01",
+        "G59",
+        "G61"
+      ],
+      "name": "统一新旧交接入口和机器台账",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "CSV恰67行、ID唯一、字段数一致",
+        "JSON全部互引存在、任务DAG无环",
+        "新Agent不会自动重跑旧T03-A；不会把缺陷复现退出0当修复"
+      ],
+      "commands": [
+        "python scripts/check-handoff-consistency.py"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E23",
+      "task_ids": [
+        "R2-T23"
+      ],
+      "issue_ids": [
+        "R2-I21"
+      ],
+      "feature_ids": [
+        "G65"
+      ],
+      "name": "把许可验证扩展到实际安装物清单",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "实际安装物每个分发组件都有归属与版本来源",
+        "随机删除或改notice必使门禁失败",
+        "Tesseract以外至少音频MPL、OCR模型、Electron/Chromium和renderer依赖覆盖",
+        "无实际installer时返回Not Run，不能fixture重构当成品"
+      ],
+      "commands": [
+        "npm run test:release"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E24",
+      "task_ids": [
+        "R2-T24"
+      ],
+      "issue_ids": [
+        "R2-I22"
+      ],
+      "feature_ids": [
+        "G26",
+        "G27",
+        "G30",
+        "G35",
+        "G36",
+        "G45",
+        "G46",
+        "G47",
+        "G48",
+        "G49",
+        "G50",
+        "G51",
+        "G52",
+        "G53",
+        "G54",
+        "G56",
+        "G58",
+        "G66"
+      ],
+      "name": "建立真实研究质量与性能基线",
+      "status": "planned_after_fix",
+      "method": "production entry regression plus affected gate",
+      "cases": [
+        "至少覆盖支持/无证据/单位/条件冲突/尾部/来源更新/撤回七类",
+        "正确引用与正确结论单独计；置信区间和分母明确",
+        "10k/50k/100k候选档记录Recall与P50/P95/RSS，阈值为提案非现成绩",
+        "真实失败、重试和费用记录均保留"
+      ],
+      "commands": [
+        "node --test tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "environment",
+        "exact command",
+        "exit code",
+        "output receipt",
+        "limitations"
+      ],
+      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E25",
+      "task_ids": [
+        "R2-T25"
+      ],
+      "issue_ids": [
+        "R2-I23"
+      ],
+      "feature_ids": [
+        "G03",
+        "G06",
+        "G19",
+        "G61",
+        "G64"
+      ],
+      "name": "修复窄窗侧栏导入按钮的可访问名称",
+      "status": "planned_after_fix",
+      "method": "real Electron and controlled viewport/state comparisons",
+      "cases": [
+        "Given宽度1000/1190/1191/1280且应用加载完成，When读取侧栏无障碍树，Then导入按钮始终有“导入笔记本”名称，角色定位唯一可用。",
+        "Given空库和已有一本笔记本两种状态，When键盘Tab聚焦并Enter激活侧栏导入按钮，Then调用原native file picker；取消选择不改变工作区。",
+        "Given空库，Then欢迎页“导入已有笔记本”仍可访问；已有EPUB便携导入原测试完成至末尾PASS。",
+        "不使用force click、隐藏文本选择器或单纯延长timeout作为缺名修复。"
+      ],
+      "commands": [
+        "npm run build:web",
+        "node tests/ui-sidebar-accessibility.mjs",
+        "node tests/ui-epub-chapters.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "viewport",
+        "visibility mode",
+        "command",
+        "exit code",
+        "actual DOM/accessible snapshot",
+        "limitations"
+      ],
+      "current_observation": "见evidence/ui-independent，原始status保持",
+      "target_kind": "proposed acceptance contract, not current result"
+    },
+    {
+      "evaluation_id": "R2-E26",
+      "task_ids": [
+        "R2-T26"
+      ],
+      "issue_ids": [
+        "R2-I22"
+      ],
+      "feature_ids": [
+        "G09",
+        "G19",
+        "G21",
+        "G29",
+        "G31",
+        "G46",
+        "G61",
+        "G64"
+      ],
+      "name": "补齐 UI 就绪断言并隔离引用与导出可操作性故障",
+      "status": "planned_after_fix",
+      "method": "real Electron and controlled viewport/state comparisons",
+      "cases": [
+        "PDF颜色取样在render结束后，块列表在加载完成后；保留error/empty诊断",
+        "SourceGuide首问与换问值都等正确状态，不能只等面板可见",
+        "引用与Mermaid源码状态跨三个通知轮询保持可操作；定位点击无force",
+        "PNG导出按钮在1000/1190/1280视口中心命中自身且实际下载正确",
+        "27脚本独立记录status，smoke完成前不能计完整通过"
+      ],
+      "commands": [
+        "npm run build:web",
+        "node tests/ui-render-stability.mjs",
+        "node tests/ui-document-import.mjs",
+        "node tests/ui-doc-blocks.mjs",
+        "node tests/ui-source-guide.mjs",
+        "node tests/ui-grounded-refusals.mjs",
+        "node tests/ui-mind-maps.mjs",
+        "node tests/ui-smoke.mjs"
+      ],
+      "required_evidence": [
+        "source SHA",
+        "viewport",
+        "visibility mode",
+        "command",
+        "exit code",
+        "actual DOM/accessible snapshot",
+        "limitations"
+      ],
+      "current_observation": "见evidence/ui-independent，原始status保持",
+      "target_kind": "proposed acceptance contract, not current result"
+    }
+  ],
+  "quality_policy": {
+    "real_model_results": "Not Run",
+    "google_notebooklm_side_by_side": "Not Run",
+    "open_notebook_deployed_side_by_side": "Not Run",
+    "mock_contract_results": "available in evidence; never substitute for semantic quality"
+  },
+  "metric_definitions": {
+    "claim_support_precision": "被人工判支持的可核查主张数 / 全部可核查主张数",
+    "citation_precision": "引用确实支持对应主张的引用边数 / 所有引用边数",
+    "citation_recall": "具有正确依据的应引用主张数 / 所有应引用主张数",
+    "abstention_precision": "正确拒答数 / 全部拒答数",
+    "abstention_recall": "正确拒答数 / 全部应拒答题数",
+    "retrieval_recall_at_k": "召回的金标证据单元数 / 该题全部金标证据单元数",
+    "runtime_feature_coverage": "有本轮执行证据的功能数 / 67；执行证据可以是失败，非完成率"
+  }
+}

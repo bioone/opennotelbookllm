@@ -12,7 +12,8 @@ function statusOf(outcome: StoredAnswerOutcome | null | undefined, content: stri
     case 'model_omitted_citations': return status
     case 'legacy_unverified': return 'legacy_unverified'
     default:
-      if (references) return 'cited'
+      // A reference list survives legacy imports even when no verification result does.
+      if (references) return 'legacy_unverified'
       return content.includes(INSUFFICIENT_MARKER) ? 'insufficient_evidence' : 'model_omitted_citations'
   }
 }

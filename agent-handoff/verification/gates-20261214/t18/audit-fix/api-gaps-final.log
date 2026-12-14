@@ -1,0 +1,12 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (370.62ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (246.7674ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (258.9988ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (263.329ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1231.8793

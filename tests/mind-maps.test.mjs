@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { startCore, mockProvider } from './fixtures.mjs'
+import { publishedStudioJob } from './studio-learning-jobs.mjs'
 
 const collection = notebook => `/api/notebooks/${notebook.id}/mind-maps`
 const mapPath = (notebook, map) => `${collection(notebook)}/${map.id}`
@@ -60,6 +61,49 @@ async function setup(t, reply = mapReply) {
   return { app, request, provider, book, other, first, second, foreign, body }
 }
 
+test('R3-T13/T29: mind map tasks deduplicate before consuming quota', async t => {
+  const { request, book, body, provider } = await setup(t)
+  await request('PATCH', `/api/notebooks/${book.id}/usage`, { request_limit: 1 })
+  await publishedStudioJob(request, collection(book), body, 'mind_map', 1)
+  await assert.rejects(request('POST', collection(book), body), { code: 'usage_budget_exhausted' })
+  assert.equal(provider.calls.length, 1)
+  assert.equal((await request('GET', collection(book))).length, 1)
+})
+
+test('R3-T13: a failed task publication rolls back the map but preserves billed usage', async t => {
+  const { app, request, book, body } = await setup(t)
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.exec(`CREATE TRIGGER stop_map_completion BEFORE UPDATE ON jobs
+      WHEN NEW.kind='mind_map' AND NEW.status='completed'
+      BEGIN SELECT RAISE(ABORT, 'map publication fault'); END;`)
+    await assert.rejects(request('POST', collection(book), body), { status: 500 })
+    const row = db.prepare("SELECT id,status FROM jobs WHERE kind='mind_map'").get()
+    assert.equal(row.status, 'failed')
+    assert.equal((await request('GET', `/api/jobs/${row.id}/usage`)).request_count, 1)
+    assert.deepEqual(await request('GET', collection(book)), [])
+  } finally { db.close() }
+})
+
+test('R3-T13: cancellation while the provider is responding cannot publish a map', { timeout: 20_000 }, async t => {
+  const arrived = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const { request, book, body } = await setup(t, async prompt => {
+    arrived.resolve()
+    await release.promise
+    return mapReply(prompt)
+  })
+  const receipt = await request('POST', collection(book), { ...body, background: true, client_request_id: randomUUID() })
+  const path = `/api/jobs/${receipt.job_id}`
+  try {
+    await Promise.race([arrived.promise, delay(5000, undefined, { ref: false }).then(() => assert.fail('no provider call'))])
+    const cancelled = await request('POST', path + '/cancel', {})
+    assert.equal(cancelled.status, 'cancelled')
+  } finally { release.resolve() }
+  assert.equal((await request('GET', path)).status, 'cancelled')
+  assert.deepEqual(await request('GET', collection(book)), [])
+})
+
 test('Studio generates, edits and restores a cited mind map without changing the original evidence', { timeout: 25_000 }, async t => {
   const { request, provider, book, other, first, second, foreign, body } = await setup(t)
   await assert.rejects(request('POST', collection(book), { ...body, source_ids: [first.id, foreign.id] }),
@@ -68,6 +112,8 @@ test('Studio generates, edits and restores a cited mind map without changing the
 
   const created = await request('POST', collection(book), body)
   assert.equal(created.title, body.title)
+  assert.equal(created.context_plan.focus, body.title)
+  assert.deepEqual(created.context_plan.sources.map(source => source.sent_chunks), [1, 1])
   assert.equal(created.notebook_id, book.id)
   assert.equal(created.revision, 1)
   assert.equal(created.node_count, 3)
@@ -103,6 +149,7 @@ test('Studio generates, edits and restores a cited mind map without changing the
   assert.equal(edits.find(result => result.status === 'rejected').reason.status, 409)
   const edited = await request('GET', mapPath(book, created))
   assert.equal(edited.revision, 2)
+  assert.deepEqual(edited.context_plan, created.context_plan)
   assert.equal(edited.root.children[0].id, branch.id)
   assert.equal(edited.root.children[0].children[0].id, child.id)
   assert.equal([edited.root.children[0], edited.root.children[0].children[0]].filter(node => node.edited).length, 1)

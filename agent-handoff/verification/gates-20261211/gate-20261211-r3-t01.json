@@ -1,0 +1,71 @@
+{
+ "ticket": "R3-T01",
+ "feature": "唯一活动入口与可验证台账：R3 review 接入受控工作树，R1/R2 归档；六处版本/状态漂移对齐；一致性门禁扩展为唯一队列/编号互引/CSV 投影/STATE 投影/版本标记并带 --self-test；R3 诊断脚本接入并修复 Windows EBUSY 收尾。",
+ "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-11",
+ "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "AGENTS.md": "bc4ac94758756235a7be3d88b6f38d6ff6d2b6c18fc9b80eb41811e89e5ed552",
+  "AGENT_START_HERE.md": "d0085f3d49744ed5d516b99204f4348ed12b11b280ac0c9cf04289ffef511d6a",
+  "CHANGELOG.md": "90b594e595485b461f70eefec2b716bd4206924a2d8f7d80ec513a085ce691fb",
+  "README.md": "d530d8041d8705567f7f292b1150d10d0fccdb12a22c9cae6f254b451d3414e2",
+  "agent-handoff/STATE.json": "943b43ff45766b61772e60cc10a5b71415ae2392a9b503385249344e2302577e",
+  "agent-handoff/review/development_backlog.json": "c4b1803b3ed8f742639dff125aab31a4bb54de9ebd560d93782815b6ab29c58e",
+  "agent-handoff/review/feature_matrix.csv": "8f03994ec71f9d7e019761e23f492b933f046a79d6396aa86552da9d190a4780",
+  "agent-handoff/review/issue_register.json": "cd97f8206f095baf95d3f632a3d0ac3ee27b31046d098223c6ba48c6c7f12ee9",
+  "agent-handoff/verification/r3-diagnostics-20261211/README.md": "047742cfb12b256fc412a2d0efa496e9ad0cad42d51c6d85ab8a43e21e4d716d",
+  "agent-handoff/verification/r3-diagnostics-20261211/core/production_core_probes.mjs": "f6127a9878c63901a4b682ee175f24e236af84d0cf880c1f6674b6fdac91e31d",
+  "docs/architecture-and-migration.md": "6f7ccf65c0132533042a6bcc135190671c652e02a147755b2cf36cf2b94f0964",
+  "docs/contract.md": "050633dd9bcd87b311ab197de22d715ab62cb3435bc2021926184dd1ead6e1fc",
+  "docs/feature-parity.md": "5cbc481cd5b43d52fe9debf7161cd6eebba6fdec4c78703a341c5c4d751c9296",
+  "docs/validation.md": "ab660cdae4eff931652f9a96e739dcae80e64c6215c630f69843df1d60a33a1c",
+  "scripts/check-handoff-consistency.py": "c567e3a0f9a43b8f67df1a6da7c6d29c34de156b9e0eb6166becd5ac807d1efe"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "ledger-red",
+   "command": "python scripts/check-handoff-consistency.py（旧 R2 门禁）",
+   "exit_code": 0,
+   "assertion": "RED：六处文档漂移、重复 T04-C、22 条 open issue 与 verified 卡并存时仍通过；漂移不被拦截。"
+  },
+  {
+   "step": "probe-red",
+   "command": "node --test ... production_core_probes.mjs（收尾修复前）",
+   "exit_code": 1,
+   "assertion": "RED：第四例断言通过后 EBUSY 标 ✖ 且进程挂住。"
+  },
+  {
+   "step": "probe-green",
+   "command": "node --test --test-concurrency=1 agent-handoff/verification/r3-diagnostics-20261211/core/production_core_probes.mjs",
+   "exit_code": 0,
+   "assertion": "4 tests / 4 pass：四个缺陷仍复现且进程正常退出。"
+  },
+  {
+   "step": "ledger-green",
+   "command": "python scripts/check-handoff-consistency.py",
+   "exit_code": 0,
+   "assertion": "唯一活动队列、编号互引、DAG 无环、CSV 投影、STATE 投影、入口文档与 v50/bundle22 标记全部通过。"
+  },
+  {
+   "step": "self-test",
+   "command": "python scripts/check-handoff-consistency.py --self-test",
+   "exit_code": 0,
+   "assertion": "7 类注入冲突全部被拒绝，干净副本通过。"
+  },
+  {
+   "step": "full-gates",
+   "command": "cargo test --locked --workspace && npm run typecheck && npm run test:integration && npm run test:desktop && npm run test:baseline && npm run test:release && env -u ELECTRON_RUN_AS_NODE npm run test:ui && npm run test:guards",
+   "exit_code": 0,
+   "assertion": "401/0/2ignore、typecheck 0、375/375、23/23、11/11、18/0/3skip、UI 75 PASS、guards 20/20。"
+  }
+ ],
+ "red_evidence": "agent-handoff/verification/gates-20261211/r3-t01/checker-before.log, drift-before.log, probe-ebusy.log",
+ "not_run": [
+  "真实付费模型调用与质量评分（未授权）",
+  "真实安装包构建与 macOS/Linux 实机验收（本轮边界外）"
+ ],
+ "notes": "T01 只改交接资料、门禁脚本与诊断收尾，不改产品源码与 schema。feature_matrix.csv 从 feature_matrix.json 重新生成，消除 47 处 google_current_sources 漂移；development_backlog 的 R3-T01 与 issue_register 的 R3-I11 同步更新为 verified/closed。下一票 R3-T02 使用同一诊断目录的 CORE-NUMERIC-REF-UNION 作为 RED 起点。 收尾复核：docs/contract.md 的 QUEUE.md 链接改指 R3 backlog，门禁新增归档路径检查。"
+}

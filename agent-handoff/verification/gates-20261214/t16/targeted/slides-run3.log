@@ -1,0 +1,18 @@
+✔ R3-T16: unpacked PPTX keeps every shape inside the canvas for long titles, 12 bullets and big numbers (1871.2093ms)
+✔ R3-T16: the legacy two-page demo deck also exports inside the canvas (336.4632ms)
+✔ R3-T16: repeated review and generate are idempotent, and a missing cell blocks export until repaired (1911.2249ms)
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (379.2439ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (457.9134ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (383.0149ms)
+✔ T14-A: editing the unit keeps the value, citation and the other page, including in the PPTX (1748.7623ms)
+✔ unit edits are independent of other decks and of edited or deleted notes (396.5095ms)
+✔ T14-C: the outline is stored, and editing or deleting one page leaves every other page untouched (341.05ms)
+✔ R2-T18: a notebook lists its decks and a new deck never replaces an existing one (341.6425ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3340.6898

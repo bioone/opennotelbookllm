@@ -1,0 +1,23 @@
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (457.5933ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (391.0837ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (469.3074ms)
+✖ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (574.4848ms)
+✖ R3-T17: a speech failure leaves the previous complete episode playable (595.419ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 3
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2671.7215
+
+✖ failing tests:
+
+test at tests\podcast-segments.test.mjs:192:1
+✖ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (574.4848ms)
+  [Error: ENOENT: no such file or directory, open 'C:\Users\Megarobo\AppData\Local\Temp\on-native-test-uPa44y\assets\podcasts\undefined.wav'] { errno: -4058, code: 'ENOENT', syscall: 'open', path: 'C:\\Users\\Megarobo\\AppData\\Local\\Temp\\on-native-test-uPa44y\\assets\\podcasts\\undefined.wav' }
+
+test at tests\podcast-segments.test.mjs:245:1
+✖ R3-T17: a speech failure leaves the previous complete episode playable (595.419ms)
+  [Error: ENOENT: no such file or directory, open 'C:\Users\Megarobo\AppData\Local\Temp\on-native-test-VvhBmy\assets\podcasts\undefined.wav'] { errno: -4058, code: 'ENOENT', syscall: 'open', path: 'C:\\Users\\Megarobo\\AppData\\Local\\Temp\\on-native-test-VvhBmy\\assets\\podcasts\\undefined.wav' }

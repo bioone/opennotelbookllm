@@ -1,0 +1,62 @@
+
+> open-notebook-rs@0.1.0 test:guards
+> node --test tests/route-parity.test.mjs tests/core-freshness.test.mjs tests/gate-coverage.test.mjs tests/toolchain-pin.test.mjs tests/job-phase-contract.test.mjs
+
+✔ a binary newer than every watched source is accepted (23.9643ms)
+✔ a binary older than the newest source is refused, and the message says what to run (15.7873ms)
+✔ a path dependency outside crates/** still makes the binary stale (14.2278ms)
+✔ files under an ignored directory do not count as sources (15.9058ms)
+✔ editing a Cargo integration test leaves the production executable fresh (16.8064ms)
+✔ a binary that was never built is left to the spawn error, not reported as stale (12.9911ms)
+✔ the walker finds this repository's own sources (5.0392ms)
+✔ the rule fails for each kind of gap it is meant to catch (0.8224ms)
+✔ the gate reaches every test file and UI scenario under tests/ (0.1768ms)
+✔ every test file a script or workflow names still exists (0.0841ms)
+✔ the rule catches a phase the renderer does not declare (0.7868ms)
+✔ the extraction sees the ask phases that once went missing (18.681ms)
+✔ every phase the core writes is declared in the renderer union (16.9941ms)
+✔ the oracle can go both ways, so a green parity result means something (2.2383ms)
+✔ the extraction really sees the router (0.3593ms)
+✖ every mounted route is either allowlisted or a declared exception (5.3799ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.2637ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (1.6774ms)
+✔ the comparison catches a channel bump applied to only one side (0.6498ms)
+✔ the CI toolchain pin agrees with rust-toolchain.toml (7.9704ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 19
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 192.3328
+
+✖ failing tests:
+
+test at tests\route-parity.test.mjs:187:1
+✖ every mounted route is either allowlisted or a declared exception (5.3799ms)
+  AssertionError [ERR_ASSERTION]: the core mounts routes the desktop bridge refuses and nothing here declares why
+  + actual - expected
+  
+  + [
+  +   'POST /api/notebooks/{}/slide-plans  (crates\\notebook-core\\src\\slides.rs)',
+  +   'PATCH /api/slides/{}/plan  (crates\\notebook-core\\src\\slides.rs)',
+  +   'POST /api/slides/{}/plan/review  (crates\\notebook-core\\src\\slides.rs)',
+  +   'POST /api/slides/{}/generate  (crates\\notebook-core\\src\\slides.rs)'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/route-parity.test.mjs:191:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'POST /api/notebooks/{}/slide-plans  (crates\\notebook-core\\src\\slides.rs)', 'PATCH /api/slides/{}/plan  (crates\\notebook-core\\src\\slides.rs)', 'POST /api/slides/{}/plan/review  (crates\\notebook-core\\src\\slides.rs)', 'POST /api/slides/{}/generate  (crates\\notebook-core\\src\\slides.rs)' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

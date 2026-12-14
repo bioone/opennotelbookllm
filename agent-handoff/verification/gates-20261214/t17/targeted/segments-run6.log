@@ -1,0 +1,13 @@
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (492.9707ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (402.8294ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (462.6746ms)
+✔ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (731.7496ms)
+✔ R3-T17: a speech failure leaves the previous complete episode playable (663.9284ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2928.8107

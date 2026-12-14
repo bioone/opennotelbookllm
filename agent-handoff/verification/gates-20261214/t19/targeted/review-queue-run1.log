@@ -1,0 +1,2 @@
+✖ R3-T19: one independent correct is developing and the queue stays unique across restarts (1989.436ms)
+✖ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (475.6109ms)

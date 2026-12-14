@@ -43,6 +43,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
+mod lexical;
+
 const MAX_NOTEBOOKS: usize = 50;
 const NO_INDEX: &str = "text_fallback_no_index";
 const DIMENSION_MISMATCH: &str = "text_fallback_index_dimension_mismatch";
@@ -286,6 +288,7 @@ struct Candidates {
     notebook_by_note: HashMap<String, String>,
     source_by_insight: HashMap<String, (String, String)>,
     counts: Counts,
+    lexical: lexical::LexicalRead,
 }
 
 impl Candidates {
@@ -293,15 +296,21 @@ impl Candidates {
     /// half of the fusion. The source filter is in the statement, so selecting one
     /// source reads only that source's chunks.
     fn load(db: &Connection, options: &Options, selection: Option<&str>) -> Result<Self> {
+        Self::load_filtered(db, options, selection, None)
+    }
+
+    fn load_filtered(
+        db: &Connection, options: &Options, selection: Option<&str>, terms: Option<&str>,
+    ) -> Result<Self> {
         let mut candidates = Self::default();
         if options.kinds.contains(&Kind::Source) {
             let mut stmt = db.prepare(&format!(
-                "{} WHERE s.status='ready' AND {SOURCE_SCOPE}",
-                store::CHUNK_SELECT
+                "{} WHERE s.status='ready' AND {SOURCE_SCOPE}{}",
+                store::CHUNK_SELECT, lexical::filter(Kind::Source, terms)
             ))?;
             let before = SqlCounters::before(&stmt);
             {
-                let mut rows = stmt.query([&selection])?;
+                let mut rows = lexical::rows(&mut stmt, selection, terms)?;
                 while let Some(row) = rows.next()? {
                     candidates.chunks.push(store::chunk_row(row)?);
                 }
@@ -310,13 +319,14 @@ impl Candidates {
             before.add_to(&stmt, &mut candidates.counts);
         }
         if options.kinds.contains(&Kind::Note) {
-            let mut stmt = db.prepare(
+            let mut stmt = db.prepare(&format!(
                 "SELECT id,notebook_id,title,content FROM notes
-                WHERE ?1 IS NULL OR notebook_id IN (SELECT value FROM json_each(?1))",
-            )?;
+                WHERE (?1 IS NULL OR notebook_id IN (SELECT value FROM json_each(?1))){}",
+                lexical::filter(Kind::Note, terms)
+            ))?;
             let before = SqlCounters::before(&stmt);
             {
-                let mut rows = stmt.query([&selection])?;
+                let mut rows = lexical::rows(&mut stmt, selection, terms)?;
                 while let Some(row) = rows.next()? {
                     let id: String = row.get(0)?;
                     candidates.append(Kind::Note, &id, row.get(2)?, row.get(3)?);
@@ -330,11 +340,12 @@ impl Candidates {
             let mut stmt = db.prepare(&format!(
                 "SELECT i.id,i.title,i.content,s.id,s.title
                 FROM source_insights i JOIN sources s ON s.id=i.source_id
-                WHERE s.status='ready' AND {SOURCE_SCOPE}"
+                WHERE s.status='ready' AND {SOURCE_SCOPE}{}",
+                lexical::filter(Kind::Insight, terms)
             ))?;
             let before = SqlCounters::before(&stmt);
             {
-                let mut rows = stmt.query([&selection])?;
+                let mut rows = lexical::rows(&mut stmt, selection, terms)?;
                 while let Some(row) = rows.next()? {
                     let id: String = row.get(0)?;
                     candidates.append(Kind::Insight, &id, row.get(1)?, row.get(2)?);
@@ -855,7 +866,8 @@ fn answer(options: &Options, read: &Read, query: &str, started: Instant, read_us
         // Text, and every text fallback: the sparse ranking over the scoped
         // candidates, over the whole list like `text` mode always did.
         _ => {
-            let sparse = retrieval::bm25(&read.candidates.chunks, query, usize::MAX);
+            let corpus = read.candidates.lexical.snapshot.as_ref().map(|s| s.corpus);
+            let sparse = retrieval::bm25_with_corpus(&read.candidates.chunks, query, usize::MAX, corpus);
             sparse_ranked = sparse.len();
             scored_us = micros(sparse_started);
             sparse
@@ -918,8 +930,10 @@ fn receipt(
             "notes": counts.notes,
             "insights": counts.insights,
             "vectors": counts.vectors,
-            "read_total": counts.read_total(),
+            "maintenance": read.candidates.lexical.maintenance_rows,
+            "read_total": counts.read_total() + read.candidates.lexical.maintenance_rows,
         },
+        "lexical": read.candidates.lexical.receipt(),
         "candidates": read.candidates.chunks.len(),
         // Passages the sparse side scored, the dense side kept, and the final
         // ranking that was grouped: in hybrid mode `ranked` is the fused list.
@@ -971,11 +985,20 @@ pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
         Some(dense_query(state, &options, &query).await?)
     };
     let read_started = Instant::now();
+    let maintenance = if options.requested == Requested::Text && !options.kinds.is_empty() {
+        lexical::prepare(state, &options).await
+    } else {
+        None
+    };
     // The ranking step runs outside the lock and needs the query text; the read
     // phase needs it for the ranking seed, so both get their own handle.
     let query_for_rank = query.clone();
     let (options, read) = state
         .db_read(move |db| {
+            // Membership, dirty flags, corpus statistics and matching text
+            // must all belong to a single SQLite snapshot.
+            let snapshot = db.unchecked_transaction()?;
+            let db = &*snapshot;
             // Resolve live membership in the same DB operation as results, after any provider await.
             let selection = checked_scope(db, &options.notebooks)?;
             let selection = selection.as_deref();
@@ -1034,7 +1057,11 @@ pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
                 // Text, and every text fallback: the sparse ranking over the
                 // scoped candidates, exactly what `text` mode returns.
                 _ => {
-                    let candidates = Candidates::load(db, &options, selection)?;
+                    let candidates = if requested == Requested::Text && !options.kinds.is_empty() {
+                        lexical::load(db, &options, selection, &query, maintenance)?
+                    } else {
+                        Candidates::load(db, &options, selection)?
+                    };
                     Ok((
                         options,
                         Read {

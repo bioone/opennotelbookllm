@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "review": "R3",
+  "basis": "Root ran UI gates; this reviewer only read the saved logs and matching source. No rerun.",
+  "items": [
+    {
+      "id": "UI-TRIAGE-01",
+      "gate": "ui-render-stability",
+      "status": "failed_unresolved",
+      "log": "evidence/ui/ui-render-stability.log",
+      "observed": {
+        "citation_rendered": true,
+        "document_hidden": false,
+        "raf_p95_ms": 1017,
+        "failed_assertion": "tests/ui-render-stability.mjs:103 p95 < 120ms"
+      },
+      "confirmed": [
+        "The cadence gate failed in Linux headless.",
+        "Citation rendering had succeeded before the cadence assertion."
+      ],
+      "not_checked": [
+        "Citation DOM identity across 3 notification polls",
+        "Plain click opens reader",
+        "Citation center hit at 1000/1190/1280 widths"
+      ],
+      "candidate_causes": [
+        {
+          "hypothesis": "Headless compositor/background behavior",
+          "source": "tests/electron-harness.cjs:12-16 overrides window.show; main.cjs:342 creates show:false; no explicit throttling override in harness",
+          "certainty": "plausible, not proven"
+        },
+        {
+          "hypothesis": "Renderer workload or application rendering regression",
+          "source": "No blank-page cadence or visible desktop comparison available in current receipt",
+          "certainty": "still possible"
+        }
+      ],
+      "test_limit": "The report not_checked array remains empty when execution aborts before later sections; this must not be interpreted as those checks passing.",
+      "next_action": "Keep gate open. Use a stable visible/windowed baseline or supported headless scheduler; collect blank-page and app cadence, then execute identity/click/hit checks independently so timing failure does not erase their status. Do not merely relax p95 to 1 second."
+    },
+    {
+      "id": "UI-TRIAGE-02",
+      "gate": "ui-document-import",
+      "status": "failed_unresolved",
+      "log": "evidence/ui/ui-document-import.log",
+      "observed": {
+        "failed_assertion": "tests/ui-document-import.mjs:268 A blue bar at x=62",
+        "pixel": [
+          255,
+          255,
+          255,
+          255
+        ]
+      },
+      "confirmed": [
+        "Same-text fixture originals had distinct source IDs before the failing assertion.",
+        "Both fixture extracted captions matched.",
+        "The sampled A pixel was white at assertion time.",
+        "Wait predicate checks only alpha=255 at canvas center; an opaque white background is sufficient, not completed PDF drawing."
+      ],
+      "not_checked": [
+        "The subsequent bar-width assertions",
+        "Reader-close page error and app-shell assertions",
+        "Later zoom/anchor fixture checks",
+        "Later linked PDF source flow"
+      ],
+      "candidate_causes": [
+        {
+          "hypothesis": "Sampling races the asynchronous PDF paint",
+          "source": "ui-document-import.mjs:243-249 alpha predicate vs PdfViewer.tsx:193-200 awaiting renderTask.promise and clearing rendering",
+          "certainty": "wait condition insufficiency proven; actual race root cause not proven"
+        },
+        {
+          "hypothesis": "PDF drawing or fixture rendering failure",
+          "source": "PdfViewer catches render failure without surfacing a non-cancellation error; a white pixel alone does not distinguish failure from in-progress paint",
+          "certainty": "not excluded"
+        }
+      ],
+      "next_action": "Keep gate open. Wait on explicit successful render completion tied to source hash/page/zoom; capture canvas/error on failure; then compare interior pixels. Do not weaken blue-bar identity assertions. Source ID distinction is already supported, rendered originality remains unverified in this run."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+✖ R3 diagnostic: wrong trailing citation borrows the preceding reference number (179.9898ms)
+{"probe":"CORE-GAP-NO-HITS","searched":["gap A"],"budget":2,"stop":"no_hits"}
+✔ R3 diagnostic: zero hits for gap A prevent attempting pending gap B (149.7521ms)
+{"probe":"CORE-CANDIDATE-SAME-URL-NEW-BODY","state":"imported","source_content":"OLD_SENSOR_PAGE: sensor latency is 42 ms.","approved_body":"NEW_SENSOR_PAGE: sensor latency is 900 ms."}
+✔ R3 diagnostic: approved freshly read candidate resolves to stale same-URL source (153.3773ms)
+{"probe":"CORE-REPORT-NONATOMIC-PUBLISH","report":{"id":"0be3e848-a046-4c8f-b7e5-08736ea1ba9e","status":"failed","report_json":"{}"},"candidates_left":1}
+✔ R3 diagnostic: report final-write failure leaves committed inbox candidates (149.6984ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 725.4746
+
+✖ failing tests:
+
+test at agent-handoff\verification\r3-diagnostics-20261211\core\production_core_probes.mjs:37:1
+✖ R3 diagnostic: wrong trailing citation borrows the preceding reference number (179.9898ms)
+  Error: 回答中的数值或单位与该处引用的原文不符，本次回答未保存
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/agent-handoff/verification/r3-diagnostics-20261211/core/production_core_probes.mjs:50:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 502,
+    code: 'provider'
+  }

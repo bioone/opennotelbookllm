@@ -1,0 +1,443 @@
+{
+  "schema": 1,
+  "stage": "R3 M2 · 索引与 Studio 联调",
+  "date": "2026-12-14",
+  "platform": "Windows x64, Node v26.13.1, Electron 45.6.1",
+  "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+  "changes_uncommitted": true,
+  "app_version": "0.1.0",
+  "database_schema": 52,
+  "bundle": 22,
+  "tickets": {
+    "R3-T12": "大范围首查按实时范围检索，同时后台构建按词和批次归并的整数倒排表。大批导入后自动预建，脏数据和损坏缓存可重建。高命中率改用同范围顺序读取，保持 BM25 与分页。100 条固定中英文合成判定独立于 12 个精确标记，未独立人工标注。高频查询未达到 250 ms 提议目标。",
+    "R3-T13": "资料研究和 Studio 生成共用已有任务、步骤与事件。提交去重、关闭后回查、跨本打开、发布屏障、取消与未知远程状态已验证。即时报告复用文档调度，播客保留旧有任务和每集版本身份。纯本地编辑操作仍同步。",
+    "R3-T14": "无框数值行、相邻跨页表和重复表头、图注公式与 Unicode 位置、混合 OCR 提示、单任务提取取消和嵌套 EPUB 目录已落地。重复导入不覆盖历史定位。样本为项目自制受控数据，真实文档独立人工 gold 仍缺。",
+    "R3-T29": "受管 Studio 任务与深研按笔记本共享请求上限。支持实际/估算用量、未确认状态、语音整批预留、取消及失败只释放未派发份额。模型能力按实际支持的适配器预检。价格未知不填零。普通聊天、独立 Ask、播客播放插问和单独转写不属于此次受管任务范围。"
+  },
+  "commands": [
+    {
+      "command": "cargo build --locked --offline -p open-notebook-core -j 2",
+      "assertion": "最终 core 编译，覆盖高命中读取策略",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/build4.log",
+      "sha256": "c11d16759d3828ec18367e69dfd325a2f19dad45e399542b8874ec30af0ea864",
+      "core": "build4"
+    },
+    {
+      "command": "cargo test --locked --offline --workspace --no-fail-fast -j 2",
+      "assertion": "高命中读取调整前的完整工作区回归，422 通过，2 忽略",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/rust3.log",
+      "sha256": "e6bc83e0ea1e66312f7b78bfe78c7f876db48f2ff880deeb5207f40ab8291566"
+    },
+    {
+      "command": "cargo test --locked --offline -p open-notebook-core --lib -j 2",
+      "assertion": "最终 core 库重测，221 通过，0 忽略",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/lib-final.log",
+      "sha256": "5a470710913801358ba1e40f8cc72b6ec92434fa59c6a8ea7140abcea019f2aa"
+    },
+    {
+      "command": "npm run build:web",
+      "assertion": "Vite 与 tsc 通过，保留大块资源警告",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/web-final.log",
+      "sha256": "d3bc9352a140167759b3a37e0db46e28a8a132411e397a75549e98fe53034244"
+    },
+    {
+      "command": "npm run typecheck",
+      "assertion": "通过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/typecheck.log",
+      "sha256": "d004ba105647317fbc19eea77405b105db889c703b82fc092364dd04c2ff804b"
+    },
+    {
+      "command": "npm run test:guards",
+      "assertion": "20 通过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/guards-final.log",
+      "sha256": "d45777464d91d1176b17aaa798abeab339b43e12535fa77d1edc21e9c6152b16"
+    },
+    {
+      "command": "npm run test:desktop",
+      "assertion": "27 通过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/desktop.log",
+      "sha256": "5ed5d6f6ed656369948fdbe78b9883740b80d62cdb90cd36a1e890a448519fbd",
+      "core": "build3"
+    },
+    {
+      "command": "npm run test:release",
+      "assertion": "18 通过，3 跳过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/release.log",
+      "sha256": "d63b252082b8de75cf5ecf6cd82b2b2c17fde42881fa4dd91c1b8573109c62f7",
+      "core": "build3"
+    },
+    {
+      "command": "npm run test:baseline",
+      "assertion": "11 通过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/baseline.log",
+      "sha256": "33938ce1a7a68e83f55e29292643b6cbe5fd73149165a81fee3b2822e4792765",
+      "core": "build3"
+    },
+    {
+      "command": "npm run test:integration",
+      "assertion": "首轮完整集成，466 通过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/integration.log",
+      "sha256": "7c66ffc55bb9f732a32dc93fb0b34b6065f5550a7f0694436cdebb592f696d38",
+      "core": "build3"
+    },
+    {
+      "command": "npm run test:integration",
+      "assertion": "高命中读取策略改后完整集成，466 通过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/integration-final.log",
+      "sha256": "1f82bb592c68444a8c09813e78ae71bd526dd6a7ea731e617949ae085995be7d",
+      "core": "build4"
+    },
+    {
+      "command": "npm run test:ui (ELECTRON_RUN_AS_NODE unset)",
+      "assertion": "31 个脚本，使用最终界面和第三次核心构建，随后只调整高命中词读取及其测量",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/ui.log",
+      "sha256": "c07f51633508606dfa809199e308c90f7a8921383064208e7ec52a8fa2c75170",
+      "core": "build3"
+    },
+    {
+      "command": "node --test tests/library-search.test.mjs tests/library-index.test.mjs tests/migrations/studio-ledger.mjs tests/migrations/workspace-v51.mjs",
+      "assertion": "最终核心的检索与迁移 17/17",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/query-final.log",
+      "sha256": "2245553e0a22548504da65f05fcff07391c312595e1cb6e591881b5aeccf3ab6",
+      "core": "build4"
+    },
+    {
+      "command": "node --test tests/migrations/studio-ledger.mjs",
+      "assertion": "旧程序建立 v51，故障回滚，升级到 v52 后复核原额度与请求并验证模型限额",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/m2-studio/migration51.log",
+      "sha256": "99f3f134f8ee494ce6c5bccf5739895b74e736485d6502b3c2fcabf3ed4fed7c",
+      "core": "build3"
+    }
+  ],
+  "benchmarks": [
+    {
+      "size": 10000,
+      "prev_first_ms": 7376.165,
+      "import_p50_ms": 2098.552,
+      "first_usable": {
+        "n": 3,
+        "p50_ms": 421.822,
+        "p95_ms": 594.94,
+        "max_ms": 594.94
+      },
+      "index_ready": {
+        "n": 3,
+        "p50_ms": 1560.521,
+        "p95_ms": 2309.11,
+        "max_ms": 2309.11
+      },
+      "postings_confirmed": {
+        "n": 3,
+        "p50_ms": 1570.335,
+        "p95_ms": 2325.488,
+        "max_ms": 2325.488
+      },
+      "warm_marker_p95_ms": 15.435,
+      "warm_scoped_p95_ms": 9.686,
+      "frequent_global_p95_ms": 597.573,
+      "warm_marker_exact": 72,
+      "rss_warm_bytes_median": 35086336,
+      "input_sha256": "daeab4a8b5b57eb98db4a95a6049ac1bd7debc1d5e7337535fe56cadf3694667",
+      "trials": {
+        "evidence": "agent-handoff/verification/gates-20261214/m2-studio/lexical-10000.json",
+        "sha256": "e55b5f200e0b3e8216474b78fc482fedd6c02dd0e145532d59f6f2b93268dd7c"
+      },
+      "confirmation": {
+        "evidence": "agent-handoff/verification/gates-20261214/m2-studio/confirmed-10000.json",
+        "sha256": "9353a0d8d9f15319d58807ddd4ee11d6a7861020ba6562410164712997bac544",
+        "first_usable_ms": 589.853,
+        "index_ready_ms": 2622.33,
+        "warm_global_p95_ms": 17.723,
+        "common_global_max_ms": 701.728,
+        "relevance": {
+          "count": 100,
+          "top1": 98,
+          "top5": 100,
+          "recall_at_1": 0.98,
+          "recall_at_5": 1,
+          "mrr_at_5": 0.9866666666666667,
+          "source_recall_at_5": 1
+        }
+      }
+    },
+    {
+      "size": 50000,
+      "prev_first_ms": 55441.814,
+      "import_p50_ms": 15930.999,
+      "first_usable": {
+        "n": 3,
+        "p50_ms": 2093.075,
+        "p95_ms": 2116.317,
+        "max_ms": 2116.317
+      },
+      "index_ready": {
+        "n": 3,
+        "p50_ms": 13245.348,
+        "p95_ms": 13535.098,
+        "max_ms": 13535.098
+      },
+      "postings_confirmed": {
+        "n": 3,
+        "p50_ms": 13291.916,
+        "p95_ms": 13584.208,
+        "max_ms": 13584.208
+      },
+      "warm_marker_p95_ms": 46.408,
+      "warm_scoped_p95_ms": 5.852,
+      "frequent_global_p95_ms": 7716.588,
+      "warm_marker_exact": 72,
+      "rss_warm_bytes_median": 38326272,
+      "input_sha256": "af7634dbdb34dbb4442fec6a045a0664290f55834f46bd663ff8fe5f1d02eff7",
+      "trials": {
+        "evidence": "agent-handoff/verification/gates-20261214/m2-studio/lexical-50000.json",
+        "sha256": "ec488ecf5d0bb99ee81ffe6e029a5957d2f5bad928bb076e7b10e3dd538c2c0d"
+      },
+      "confirmation": {
+        "evidence": "agent-handoff/verification/gates-20261214/m2-studio/confirmed-50000.json",
+        "sha256": "1e72d472ea726063f0294adedaf05cc1467e963c27b30157ee1a24b3987bd716",
+        "first_usable_ms": 2016.889,
+        "index_ready_ms": 16525.98,
+        "warm_global_p95_ms": 80.273,
+        "common_global_max_ms": 4060.913,
+        "relevance": {
+          "count": 100,
+          "top1": 98,
+          "top5": 100,
+          "recall_at_1": 0.98,
+          "recall_at_5": 1,
+          "mrr_at_5": 0.9866666666666667,
+          "source_recall_at_5": 1
+        }
+      }
+    },
+    {
+      "size": 100000,
+      "prev_first_ms": 119297.741,
+      "import_p50_ms": 58539.605,
+      "first_usable": {
+        "n": 3,
+        "p50_ms": 5351.459,
+        "p95_ms": 5445.047,
+        "max_ms": 5445.047
+      },
+      "index_ready": {
+        "n": 3,
+        "p50_ms": 35607.285,
+        "p95_ms": 41269.098,
+        "max_ms": 41269.098
+      },
+      "postings_confirmed": {
+        "n": 3,
+        "p50_ms": 35692.715,
+        "p95_ms": 41403.682,
+        "max_ms": 41403.682
+      },
+      "warm_marker_p95_ms": 152.386,
+      "warm_scoped_p95_ms": 10.456,
+      "frequent_global_p95_ms": 50164.708,
+      "warm_marker_exact": 72,
+      "rss_warm_bytes_median": 38334464,
+      "input_sha256": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "trials": {
+        "evidence": "agent-handoff/verification/gates-20261214/m2-studio/lexical-100000.json",
+        "sha256": "b1118e153c8e25be2c5b6a790539398489259d1ed00f09ae9ff92c8bb07f63a3"
+      },
+      "confirmation": {
+        "evidence": "agent-handoff/verification/gates-20261214/m2-studio/confirmed-100000.json",
+        "sha256": "a4aa1d8991b336e77212c40edc5acc7f32dd82b2409f487c4cc311f3dd6e35d8",
+        "first_usable_ms": 3993.241,
+        "index_ready_ms": 27797.16,
+        "warm_global_p95_ms": 79.923,
+        "common_global_max_ms": 5034.747,
+        "relevance": {
+          "count": 100,
+          "top1": 98,
+          "top5": 100,
+          "recall_at_1": 0.98,
+          "recall_at_5": 1,
+          "mrr_at_5": 0.9866666666666667,
+          "source_recall_at_5": 1
+        }
+      }
+    }
+  ],
+  "core_sha256": {
+    "before": "789e4091ca3aed70ba3219611764c6804da905811c644c21c891cbf015fd37d4",
+    "build3": "29f5630abb274a50aa5ce36f00e345806387fc477c27d9798470898b184f2b54",
+    "build4": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481"
+  },
+  "not_run": [
+    "independent human annotation of real documents and queries",
+    "real paid providers and vendor invoices",
+    "installer lifecycle",
+    "Linux/macOS UI"
+  ],
+  "controls": [
+    "v51 binary rejected background flags, did not create Studio result jobs or enforce the shared limit. Two required voice clips with only one remaining slot sent two requests before the change and zero after it.",
+    "Pre-change 1,000-record smoke blocked on all records. The new gate requires zero foreground maintenance for the three large scopes. Unavailable or incomplete indexes fall back to scoped BM25.",
+    "The initial T14 fixture reproduced column fragments, false or missed captions, missing OCR quality, incomplete EPUB navigation and repeated import overwriting the original locator. See tests/eval/document-gold for the fixture limits.",
+    "First pilot found duplicate usage regions after switching tasks. Keying the task panel by job fixed the issue and the scenario passed on rerun. An earlier compilation found a string type mismatch in posting generation, which was fixed before tests.",
+    "The first three timed trials still used random candidate lookups on high-frequency queries. The final build probes distinct matched IDs and reads the scoped corpus sequentially when at least 80% of 512+ records would match. New regression failed on the former build, and verifies exact score and page parity on the final one."
+  ],
+  "source_sha256": {
+    "apps/desktop/electron/document-imports.cjs": "794f41ae99e1a410b0703690b92d94a3ace12045ea9093b7e3681fa7a875cc36",
+    "apps/desktop/electron/extract.mjs": "6e878501483dbc9d4a107816ba28408f8b1891ee4d5598ee2924763667cd72d5",
+    "apps/desktop/electron/file-imports.cjs": "a32207d1896b0bf3fbaab0b18cdfbc2cb80a485b6acf9df2c82a62ed689df6e3",
+    "apps/desktop/electron/main.cjs": "32ceee9127f6313560125c5157f935bfd8cb673baca017e81fe80ce89c965032",
+    "apps/desktop/src/App.tsx": "ae95cbf1af98d8bf515f7d2e9151f805e51e742d1369aba0390006ff85e6d620",
+    "apps/desktop/src/ArtifactEditor.tsx": "91082b70ac15135bf93e7e8573c9922d188f12d24dbe4f479d1b837d833bcbea",
+    "apps/desktop/src/ArtifactLibrary.tsx": "290dee8fcd06b19cf6bffb84fdd5be8cb19817b2e527280f22cc33c94beccbc0",
+    "apps/desktop/src/CinematicVideoStudio.tsx": "c5ad5169e58631a3ab5e4dbcc7673bbb920a68c7b77ef9149439125219817a6a",
+    "apps/desktop/src/InfographicStudio.tsx": "ee9d6a03d6f88c33368527da8388e8140e79ff7072fb86d3ac7b3cc4b3c26e07",
+    "apps/desktop/src/LearningOverviewStudio.tsx": "781bf2e8f0c438b6e33ede755527d59760be5a0e5e502028f8f22a24c3c74a3d",
+    "apps/desktop/src/LibrarySearch.tsx": "5c963a6f3f24096c2a1b34837bfd088766aef920c3cdc198623e4b1f7ee6afb4",
+    "apps/desktop/src/MindMapStudio.tsx": "45d094e9adde9871cbd11e9e92216cf58c6e8704a261553d9f5011cbe3778d87",
+    "apps/desktop/src/PdfViewer.tsx": "b0fb5d0922a40276432aff597d31c0c6cc1348be96f5a73ca109874c07bbaf1b",
+    "apps/desktop/src/PodcastStudio.tsx": "47b624cfa87f85f6fb732b0be4a976c47bd87c08ca1c5e48381fda943ac41db0",
+    "apps/desktop/src/QuizStudio.tsx": "7273e429146db9c6dce05038ccc3611924ce281b6ac3b3e6b94af1503bbc6009",
+    "apps/desktop/src/ShortVideoStudio.tsx": "a785a9292ff331851888b5feb8254f1834749cb239566cfd453e83313628378e",
+    "apps/desktop/src/SlideEditor.tsx": "10d5fc1922956f4a52b5e6a12ce35d6ec08cf98bb5e92e3b314582ff38a52ce9",
+    "apps/desktop/src/TaskCenter.tsx": "0de484180801229f0033bd18a58d47edd6cbba5f0639f7fb631764e8c4552ec5",
+    "apps/desktop/src/TaskUsage.tsx": "2d5c247e23a6f48c2288f56c6e32d2fb5a48106091a0b1ba65ddcfe43243f9ff",
+    "apps/desktop/src/VisualAnswerStudio.tsx": "07d319c046ddd5137b62e185a7322ea1eef40bd2c7411bd43a7c55b964bc1397",
+    "apps/desktop/src/artifact-library/TaskHistory.tsx": "17717dd3faca1035046aaa2307303a456c4320fb9f25ab19cfbe6e4b37874288",
+    "apps/desktop/src/artifact-library/TaskResultButton.tsx": "9c024dbf867d73c49d7b296a8291fcd768360fa631b6704086c206ac09c6426f",
+    "apps/desktop/src/artifact-library/catalog.ts": "8798e4cf24fc9de01f8915aab4d257a195a4443eb3f64fc7956b1827b790fd1a",
+    "apps/desktop/src/artifact-library/task-results.ts": "9ec5e49d1aca33110cc6b259a20e00be06b3b7865d774d7d0d7d09bdf26a2ea7",
+    "apps/desktop/src/job-status.ts": "9a849a77ee5b5de80d44ce448be9b503d6637bc63b7d8ed3d3b42bda122d5409",
+    "apps/desktop/src/pdf/BlockPanel.tsx": "aceba792d728b6a942469d2760a5b9df8bf3678bc68945e2674ce29527cf0cda",
+    "apps/desktop/src/pdf/block-panel.css": "d6243c454a312fd2a0d9ebf6b8ca716e25748360a2233b9affbdada76fc5cd7f",
+    "apps/desktop/src/slides/sceneBindings.ts": "bd6e874e6ddc2d4416234eca66dd43569552d22128efd9eeca7fe7f87732c194",
+    "apps/desktop/src/studio-task.css": "f564ff4654cc147b181a059724078585f078e5e150aac11c97a2164f6dc6ad61",
+    "apps/desktop/src/types.ts": "c37a4f52e8463b1357a10828e7415a47e11512c51113a784c6d29da9a5711626",
+    "apps/desktop/src/useStudioTask.tsx": "ca006f75bb523d9ef4f89907a6aadaaa6ffa380377ee7e5e819ee93773ddef2f",
+    "crates/notebook-core/src/anchors.rs": "b7c7f4b670b02bf955a2d64809064a78f1fa4d77105f5b57256222f9a351f56a",
+    "crates/notebook-core/src/anchors/locations.rs": "795940cf54da290beb8c7f041a0197cc537dd1d47c17b1656c128b2e54097c42",
+    "crates/notebook-core/src/anchors/roles.rs": "1b62183681538b36a02b944139e47d3ee4508f9957dba6f12d45f611a0c9598b",
+    "crates/notebook-core/src/anchors/tables.rs": "85fd64bda01e76875f44215b4c8fee85b08aabd5665e1702f6daa4cfb0ae338d",
+    "crates/notebook-core/src/anchors/tests.rs": "c152395e030b66c341a4576513c923aa06e0c679d6768211b7e034e1caa4b828",
+    "crates/notebook-core/src/api.rs": "0bf141856bfccee91c3f7f61025c0dbe38865ad7889d2ee16332c610b6fd04cd",
+    "crates/notebook-core/src/artifacts.rs": "3318612556a388efcd6d43abaaef0c7e61989b86dd6a6e55d687e2c0c58be8fb",
+    "crates/notebook-core/src/artifacts/schedule.rs": "dbc1ebc586945b9e68c17c05ac0fb5ac1747a130364f6e649539cb310e0d0b05",
+    "crates/notebook-core/src/artifacts/submission.rs": "111fd9c45ce471133b952dd9da4cd84e7eebf21511917f39d7f405bbeda8678e",
+    "crates/notebook-core/src/infographics/routes.rs": "352810228b9f6c4f07788321c5e23b4eccc16f9dcced8ec780c4256c2fbb9c75",
+    "crates/notebook-core/src/infographics/store.rs": "1aab1924f5c7662ba388f80e2b7764738f3927b4dd83fb2f72381a78886bd2f1",
+    "crates/notebook-core/src/job_notifications.rs": "61aeceaa01371524c641f61a848c7d58964191d378360b935b83f0a2ddb8b04e",
+    "crates/notebook-core/src/jobs.rs": "7c6c1bc72c7db0c9b48f6c233b24c91570e61f62fca9c3f59e4a000fc505d075",
+    "crates/notebook-core/src/jobs/speech.rs": "affff6aaaf654b43814ce8dc6588102c03dd36ef898c76795861a316efb6aa12",
+    "crates/notebook-core/src/learning_overviews/routes.rs": "30d3b46327720dd4d6b959b4529a6e8d2d92249e762c8d27e564adb1a446b281",
+    "crates/notebook-core/src/learning_overviews/store.rs": "4a9546c33c677c69ce4a83d4671cc98bc5411ead6cba234c38bb14e1fa7f6f40",
+    "crates/notebook-core/src/lib.rs": "9a9a88f15345f5b46cfe0d58988b58af0922c59c23bc379b1c70948af8fb5543",
+    "crates/notebook-core/src/library_search/lexical.rs": "06e613d22cd37835ba97606107fab6da49d0dec0795d4a7deefb694c5151b24c",
+    "crates/notebook-core/src/mind_maps/routes.rs": "ed1599d56a5c18928827c4d00b8ddbc129f1ec0e172c36a1112d2e810f68c031",
+    "crates/notebook-core/src/mind_maps/store.rs": "2d7dae2763784b28d59f56f70bb1c2c9c24d021ec00cb3196695b10996c58589",
+    "crates/notebook-core/src/podcast.rs": "187e9112c1c957f9fcc5622d7ef19fcb79bf4f1b15380b1843a5338cc10b776b",
+    "crates/notebook-core/src/podcast/outline.rs": "765c5bb8d663dcd92c5780f6d279f02c0d0683fc09f14812731e5fbeb957f563",
+    "crates/notebook-core/src/providers.rs": "7db1bcd216b1d2065ef4f6aa86b879843b61f8597271a34e2437eba8b24786b0",
+    "crates/notebook-core/src/providers/media.rs": "5cde50c7e56dab4a64cf91e9349c3e6838b9e7ec8dc91e02dd7363edfbda4b6e",
+    "crates/notebook-core/src/quizzes/routes.rs": "c649171935424a54c35bbb62f5cd600274cbc398507beb866b9b03616b9fc326",
+    "crates/notebook-core/src/quizzes/store.rs": "27a74edea54db92d625d3ada8234620f43c5c2bdb5b6da947686f7c905c81869",
+    "crates/notebook-core/src/retrieval/lexical_index.rs": "c7b4c3aff82751f9a91a4fcea023672a16d8f9a00a46d190eba011a886de9c33",
+    "crates/notebook-core/src/retrieval/lexical_index/background.rs": "9afc5c0412bcbd54dafbd9dc664f949746872c2f3c352ac72b4f809f8d12b265",
+    "crates/notebook-core/src/retrieval/lexical_index/postings.rs": "40c77350afb77cd8d4a7ab06a8714a3c8f3e000b5944b3df3e8f14b6f680276f",
+    "crates/notebook-core/src/retrieval/lexical_index/schema.rs": "092b2a4cc1fb506a157ae0c547accf786dbf6df8d002659741b7e53d33654ceb",
+    "crates/notebook-core/src/source_imports.rs": "b7620a5637a69412104b10aca79b449b341e2ebbabdd31efe13f8b4d9fb4179a",
+    "crates/notebook-core/src/source_tags.rs": "989833d981ffe6237d721738409f3bbf3040e576c4d16f6e710df1062c755a48",
+    "crates/notebook-core/src/store.rs": "225b642799c82b4805ee271a10194b8c173ec27a063197e420d3d069b2bc3020",
+    "crates/notebook-core/src/store/schema_v52.rs": "e56be00b3d2c513134710724fd450c9b62378978c25ed6616c43db1da8de7a96",
+    "crates/notebook-core/src/studio_jobs.rs": "84ec636d651aa0745c6457211b0cc00fdd63bfb1a75070fc53ec198205949ed8",
+    "crates/notebook-core/src/studio_jobs/admission.rs": "0115b592d0c83e98d9f65aa3d6e32f7ea8e2c1f40c4167408845b1361dc711fe",
+    "crates/notebook-core/src/studio_jobs/lifecycle.rs": "216581c6992a1a6d103d030c00714de0367d0bfd4d25742ce8a2b7ca206ad4a4",
+    "crates/notebook-core/src/studio_jobs/ticket.rs": "f9b1ad33f879c9bbdf544760cfe7692015c9142065130760f5116a5f1fc15e4a",
+    "crates/notebook-core/src/usage_ledger.rs": "175e237a7da1ba92a986ee372c15855fa3c3abcceefe94544b773a9ddee22be7",
+    "crates/notebook-core/src/usage_ledger/meter.rs": "8f1ae822f064bb67d0ddc249532fab3ccc13a73014f2cf9eee2322da86397e05",
+    "crates/notebook-core/src/usage_ledger/speech.rs": "9132940d8c1240f4f101e2330dc4bad92decca3d8d99dc18df44655664daa2a9",
+    "crates/notebook-core/src/usage_ledger/studio.rs": "cd064c454a5dcbd6cb3dd7d0703557d1177b0cd7de1bc0591d64d4edb0f56782",
+    "crates/notebook-core/src/usage_ledger/views.rs": "d9d088520ac04d69077dee6a8c56d46e2862fd553659cbd2e3fbe73339479362",
+    "crates/notebook-core/src/video.rs": "5a1fc730b7460298d5360c72e94938125a4fc8dd53fe339998e110f3f620f173",
+    "crates/notebook-core/src/video/cinematic.rs": "d16d35d346e155aa93e0827bd2928d98c15e745ecd3656c280da50e6eed8f591",
+    "crates/notebook-core/src/video/cinematic/provider.rs": "e73d828e3aa5bc2682565a9925f717c5d23fcaf619cd98e30c40f0ed8ffdf710",
+    "crates/notebook-core/src/video/cinematic/routes.rs": "88a17354233662b93ba13961159b4009d66219395732352424cf1be94c335f67",
+    "crates/notebook-core/src/video/cinematic/service.rs": "a94a04ec01c8e3c9efce161d9cdd0ab9a106d97da297e384059c074d2b18edd8",
+    "crates/notebook-core/src/video/cinematic/store.rs": "d397a53c0dab6cfed50815b8b1066af6abc94b3971ebd83d51235c6c6a6e8dcb",
+    "crates/notebook-core/src/video/cinematic/tasks.rs": "d775aa98eca2cc5b0e7cbf236b38dce2f68d589260ee89738cb49f55061ec83e",
+    "crates/notebook-core/src/video/preflight.rs": "8df5f7cb4c00a49b180dece12a3dd3665b15249acf876e728102870a61e670c9",
+    "crates/notebook-core/src/video/publication.rs": "e37c87c8dc6b57c7e799c17385ff26e937e61a47a28949845ab9ec93712a3d1f",
+    "crates/notebook-core/src/video/render_requests.rs": "e76edd7a39cc8de2d9ebd28ddfb6c77633b3bdc88825de92ac3c6020344a3e78",
+    "crates/notebook-core/src/video/shorts.rs": "c1dcd981a70ef0bd2598f7b312eca3a6270c6437501945c0356644c7f4814e2e",
+    "crates/notebook-core/src/video/shorts/routes.rs": "d129f7a5d9c5fef3f325f2e8dd4b77c3167a5f26d8731c2cf3acada808963ec5",
+    "crates/notebook-core/src/video/shorts/service.rs": "ffb08d61793ce94ad8b1ac231a04458aabc165dc6bed272ee6f92bc4d63e8189",
+    "crates/notebook-core/src/video/shorts/store.rs": "aa6dad9e44d9a3106d256b7f8b6a9d8333808e3722d92ee8a3f4a74a62268827",
+    "crates/notebook-core/src/video/shorts/tasks.rs": "93a995c8cf9ac1b2948cec76e9dfc75103e185b3b1794775638912bf95fd85fb",
+    "crates/notebook-core/src/video/tasks.rs": "b99ebb18012bfebc2100e394b684125dafb1e4756c48eda1e1bc879c0cfdde7f",
+    "crates/notebook-core/src/video/tests.rs": "e332f8d1184f67ef4509a06cacd58794361e31d55432d463adb3496d471af330",
+    "crates/notebook-core/src/visual_answers/provider.rs": "0c9f55ae01a8933e3cd487ef6878dab0fe0399e0d029e2662f6018335b98586b",
+    "crates/notebook-core/src/visual_answers/routes.rs": "0956b6ac657361b4579b69d969dc82d9592d37f39df4ae894df1671afaf071f0",
+    "crates/notebook-core/src/visual_answers/service.rs": "e04af404f75bf4feb3c59bc0054ed01a3fb7aecd6e536b0541ad217f3ec75f23",
+    "crates/notebook-core/tests/core.rs": "27f80f18c85229bb6e2b2e212be8e8c2439efd76d0cb5f2b5c78ef44c297972c",
+    "crates/notebook-core/tests/doc_blocks.rs": "dc3c55b473d4bc8d3b179c9645a92f989417669580696675dba9d4e547763ac3",
+    "crates/notebook-core/tests/insight_lifecycle.rs": "02efac1709a01acc74d6fc217eaa04cc0c6fb251dd21805da04dd9a0959dc885",
+    "crates/notebook-core/tests/source_identity.rs": "90292f13d83fb840d693a6a46ee659671822a94a3452aeac2cd1666cae96e32f",
+    "crates/notebook-doc-import/src/epub.rs": "532f7a8e47ab7dbb536b9a0aadd5c6d9ae8f581bb4574d284e54d05debb8da8e",
+    "docs/architecture-and-migration.md": "d087f958b2d07d5f2f5fb7c2bc4ff6c922760cf5ecf7cd2ba8273e4b6ae33d41",
+    "docs/contract.md": "5c06eb40bc1275cfebe8b5f9de17d082d3ca52996f87218fb7bac0b3772cf71a",
+    "scripts/check-handoff-consistency.py": "1d241fba7398fc662522692739c31458f0fa345148172fd2e68e5c536faf988d",
+    "tests/artifacts.test.mjs": "f6611735030a9b28989d004ad6a769d39884c77721c3ba1d8c57f63f56c368aa",
+    "tests/cinematic-videos.test.mjs": "f9a591af5658ebfda605e8fc4b0066a3282e6f6e8bc44dc3937e6bb96b61956a",
+    "tests/core-integration.test.mjs": "a3645d70f7ec03b87d4acee7593179dde655ac9574dbfe2125632f55302ea7fd",
+    "tests/doc-blocks.test.mjs": "2503dcce55984197598078790c37949789b92e5d0c704ab60dac3b51a82193a1",
+    "tests/epub-chapter-fixture.mjs": "a2ddc164c1248a4d4ccbde919fa4c1ceea1d3a72c9fad806cea0ca4326839b4f",
+    "tests/epub-chapters.test.mjs": "7c9f5ceb84ece4ae68aebf7d9fe366c1c1edd87a71a9b583ebdba35184b52906",
+    "tests/eval/document-gold/README.md": "d19f8e2c715b6f05f5d760f4bd3c65a650d88be60c9cc117ba6aeac216cd25cb",
+    "tests/eval/document-gold/cancellation.mjs": "614a91f2319aa73c384dd773d1cd34362ddc09d22ddb638e1fd0c5be866e623a",
+    "tests/eval/document-gold/chinese-epub.mjs": "9122eaa2d1242a4c189440c664d7b5bc84f9be494d695120b0b84bbeda0f567d",
+    "tests/eval/document-gold/layout.mjs": "ff26a9b57baaecc959d78810da8dd06da40ba3dc3d0e80de9757d8eda28b8155",
+    "tests/eval/lexical-bench.mjs": "6560a931176d511c1909c595ad5d7deebfb98174a7ba00f4b04b697a2e00fabf",
+    "tests/eval/lexical/judgments.json": "a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea",
+    "tests/eval/lexical/metrics.mjs": "f510b386ebbe1908673481f986a32d2bdc46ac7b0b4ac02224518c907db12e4f",
+    "tests/eval/lexical/readiness.mjs": "4b73175324a6848e0a113e8128800d447a327a52410c6b9c05496f4006501b1a",
+    "tests/eval/lexical/relevance.mjs": "2070680424857ac1181d1b269bd3757faada01833aaf00166b225d3b4051a80b",
+    "tests/eval/lexical/trial.mjs": "98adfd9f644640c5ba4d5b07ea09d7714eba572664a104474a6f350b2f797f0f",
+    "tests/eval/lexical/workload.mjs": "1978233234b4d12654831da94b45eaf5ae751a8d8e484ef9de62ebfd531b58da",
+    "tests/infographics.test.mjs": "8d532df55e8f493582915708a14e59922e9d902a2de4a280ce1ff73f6d5b6c97",
+    "tests/learning-overviews.test.mjs": "0784676914b88080f44df5440985f336a7bc811b7d251438328a921dd8865415",
+    "tests/library-index.test.mjs": "b7104a217c139168556bf189e16a3a2947b4fe95aa1b2b69c6e8f2f8b0da45f0",
+    "tests/library-search.test.mjs": "4ee9538a93dfc20a078d098f3e05779363c054664e04b5216aeeaa1da020da52",
+    "tests/migrations/studio-ledger.mjs": "98082ea8fee34d3880e4a222307c199cdf512809b390c75622e6efb2edfacbca",
+    "tests/migrations/workspace-v51.mjs": "53e27791bb4f951554e223ce15ca0c30e844c53f3469d8c5716eee10a5eee9ee",
+    "tests/mind-maps.test.mjs": "1bdb8c0fcb2252785a0d3c42f46d4ad054e1d9191d89c41873e6202866a6adca",
+    "tests/note-revisions.test.mjs": "5b9e30bffd187b8cd160ee8834c5fd781f626d0b68df69b5eee43f2d8a858e56",
+    "tests/ocr.test.mjs": "0d2cb7f9d1fa4b15331f39e333a8d503a03f603de48a255ccfbc58866dbd9b9a",
+    "tests/quizzes.test.mjs": "7bb415a9e330b2a946f12dbc246b98d28ba5aa214504744eb4b0b7392734e295",
+    "tests/research/studio-usage.mjs": "081edd2df047bc86f95451a8a00da6d33daba45026524637baa4cc51b40a2b55",
+    "tests/research/usage-ui.mjs": "5e1972dc3f30fbe9b079e1f1eda2d33677e9ff652256c615285f7609bd106044",
+    "tests/research/usage.mjs": "a212750c5cab83dca71405181f37e9e09601bc4fc2ab5af33630fb922d1a4d11",
+    "tests/short-videos.test.mjs": "078a204206a9177f00f8ca216c8081725ed0def27c6b6a7e17a484c9fc8532ab",
+    "tests/source-library.test.mjs": "e4f6978e560151eb51f980c1ba0ec752726980f7974170cc9b7f9dfb7af4d374",
+    "tests/source-tags.test.mjs": "f9cbc1eb605c5d0254b0c3e3e0528c5d9aec7b0074f88cb1a3ba47b2e2599dee",
+    "tests/studio-jobs.mjs": "d80cd1fbb32ecc73194689a96e329e0cd5627693fa85b1adaa875aae5a2c466e",
+    "tests/studio-learning-jobs.mjs": "c32d557381fa8816608b072d7748bf9ca8a3334592d958938ddc91b09dd5fc60",
+    "tests/studio/artifact-job.mjs": "f0edd5e08bd3176f10a93970d2bb68f91ba3e2833e4971f33307dd7b8ef1e407",
+    "tests/ui-doc-blocks.mjs": "d6a2498c50cb47e52d748d3d07140a82f3911d49de3a3ad72a7fd5bd585fcde7",
+    "tests/ui-job-notifications.mjs": "06e4c4c4ad3932e6219cb54fc231fcba4c6f2f7a3441328db92a5854fd38f36a",
+    "tests/ui-mind-maps.mjs": "f7fed118ad1c451f22780fecb56766bba79f3918f3c755e28c64967878b25b14",
+    "tests/video-jobs.mjs": "6aae6ac819c4e879bdbbb7a0069a64fdec7ec7a3d961c35788514703f34f3f36",
+    "tests/video.test.mjs": "0e8d06249f69b89115953ec22cce5fe79fb040e4726625e8c3bd376b7ff4d143",
+    "tests/visual-answers.test.mjs": "eed9f593b1d2aa536919aefb9e2c2c1caea098bed547e9c6373a9409a6642655"
+  },
+  "benchmark_limits": "Same 100-source corpus per size as the prior M2 run. Prior build: one cold indexed request. Build 3: three independent trials, no overlap with UI. Build 4: one confirmation per size after broad-term optimization. First usable may be a scoped scan and is independent of index-ready time. Fixed synthetic tests are not human-reviewed model scores or SLAs. RSS sampled, not peak memory."
+}

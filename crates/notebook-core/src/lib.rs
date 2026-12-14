@@ -2,11 +2,26 @@
 pub mod api;
 mod anchors;
 pub mod artifacts;
+mod artifact_catalog;
 mod ask;
 mod citation_resolve;
 mod connected_apps;
 mod context_plan;
 mod data_tables;
+mod interactive;
+mod outbound_tools;
+#[cfg(test)]
+mod sharing;
+#[cfg(test)]
+mod sync_policy;
+#[cfg(test)]
+mod pairing_policy;
+#[cfg(test)]
+mod animation_policy;
+#[cfg(test)]
+mod comic_policy;
+#[cfg(test)]
+mod comparison_policy;
 pub mod egress;
 pub(crate) mod epub_chapters;
 mod evidence;
@@ -48,8 +63,10 @@ mod source_guide;
 mod source_tags;
 pub mod store;
 mod studio_evidence;
+mod studio_jobs;
 pub mod transfer;
 mod transformations;
+pub(crate) mod usage_ledger;
 pub mod workspace_backup;
 
 use axum::{
@@ -135,6 +152,8 @@ impl From<serde_json::Error> for ApiError {
 pub struct AppState {
     pub(crate) connection: Arc<Mutex<Connection>>,
     pub(crate) db_path: std::path::PathBuf,
+    pub(crate) lexical_build: Arc<std::sync::atomic::AtomicBool>,
+    pub(crate) lexical_wakeup: Arc<std::sync::atomic::AtomicUsize>,
     pub(crate) readers: Arc<Mutex<Vec<Connection>>>,
     pub(crate) assets: std::path::PathBuf,
     pub(crate) keys: Arc<RwLock<HashMap<String, providers::ProviderCredential>>>,
@@ -168,6 +187,7 @@ impl AppState {
         // by a workspace written before the record/film write order was fixed)
         // blocks the whole workspace from being exported; demote it to the
         // degradation it already is.
+        video::recover_publications(&connection, &assets)?;
         video::reconcile_records(&assets);
         // The policy's promise is that a user's material does not leave this
         // machine, and "local" is decided by looking at the destination address.
@@ -191,6 +211,8 @@ impl AppState {
         let state = Self {
             connection: Arc::new(Mutex::new(connection)),
             db_path: path.to_path_buf(),
+            lexical_build: Default::default(),
+            lexical_wakeup: Default::default(),
             readers: Arc::new(Mutex::new(Vec::with_capacity(8))),
             assets,
             keys: Arc::new(RwLock::new(HashMap::new())),
@@ -215,6 +237,7 @@ impl AppState {
         };
         state.spawn_identity_backfill(assets_for_backfill);
         job_steps::spawn_scheduler(state.clone());
+        retrieval::lexical_index::prebuild(&state);
         Ok(state)
     }
 

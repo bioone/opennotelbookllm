@@ -1,0 +1,20 @@
+PASS   two-column-01 (33/33) pass
+FAIL   table-continuation-01 (82/83) pass,pass
+FAIL   caption-formula-01 (32/37) pass
+PASS   scanned-mixed-01 (10/10) pass,pass
+PASS   chinese-epub-01 (19/19) pass
+PASS   version-01 (5/5) pass,pass
+PASS   cancel-01 (0/0) pass,pass,pass
+SELF-CHECK PASS two-column-01 blocks[3].text -> blocks[3].text
+SELF-CHECK PASS two-column-01 blocks[0].kind -> blocks[0].kind
+SELF-CHECK FAIL table-continuation-01 blocks[5].text -> duplicate.reimport_blocks_preserved
+SELF-CHECK FAIL table-continuation-01 table_continuations[4].continued -> duplicate.reimport_blocks_preserved
+SELF-CHECK FAIL table-continuation-01 anchor.x -> duplicate.reimport_blocks_preserved
+SELF-CHECK FAIL caption-formula-01 blocks[8].kind -> blocks.count,blocks[7].text,blocks[8].page,blocks[8].kind,blocks[8].text
+SELF-CHECK FAIL caption-formula-01 units[0].tokens[0] -> blocks.count,blocks[7].text,blocks[8].page,blocks[8].kind,blocks[8].text
+SELF-CHECK PASS scanned-mixed-01 page2_block_texts[0] -> page2_block_texts[0]
+SELF-CHECK PASS chinese-epub-01 chapter_titles[0] -> chapter_titles[0]
+SELF-CHECK PASS chinese-epub-01 chunk_count -> chunk_count
+SELF-CHECK PASS version-01 duplicate_version_preserved -> duplicate_version_preserved
+report: E:\electron\notebook\open-notebook-rust\test-output\pi\t14\20261214-122610\document-gold\report.json
+totals: {"cases":7,"pass":5,"fail":2,"error":0,"not_run":0,"checks":187,"checks_passed":181,"suite_tests":16,"suite_tests_passed":16,"human_review_not_run":7}

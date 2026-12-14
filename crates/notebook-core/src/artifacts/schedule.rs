@@ -160,7 +160,22 @@ pub(super) async fn submit(
         .to_string();
     let due = job_steps::validate_not_before(Some(required(&body, "not_before", 64)?))?
         .ok_or_else(|| ApiError::validation("缺少计划生成时间"))?;
-    let request_digest = retrieval::hash(&serde_json::to_string(&(&notebook_id, &options, &due))?);
+    enqueue(state, notebook_id, options, key, Some(due)).await
+}
+
+pub(super) async fn enqueue(
+    state: AppState,
+    notebook_id: String,
+    options: GenerateOptions,
+    key: String,
+    due: Option<String>,
+) -> Result<(StatusCode, Json<Value>)> {
+    // Scheduled calls keep their historical digest. For an immediate task,
+    // the retry must not acquire a different identity from a fresh timestamp.
+    let request_digest = retrieval::hash(&serde_json::to_string(&(
+        &notebook_id, &options, due.as_deref().unwrap_or("immediate"),
+    ))?);
+    let due = due.unwrap_or_else(now);
 
     // Repeat lookup comes before provider and source checks so terminal jobs can
     // be retrieved even after the original generation inputs have been changed.

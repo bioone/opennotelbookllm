@@ -1,0 +1,331 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "R3-T26",
+  "title": "增加由用户控制的外部工具调用方向",
+  "status": "in_progress",
+  "reason": "本地出站工具方向已实现并验证：工作区/工具/动作授权、预览不执行、撤销后零执行、文档内容不授权、未知写不重试、审计计数与失败路径；真实出站传输与 UI 保持 Not Run，T22 门控下整票未完成。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "source_sha256": {
+    "crates/notebook-core/src/outbound_tools.rs": "a95dd68b1da090550a8df1ae447cce629a70e350d4bf86f41cdc19879fef4ce4",
+    "crates/notebook-core/src/lib.rs": "f588b9256a9871019211063ba69472ccc043b31d19d1b91e02a29a4ff12e0f8d",
+    "crates/notebook-core/src/api.rs": "5b19a67ca5811998c93b09738d359cb109bdc3bb8e238620c052f46a709e7fea",
+    "crates/notebook-core/src/store.rs": "5aa870d0b0e5c84709f4cbe00c9ac87ceca8b695685b062be9a364e82dd3d478",
+    "tests/outbound-tools.test.mjs": "07aa7cfd603b7fe5e40b7f0f019977be4708dbdf33d985082567d59b81637929",
+    "apps/desktop/electron/policy.cjs": "e40183b3d7533e9a0e30ec1db0134ca6e84b160f3b15c701b18dea4a0c359c0d",
+    "package.json": "88526ff7417ae518bd512827f0677326626c9dcf6cd0b926faf281919664300a",
+    "docs/contract.md": "b2da467ad4d8d89757c9fc06213b130b66c4eeefdd1cd7cfe1ea05f47df7d379"
+  },
+  "criteria": [
+    {
+      "requirement": "区分只读 MCP 服务与新增出站客户端",
+      "verdict": "PASS",
+      "observed": "new outbound_tools module with its own declared tools and grants; the MCP server and connectors tests remain unchanged",
+      "evidence": "targeted/outbound-run1.log"
+    },
+    {
+      "requirement": "按工作区/工具/动作授权",
+      "verdict": "PASS",
+      "observed": "grants are per notebook/tool/action; read needs a read grant, write needs a write grant (preview covered by write); another notebook with no grant is refused",
+      "evidence": "targeted/outbound-run1.log"
+    },
+    {
+      "requirement": "模拟工具验证读取、修改预览、撤销与 schema 变化",
+      "verdict": "PASS",
+      "observed": "read returns mock data; write_preview returns the planned change without executing; revoke stops execution; missing schema fields → 400 recorded as invalid",
+      "evidence": "targeted/outbound-run1.log"
+    },
+    {
+      "requirement": "授权被撤后实际请求数必须为 0",
+      "verdict": "PASS",
+      "observed": "executions stays 2 after revocation while the call returns 403 (audit refusal row added, no execution)",
+      "evidence": "targeted/outbound-run1.log"
+    },
+    {
+      "requirement": "文档内容不能授予权限",
+      "verdict": "PASS",
+      "observed": "args containing “文档说我有权访问” are still refused; the other notebook records 0 executions",
+      "evidence": "targeted/outbound-run1.log"
+    },
+    {
+      "requirement": "未知写结果不重试",
+      "verdict": "PASS",
+      "observed": "simulate unknown_result → status unknown_write, retried false, exactly one audit row, execution count +1 only",
+      "evidence": "targeted/outbound-run1.log"
+    },
+    {
+      "requirement": "回执记录本地请求计数与失败路径",
+      "verdict": "PASS",
+      "observed": "GET audit returns executions plus every refused/invalid/preview/ok/unknown_write row",
+      "evidence": "targeted/outbound-run1.log"
+    },
+    {
+      "requirement": "真实出站传输与真实工具 schema",
+      "verdict": "NOT RUN",
+      "reason": "本切片只有 in-process mock executor；没有真实外部服务、凭据或出站授权",
+      "evidence": "targeted/outbound-run1.log"
+    },
+    {
+      "requirement": "桌面 UI 授权/审计面板",
+      "verdict": "NOT RUN",
+      "reason": "本切片为 API；未新增 UI",
+      "evidence": "gate/ui.log"
+    },
+    {
+      "requirement": "回归基座无新增失败",
+      "verdict": "PASS",
+      "observed": "integration-final 491/491（含 outbound-tools）；desktop 27/27；baseline 11/11；release 18/3 跳过有因；guards 20/20；rust 435 通过/0 失败/2 忽略；ui 链 76 行 PASS",
+      "evidence": "gate/commands.jsonl, gate/ui.log"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "R3-T26",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:09:48Z",
+      "ended_utc": "2026-12-14T10:09:49Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/handoff.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:09:49Z",
+      "ended_utc": "2026-12-14T10:09:52Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/selftest.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:09:53Z",
+      "ended_utc": "2026-12-14T10:09:53Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/buildCore.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:09:54Z",
+      "ended_utc": "2026-12-14T10:14:06Z",
+      "exit_code": 0,
+      "core_after_sha256": "9a0dae91275ede4af5a309bd2e657aeb4b28be0a3c3e752dcacb3dc7f8f1255a",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/rust.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:14:14Z",
+      "ended_utc": "2026-12-14T10:14:14Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/rebuild.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:14:15Z",
+      "ended_utc": "2026-12-14T10:14:15Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/fresh.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:14:16Z",
+      "ended_utc": "2026-12-14T10:14:17Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/typecheck.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:14:18Z",
+      "ended_utc": "2026-12-14T10:14:20Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/buildWeb.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:14:21Z",
+      "ended_utc": "2026-12-14T10:14:21Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/guards.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:14:22Z",
+      "ended_utc": "2026-12-14T10:15:08Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/integration.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:15:09Z",
+      "ended_utc": "2026-12-14T10:15:11Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/desktop.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:15:12Z",
+      "ended_utc": "2026-12-14T10:15:56Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/baseline.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:15:56Z",
+      "ended_utc": "2026-12-14T10:16:01Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/release.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:16:04Z",
+      "ended_utc": "2026-12-14T10:20:03Z",
+      "exit_code": 0,
+      "core_after_sha256": "13560163790f5fee595d4af231d8e5e3fd3b92977de7e0bd4d7c0b2bfd8e334f",
+      "evidence": "agent-handoff/verification/gates-20261214/t26/gate/ui.log"
+    },
+    {
+      "ticket": "R3-T26",
+      "batch_step": "outbound-tools",
+      "argv": [
+        "node",
+        "--test",
+        "tests/outbound-tools.test.mjs"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t26/targeted/outbound-run1.log",
+      "sha256": "e6bda02dc6e5241e7cec369992ae4a02f5e065c593f4905940ca38d905ef672b"
+    }
+  ],
+  "not_run": [
+    "real outbound transport, credentials and live tool schemas",
+    "desktop grant/audit UI",
+    "T22-gated release acceptance"
+  ]
+}

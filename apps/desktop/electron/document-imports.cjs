@@ -52,4 +52,36 @@ function extractDocument(binary, filename, extension, signal) {
   })
 }
 
-module.exports = { DOCUMENT_EXTENSIONS, SCAN_EXTENSIONS, MAX_FILE_BYTES, extractDocument }
+// PDF.js and OCR run in an isolated Electron utility process. Cancellation
+// before spawn must not send the file to a worker that is no longer wanted.
+function readUtilityResult(child, filename, signal, timeout) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let spawned = false
+    const stop = () => finish(signal.reason)
+    function finish(error, value, exited = false) {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      signal.removeEventListener('abort', stop)
+      if (spawned && !exited) child.kill()
+      if (error) reject(error)
+      else resolve(value)
+    }
+    const timer = setTimeout(() => finish(new Error('文件解析超时，请拆分文件后重试。')), timeout)
+    child.stdout?.resume()
+    child.stderr?.resume()
+    child.once('spawn', () => {
+      spawned = true
+      if (settled) child.kill()
+      else child.postMessage({ filename })
+    })
+    child.once('message', result => result?.ok ? finish(null, result.data) : finish(Object.assign(
+      new Error(result?.error || '文件解析失败。'), { extractionFailure: result?.extractionFailure })))
+    child.once('exit', () => finish(new Error('文件解析进程意外退出。'), undefined, true))
+    if (signal.aborted) stop()
+    else signal.addEventListener('abort', stop, { once: true })
+  })
+}
+
+module.exports = { DOCUMENT_EXTENSIONS, SCAN_EXTENSIONS, MAX_FILE_BYTES, extractDocument, readUtilityResult }

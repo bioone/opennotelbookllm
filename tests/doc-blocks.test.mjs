@@ -11,6 +11,8 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { startCore } from './fixtures.mjs'
+import { registerStructuredPdf } from './eval/document-gold/structured-pdf.mjs'
+import { registerLayoutGold } from './eval/document-gold/layout.mjs'
 import { twoColumnPdf, TWO_COLUMN_BLOCKS } from './doc-block-fixture.mjs'
 
 async function finished(request, receipt) {
@@ -46,6 +48,9 @@ async function importFile(app, book, name, bytes) {
   const sources = (await request('GET', `/api/notebooks/${book.id}/workspace`)).sources
   return { request, extracted, source: sources.find(item => item.title === name) }
 }
+
+registerStructuredPdf(importFile)
+registerLayoutGold(importFile)
 
 test('T04-B: a two column page is read band by band, not half by half', { timeout: 60_000 }, async t => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'on-doc-blocks-'))
@@ -125,7 +130,7 @@ test('T04-B: a two column page is read band by band, not half by half', { timeou
   await app.core.stop()
   const before = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
   try {
-    assert.equal(before.prepare('SELECT version FROM schema_meta').get().version, 50)
+    assert.equal(before.prepare('SELECT version FROM schema_meta').get().version, 52)
     assert.equal(before.prepare('SELECT count(*) AS n FROM doc_blocks WHERE source_id=?').get(source.id).n, 4)
     before.exec(`BEGIN;
       DROP TABLE doc_blocks;
@@ -141,7 +146,7 @@ test('T04-B: a two column page is read band by band, not half by half', { timeou
     blocks.map(block => [block.column, block.column_index]))
   const after = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'), { readOnly: true })
   try {
-    assert.equal(after.prepare('SELECT version FROM schema_meta').get().version, 50)
+    assert.equal(after.prepare('SELECT version FROM schema_meta').get().version, 52)
     assert.deepEqual(after.prepare('PRAGMA foreign_key_check').all(), [])
   } finally { after.close() }
 })

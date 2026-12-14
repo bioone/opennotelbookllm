@@ -1,0 +1,317 @@
+{
+  "schema": 1,
+  "checked_on": "2026-12-11",
+  "repositories": [
+    {
+      "repository": "HKUDS/DeepTutor",
+      "branch": "main",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "commit_date": "2026-12-10T06:15:20Z",
+      "release": "v1.7.6",
+      "release_date": "2026-12-10T06:15:41Z",
+      "unchanged_since_previous_review": true,
+      "checked_on": "2026-12-11",
+      "metadata_urls": [
+        "https://api.github.com/repos/HKUDS/DeepTutor/branches/main",
+        "https://api.github.com/repos/HKUDS/DeepTutor/releases/latest"
+      ]
+    },
+    {
+      "repository": "lfnovo/open-notebook",
+      "branch": "main",
+      "commit": "6590c0514ab57cfccad6b3a72ba63d6da474b164",
+      "commit_date": "2026-12-08T18:58:12Z",
+      "release": "v1.16.0",
+      "release_date": "2026-11-29T21:15:08Z",
+      "unchanged_since_previous_review": true,
+      "checked_on": "2026-12-11",
+      "metadata_urls": [
+        "https://api.github.com/repos/lfnovo/open-notebook/branches/main",
+        "https://api.github.com/repos/lfnovo/open-notebook/releases/latest"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/app/service.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/app/service.py",
+      "git_blob_sha": "2e213f87220b82e0e54f66c6419999425c819e3f",
+      "retrieved_content_chars": 26370,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          110,
+          211
+        ],
+        [
+          281,
+          398
+        ]
+      ],
+      "symbols": "TurnApplicationService.start_turn / subscribe_turn",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/book/compiler.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/book/compiler.py",
+      "git_blob_sha": "686882e474bc79b841f43a545a667355774b7350",
+      "retrieved_content_chars": 16195,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          152,
+          264
+        ]
+      ],
+      "symbols": "BookCompiler.compile_page",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/learning/policy.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/learning/policy.py",
+      "git_blob_sha": "af06b9cc4d2fac93b3f3277b35edebc7726ae457",
+      "retrieved_content_chars": 24345,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          83,
+          200
+        ],
+        [
+          314,
+          423
+        ]
+      ],
+      "symbols": "independent_outcomes / is_assessed_mastered / mastery_source / next_objective",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/services/rag/eval/runner.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/services/rag/eval/runner.py",
+      "git_blob_sha": "6cf183bcbd52aedabd07afa9ec7b9d6d3306eff8",
+      "retrieved_content_chars": 11182,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          182,
+          270
+        ]
+      ],
+      "symbols": "RetrievalEvaluator.evaluate / evaluate_case",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/runtime/coordination/recovery.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/runtime/coordination/recovery.py",
+      "git_blob_sha": "5462db6a1b46fe535c68c169a704b410b7c59319",
+      "retrieved_content_chars": 4645,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          61,
+          115
+        ]
+      ],
+      "symbols": "TurnRecoveryService.recover_turn",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/services/rag/service.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/services/rag/service.py",
+      "git_blob_sha": "e1a2aa11e8d39832f8d9bce555c9caee20af1619",
+      "retrieved_content_chars": 15154,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          126,
+          222
+        ]
+      ],
+      "symbols": "RAGService.search",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/book/engine.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/book/engine.py",
+      "git_blob_sha": "c856a685a0601b3673dddd67e1f63968d104eac5",
+      "retrieved_content_chars": 105453,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          1141,
+          1307
+        ]
+      ],
+      "symbols": "BookEngine.pause_book / resume_book / maybe_resume_on_open",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/learning/service.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/learning/service.py",
+      "git_blob_sha": "1968064500cfdff498e118a9c09a00a207408ff2",
+      "retrieved_content_chars": 160528,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          3378,
+          3512
+        ]
+      ],
+      "symbols": "LearningService.grade_interaction_semantic",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "deeptutor/services/rag/eval/dataset.py",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/deeptutor/services/rag/eval/dataset.py",
+      "git_blob_sha": "f22d04c935e9309bed92cb40783d6b7cf00aa4c7",
+      "retrieved_content_chars": 9056,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          39,
+          82
+        ]
+      ],
+      "symbols": "EvalCase",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "apps/desktop/src/bundles.mjs",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/apps/desktop/src/bundles.mjs",
+      "git_blob_sha": "585d682536f97bc6fe2e8ddd2e2516d21084100a",
+      "retrieved_content_chars": 6858,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          18,
+          29
+        ],
+        [
+          83,
+          113
+        ]
+      ],
+      "symbols": "verifyManifest / installBundle",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "lfnovo/open-notebook",
+      "commit": "6590c0514ab57cfccad6b3a72ba63d6da474b164",
+      "path": "open_notebook/ai/provider_registry.py",
+      "url": "https://github.com/lfnovo/open-notebook/blob/6590c0514ab57cfccad6b3a72ba63d6da474b164/open_notebook/ai/provider_registry.py",
+      "git_blob_sha": "fbd10f9dd64a1a72cd718363f3922174b2d49f3a",
+      "retrieved_content_chars": 14601,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          1,
+          80
+        ]
+      ],
+      "symbols": "ProviderSpec",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "lfnovo/open-notebook",
+      "commit": "6590c0514ab57cfccad6b3a72ba63d6da474b164",
+      "path": "commands/podcast_commands.py",
+      "url": "https://github.com/lfnovo/open-notebook/blob/6590c0514ab57cfccad6b3a72ba63d6da474b164/commands/podcast_commands.py",
+      "git_blob_sha": "327241922e5ffa16f0c92db64fa1932a85c018e2",
+      "retrieved_content_chars": 22125,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          405,
+          477
+        ]
+      ],
+      "symbols": "generate_podcast_command",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "lfnovo/open-notebook",
+      "commit": "6590c0514ab57cfccad6b3a72ba63d6da474b164",
+      "path": "open_notebook/utils/context_builder.py",
+      "url": "https://github.com/lfnovo/open-notebook/blob/6590c0514ab57cfccad6b3a72ba63d6da474b164/open_notebook/utils/context_builder.py",
+      "git_blob_sha": "dcffd4ae836be21851a5caa3106658dfd6a8d2da",
+      "retrieved_content_chars": 19402,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          42,
+          101
+        ]
+      ],
+      "symbols": "format_source_context / _rendered_source_context_tokens",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "lfnovo/open-notebook",
+      "commit": "6590c0514ab57cfccad6b3a72ba63d6da474b164",
+      "path": "open_notebook/graphs/ask.py",
+      "url": "https://github.com/lfnovo/open-notebook/blob/6590c0514ab57cfccad6b3a72ba63d6da474b164/open_notebook/graphs/ask.py",
+      "git_blob_sha": "c50277695a4fc5a1f60aca3278396674a30cef11",
+      "retrieved_content_chars": 7645,
+      "inspection": "targeted_static_read",
+      "line_ranges": [
+        [
+          1,
+          210
+        ]
+      ],
+      "symbols": "Strategy / trigger_queries / provide_answer / write_final_answer",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "HKUDS/DeepTutor",
+      "commit": "9fb92e0e84b9c5bebf684438964a3750c2a4ec5d",
+      "path": "LICENSE",
+      "url": "https://github.com/HKUDS/DeepTutor/blob/9fb92e0e84b9c5bebf684438964a3750c2a4ec5d/LICENSE",
+      "git_blob_sha": "ae1dbfc5e74c6c9ebb3e46ea9ea8dde8a4a04ed8",
+      "retrieved_content_chars": 11408,
+      "inspection": "targeted_static_read",
+      "line_ranges": [],
+      "symbols": "Apache-2.0",
+      "runtime_tests": "not_run"
+    },
+    {
+      "repository": "lfnovo/open-notebook",
+      "commit": "6590c0514ab57cfccad6b3a72ba63d6da474b164",
+      "path": "LICENSE",
+      "url": "https://github.com/lfnovo/open-notebook/blob/6590c0514ab57cfccad6b3a72ba63d6da474b164/LICENSE",
+      "git_blob_sha": "13f4e6550e06b98aa76a0af8cbb7de437de69e34",
+      "retrieved_content_chars": 1061,
+      "inspection": "targeted_static_read",
+      "line_ranges": [],
+      "symbols": "MIT",
+      "runtime_tests": "not_run"
+    }
+  ],
+  "scope": "GitHub plugin metadata and selected production source paths; unchanged commits permit explicitly reusing prior research, not claiming new full-repository or product testing.",
+  "prior_reused": [
+    "review2/review/03_OPEN_NOTEBOOK_SOURCE_REVIEW.md",
+    "deeptutor-study/01_ADOPTION_REVIEW.md",
+    "deeptutor-study/SOURCE_EVIDENCE_INDEX.json"
+  ],
+  "correction": "Book PAUSED does not auto-resume on open; stalled COMPILING (non-lazy) may auto-resume. Do not generalize paused semantics to all books."
+}

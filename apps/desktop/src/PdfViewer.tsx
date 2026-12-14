@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from 'lucide-react'
 import { errorMessage, nativeBridge, request } from './api'
 import type { DocBlock } from './types'
+import { BlockPanel } from './pdf/BlockPanel'
 
 // pdf.js 6 puts destroy() on the loading task, not on the document proxy. The
 // proxy only has cleanup(). Calling destroy() on the proxy throws and, because
@@ -41,9 +42,8 @@ export async function pdfOriginalDigest(bytes: Uint8Array<ArrayBuffer>): Promise
 // zoom and any device pixel ratio.
 export type PageAnchor = { page: number; x: number; y: number; width: number; height: number }
 
-const BLOCK_KIND_LABELS: Record<DocBlock['kind'], string> = {
-  title: '标题', paragraph: '段落', list_item: '列表项',
-}
+const BLOCK_BATCH = 160
+const MAX_CANVAS_PIXELS = 16 * 1024 * 1024
 
 export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null, expectedSha256, onPageChange }: {
   sourceId: string; notebookId?: string; initialPage?: number | null; anchor?: PageAnchor | null
@@ -58,6 +58,8 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
   const [page, setPage] = useState(Math.max(1, initialPage || 1))
   const [zoom, setZoom] = useState(1.15)
   const [rendering, setRendering] = useState(false)
+  const [renderError, setRenderError] = useState('')
+  const [drawnPage, setDrawnPage] = useState<number | null>(null)
   // The drawn size of the current page in CSS pixels. The frame gets it too:
   // it is a flex item of the scrolling stage, so without an explicit size the
   // stage stretches it and a percentage box would be a fraction of the stretch,
@@ -70,6 +72,10 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
   const [blocksError, setBlocksError] = useState('')
   const [blocksLoading, setBlocksLoading] = useState(false)
   const [selected, setSelected] = useState<DocBlock | null>(null)
+  const [blockLimit, setBlockLimit] = useState(BLOCK_BATCH)
+  const blockRequest = useRef(0)
+  const pageBlocks = useMemo(() => (blocks ?? []).filter(block => block.page === page), [blocks, page])
+  const visibleBlocks = pageBlocks.slice(0, blockLimit)
 
   useEffect(() => {
     if (initialPage && initialPage >= 1) {
@@ -81,32 +87,42 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
     // A new source is a new page grid: nothing about the old blocks can carry.
     setBlocks(null)
     setBlocksError('')
+    setBlocksLoading(false)
     setSelected(null)
-  }, [sourceId])
+    return () => { blockRequest.current++ }
+  }, [sourceId, expectedSha256])
+
+  useEffect(() => { setBlockLimit(BLOCK_BATCH); setSelected(null) }, [page, sourceId])
 
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [selected])
+  }, [selected, drawnPage])
 
   useEffect(() => {
     if (status === 'ready') onPageChange?.(page)
   }, [onPageChange, page, status])
 
   async function toggleBlocks() {
+    const ticket = ++blockRequest.current
     if (blocks) {
       setBlocks(null)
+      setBlockLimit(BLOCK_BATCH)
       setSelected(null)
       return
     }
     setBlocksLoading(true)
     setBlocksError('')
     try {
-      const detail = await request<{ blocks?: DocBlock[] }>('GET', `/api/sources/${sourceId}`)
+      const detail = await request<{ source: { id: string; version_id?: string | null }; blocks?: DocBlock[] }>('GET', `/api/sources/${sourceId}`)
+      if (ticket !== blockRequest.current) return
+      if (detail.source.id !== sourceId || detail.blocks?.some(block => block.version_id && block.version_id !== detail.source.version_id)) {
+        throw new Error('原件和块结构的解析版本不一致，请重新打开资料。')
+      }
       setBlocks(detail.blocks ?? [])
     } catch (cause) {
-      setBlocksError(errorMessage(cause))
+      if (ticket === blockRequest.current) setBlocksError(errorMessage(cause))
     } finally {
-      setBlocksLoading(false)
+      if (ticket === blockRequest.current) setBlocksLoading(false)
     }
   }
 
@@ -171,16 +187,22 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
     if (status !== 'ready' || !doc || !canvas || page < 1 || page > numPages) return
     let cancelled = false
     let renderTask: { promise: Promise<void>; cancel(): void } | null = null
+    delete canvas.dataset.renderedPage
     setRendering(true)
+    setDrawnPage(null)
+    setRenderError('')
     ;(async () => {
+      let pdfPage: Awaited<ReturnType<PdfDoc['getPage']>> | undefined
       try {
-        const pdfPage = await doc.getPage(page)
-        if (cancelled) {
-          pdfPage.cleanup()
-          return
-        }
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
+        pdfPage = await doc.getPage(page)
+        if (cancelled) return
         const cssViewport = pdfPage.getViewport({ scale: zoom })
+        const { width, height } = cssViewport
+        if (!(width >= 1 && height >= 1 && width <= 16_384 && height <= 16_384)) {
+          throw new Error('页面尺寸超出可显示范围，请缩小页面或查看提取文字。')
+        }
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5, Math.sqrt(MAX_CANVAS_PIXELS / (width * height)),
+          16_384 / width, 16_384 / height)
         const hiViewport = pdfPage.getViewport({ scale: zoom * dpr })
         const drawn = { width: Math.floor(cssViewport.width), height: Math.floor(cssViewport.height) }
         canvas.width = Math.floor(hiViewport.width)
@@ -189,18 +211,23 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
         canvas.style.height = `${drawn.height}px`
         setPageSize(drawn)
         const ctx = canvas.getContext('2d')
-        if (!ctx) return
+        if (!ctx) throw new Error('没有足够空间绘制此页，请缩小页面。')
         renderTask = pdfPage.render({ canvasContext: ctx, viewport: hiViewport })
         await renderTask.promise
-        pdfPage.cleanup()
-      } catch {
-        /* cancelled or superseded render */
+        if (!cancelled) {
+          canvas.dataset.renderedPage = String(page)
+          setDrawnPage(page)
+        }
+      } catch (cause) {
+        if (!cancelled) setRenderError(errorMessage(cause))
       } finally {
+        pdfPage?.cleanup()
         if (!cancelled) setRendering(false)
       }
     })()
     return () => {
       cancelled = true
+      delete canvas.dataset.renderedPage
       renderTask?.cancel()
     }
   }, [status, page, zoom, numPages])
@@ -215,7 +242,6 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
     return <div className="error-box" role="alert">无法渲染 PDF 页面：{error}</div>
   }
 
-  const pageBlocks = (blocks ?? []).filter(block => block.page === page)
   const blockPanelOpen = blocks !== null || blocksLoading || Boolean(blocksError)
 
   return (
@@ -250,6 +276,7 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
             className="text-button"
             aria-label="块结构"
             aria-pressed={blocks !== null}
+            disabled={blocksLoading}
             onClick={() => void toggleBlocks()}
           >
             {blocksLoading ? <Loader2 size={13} className="spin" /> : null}块结构
@@ -270,12 +297,13 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
       </div>
       <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
         <div className="pdf-canvas-stage" style={{ flex: '1 1 auto', minWidth: 0 }}>
+          {renderError && <p role="alert" className="error-box">{renderError}</p>}
           <div
             className="pdf-page-frame"
             style={pageSize ? { width: `${pageSize.width}px`, height: `${pageSize.height}px` } : undefined}
           >
-            <canvas ref={canvasRef} className="pdf-page-canvas" />
-            {anchor && anchor.page === page && !rendering && <div
+            <canvas ref={canvasRef} className="pdf-page-canvas" style={{ visibility: drawnPage === page ? 'visible' : 'hidden' }} />
+            {anchor && anchor.page === page && drawnPage === page && <div
               className="pdf-anchor-box"
               data-testid="pdf-anchor"
               style={{
@@ -285,7 +313,7 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
                 height: `${anchor.height * 100}%`,
               }}
             />}
-            {blocks && pageBlocks.map(block => {
+            {drawnPage === page && visibleBlocks.map(block => {
               const active = selected?.id === block.id
               return (
                 <div
@@ -312,51 +340,9 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
             })}
           </div>
         </div>
-        {blockPanelOpen && <aside
-          aria-label="块结构列表"
-          data-testid="pdf-blocks-panel"
-          style={{
-            flex: '0 0 190px', maxHeight: 548, overflow: 'auto', padding: '8px 10px',
-            border: '1px solid var(--border)', borderRadius: 7, background: '#f7f9f3', fontSize: 11,
-          }}
-        >
-          {blocksError && <div className="error-box" role="alert" data-testid="pdf-blocks-error">{blocksError}</div>}
-          {blocksLoading && <div><Loader2 size={13} className="spin" /> 正在读取块结构…</div>}
-          {blocks && (pageBlocks.length === 0
-            ? <div data-testid="pdf-blocks-empty">
-              本页没有可用的块结构。块来自 PDF 文本层，扫描页与没有文本层的页面无法给出页内框。
-            </div>
-            : <>
-              <div style={{ marginBottom: 6, color: 'var(--muted)' }}>第 {page} 页 · {pageBlocks.length} 块 · 阅读顺序</div>
-              <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {pageBlocks.map(block => {
-                  const active = selected?.id === block.id
-                  return (
-                    <li key={block.id}>
-                      <button
-                        type="button"
-                        data-testid="pdf-block-item"
-                        data-block-id={block.id}
-                        aria-pressed={active}
-                        onClick={() => setSelected(block)}
-                        style={{
-                          display: 'block', width: '100%', textAlign: 'left', cursor: 'pointer',
-                          border: `1px solid ${active ? '#b4541f' : 'var(--border)'}`,
-                          borderRadius: 6, padding: '4px 6px', fontSize: 11,
-                          background: active ? '#f4e6dc' : 'var(--paper)', color: 'inherit',
-                        }}
-                      >
-                        <span style={{ color: 'var(--muted)', marginRight: 4 }}>
-                          {block.ordinal + 1}. {BLOCK_KIND_LABELS[block.kind]}{block.line_count > 1 ? ` · ${block.line_count} 行` : ''}
-                        </span>
-                        {block.text.length > 70 ? `${block.text.slice(0, 70)}…` : block.text}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ol>
-            </>)}
-        </aside>}
+        {blockPanelOpen && <BlockPanel page={page} blocks={visibleBlocks} count={pageBlocks.length}
+          loading={blocksLoading} error={blocksError} selected={selected} onSelect={setSelected}
+          onShowMore={() => setBlockLimit(limit => limit + BLOCK_BATCH)} />}
       </div>
     </div>
   )

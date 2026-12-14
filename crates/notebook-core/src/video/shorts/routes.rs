@@ -1,10 +1,14 @@
 //! Notebook-scoped short video creation, editing, rendering and playback.
 use super::{
     encode::Orientation,
-    generation, service,
+    service,
     store::{self, EditScene, ShortDetail, ShortSummary},
+    tasks,
 };
-use crate::{ApiError, AppState, Result};
+use crate::{
+    ApiError, AppState, Result,
+    studio_jobs::{self, Reply},
+};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -37,11 +41,11 @@ pub(crate) fn routes() -> Router<AppState> {
         )
 }
 
-fn body_as<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
+pub(super) fn body_as<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|_| ApiError::validation("短视频请求字段无效"))
 }
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     !id.trim().is_empty() && id.chars().count() <= 100 && !id.contains('\0')
 }
 
@@ -56,71 +60,20 @@ async fn list(
     ))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CreateBody {
-    title: String,
-    source_ids: Vec<String>,
-    prompt: Option<String>,
-    orientation: Orientation,
-    provider_id: Option<String>,
-    scene_count: Option<usize>,
-    slide_deck_id: Option<String>,
-    #[serde(default)]
-    slide_page_ids: Vec<String>,
-}
-
 async fn create(
     State(state): State<AppState>,
     Path(notebook): Path<String>,
     Json(value): Json<Value>,
-) -> Result<Json<ShortDetail>> {
-    let body: CreateBody = body_as(value)?;
-    let title = body.title.trim().to_owned();
-    if title.is_empty() || title.chars().count() > 200 || title.contains('\0') {
-        return Err(ApiError::validation("短视频标题须为 1 至 200 个字符"));
-    }
-    if body
-        .prompt
-        .as_deref()
-        .is_some_and(|text| text.chars().count() > 2_000 || text.contains('\0'))
-    {
-        return Err(ApiError::validation("短视频重点不能超过 2000 个字符"));
-    }
-    if body
-        .source_ids
-        .iter()
-        .chain(&body.slide_page_ids)
-        .any(|id| !valid_id(id))
-        || body.provider_id.as_deref().is_some_and(|id| !valid_id(id))
-        || body
-            .slide_deck_id
-            .as_deref()
-            .is_some_and(|id| !valid_id(id))
-    {
-        return Err(ApiError::validation("所选资料、幻灯片或模型连接 ID 无效"));
-    }
-    let book = notebook.clone();
-    state
-        .db_read(move |db| store::ensure_capacity(db, &book))
-        .await?;
-    let generated = generation::prepare(
-        &state,
-        &notebook,
-        &title,
-        body.prompt.as_deref(),
-        &body.source_ids,
-        body.provider_id,
-        body.scene_count,
-        body.slide_deck_id.as_deref(),
-        &body.slide_page_ids,
+) -> Result<Reply> {
+    studio_jobs::submit(
+        state,
+        notebook.clone(),
+        "short_video",
+        None,
+        value,
+        move |state, value, task| tasks::create(state, notebook, value, task),
     )
-    .await?;
-    Ok(Json(
-        state
-            .db(move |db| store::create(db, &notebook, &title, body.orientation, generated))
-            .await?,
-    ))
+    .await
 }
 
 async fn detail(
@@ -167,24 +120,20 @@ async fn edit(
     ))
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RenderBody {
-    revision: i64,
-}
-
 async fn render(
     State(state): State<AppState>,
     Path((notebook, short_id)): Path<(String, String)>,
     Json(value): Json<Value>,
-) -> Result<Json<ShortDetail>> {
-    let body: RenderBody = body_as(value)?;
-    if body.revision < 1 {
-        return Err(ApiError::validation("短片修订编号无效"));
-    }
-    Ok(Json(
-        service::render(state, notebook, short_id, body.revision).await?,
-    ))
+) -> Result<Reply> {
+    studio_jobs::submit(
+        state,
+        notebook.clone(),
+        "short_video",
+        Some(format!("render:{short_id}")),
+        value,
+        move |state, value, task| tasks::render(state, notebook, short_id, value, task),
+    )
+    .await
 }
 
 async fn media(

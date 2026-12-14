@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::net::{IpAddr, SocketAddr};
 use url::Url;
 mod streaming;
+pub(crate) mod media;
 use crate::live_chat::Feed;
 
 pub fn validate_base_url(value: &str) -> Result<String> {
@@ -337,7 +338,23 @@ async fn request_chat(
         }
         _ => return Err(ApiError::validation("不支持此模型提供商类型")),
     };
-    let response = request.send().await.map_err(transport_error)?;
+    let request = request.build().map_err(transport_error)?;
+    let mut meter = crate::usage_ledger::reserve_chat(state, provider, system, messages, output_limit).await?;
+    let response = state.client.execute(request).await.map_err(transport_error)?;
+    let result = read_chat(response, kind, system, response_mode, meter.as_mut()).await;
+    if let Some(meter) = meter {
+        meter.finish(state, result.is_ok(), result.as_ref().ok().map(|(text, _)| text.len())).await?;
+    }
+    result
+}
+
+async fn read_chat(
+    response: reqwest::Response,
+    kind: &str,
+    system: &str,
+    response_mode: ChatResponse<'_>,
+    meter: Option<&mut crate::usage_ledger::Meter>,
+) -> Result<(String, Value)> {
     if let ChatResponse::Stream(feed) = response_mode {
         check_status(&response)?;
         if let Some(protocol) = streaming::Protocol::from_response(kind, &response)? {
@@ -346,6 +363,9 @@ async fn request_chat(
         // Allow a single explicit JSON response without replaying the request.
     }
     let response = json_response(response).await?;
+    if let Some(meter) = meter {
+        meter.observe(kind, &response);
+    }
     let content = buffered_answer_text(kind, &response)?;
     if content.chars().count() > 100_000 {
         return Err(ApiError::provider(
@@ -492,6 +512,8 @@ pub async fn embed(
     Ok(result)
 }
 
+const SPEECH_MODEL: &str = "tts-1";
+
 pub(crate) fn check_speech_provider(provider: &ProviderSnapshot) -> Result<()> {
     if provider["kind"].as_str() != Some("openai") {
         return Err(ApiError::validation(
@@ -517,7 +539,7 @@ pub async fn synthesize_speech(
     let voice = if allowed.contains(&voice) { voice } else { "alloy" };
     let secret = provider.secret.clone();
     let mut request = state.client.post(endpoint(provider, "audio/speech")).json(&json!({
-        "model": "tts-1",
+        "model": SPEECH_MODEL,
         "input": text,
         "voice": voice,
         "response_format": "mp3",
@@ -525,13 +547,15 @@ pub async fn synthesize_speech(
     if !secret.is_empty() {
         request = request.bearer_auth(secret);
     }
-    let response = request.send().await.map_err(transport_error)?;
-    check_status(&response)?;
-    let bytes = bounded_bytes(response, 8 * 1024 * 1024).await?;
-    if bytes.len() < 32 {
-        return Err(ApiError::provider("语音服务没有返回可播放的音频"));
-    }
-    Ok(bytes)
+    media::dispatch(
+        state, provider, media::Media::Speech { characters: text.chars().count() }, request,
+        8 * 1024 * 1024, |bytes, _| {
+            if bytes.len() < 32 {
+                return Err(ApiError::provider("语音服务没有返回可播放的音频"));
+            }
+            Ok(bytes)
+        },
+    ).await
 }
 
 pub async fn transcribe_audio(
@@ -1685,6 +1709,15 @@ pub async fn search_web(
         .db_read(move |db| crate::egress::check_egress(db, crate::egress::Channel::Search, &egress_url))
         .await?;
     let address = search_request_url(endpoint, query, limit)?;
+    let meter = crate::usage_ledger::reserve_search(state).await?;
+    let result = send_search(state, address, limit).await;
+    if let Some(meter) = meter {
+        meter.finish(state, result.is_ok(), None).await?;
+    }
+    result
+}
+
+async fn send_search(state: &AppState, address: Url, limit: usize) -> Result<Vec<SearchHit>> {
     let response = state
         .client
         .get(address)

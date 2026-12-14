@@ -142,19 +142,28 @@ pub(super) async fn generate_clip(
         validate_reference_image(reference)?;
     }
     // Use the configured Gemini base and the shared redirect-free, retry-free client.
-    let response = state
+    let request = state
         .client
         .post(providers::endpoint(provider, "interactions"))
         .header("x-goog-api-key", key)
-        .json(&request_body(prompt, reference))
-        .send()
-        .await
-        .map_err(providers::transport_error)?;
-    providers::check_status(&response)?;
-    let bytes = providers::bounded_bytes(response, MAX_RESPONSE_BYTES).await?;
-    let response = serde_json::from_slice(&bytes)
-        .map_err(|_| ApiError::provider("Gemini Omni 返回的 Interactions 响应不是有效 JSON"))?;
-    decode_clip(&response)
+        .json(&request_body(prompt, reference));
+    providers::media::dispatch(
+        state,
+        provider,
+        providers::media::Media::Video { model: MODEL_ID },
+        request,
+        MAX_RESPONSE_BYTES,
+        |bytes, meter| {
+            let response = providers::media::decode_json(
+                &bytes,
+                meter,
+                "gemini",
+                "Gemini Omni 返回的 Interactions 响应不是有效 JSON",
+            )?;
+            decode_clip(&response)
+        },
+    )
+    .await
 }
 
 #[cfg(test)]

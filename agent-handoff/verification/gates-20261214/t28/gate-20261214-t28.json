@@ -1,0 +1,312 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "R3-T28",
+  "title": "规划 Drive 和跨应用同步的版本冲突契约",
+  "status": "in_progress",
+  "reason": "ADR-0002 已交付（单向导入+手动刷新、绑定模型、冲突/撤权/关闭/身份碰撞与范围规则），并以仅测试构建的策略模块完成本地可逆验证（6 项）；真实远端 API、凭据与部署无授权，保持 Not Run、不外发。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "source_sha256": {
+    "docs/decisions/ADR-0002-external-sync.md": "994f3cf402a55f2a62e9b395cde8402fd1e88297588dcf08c27d55ba54d95c67",
+    "crates/notebook-core/src/sync_policy.rs": "2b9bcd5ab43da9b4ab47fff729e52e20709b864e12f08981c5da6e88a1d2c2c7",
+    "crates/notebook-core/src/lib.rs": "afd1545fc32c1bffbfd9b25a4e4d087f0fdbdaabe764917dd3dee147c40963d3"
+  },
+  "criteria": [
+    {
+      "requirement": "单向导入与手动刷新，绑定远端文件及修订与本地来源版本",
+      "verdict": "PASS",
+      "observed": "ADR proposes one-way import + manual refresh with a binding {account,remote_id,remote_revision,local_source_id,local_version_id}",
+      "evidence": "docs/decisions/ADR-0002-external-sync.md"
+    },
+    {
+      "requirement": "模拟相同修订、更新、撤权、断网重试与双端冲突",
+      "verdict": "PASS",
+      "observed": "6 unit tests: same revision → Noop; direct child → ImportNewRevision; divergent parent → Conflict; disabled/revoked → Refused; retry after import → Noop; per-scope recording",
+      "evidence": "targeted/sync-tests.log"
+    },
+    {
+      "requirement": "无身份碰撞、无静默覆盖、可明确关闭",
+      "verdict": "PASS",
+      "observed": "different account → Refused(identity collision); divergent history never overwrites; a disabled binding refuses with no request",
+      "evidence": "targeted/sync-tests.log"
+    },
+    {
+      "requirement": "资料/聊天/成果的同步范围分别记录",
+      "verdict": "PASS",
+      "observed": "scopes(sources,chats,artifacts) records each separately; a disabled scope contributes 0 and is never folded into another",
+      "evidence": "targeted/sync-tests.log"
+    },
+    {
+      "requirement": "无授权不发送资料、不发布",
+      "verdict": "PASS",
+      "observed": "the policy module is #[cfg(test)] only — no route, table, credential store or network call; no production binary change; nothing sent or published",
+      "evidence": "targeted/sync-tests.log"
+    },
+    {
+      "requirement": "真实 Drive/远端 API、凭据托管与部署",
+      "verdict": "NOT RUN",
+      "reason": "需要产品决定（目标平台/API、凭据托管、首期是否本地→远端、聊天与成果的隐私边界）",
+      "evidence": "docs/decisions/ADR-0002-external-sync.md"
+    },
+    {
+      "requirement": "回归基座无新增失败",
+      "verdict": "PASS",
+      "observed": "rust 446 通过/0 失败/2 忽略（含 6 项 sync_policy）；integration-final 491/491；desktop 27/27；baseline 11/11；release 18/3 跳过有因；guards 20/20；ui 链 76 行 PASS",
+      "evidence": "gate/commands.jsonl, gate/ui.log"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "R3-T28",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:42:18Z",
+      "ended_utc": "2026-12-14T10:42:18Z",
+      "exit_code": 0,
+      "core_after_sha256": "b48b5f8a16822259f716346ca213e150643e92c6841318641228b46aa9801a8f",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/handoff.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:42:18Z",
+      "ended_utc": "2026-12-14T10:42:22Z",
+      "exit_code": 0,
+      "core_after_sha256": "b48b5f8a16822259f716346ca213e150643e92c6841318641228b46aa9801a8f",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/selftest.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:42:22Z",
+      "ended_utc": "2026-12-14T10:42:59Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/buildCore.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:43:00Z",
+      "ended_utc": "2026-12-14T10:47:05Z",
+      "exit_code": 0,
+      "core_after_sha256": "ad816a5af4f74bbc88649800c433c7aa6303d2d1dbf6e6c6083afcbddf9133cb",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/rust.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:47:06Z",
+      "ended_utc": "2026-12-14T10:47:06Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/rebuild.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:47:07Z",
+      "ended_utc": "2026-12-14T10:47:07Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/fresh.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:47:07Z",
+      "ended_utc": "2026-12-14T10:47:09Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/typecheck.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:47:10Z",
+      "ended_utc": "2026-12-14T10:47:12Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/buildWeb.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:47:13Z",
+      "ended_utc": "2026-12-14T10:47:14Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/guards.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:47:14Z",
+      "ended_utc": "2026-12-14T10:48:01Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/integration.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:48:02Z",
+      "ended_utc": "2026-12-14T10:48:04Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/desktop.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:48:05Z",
+      "ended_utc": "2026-12-14T10:48:50Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/baseline.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:48:50Z",
+      "ended_utc": "2026-12-14T10:48:54Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/release.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T10:48:58Z",
+      "ended_utc": "2026-12-14T10:52:59Z",
+      "exit_code": 0,
+      "core_after_sha256": "f0a66064edd04da35327fcad2c89ba3a3cdc53c3f5770e8726af47393ca8c264",
+      "evidence": "agent-handoff/verification/gates-20261214/t28/gate/ui.log"
+    },
+    {
+      "ticket": "R3-T28",
+      "batch_step": "sync-policy",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "open-notebook-core",
+        "--lib",
+        "sync_policy"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t28/targeted/sync-tests.log",
+      "sha256": "c6330449c01ca30a9d02b2106e2ac8433c2af26a58c210d67baea323767aff58"
+    }
+  ],
+  "not_run": [
+    "real remote API/Drive integration and credential custody",
+    "local→remote direction and background push (out of the first phase)",
+    "mobile offline queue (T32) reusing this binding model (open question)"
+  ]
+}

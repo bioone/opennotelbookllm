@@ -1,0 +1,251 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "T17",
+  "title": "播客逐行查证/修改/审核桌面 UI 入口",
+  "status": "in_progress",
+  "reason": "复原审计驳回点 T17：“desktop UI for editing podcast lines NOT RUN”已补齐——PodcastStudio 显示来源范围与逐行证据、逐行编辑保存、范围过期提示、合成时 409 冲突保留旧集、tts_requests 复用回执可见。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22
+  },
+  "gate_summary": {
+    "batch": "agent-handoff/verification/gates-20261214/final2-audit-fix/",
+    "handoff": 0,
+    "selftest": 0,
+    "buildCore": 0,
+    "rust": {
+      "passed": 472,
+      "failed": 0,
+      "ignored": 2
+    },
+    "rebuild": 0,
+    "fresh": 0,
+    "typecheck": 0,
+    "buildWeb": 0,
+    "guards": {
+      "passed": 20,
+      "failed": 0
+    },
+    "integration": {
+      "passed": 494,
+      "failed": 0
+    },
+    "desktop": {
+      "passed": 27,
+      "failed": 0
+    },
+    "baseline": {
+      "passed": 11,
+      "failed": 0
+    },
+    "release": {
+      "passed": 18,
+      "skipped": 3
+    },
+    "ui": {
+      "scripts": 35,
+      "pass_lines": 95,
+      "artifact": "test-output/ui-validation.json"
+    }
+  },
+  "source_sha256": {
+    "apps/desktop/src/PodcastStudio.tsx": "209dcfb480b5aeec4f1ee4fe4fc46dfbbc1e2ea26a67117c0c003509db561bd9",
+    "apps/desktop/src/PodcastLineEditor.tsx": "b1640b21444684a0e29d313477fcf7c2b0b3f754fbb48caac40654c4899b3e8b",
+    "tests/ui-podcast-lines.mjs": "7e2202212ac816c23a364a0f4bf06c016e1c079059e696fa0a40654fbdde0c09"
+  },
+  "criteria": [
+    {
+      "requirement": "用户查证/修改/审核逐行台词",
+      "verdict": "PASS",
+      "observed": "逐行编辑保存（PATCH），返回 needs_review；来源范围冻结标题+版本；证据 chunk 标记",
+      "evidence": "t17/audit-fix/ui-podcast-lines-run*.log（7 PASS）"
+    },
+    {
+      "requirement": "仅改行重合成、失败保留旧集",
+      "verdict": "PASS",
+      "observed": "tts_requests 回执显示“1 sent, 2 reused cached clips”；409 提示且旧集可播放",
+      "evidence": "t17/audit-fix/summary.log"
+    },
+    {
+      "requirement": "回归",
+      "verdict": "PASS",
+      "observed": "ui-podcast-voice、podcast-segments 7/7",
+      "evidence": "t17/audit-fix/"
+    }
+  ],
+  "commands": [
+    {
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/handoff.log"
+    },
+    {
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/selftest.log"
+    },
+    {
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/buildCore.log"
+    },
+    {
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "42c965ff423fec47c21bbeb8bf81a786752d7c4a89ece481477dc8e8688e1af5",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/rust.log"
+    },
+    {
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/rebuild.log"
+    },
+    {
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/fresh.log"
+    },
+    {
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/typecheck.log"
+    },
+    {
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/buildWeb.log"
+    },
+    {
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/guards.log"
+    },
+    {
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/integration.log"
+    },
+    {
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/desktop.log"
+    },
+    {
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/baseline.log"
+    },
+    {
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/release.log"
+    },
+    {
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/ui.log"
+    }
+  ],
+  "not_run": [
+    "human listening review of real voices/latency"
+  ]
+}

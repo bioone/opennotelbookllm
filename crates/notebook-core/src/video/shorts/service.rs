@@ -265,6 +265,7 @@ async fn produce(state: &AppState, ticket: Arc<Ticket>) -> Result<ShortDetail> {
     .map_err(|_| ApiError::internal("短片渲染准备已中断"))??;
     let provider = providers::snapshot(state, None).await?;
     providers::check_speech_provider(&provider)?;
+    crate::usage_ledger::preflight_speech(state, ticket.scenes.len()).await?;
     let mut frames = 0u64;
     let mut measured = Vec::new();
     for (index, scene) in ticket.scenes.iter().enumerate() {
@@ -359,17 +360,15 @@ pub(super) async fn render(
     notebook: String,
     short_id: String,
     revision: i64,
+    task: crate::studio_jobs::Ticket,
 ) -> Result<ShortDetail> {
     let ticket = Arc::new(
         state
-            .db(move |db| store::reserve(db, notebook, short_id, revision))
+            .db(move |db| store::reserve(db, notebook, short_id, revision, task))
             .await?,
     );
-    // An HTTP timeout discards the observer, not the authorized render. The
-    // task owns its claim until it publishes or records failure.
-    tokio::spawn(done(state, ticket))
-        .await
-        .map_err(|_| ApiError::internal("短片渲染任务已中断"))?
+    // Studio already owns the detached worker and the task-local usage ledger.
+    done(state, ticket).await
 }
 
 pub(super) async fn media(state: AppState, notebook: String, short_id: String) -> Result<Value> {

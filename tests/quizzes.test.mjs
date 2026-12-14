@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mockProvider, startCore } from './fixtures.mjs'
+import { publishedStudioJob } from './studio-learning-jobs.mjs'
 
 const kinds = ['single_choice', 'multiple_choice', 'fill_blank']
 const dryQuote = 'A 组在干燥条件下的中位响应时间为 80 ms。'
@@ -71,6 +72,17 @@ async function setup(t, reply = quizReply) {
   return { app, provider, request, book, other, dry, wet, foreign, body }
 }
 
+test('R3-T13/T29: quiz tasks publish and meter only the revision they generated', async t => {
+  const { request, book, body, provider } = await setup(t)
+  const quiz = await publishedStudioJob(request, base(book), body, 'quiz', 1)
+  const { title, ...options } = body
+  const regenerated = await publishedStudioJob(request, `${quizPath(book, quiz)}/regenerate`,
+    { ...options, base_revision: quiz.revision, focus: '比较实验条件' }, 'quiz', 2)
+  assert.equal(regenerated.title, title)
+  assert.equal(regenerated.id, quiz.id)
+  assert.equal(provider.calls.length, 2)
+})
+
 function assertNoKey(attempt) {
   assert.equal(attempt.status, 'answering')
   assert.equal(Object.hasOwn(attempt, 'result'), false)
@@ -91,6 +103,8 @@ test('Studio quizzes grade three formats against the attempted revision and reta
 
   const quiz = await request('POST', base(book), body)
   assert.equal(quiz.revision, 1)
+  assert.equal(quiz.context_plan.focus, body.title)
+  assert.equal(quiz.context_plan.partial, false)
   assert.equal(quiz.question_count, 3)
   const workspace = await request('GET', `/api/notebooks/${book.id}/workspace`)
   assert.equal(workspace.quizzes[0].id, quiz.id)
@@ -131,8 +145,10 @@ test('Studio quizzes grade three formats against the attempted revision and reta
     assert.deepEqual(saved.answers, draft.answers)
     teacherRevision = 2
     const { title, ...parameters } = body
-    const regenerated = await reopened('POST', `${quizPath(book, quiz)}/regenerate`, { ...parameters, base_revision: quiz.revision })
+    const regenerated = await reopened('POST', `${quizPath(book, quiz)}/regenerate`, { ...parameters, focus: '湿润条件实验', base_revision: quiz.revision })
     assert.equal(regenerated.revision, 2)
+    assert.equal(regenerated.context_plan.focus, '湿润条件实验')
+    assert.deepEqual((await reopened('GET', quizPath(book, quiz))).context_plan, regenerated.context_plan)
     const old = await reopened('GET', attemptPath(book, quiz, started))
     assert.equal(old.revision, 1)
     assert.equal(old.questions[0].prompt, '干燥条件下的读数是多少？')

@@ -293,6 +293,7 @@ pub(super) async fn ask(
     notebook: String,
     source: String,
     mut body: Question,
+    ticket: crate::studio_jobs::Ticket,
 ) -> Result<Detail> {
     let question = body.question.trim().to_owned();
     if question.is_empty() || question.chars().count() > 1_000 || question.contains('\0') {
@@ -334,6 +335,7 @@ pub(super) async fn ask(
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             recheck(&tx, &assets, &notebook, &scope, &capture)?;
             let answer = store::save(&tx, &notebook, &scope, question, reply, capture)?;
+            ticket.publish(&tx, &answer.summary.id, None)?;
             tx.commit()?;
             Ok(answer)
         })

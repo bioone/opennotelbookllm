@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink, History, Image, RefreshCw } from 'lucide-react'
 import { errorMessage, request } from './api'
 import { EgressBlockedNotice } from './egress-policy'
+import { useStudioTask } from './useStudioTask'
 import { VisualImage } from './visual-answers/VisualImage'
 import { VisualQuestionForm } from './visual-answers/VisualQuestionForm'
 import { selectionLabel, type VisualAnswer, type VisualAnswerSummary, type VisualEvidence, type VisualQuestion, type VisualRegion } from './visual-answers/contracts'
@@ -32,6 +33,7 @@ function ScopedStudio({ notebookId, source: supplied, initialPage, initialAnswer
   const kind = source?.kind === 'pdf' ? 'pdf' : source?.image_mime || visualKind === 'image' ? 'image' : null
   const list = `/api/notebooks/${notebookId}/visual-answers`
   const bySource = source ? `/api/notebooks/${notebookId}/sources/${source.id}/visual-answers` : list
+  const task = useStudioTask(notebookId)
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState<VisualAnswer | null>(null)
   const [history, setHistory] = useState<VisualAnswerSummary[]>([])
@@ -94,7 +96,7 @@ function ScopedStudio({ notebookId, source: supplied, initialPage, initialAnswer
   }
   function send(input: VisualQuestion) {
     if (!source || !kind) return
-    void run('ask', () => request<VisualAnswer>('POST', bySource, input), data => {
+    void run('ask', () => task.run<VisualAnswer>(bySource, input), data => {
       showAnswer(data); setQuestion(''); setListVersion(n => n + 1); onChanged()
     })
   }
@@ -117,6 +119,7 @@ function ScopedStudio({ notebookId, source: supplied, initialPage, initialAnswer
     {error != null && <div role="alert" className="va-error"><p>{errorMessage(error)}</p>
       {!answer && initialAnswerId && <button type="button" className="text-button" disabled={!!busy} onClick={() => setRetry(n => n + 1)}>重新读取回答</button>}
     </div>}
+    {task.controls}
     <EgressBlockedNotice error={error} />
     {busy === 'read' && <p role="status">正在读取保存的回答…</p>}
     {!answer && !initialAnswerId && source && kind && <VisualQuestionForm notebookId={notebookId} source={source} kind={kind}
@@ -147,5 +150,5 @@ function ScopedStudio({ notebookId, source: supplied, initialPage, initialAnswer
         <strong>{item.question}</strong><small>{item.source_title} · {item.kind === 'pdf' && item.page ? `第 ${item.page} 页` : '原始图片'}</small>
       </button>)}
     </section>
-  </div>, !!busy)
+  </div>, !!busy && !task.running)
 }

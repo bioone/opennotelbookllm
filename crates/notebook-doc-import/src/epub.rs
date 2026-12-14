@@ -87,6 +87,13 @@ pub(crate) fn extract(package: &mut Package<'_>) -> Result<(String, Vec<EpubChap
     // The directory names the chapters. It is read before the chapters, so
     // each chapter is parsed once with the anchors the directory asks for.
     let targets = toc(package, &items, &opf_path)?;
+    // Only allocate and resolve the anchors belonging to this spine document.
+    // A long book with one file per chapter should not scan the full TOC once
+    // per spine entry or allocate one position for every unrelated fragment.
+    let mut by_path: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (index, target) in targets.iter().enumerate() {
+        by_path.entry(&target.path).or_default().push(index);
+    }
 
     let mut output = String::new();
     let mut length = 0usize;
@@ -94,7 +101,6 @@ pub(crate) fn extract(package: &mut Package<'_>) -> Result<(String, Vec<EpubChap
     let mut starts: Vec<(usize, Option<usize>)> = Vec::new();
     // The title of each spine document, at the position where its text begins.
     let mut doc_titles: Vec<(usize, Option<String>)> = Vec::new();
-    let mut placed = std::collections::HashSet::new();
     for (index, reference) in refs.enumerate() {
         if index == MAX_SPINE_ITEMS {
             return Err(Error::LimitExceeded);
@@ -106,15 +112,14 @@ pub(crate) fn extract(package: &mut Package<'_>) -> Result<(String, Vec<EpubChap
         }
         let path = resolve_epub_href(&opf_path, item.attribute("href").ok_or(Error::InvalidDocument)?)?;
         let contents = package.read(&path)?;
+        let indices = by_path.get(path.as_str()).map(Vec::as_slice).unwrap_or_default();
         let mut wanted: HashMap<&str, Vec<usize>> = HashMap::new();
-        for (index, target) in targets.iter().enumerate() {
-            if target.path == path
-                && let Some(fragment) = target.fragment.as_deref()
-            {
-                wanted.entry(fragment).or_default().push(index);
+        for (local, &index) in indices.iter().enumerate() {
+            if let Some(fragment) = targets[index].fragment.as_deref() {
+                wanted.entry(fragment).or_default().push(local);
             }
         }
-        let (text, anchors, title) = chapter_text(&contents, &wanted, targets.len())?;
+        let (text, anchors, title) = chapter_text(&contents, &wanted, indices.len())?;
         if text.is_empty() {
             continue;
         }
@@ -123,16 +128,11 @@ pub(crate) fn extract(package: &mut Package<'_>) -> Result<(String, Vec<EpubChap
         doc_titles.push((start, title));
         // A document placed twice in the spine is one document. Its second
         // copy continues the chapter that is already open.
-        if placed.insert(path.clone()) {
-            starts.extend(
-                targets
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, target)| target.path == path && target.fragment.is_none())
-                    .map(|(index, _)| (start, Some(index))),
-            );
-        }
-        starts.extend(anchors.into_iter().filter_map(|(index, position)| Some((start + position?, Some(index)))));
+        starts.extend(indices.iter().copied()
+            .filter(|&index| targets[index].fragment.is_none())
+            .map(|index| (start, Some(index))));
+        starts.extend(anchors.into_iter().filter_map(|(local, position)| Some((start + position?, Some(indices[local])))));
+        by_path.remove(path.as_str());
         if !output.is_empty() {
             output.push_str("\n\n");
             length += 2;
@@ -218,8 +218,8 @@ fn toc(
             return Ok(Vec::new());
         };
         nav_links(nav)
-            .into_iter()
             .filter_map(|(label, href)| Some((label, resolve_epub_toc_href(&path, &href).ok()?)))
+            .take(MAX_CHAPTERS + 1)
             .collect()
     } else if let Some(ncx) = items
         .iter()
@@ -238,7 +238,7 @@ fn toc(
         root.children()
             .find(|node| node.has_tag_name((NCX, "navMap")))
             .into_iter()
-            .flat_map(|map| map.children())
+            .flat_map(|map| map.descendants())
             .filter(|node| node.has_tag_name((NCX, "navPoint")))
             .filter_map(|point| {
                 let label = point
@@ -251,6 +251,7 @@ fn toc(
                     .and_then(|content| content.attribute("src"))?;
                 Some((text_content(label), resolve_epub_toc_href(&path, source).ok()?))
             })
+            .take(MAX_CHAPTERS + 1)
             .collect()
     } else {
         Vec::new()
@@ -264,12 +265,13 @@ fn toc(
         .collect())
 }
 
-/// The entries of a table of contents: its own items, not their children.
-fn nav_links(nav: Node<'_, '_>) -> Vec<(String, String)> {
+/// Visit nested lists in document order. The label comes from the direct
+/// link of each list item, never from the concatenated text of its children.
+fn nav_links<'a, 'xml>(nav: Node<'a, 'xml>) -> impl Iterator<Item = (String, String)> {
     nav.children()
         .find(|node| node.has_tag_name((XHTML, "ol")))
         .into_iter()
-        .flat_map(|list| list.children())
+        .flat_map(|list| list.descendants())
         .filter(|node| node.has_tag_name((XHTML, "li")))
         .filter_map(|item| {
             let link = item
@@ -277,7 +279,6 @@ fn nav_links(nav: Node<'_, '_>) -> Vec<(String, String)> {
                 .find(|node| node.has_tag_name((XHTML, "a")) && node.attribute("href").is_some())?;
             Some((text_content(link), link.attribute("href")?.to_owned()))
         })
-        .collect()
 }
 
 fn children<'a, 'xml>(
@@ -521,10 +522,8 @@ fn chapters(
         let title = index
             .and_then(|index| targets[index].title.clone())
             .or_else(|| {
-                doc_titles
-                    .iter()
-                    .find(|(position, _)| *position == start)
-                    .and_then(|(_, title)| title.clone())
+                doc_titles.binary_search_by_key(&start, |(position, _)| *position)
+                    .ok().and_then(|i| doc_titles[i].1.clone())
             })
             .unwrap_or_else(|| format!("第 {} 章", bounds.len() + 1));
         bounds.push((start, title));

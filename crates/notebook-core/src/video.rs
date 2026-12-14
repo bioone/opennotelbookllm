@@ -48,6 +48,19 @@
 pub(crate) mod shorts;
 pub(crate) mod cinematic;
 mod quantities;
+mod preflight;
+mod publication;
+mod render_files;
+mod render_requests;
+mod tasks;
+mod reviews;
+mod recovery;
+mod scene_revision;
+
+pub(crate) use recovery::recover_publications;
+pub(crate) use tasks::cancel_job;
+
+use tasks::{create_video, replace_scene};
 
 use crate::{ApiError, AppState, Result, id, now, providers};
 use axum::{Json, Router, extract::{Path, State}, routing::{get, post}};
@@ -67,6 +80,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/videos/{id}/media", get(video_media))
         .route("/api/videos/{id}/subtitles", get(video_subtitles))
         .route("/api/videos/{id}/scenes/{position}", axum::routing::patch(replace_scene))
+        .route("/api/videos/{id}/scenes/{position}/reviews", post(reviews::review_scene))
         .merge(shorts::routes())
         .merge(cinematic::routes())
 }
@@ -194,6 +208,9 @@ struct SceneInput {
     /// no narration audio, which is reported as an estimated duration.
     #[serde(default)]
     narration_audio: Option<String>,
+    page_id: Option<String>,
+    expected_page_hash: Option<String>,
+    base_revision_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -209,8 +226,8 @@ struct CreateBody {
 enum NarrationInput {
     /// Keep the copy already stored beside the segment.
     Keep,
-    /// Replace the copy with these staged bytes.
-    Staged(String),
+    /// Request-owned, decoded before initiating speech.
+    Frozen(Narration),
     /// Drop any copy; the scene has no narration audio.
     Drop,
 }
@@ -249,9 +266,10 @@ impl DurationNote {
 
 /// A scene's narration audio and the duration measured from exactly those
 /// bytes. `bytes` is filled only when the copy has to be written.
+#[derive(Clone)]
 struct Narration {
     ext: Option<&'static str>,
-    bytes: Option<Vec<u8>>,
+    bytes: Option<std::sync::Arc<[u8]>>,
     duration_ms: Option<u32>,
     note: DurationNote,
 }
@@ -426,7 +444,13 @@ fn staged_narration(state: &AppState, key: &str) -> Result<(&'static str, Vec<u8
     if !metadata.file_type().is_file() || metadata.len() > MAX_NARRATION_BYTES || file.canonicalize().map_err(|_| unavailable())? != file {
         return Err(unavailable());
     }
-    let bytes = std::fs::read(&file).map_err(|_| unavailable())?;
+    use std::io::Read;
+    let opened = std::fs::File::open(&file).map_err(|_| unavailable())?;
+    let mut bytes = Vec::new();
+    opened.take(MAX_NARRATION_BYTES + 1).read_to_end(&mut bytes).map_err(|_| unavailable())?;
+    if bytes.len() as u64 != metadata.len() {
+        return Err(unavailable());
+    }
     Ok((ext, bytes))
 }
 
@@ -475,25 +499,17 @@ fn stored_narration(directory: &FsPath, position: i64) -> Narration {
     }
 }
 
-fn resolve_narration(state: &AppState, directory: &FsPath, position: i64, input: &NarrationInput) -> Result<Narration> {
-    match input {
-        NarrationInput::Staged(key) => {
-            let (ext, bytes) = staged_narration(state, key)?;
-            let duration_ms = measure_narration(&bytes).map_err(undecodable)?;
-            Ok(Narration { ext: Some(ext), bytes: Some(bytes), duration_ms: Some(duration_ms), note: DurationNote::NarrationAudio })
-        }
-        NarrationInput::Keep => Ok(stored_narration(directory, position)),
-        NarrationInput::Drop => Ok(Narration::absent(DurationNote::NoNarrationAudio)),
-    }
-}
-
 /// Measures every scene before anything is written, so a caller error cannot
 /// leave a half-built render behind.
-fn plan_scenes(state: &AppState, directory: &FsPath, drafts: Vec<SceneDraft>) -> Result<Vec<Planned>> {
+fn plan_scenes(directory: &FsPath, drafts: Vec<SceneDraft>) -> Result<Vec<Planned>> {
     let mut cursor = 0u32;
     let mut planned = Vec::with_capacity(drafts.len());
     for draft in drafts {
-        let narration = resolve_narration(state, directory, draft.position, &draft.narration_input)?;
+        let narration = match &draft.narration_input {
+            NarrationInput::Frozen(input) => input.clone(),
+            NarrationInput::Keep => stored_narration(directory, draft.position),
+            NarrationInput::Drop => Narration::absent(DurationNote::NoNarrationAudio),
+        };
         let start_ms = cursor;
         cursor = cursor.checked_add(narration.duration_ms()).ok_or_else(|| ApiError::validation("分场时长超出限制"))?;
         planned.push(Planned { draft, narration, start_ms, end_ms: cursor });
@@ -1661,12 +1677,9 @@ fn load_video(state: &AppState, db: &rusqlite::Connection, render_id: &str, rebu
     let mut measured = 0i64;
     let mut estimated = 0i64;
     let mut scenes = Vec::new();
-    let audits = {
-        let mut stmt = db.prepare("SELECT position, page_id, page_hash, review_state, evidence_json FROM explainer_scenes WHERE render_id=?1")?;
-        stmt.query_map([render_id], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, Option<String>>(2)?, row.get::<_, String>(3)?, row.get::<_, String>(4)?))
-        })?.collect::<std::result::Result<Vec<_>, _>>()?
-    };
+    let audits = scene_revision::audits(db, render_id)?;
+    let deck = crate::slides::load_deck(db, &deck_id)?;
+    let pages = deck["pages"].as_array().map(Vec::as_slice).unwrap_or_default();
     let duration_check = db
         .query_row("SELECT duration_check_json FROM explainer_videos WHERE render_id=?1", [render_id], |row| row.get::<_, String>(0))
         .optional()?
@@ -1702,9 +1715,12 @@ fn load_video(state: &AppState, db: &rusqlite::Connection, render_id: &str, rebu
         if let Some(ext) = narration.ext {
             scene["narration_audio_ext"] = json!(ext);
         }
-        if let Some((_, page_id, page_hash, review, evidence)) = audits.iter().find(|(position, ..)| *position == row.position) {
-            scene["page"] = json!({ "id": page_id, "content_hash": page_hash, "review_state": review });
-            scene["evidence"] = serde_json::from_str::<Value>(evidence).unwrap_or_else(|_| json!({"numbers": [], "evidence": []}));
+        if let Some(audit) = audits.get(&row.position) {
+            scene_revision::describe(&mut scene, &row, audit, pages, &directory);
+        } else {
+            scene["source_state"] = json!("legacy_unknown");
+            scene["content_review"] = json!("legacy_review_required");
+            scene["audio_state"] = json!(if narration.ext.is_some() { "stale" } else { "absent" });
         }
         scenes.push(scene);
     }
@@ -1757,47 +1773,12 @@ fn checked_pages(db: &rusqlite::Connection, deck_id: &str, scenes: usize) -> Res
     Ok(pages)
 }
 
-/// The identity a publish must still agree with: stable page id, content hash
-/// and review state. An edit that lands while the provider is speaking keeps the
-/// page id but moves the hash, so the old words can never be recorded against
-/// the new page.
-fn page_snapshot(pages: &[Value]) -> Vec<(String, String, String)> {
-    pages
-        .iter()
-        .map(|page| {
-            (
-                page["id"].as_str().unwrap_or_default().to_owned(),
-                page["content_hash"].as_str().unwrap_or_default().to_owned(),
-                page["review_state"].as_str().unwrap_or_default().to_owned(),
-            )
-        })
-        .collect()
-}
-
-fn drafts_from_pages(pages: Vec<Value>, inputs: &[SceneInput], synthesized: &[Option<String>]) -> Result<Vec<SceneDraft>> {
-    inputs.iter().zip(pages).enumerate().map(|(index, (input, page))| {
-        check_line(&input.narration, &input.subtitle)?;
-        Ok(SceneDraft {
-            position: index as i64 + 1,
-            narration: input.narration.trim().to_owned(),
-            subtitle: input.subtitle.trim().to_owned(),
-            slide_text: slide_text(&page),
-            narration_input: match (requested_narration(input), synthesized.get(index).and_then(|key| key.as_deref())) {
-                (Some(key), _) => NarrationInput::Staged(key.to_owned()),
-                (None, Some(key)) => NarrationInput::Staged(key.to_owned()),
-                (None, None) => NarrationInput::Drop,
-            },
-            audit: SceneAudit::from_page(Some(&page)),
-        })
-    }).collect()
-}
-
 /// Copies a supplied narration beside the segment, or removes a copy that no
 /// longer belongs to the scene. The kept bytes are what every later read
 /// measures, so the stored timeline stays re-derivable.
 fn store_narration(directory: &FsPath, planned: &Planned) -> Result<()> {
     match &planned.draft.narration_input {
-        NarrationInput::Staged(_) => {
+        NarrationInput::Frozen(_) => {
             if let (Some(ext), Some(bytes)) = (planned.narration.ext, planned.narration.bytes.as_ref()) {
                 write_file(&directory.join(format!("narration-{}.{ext}", planned.draft.position)), bytes)?;
                 remove_narration(directory, planned.draft.position, Some(ext));
@@ -1816,73 +1797,6 @@ fn remove_narration(directory: &FsPath, position: i64, keep: Option<&str>) {
             let _ = std::fs::remove_file(path);
         }
     }
-}
-
-fn publish(state: &AppState, db: &rusqlite::Connection, render_id: &str, deck_id: &str, notebook_id: &str, drafts: Vec<SceneDraft>, previous: &[(i64, String)]) -> Result<Value> {
-    let directory = video_dir(state, render_id);
-    let planned = plan_scenes(state, &directory, drafts)?;
-    let mut rebuilt = Vec::new();
-    db.execute(
-        "INSERT INTO video_renders(id, deck_id, notebook_id, final_sha256, created_at, updated_at) VALUES(?1,?2,?3,'',?4,?4)
-         ON CONFLICT(id) DO NOTHING",
-        params![render_id, deck_id, notebook_id, now()],
-    )?;
-    for scene in &planned {
-        store_narration(&directory, scene)?;
-        // The scene's basis is recorded on every publish, whether or not the
-        // segment bytes changed: the audit follows the page, not the pixels.
-        db.execute(
-            "INSERT INTO explainer_scenes(render_id, position, page_id, page_hash, review_state, evidence_json, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7)
-             ON CONFLICT(render_id, position) DO UPDATE SET page_id=excluded.page_id, page_hash=excluded.page_hash, review_state=excluded.review_state, evidence_json=excluded.evidence_json, updated_at=excluded.updated_at",
-            params![render_id, scene.draft.position, scene.draft.audit.page_id, scene.draft.audit.page_hash, scene.draft.audit.review, scene.draft.audit.evidence.to_string(), now()],
-        )?;
-        let bytes = segment_bytes(scene);
-        let sha = digest(&bytes);
-        let prior = previous.iter().find(|(position, _)| *position == scene.draft.position);
-        if prior.is_some_and(|(_, old)| old == &sha) {
-            continue;
-        }
-        write_file(&directory.join(format!("scene-{}.pkg", scene.draft.position)), &bytes)?;
-        decode_package(&bytes)?;
-        rebuilt.push(scene.draft.position);
-        db.execute(
-            "INSERT INTO video_scenes(render_id, position, narration, subtitle, slide_text, segment_sha256, built_at) VALUES(?1,?2,?3,?4,?5,?6,?7)
-             ON CONFLICT(render_id, position) DO UPDATE SET narration=excluded.narration, subtitle=excluded.subtitle, slide_text=excluded.slide_text, segment_sha256=excluded.segment_sha256, built_at=excluded.built_at",
-            params![render_id, scene.draft.position, scene.draft.narration, scene.draft.subtitle, scene.draft.slide_text, sha, now()],
-        )?;
-    }
-    let packaged = final_bytes(&planned);
-    let decoded = decode_package(&packaged)?;
-    let final_sha = digest(&packaged);
-    // The sidecars carry the same caption text the container does, so an
-    // external parser and the package can never disagree.
-    write_file(&directory.join("final.vtt"), decoded.vtt.as_bytes())?;
-    write_file(&directory.join("final.srt"), srt(&decoded.cues).as_bytes())?;
-    // The storyboard package is not a video, so it is not named `.mp4`. The
-    // only `.mp4` in this directory is what the external encoder wrote.
-    write_file(&directory.join("storyboard.pkg"), &packaged)?;
-    // What the last render recorded about its clips, so a scene whose content
-    // did not change can be recognised by the file it already has. Nothing in
-    // here is trusted on its own: a clip is only reused when the bytes under
-    // its name are still the bytes it was recorded with.
-    let recorded = std::fs::read_to_string(directory.join("encode.json")).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
-    let encoded = encode_video(&directory, &planned, recorded.as_ref());
-    write_file(&directory.join("encode.json"), &serde_json::to_vec(&encoder_record(&directory, &encoded))?)?;
-    let planned_ms = planned.last().map(|scene| scene.end_ms).unwrap_or(0);
-    db.execute(
-        "INSERT INTO explainer_videos(render_id, deck_id, duration_check_json, vtt_sha256, srt_sha256, updated_at) VALUES(?1,?2,?3,?4,?5,?6)
-         ON CONFLICT(render_id) DO UPDATE SET duration_check_json=excluded.duration_check_json, vtt_sha256=excluded.vtt_sha256, srt_sha256=excluded.srt_sha256, updated_at=excluded.updated_at",
-        params![
-            render_id,
-            deck_id,
-            duration_check(&encoded, planned_ms).to_string(),
-            digest(decoded.vtt.as_bytes()),
-            digest(srt(&decoded.cues).as_bytes()),
-            now()
-        ],
-    )?;
-    db.execute("UPDATE video_renders SET final_sha256=?2, updated_at=?3 WHERE id=?1", params![render_id, final_sha, now()])?;
-    load_video(state, db, render_id, &rebuilt)
 }
 
 /// The duration check in one place: the decoder's own measurement against the
@@ -1908,208 +1822,6 @@ fn duration_check(encoded: &EncoderState, planned_ms: u32) -> Value {
             "detail": detail,
         }),
     }
-}
-
-/// Removes this call's synthesized narration from the staging directory on every
-/// exit path — success, error and cancellation — so a failed or overtaken build
-/// cannot leave paid audio lying around. Caller-supplied keys are not listed
-/// here: those files are the caller's, not this call's.
-struct StagedNarration {
-    directory: PathBuf,
-    keys: Vec<String>,
-}
-
-impl Drop for StagedNarration {
-    fn drop(&mut self) {
-        for key in &self.keys {
-            let _ = std::fs::remove_file(self.directory.join(key));
-        }
-    }
-}
-
-async fn create_video(State(state): State<AppState>, Path(deck_id): Path<String>, Json(body): Json<CreateBody>) -> Result<Json<Value>> {
-    // The deck is checked before the first paid call: a request that cannot be
-    // built must not spend money to find out. The page snapshot it returns is
-    // compared again inside the publish transaction, so an edit that lands while
-    // the provider is speaking refuses the publish instead of recording the old
-    // words against the new page.
-    let mut baseline: Vec<(String, String, String)> = Vec::new();
-    if body.speak {
-        let check_state = state.clone();
-        let check_deck = deck_id.clone();
-        let check_scenes = body.scenes.iter().map(|scene| (scene.narration.clone(), scene.subtitle.clone())).collect::<Vec<_>>();
-        baseline = check_state
-            .db_read(move |db| {
-                let pages = checked_pages(db, &check_deck, check_scenes.len())?;
-                for (narration, subtitle) in &check_scenes {
-                    check_line(narration, subtitle)?;
-                }
-                Ok(page_snapshot(&pages))
-            })
-            .await?;
-    }
-    let mut synthesized: Vec<Option<String>> = vec![None; body.scenes.len()];
-    // Holds this call's staged keys and removes them when it leaves scope, on
-    // success and on every error path alike.
-    let mut cleanup: Option<StagedNarration> = None;
-    if body.speak {
-        let provider = providers::snapshot(&state, None).await?;
-        providers::check_speech_provider(&provider)?;
-        let directory = narration_staging_dir(&state);
-        std::fs::create_dir_all(&directory).map_err(|_| ApiError::internal("无法创建旁白暂存目录"))?;
-        let mut guard = StagedNarration { directory, keys: Vec::new() };
-        for (index, scene) in body.scenes.iter().enumerate() {
-            if requested_narration(scene).is_some() {
-                continue;
-            }
-            let bytes = providers::synthesize_speech(&state, &provider, scene.narration.trim(), "alloy").await?;
-            let ext = if bytes.starts_with(b"RIFF") {
-                "wav"
-            } else if bytes.starts_with(b"ID3") || bytes.first() == Some(&0xFF) {
-                "mp3"
-            } else {
-                return Err(ApiError::provider("语音合成返回了无法识别的音频格式"));
-            };
-            let key = format!("{}.{ext}", id());
-            std::fs::write(guard.directory.join(&key), &bytes).map_err(|_| ApiError::internal("无法保存合成旁白"))?;
-            synthesized[index] = Some(key.clone());
-            guard.keys.push(key);
-        }
-        cleanup = Some(guard);
-    }
-    let keys = synthesized.clone();
-    let files = state.clone();
-    let detail = state.db(move |db| {
-        let tx = db.transaction()?;
-        let notebook_id: String = tx.query_row("SELECT notebook_id FROM slide_decks WHERE id=?1", [&deck_id], |row| row.get(0))
-            .optional()?.ok_or_else(|| ApiError::missing("幻灯片"))?;
-        let pages = checked_pages(&tx, &deck_id, body.scenes.len())?;
-        if body.speak && page_snapshot(&pages) != baseline {
-            return Err(crate::jobs::conflict("幻灯片在旁白合成期间发生了变化，请重新核对后再生成讲解视频"));
-        }
-        let scenes = drafts_from_pages(pages, &body.scenes, &keys)?;
-        let render_id = id();
-        let detail = publish(&files, &tx, &render_id, &deck_id, &notebook_id, scenes, &[])?;
-        tx.commit()?;
-        Ok(detail)
-    }).await?;
-    // The staged copies have been taken into each scene; the guard removes what
-    // is left of this call's staging here, after a successful publish and on
-    // every earlier return above.
-    drop(cleanup.take());
-    Ok(Json(detail))
-}
-
-async fn replace_scene(
-    State(state): State<AppState>,
-    Path((render_id, position)): Path<(String, i64)>,
-    Json(body): Json<SceneInput>,
-) -> Result<Json<Value>> {
-    check_line(&body.narration, &body.subtitle)?;
-    let files = state.clone();
-    let detail = state.db(move |db| {
-        let tx = db.transaction()?;
-        let deck_id: String = tx.query_row("SELECT deck_id FROM video_renders WHERE id=?1", [&render_id], |row| row.get(0))
-            .optional()?.ok_or_else(|| ApiError::missing("视频"))?;
-        let existing = rows_for(&tx, &render_id)?;
-        if !existing.iter().any(|row| row.position == position) {
-            return Err(ApiError::missing("视频场景"));
-        }
-        let previous = existing.iter().map(|row| (row.position, row.segment_sha256.clone())).collect::<Vec<_>>();
-        let deck = crate::slides::load_deck(&tx, &deck_id)?;
-        let pages = deck["pages"].as_array().cloned().unwrap_or_default();
-        // The stored audit of every scene. A scene is bound to the page it was
-        // built from by id; a delete or reorder must never move that binding.
-        let audits = {
-            let mut stmt = tx.prepare(
-                "SELECT position, page_id, page_hash, review_state, evidence_json FROM explainer_scenes WHERE render_id=?1",
-            )?;
-            stmt.query_map([&render_id], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, String>(4)?,
-                ))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?
-        };
-        let stored = audits.iter().find(|entry| entry.0 == position);
-        let Some((_, page_id, _, _, _)) = stored else {
-            return Err(crate::jobs::conflict(
-                "这一场没有记录的页身份（早于页身份审计），不能按位置猜测；请重新生成整份讲解视频",
-            ));
-        };
-        if page_id.is_empty() {
-            return Err(crate::jobs::conflict(
-                "这一场没有记录稳定的页身份（早于页身份审计），不能按位置猜测；请重新生成整份讲解视频",
-            ));
-        }
-        let Some(target_page) = pages.iter().find(|page| page["id"].as_str() == Some(page_id.as_str())) else {
-            return Err(crate::jobs::conflict(
-                "这一场绑定的页已不在幻灯片里，不能按新位置重绑；请重新生成整份讲解视频",
-            ));
-        };
-        if target_page["review_state"].as_str() == Some("needs_review") {
-            return Err(ApiError::validation(format!(
-                "第 {position} 页的来源数值已变，先完成核对，才能只重建这一场"
-            )));
-        }
-        let narration = body.narration.trim().to_owned();
-        let subtitle = body.subtitle.trim().to_owned();
-        let drafts = existing.into_iter().map(|row| {
-            let narrating = row.position == position;
-            // Narration audio belongs to the words it was spoken for. Keeping
-            // it after the line changed would report a real duration for the
-            // wrong sentence, so the copy is dropped and the scene degrades.
-            let narration_input = match (narrating, requested_narration(&body)) {
-                (true, Some(key)) => NarrationInput::Staged(key.to_owned()),
-                (true, None) if narration == row.narration => NarrationInput::Keep,
-                (true, None) => NarrationInput::Drop,
-                (false, _) => NarrationInput::Keep,
-            };
-            if narrating {
-                // The rebuilt scene's input and its audit are the same page
-                // snapshot, so a claim can never cite a page it was not read from.
-                SceneDraft {
-                    position: row.position,
-                    narration: narration.clone(),
-                    subtitle: subtitle.clone(),
-                    slide_text: slide_text(target_page),
-                    narration_input,
-                    audit: SceneAudit::from_page(Some(target_page)),
-                }
-            } else {
-                // Every other scene keeps the page it was built from, even if
-                // the deck has moved on; missing identity stays unknown.
-                let audit = audits
-                    .iter()
-                    .find(|entry| entry.0 == row.position)
-                    .map(|(_, page_id, page_hash, review, evidence_json)| SceneAudit {
-                        page_id: page_id.clone(),
-                        page_hash: page_hash.clone(),
-                        review: review.clone(),
-                        evidence: serde_json::from_str(evidence_json)
-                            .unwrap_or_else(|_| json!({"numbers": [], "evidence": []})),
-                    })
-                    .unwrap_or_else(|| SceneAudit::from_page(None));
-                SceneDraft {
-                    position: row.position,
-                    narration: row.narration,
-                    subtitle: row.subtitle,
-                    slide_text: row.slide_text,
-                    narration_input,
-                    audit,
-                }
-            }
-        }).collect::<Vec<_>>();
-        let notebook_id: String = tx.query_row("SELECT notebook_id FROM video_renders WHERE id=?1", [&render_id], |row| row.get(0))?;
-        let detail = publish(&files, &tx, &render_id, &deck_id, &notebook_id, drafts, &previous)?;
-        tx.commit()?;
-        Ok(detail)
-    }).await?;
-    Ok(Json(detail))
 }
 
 async fn video_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
@@ -2295,550 +2007,4 @@ pub(crate) fn workspace_names() -> Vec<crate::workspace_backup::Written> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Mono PCM16 RIFF/WAVE with exactly `frames` playable frames.
-    fn wav(frames: u32, rate: u32) -> Vec<u8> {
-        let data = vec![0u8; frames as usize * 2];
-        let mut out = Vec::with_capacity(44 + data.len());
-        out.extend(b"RIFF");
-        out.extend((36 + data.len() as u32).to_le_bytes());
-        out.extend(b"WAVEfmt ");
-        out.extend(16u32.to_le_bytes());
-        out.extend(1u16.to_le_bytes());
-        out.extend(1u16.to_le_bytes());
-        out.extend(rate.to_le_bytes());
-        out.extend((rate * 2).to_le_bytes());
-        out.extend(2u16.to_le_bytes());
-        out.extend(16u16.to_le_bytes());
-        out.extend(b"data");
-        out.extend((data.len() as u32).to_le_bytes());
-        out.extend(data);
-        out
-    }
-
-    fn planned(position: i64, narration: &str, subtitle: &str, duration_ms: Option<u32>) -> Planned {
-        let narration_state = match duration_ms {
-            Some(_) => Narration { ext: Some("wav"), bytes: None, duration_ms, note: DurationNote::NarrationAudio },
-            None => Narration::absent(DurationNote::NoNarrationAudio),
-        };
-        let end_ms = narration_state.duration_ms();
-        Planned {
-            draft: SceneDraft {
-                position,
-                narration: narration.to_owned(),
-                subtitle: subtitle.to_owned(),
-                slide_text: "chart=42".to_owned(),
-                narration_input: NarrationInput::Keep,
-                audit: SceneAudit::from_page(None),
-            },
-            start_ms: 0,
-            end_ms,
-            narration: narration_state,
-        }
-    }
-
-    /// Lays measured scenes out on a cumulative timeline, as `plan_scenes` does.
-    fn placed(scenes: Vec<Planned>) -> Vec<Planned> {
-        let mut cursor = 0u32;
-        scenes.into_iter().map(|scene| {
-            let start_ms = cursor;
-            cursor += scene.narration.duration_ms();
-            Planned { start_ms, end_ms: cursor, ..scene }
-        }).collect()
-    }
-
-    #[test]
-    fn a_narration_duration_is_measured_from_playable_frames() {
-        // 27,200 frames at 16 kHz is exactly 1.700 s, not the 2 s the module
-        // used to write for every scene.
-        assert_eq!(measure_narration(&wav(27_200, 16_000)).unwrap(), 1700);
-        assert_eq!(measure_narration(&wav(38_400, 16_000)).unwrap(), 2400);
-        assert_eq!(measure_narration(&wav(8_820, 44_100)).unwrap(), 200);
-    }
-
-    #[test]
-    fn a_sub_millisecond_narration_still_gets_a_non_zero_cue() {
-        let duration_ms = measure_narration(&wav(1, 16_000)).unwrap();
-        assert_eq!(duration_ms, 1);
-        let decoded = decode_package(&segment_bytes(&planned(1, "旁白", "字幕", Some(duration_ms)))).unwrap();
-        assert_eq!(decoded.duration_ms, 1);
-        assert_eq!(decoded.cues[0].start_ms, 0);
-        assert_eq!(decoded.cues[0].end_ms, 1);
-    }
-
-    #[test]
-    fn the_container_timeline_is_the_sum_of_the_measured_durations() {
-        let scenes = placed(vec![
-            planned(1, "第一场", "浓度 42 mM", Some(1700)),
-            planned(2, "第二场", "备注页", Some(2400)),
-        ]);
-        let decoded = decode_package(&final_bytes(&scenes)).unwrap();
-        assert_eq!(decoded.duration_ms, 4100);
-        assert_eq!(decoded.cues.iter().map(|cue| (cue.start_ms, cue.end_ms)).collect::<Vec<_>>(), vec![(0, 1700), (1700, 4100)]);
-        assert_eq!(decoded.cues.iter().map(|cue| cue.text.clone()).collect::<Vec<_>>(), vec!["浓度 42 mM".to_owned(), "备注页".to_owned()]);
-    }
-
-    #[test]
-    fn a_package_whose_timeline_or_captions_disagree_with_its_samples_is_rejected() {
-        let scenes = placed(vec![
-            planned(1, "第一场", "浓度 42 mM", Some(1700)),
-            planned(2, "第二场", "备注页", Some(2400)),
-        ]);
-        let mut bytes = final_bytes(&scenes);
-        assert_eq!(decode_package(&bytes).unwrap().duration_ms, 4100);
-        // Rewrite the mvhd duration so the header no longer matches the
-        // caption timeline; the self-check must refuse it.
-        let tag = bytes.windows(4).position(|window| window == b"mvhd").unwrap();
-        bytes[tag + 20..tag + 24].copy_from_slice(&9_999u32.to_be_bytes());
-        assert!(decode_package(&bytes).is_err());
-
-        // A caption that does not carry the sample's own line is refused.
-        let samples = vec![b"chart=42\nfirst line\nsecond line".to_vec()];
-        let mismatched = package_mp4(&samples, &[Cue { start_ms: 0, end_ms: 1_000, text: "some other caption".to_owned() }]);
-        assert!(decode_package(&mismatched).is_err());
-    }
-
-    #[test]
-    fn a_scene_without_narration_audio_is_labelled_estimated() {
-        let scene = planned(1, "旁白", "字幕", None);
-        assert_eq!(scene.narration.duration_ms(), ESTIMATED_SCENE_MS);
-        assert_eq!(scene.narration.source().as_str(), "estimated");
-        assert_eq!(scene.narration.note.as_str(), "no_narration_audio");
-        assert_eq!(timeline_source(0, 1), "estimated");
-        assert_eq!(timeline_source(1, 1), "mixed");
-        assert_eq!(timeline_source(2, 0), "narration_audio");
-    }
-
-    #[test]
-    fn a_filter_option_value_quotes_its_path_and_escapes_the_separator() {
-        assert_eq!(filter_value(FsPath::new("/tmp/plain.wav")).unwrap(), "'/tmp/plain.wav'");
-        assert_eq!(filter_value(FsPath::new("/tmp/a b.wav")).unwrap(), "'/tmp/a b.wav'");
-        assert_eq!(filter_value(FsPath::new(r"C:\fonts\msyh.ttc")).unwrap(), r"'C\:/fonts/msyh.ttc'");
-        // A quote cannot be represented in a filter option, so the caller
-        // falls back to a textless picture instead of guessing.
-        assert!(filter_value(FsPath::new("/tmp/it's.wav")).is_none());
-    }
-
-    #[test]
-    fn a_missing_or_unsupported_video_is_never_reported_as_playable() {
-        let directory = tempfile::tempdir().unwrap();
-        std::fs::write(directory.path().join("encode.json"),
-            br#"{"produced":false,"reason":"encoder_missing","detail":"x","tool":"ffmpeg","probe":null}"#).unwrap();
-        let missing = encoder_view(directory.path());
-        assert_eq!(missing["state"], "degraded");
-        assert_eq!(missing["reason"], "encoder_missing");
-        assert_eq!(missing["playable"], false);
-
-        // A record that claims production without the file must not be believed.
-        std::fs::write(directory.path().join("encode.json"),
-            br#"{"produced":true,"reason":null,"tool":"ffmpeg","probe":{"video_streams":1,"audio_streams":1}}"#).unwrap();
-        let vanished = encoder_view(directory.path());
-        assert_eq!(vanished["state"], "degraded");
-        assert_eq!(vanished["reason"], "artifact_missing");
-        assert_eq!(vanished["playable"], false);
-
-        // A file with no decoder verdict is unverified, not playable.
-        std::fs::write(directory.path().join("final.mp4"), b"not really a video").unwrap();
-        std::fs::write(directory.path().join("encode.json"),
-            br#"{"produced":true,"reason":null,"tool":"ffmpeg","picture":"solid_color","probe":null}"#).unwrap();
-        let unverified = encoder_view(directory.path());
-        assert_eq!(unverified["state"], "unverified");
-        assert_eq!(unverified["playable"], false);
-        assert_eq!(unverified["decoder_verified"], false);
-        assert_eq!(unverified["video_bytes"], 18);
-    }
-
-    #[test]
-    fn a_verdict_is_only_believed_for_the_bytes_it_was_recorded_about() {
-        let directory = tempfile::tempdir().unwrap();
-        let film = directory.path().join("final.mp4");
-        let verified_record = |digest_of: Option<&[u8]>| {
-            let digest_field = match digest_of {
-                Some(bytes) => format!("\"video_sha256\":{},", serde_json::json!(digest(bytes))),
-                None => String::new(),
-            };
-            format!(
-                r#"{{"produced":true,"reason":null,"tool":"ffmpeg","picture":"solid_color",{digest_field}
-                   "probe":{{"video_streams":1,"audio_streams":1}},"verification":{{"decoded_frames":3}}}}"#,
-            )
-        };
-
-        // The honest case still reads as playable: the record names these bytes
-        // and an independent decoder saw both tracks in them.
-        std::fs::write(&film, b"whole film").unwrap();
-        std::fs::write(directory.path().join("encode.json"), verified_record(Some(b"whole film"))).unwrap();
-        let ready = encoder_view(directory.path());
-        assert_eq!(ready["state"], "ready");
-        assert_eq!(ready["playable"], true);
-
-        // A half-written film inherits nothing: the record describes other bytes,
-        // so "ready" here would be a claim about a file nobody verified.
-        std::fs::write(&film, b"half").unwrap();
-        let truncated = encoder_view(directory.path());
-        assert_eq!(truncated["state"], "degraded");
-        assert_eq!(truncated["reason"], "artifact_mismatch");
-        assert_eq!(truncated["playable"], false);
-        assert_eq!(truncated["decoder_verified"], false);
-
-        // A record written before digests were recorded cannot tie its verdict to
-        // any file, and is reported as unverified rather than upgraded.
-        std::fs::write(&film, b"whole film").unwrap();
-        std::fs::write(directory.path().join("encode.json"), verified_record(None)).unwrap();
-        let untied = encoder_view(directory.path());
-        assert_eq!(untied["state"], "unverified");
-        assert_eq!(untied["reason"], "artifact_unrecorded");
-        assert_eq!(untied["playable"], false);
-    }
-
-    #[test]
-    fn a_render_whose_record_claims_a_missing_film_is_repaired_once() {
-        let assets = tempfile::tempdir().unwrap();
-        let render = |name: &str| {
-            let directory = assets.path().join(RENDER_DIR).join(name);
-            std::fs::create_dir_all(&directory).unwrap();
-            directory
-        };
-        let healthy = render("healthy");
-        std::fs::write(healthy.join("final.mp4"), b"a film").unwrap();
-        std::fs::write(healthy.join("encode.json"), r#"{"produced":true,"clips":[{"position":1}]}"#).unwrap();
-        let degraded = render("degraded");
-        std::fs::write(degraded.join("encode.json"), r#"{"produced":false,"reason":"encoder_missing"}"#).unwrap();
-        let torn = render("torn");
-        std::fs::write(torn.join("encode.json"),
-            r#"{"produced":true,"tool":"ffmpeg","encoded_at":"2026-01-01T00:00:00Z","clips":[{"position":1}]}"#).unwrap();
-
-        assert_eq!(reconcile_records(assets.path()), 1, "only the torn record is repaired");
-
-        let repaired: Value = serde_json::from_str(&std::fs::read_to_string(torn.join("encode.json")).unwrap()).unwrap();
-        assert_eq!(repaired["produced"], false);
-        assert_eq!(repaired["reason"], "artifact_missing");
-        assert_eq!(repaired["clips"][0]["position"], 1, "the clips are still on disk and are kept");
-        assert_eq!(repaired["encoded_at"], "2026-01-01T00:00:00Z", "what the last encode did is preserved");
-
-        // The healthy render keeps its claim, the degraded one is left alone, and
-        // a second pass has nothing to do.
-        let untouched: Value = serde_json::from_str(&std::fs::read_to_string(healthy.join("encode.json")).unwrap()).unwrap();
-        assert_eq!(untouched["produced"], true);
-        assert_eq!(reconcile_records(assets.path()), 0, "the repair is idempotent");
-
-        // And the repaired render is now exportable: the backup asks for the film
-        // only when the record claims one.
-        let view = encoder_view(&torn);
-        assert_eq!(view["state"], "degraded");
-        assert_eq!(view["reason"], "artifact_missing");
-        assert_eq!(view["playable"], false);
-    }
-
-    #[test]
-    fn a_caption_cannot_carry_a_timing_separator() {
-        assert!(check_line("旁白", "字幕").is_ok());
-        assert!(check_line("旁白", "00:00:00.000 --> 00:00:01.000").is_err());
-        assert!(check_line("旁白", "第一行\n第二行").is_ok());
-        assert!(check_line("旁白", "第一段\n\n第二段").is_err());
-    }
-
-    #[test]
-    fn a_staged_narration_key_must_be_a_bare_uuid_and_a_known_extension() {
-        let id = uuid::Uuid::new_v4().to_string();
-        assert_eq!(narration_key(&format!("{id}.wav")).unwrap(), "wav");
-        assert_eq!(narration_key(&format!("{id}.mp3")).unwrap(), "mp3");
-        assert!(narration_key(&format!("../{id}.wav")).is_err());
-        assert!(narration_key(&format!("{id}.ogg")).is_err());
-        assert!(narration_key("narration.wav").is_err());
-        assert!(narration_key(&format!("{}.wav", id.to_uppercase())).is_err());
-    }
-
-    fn clip(position: i64, file: &str) -> Clip {
-        Clip { position, file: file.to_owned(), sha256: String::new(), bytes: 0, reused: false }
-    }
-
-    #[test]
-    fn a_clip_name_follows_everything_that_decides_its_bytes() {
-        let scene = planned(1, "旁白", "字幕", Some(1700));
-        let named = |position: i64, subtitle: &str, duration_ms: u32| {
-            clip_key(&planned(position, "旁白", subtitle, Some(duration_ms)), "aaaa", "C:/Windows/Fonts/msyh.ttc")
-        };
-        let key = clip_key(&scene, "aaaa", "C:/Windows/Fonts/msyh.ttc");
-        assert_eq!(key.len(), 16);
-        assert!(key.chars().all(|character| character.is_ascii_hexdigit()));
-        // The same inputs name the same clip. This is the whole mechanism by
-        // which a scene nobody touched is never encoded again.
-        assert_eq!(key, clip_key(&scene, "aaaa", "C:/Windows/Fonts/msyh.ttc"));
-        // Everything that changes the bytes has to change the name: other
-        // narration bytes, an edited caption, a new measured length, a picture
-        // drawn with a different font (or with none), and a different colour,
-        // which is what the position decides.
-        assert_ne!(key, clip_key(&scene, "bbbb", "C:/Windows/Fonts/msyh.ttc"));
-        assert_ne!(key, named(1, "改过的字幕", 1700));
-        assert_ne!(key, named(1, "字幕", 1701));
-        assert_ne!(key, clip_key(&scene, "aaaa", "none"));
-        assert_ne!(key, named(2, "字幕", 1700));
-    }
-
-    #[test]
-    fn a_clip_is_only_reused_when_it_is_still_the_file_it_was_recorded_as() {
-        let directory = tempfile::tempdir().unwrap();
-        let clips = directory.path().join(CLIP_DIR);
-        std::fs::create_dir_all(&clips).unwrap();
-        let scene = planned(1, "旁白", "字幕", Some(1700));
-        let recorded = |sha: String| json!({ "clips": [{ "file": "scene-1-abc.mp4", "sha256": sha }] });
-
-        std::fs::write(clips.join("scene-1-abc.mp4"), b"clip bytes").unwrap();
-        let reused = existing_clip(directory.path(), &scene, "scene-1-abc.mp4", Some(&recorded(digest(b"clip bytes")))).unwrap();
-        assert!(reused.reused);
-        assert_eq!(reused.sha256, digest(b"clip bytes"));
-        assert_eq!(reused.bytes, 10);
-
-        // The name is a claim and the record is a claim. When the bytes agree
-        // with neither, the clip is encoded again rather than joined in.
-        assert!(existing_clip(directory.path(), &scene, "scene-1-abc.mp4", Some(&recorded(digest(b"other bytes")))).is_none());
-        assert!(existing_clip(directory.path(), &scene, "scene-1-abc.mp4", Some(&json!({ "clips": [] }))).is_none());
-        assert!(existing_clip(directory.path(), &scene, "scene-1-abc.mp4", None).is_none());
-
-        // An empty file is not a clip, and neither is a name that points at a
-        // directory or at nothing at all.
-        std::fs::write(clips.join("scene-1-empty.mp4"), b"").unwrap();
-        assert!(existing_clip(directory.path(), &scene, "scene-1-empty.mp4", Some(&recorded(digest(b"")))).is_none());
-        std::fs::create_dir_all(clips.join("scene-1-dir.mp4")).unwrap();
-        assert!(existing_clip(directory.path(), &scene, "scene-1-dir.mp4", Some(&recorded(String::new()))).is_none());
-        assert!(existing_clip(directory.path(), &scene, "scene-1-gone.mp4", Some(&recorded(String::new()))).is_none());
-    }
-
-    #[test]
-    fn a_clip_for_a_scene_that_moved_on_is_pruned_and_nothing_else_is() {
-        let directory = tempfile::tempdir().unwrap();
-        let clips = directory.path().join(CLIP_DIR);
-        std::fs::create_dir_all(&clips).unwrap();
-        for name in ["scene-1-old.mp4", "scene-1-new.mp4", "scene-2-old.mp4", "scene-11-old.mp4", "notes.txt"] {
-            std::fs::write(clips.join(name), name.as_bytes()).unwrap();
-        }
-        prune_position_clips(&clips, 1, "scene-1-new.mp4");
-        let left = std::fs::read_dir(&clips).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
-        let mut left = left;
-        left.sort();
-        // The clip scene 1 has now stays, scene 2's and scene 11's are not
-        // scene 1's to touch, and the file that is not a clip in the first
-        // place is not a clip either.
-        assert_eq!(left, vec!["notes.txt", "scene-1-new.mp4", "scene-11-old.mp4", "scene-2-old.mp4"]);
-    }
-
-    #[test]
-    fn the_join_list_is_quoted_the_one_way_the_concat_demuxer_reads() {
-        let rendered = vec![clip(1, "scene-1-abc.mp4"), clip(2, "scene-2-def.mp4")];
-        assert_eq!(concat_list(FsPath::new("/assets/videos/r1"), &rendered),
-            "file '/assets/videos/r1/clips/scene-1-abc.mp4'\nfile '/assets/videos/r1/clips/scene-2-def.mp4'\n");
-        // A Windows separator becomes a forward slash, so the list never has
-        // to escape a backslash; a quote is escaped the only way the format
-        // has, because a render directory is allowed to be called anything.
-        assert_eq!(concat_list(FsPath::new(r"C:\assets\it's here"), &rendered[..1]),
-            "file 'C:/assets/it'\\''s here/clips/scene-1-abc.mp4'\n");
-    }
-
-    #[test]
-    fn the_length_tolerance_is_the_number_it_says_it_is() {
-        assert_eq!(duration_tolerance_ms(2), 134);
-        assert_eq!(duration_tolerance_ms(10), 270);
-    }
-
-    /// The view has to answer "is the clip this scene did not change still the
-    /// same file", so the numbers come from disk. A record cannot answer that.
-    #[test]
-    fn the_clip_view_counts_bytes_on_disk_and_not_bytes_it_remembers() {
-        let directory = tempfile::tempdir().unwrap();
-        let clips = directory.path().join(CLIP_DIR);
-        std::fs::create_dir_all(&clips).unwrap();
-        std::fs::write(clips.join("scene-1-abc.mp4"), b"clip bytes").unwrap();
-        let record = json!({ "clips": [
-            { "position": 1, "file": "scene-1-abc.mp4", "sha256": "aa", "bytes": 999, "reused": false },
-            { "position": 2, "file": "scene-2-gone.mp4", "sha256": "bb", "bytes": 999, "reused": true },
-        ]});
-        let view = clips_view(directory.path(), Some(&record));
-        assert_eq!(view[0]["present"], true);
-        assert_eq!(view[0]["bytes"], 10);
-        assert!(view[0]["mtime_ms"].as_u64().unwrap() > 0);
-        assert_eq!(view[0]["reused"], false);
-        assert_eq!(view[1]["present"], false);
-        assert_eq!(view[1]["bytes"], 0);
-        assert_eq!(view[1]["reused"], true, "the record still says what that render did");
-        assert_eq!(view[1]["mtime_ms"], Value::Null);
-    }
-
-    /// The guard a writer owes the backup: every name this module declares is a
-    /// name `workspace_backup` answers for, and nothing wider than a declared
-    /// name is accepted there either. This is what fails when a render starts
-    /// writing a new kind of file and the allowlist has not learned about it.
-    #[test]
-    fn every_name_a_render_writes_is_one_the_backup_answers_for() {
-        crate::workspace_backup::check_written(&workspace_names());
-    }
-
-    fn files_under(root: &FsPath, directory: &str) -> Vec<String> {
-        let mut names = Vec::new();
-        let mut pending = vec![directory.to_owned()];
-        while let Some(directory) = pending.pop() {
-            for entry in std::fs::read_dir(root.join(&directory)).unwrap() {
-                let entry = entry.unwrap();
-                let leaf = entry.file_name().to_string_lossy().into_owned();
-                let name = format!("{directory}/{leaf}");
-                if entry.file_type().unwrap().is_dir() {
-                    pending.push(name);
-                } else {
-                    names.push(name);
-                }
-            }
-        }
-        names.sort();
-        names
-    }
-
-    fn carried_files(bundle: &FsPath) -> Vec<String> {
-        let mut archive = zip::ZipArchive::new(std::fs::File::open(bundle).unwrap()).unwrap();
-        let manifest: Value =
-            serde_json::from_reader(archive.by_name("manifest.json").unwrap()).unwrap();
-        manifest["files"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|name| name.as_str().unwrap().to_owned())
-            .collect()
-    }
-
-    /// The sweep: publish a render for real, then back the workspace up for real.
-    /// A file a render writes that the backup cannot name stops the person's only
-    /// external copy — that is the defect this started from (`assets/videos`
-    /// stopped every export) — and this test is where the next one fails, with a
-    /// new name the declaration above does not know either.
-    #[test]
-    fn a_workspace_that_just_published_a_render_can_be_backed_up() {
-        let area = tempfile::tempdir().unwrap();
-        let workspace = area.path().join("workspace");
-        std::fs::create_dir(&workspace).unwrap();
-        let database = workspace.join("notebook.sqlite3");
-        let state = crate::AppState::open(&database, "v".repeat(40)).unwrap();
-        let mut conn = rusqlite::Connection::open(&database).unwrap();
-        crate::store::initialize(&conn).unwrap();
-        let notebook =
-            crate::store::create_notebook(&conn, "视频工作区", "渲染之后仍可备份").unwrap();
-        let notebook_id = notebook["id"].as_str().unwrap().to_owned();
-        let source = crate::store::insert_source(
-            &mut conn,
-            &notebook_id,
-            "已审核幻灯片",
-            "text",
-            vec![crate::store::Page {
-                page: None,
-                text: "第一页".into(),
-            }],
-            None,
-        )
-        .unwrap();
-        let deck = uuid::Uuid::new_v4().to_string();
-        conn.execute(
-            "INSERT INTO slide_decks(id,notebook_id,source_id,title,created_at,updated_at) VALUES(?1,?2,?3,'演示','now','now')",
-            (&deck, &notebook_id, source["id"].as_str().unwrap()),
-        )
-        .unwrap();
-        let render = uuid::Uuid::new_v4().to_string();
-        // One scene the person narrated, one they left without audio: the two
-        // paths write different files. The staged key is the desktop's own file
-        // name, `uuid.wav`, not the bare id.
-        let key = format!("{}.wav", uuid::Uuid::new_v4());
-        let staged = workspace.join(format!("assets/videos/{NARRATION_STAGING}/{key}"));
-        std::fs::create_dir_all(staged.parent().unwrap()).unwrap();
-        std::fs::write(&staged, wav(27_200, 16_000)).unwrap();
-        let drafts = vec![
-            SceneDraft {
-                position: 1,
-                narration: "第一场旁白".to_owned(),
-                subtitle: "第一场字幕".to_owned(),
-                slide_text: "chart=42".to_owned(),
-                narration_input: NarrationInput::Staged(key),
-                audit: SceneAudit::from_page(None),
-            },
-            SceneDraft {
-                position: 2,
-                narration: "第二场旁白".to_owned(),
-                subtitle: "第二场字幕".to_owned(),
-                slide_text: "note".to_owned(),
-                narration_input: NarrationInput::Keep,
-                audit: SceneAudit::from_page(None),
-            },
-        ];
-        publish(&state, &conn, &render, &deck, &notebook_id, drafts, &[]).unwrap();
-
-        let written = files_under(&workspace, &format!("assets/videos/{render}"));
-        assert!(
-            written.len() >= 7,
-            "the render has to have written its products before this proves anything: {written:?}"
-        );
-        let bundle = area.path().join("渲染之后.onworkspace");
-        crate::workspace_backup::export(&workspace, &bundle)
-            .expect("a workspace that has just published a render must be backable-up");
-        let carried = carried_files(&bundle);
-        for name in &written {
-            assert!(
-                carried.contains(name),
-                "{name} is in the render directory but not in the backup: {carried:?}"
-            );
-        }
-        // The film is carried when the encoder produced one; either way the
-        // workspace is complete, which is what the export above already proved.
-        assert!(
-            written
-                .iter()
-                .any(|name| name.ends_with("storyboard.pkg") || name.ends_with("scene-1.pkg")),
-            "{written:?}"
-        );
-    }
-
-    #[test]
-    fn a_duration_check_is_yes_only_when_a_decoder_confirmed_the_film() {
-        let produced = EncoderState::Produced(Encoded {
-            picture: "h264",
-            tool: "ffmpeg".to_owned(),
-            strategy: Strategy::FullReencode,
-            fallback: None,
-            clips: Vec::new(),
-            verification: Some(Verification {
-                probe: Probe {
-                    container: "mov,mp4".to_owned(),
-                    duration_ms: 7_250,
-                    video_streams: 1,
-                    audio_streams: 1,
-                    subtitle_streams: 1,
-                    codecs: vec!["h264".to_owned(), "aac".to_owned()],
-                },
-                decoded_frames: 217,
-                expected_ms: 7_267,
-                tolerance_ms: 140,
-            }),
-        });
-        let checked = duration_check(&produced, 7_267);
-        assert_eq!(checked["ok"], true);
-        assert_eq!(checked["planned_ms"], 7_267);
-        assert_eq!(checked["decoded_ms"], 7_250);
-        assert_eq!(checked["checked_by"], "ffprobe");
-
-        // A film nobody decoded is not reported as checked, however plausible
-        // its length looks.
-        let unverified = EncoderState::Produced(Encoded {
-            picture: "h264",
-            tool: "ffmpeg".to_owned(),
-            strategy: Strategy::FullReencode,
-            fallback: None,
-            clips: Vec::new(),
-            verification: None,
-        });
-        let open = duration_check(&unverified, 7_267);
-        assert_eq!(open["ok"], Value::Null);
-        assert_eq!(open["reason"], "decoder_missing");
-
-        let degraded = EncoderState::Degraded { reason: "encoder_missing", detail: None };
-        let missing = duration_check(&degraded, 7_267);
-        assert_eq!(missing["ok"], Value::Null);
-        assert_eq!(missing["reason"], "encoder_missing");
-    }
-}
-
+mod tests;

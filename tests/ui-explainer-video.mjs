@@ -40,6 +40,23 @@ async function launch() {
   return page
 }
 
+// No reorder control yet. Simulate a separate editor saving the same two page
+// IDs in reverse order, then exercise the live desktop refresh and edit paths.
+function reversePages(deckId) {
+  const db = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    const { outline_json } = db.prepare('SELECT outline_json FROM slide_decks WHERE id=?').get(deckId)
+    const outline = JSON.parse(outline_json)
+    assert.equal(outline.pages.length, 2)
+    outline.pages.reverse().forEach((page, index) => { page.position = index + 1 })
+    db.prepare('UPDATE slide_pages SET position=-position WHERE deck_id=?').run(deckId)
+    db.prepare('UPDATE slide_pages SET position=3+position WHERE deck_id=?').run(deckId)
+    db.prepare('UPDATE slide_decks SET outline_json=? WHERE id=?').run(JSON.stringify(outline), deckId)
+    db.exec('COMMIT')
+  } finally { db.close() }
+}
+
 try {
   const seed = await startCore(dataDir)
   let sourceId
@@ -96,6 +113,13 @@ try {
   await evidence.locator('summary').click()
   assert.match(await evidence.innerText(), /42 mM（测量!B1）/)
   assert.match(await evidence.innerText(), /已核对/)
+  const review = dialog.getByTestId('scene-review-1')
+  assert.match(await review.innerText(), /尚未审核/)
+  await dialog.getByRole('button', { name: '第 1 场标记需修改', exact: true }).click()
+  await review.filter({ hasText: '需修改' }).waitFor()
+  await dialog.getByRole('button', { name: '第 1 场审核通过', exact: true }).click()
+  await review.filter({ hasText: '已人工审核' }).waitFor()
+  assert.match(await dialog.getByTestId('scene-review-2').innerText(), /尚未审核/)
 
   // The film is verified before the player and the download exist, and both
   // downloads really write the files they claim.
@@ -128,6 +152,7 @@ try {
   await reopened.getByTestId('video-duration-check').waitFor({ timeout: 60_000 })
   assert.match(await reopened.getByTestId('video-duration-check').innerText(), /旁白合计 4000 毫秒/)
   await reopened.getByLabel('讲解视频预览').waitFor()
+  await reopened.getByTestId('scene-review-1').filter({ hasText: '已人工审核' }).waitFor()
   const deckPptx = await readElectronDownload(app, reopened.getByRole('button', { name: '导出 PPTX', exact: true }), path.join(area, 'deck.pptx'))
   assert.equal(deckPptx.name.endsWith('.pptx'), true, deckPptx.name)
   assert.equal(deckPptx.bytes.subarray(0, 2).toString('ascii'), 'PK', deckPptx.bytes.subarray(0, 2).toString('ascii'))
@@ -137,7 +162,70 @@ try {
   try { db.prepare("UPDATE source_cells SET raw_value='99 mM' WHERE source_id=? AND coordinate='B1'").run(sourceId) } finally { db.close() }
   await reopened.getByRole('button', { name: '刷新核对', exact: true }).click()
   await reopened.getByTestId('video-needs-review').waitFor()
+  await reopened.getByTestId('scene-review-1').filter({ hasText: '重新核对' }).waitFor()
+  assert.equal(await reopened.getByRole('button', { name: '第 1 场审核通过', exact: true }).count(), 0)
   assert.equal(await reopened.getByRole('button', { name: '生成叙述视频', exact: true }).isDisabled(), true)
+
+  // R3-T07: B keeps its draft when the pages change order. Returning to the
+  // original order and deleting A must not bind A's narration or evidence to B.
+  const speechCalls = () => provider.calls.filter(call => call.path.endsWith('/audio/speech')).length
+  assert.equal(speechCalls(), 2)
+  const caption = '备注页的未保存字幕'
+  await reopened.getByLabel('第 2 场字幕').fill(caption)
+  reversePages(firstDeckId)
+  await reopened.getByRole('button', { name: '刷新核对', exact: true }).click()
+  await reopened.locator('section').first().locator('.slide-outline').waitFor()
+  assert.equal(await reopened.getByLabel('第 1 场旁白').inputValue(), '第二场只保留备注。')
+  assert.equal(await reopened.getByLabel('第 1 场字幕').inputValue(), caption)
+  assert.equal(await reopened.locator('section').first().locator('.explainer-evidence').count(), 0)
+  reversePages(firstDeckId)
+  await reopened.getByRole('button', { name: '刷新核对', exact: true }).click()
+  const firstPage = reopened.locator('section').first()
+  await firstPage.locator('.slide-review').waitFor()
+  await firstPage.getByRole('button', { name: '删除此页', exact: true }).click()
+  await firstPage.getByRole('button', { name: '确认删除此页', exact: true }).click()
+  const history = reopened.getByTestId('scene-history')
+  await history.waitFor()
+  assert.match(await history.innerText(), /已删除/)
+  assert.match(await history.innerText(), /第一场说明浓度是 42/)
+  assert.equal(await history.getByRole('button', { name: '只重建这一场' }).count(), 0)
+  assert.equal(await firstPage.locator('.explainer-evidence').count(), 0)
+  assert.equal(await firstPage.getByLabel('第 1 场字幕').inputValue(), caption)
+  await firstPage.getByRole('button', { name: '撤销旁白和字幕修改' }).click()
+  assert.equal(await firstPage.getByLabel('第 1 场字幕').inputValue(), '备注页不随单位改变')
+  assert.equal(await firstPage.getByLabel('第 1 场旁白').inputValue(), '第二场只保留备注。')
+
+  // Rebuild B via its original scene 2, then reload from storage. The deleted
+  // page must remain in history and no fresh synthesis may occur on reopen.
+  const newCaption = '这是第二场的备注页'
+  await firstPage.getByLabel('第 1 场字幕').fill(newCaption)
+  await firstPage.getByRole('button', { name: '只重建这一场', exact: true }).click()
+  await firstPage.getByText(/已重建/).waitFor({ timeout: 60_000 })
+  await reopened.getByRole('button', { name: '关闭窗口' }).click()
+  await reopened.waitFor({ state: 'hidden' })
+  await restarted.getByRole('region', { name: '工作室' }).getByRole('button', { name: '打开幻灯片 浓度比较', exact: true }).click()
+  await history.waitFor()
+  assert.match(await history.innerText(), /第一场说明浓度是 42/)
+  assert.equal(await firstPage.getByLabel('第 1 场旁白').inputValue(), '第二场只保留备注。')
+  assert.equal(await firstPage.getByLabel('第 1 场字幕').inputValue(), newCaption)
+  assert.equal(speechCalls(), 2)
+
+  // A pre-audit scene has no page identity. Even the old position must not
+  // make it editable against an unrelated page.
+  await reopened.getByRole('button', { name: '关闭窗口' }).click()
+  await reopened.waitFor({ state: 'hidden' })
+  const legacy = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
+  try {
+    const result = legacy.prepare(`DELETE FROM explainer_scenes WHERE position=2
+      AND render_id IN (SELECT id FROM video_renders WHERE deck_id=?)`).run(firstDeckId)
+    assert.equal(result.changes, 1)
+  } finally { legacy.close() }
+  await restarted.getByRole('region', { name: '工作室' }).getByRole('button', { name: '打开幻灯片 浓度比较', exact: true }).click()
+  await history.getByText(/缺少页面标识/).waitFor()
+  assert.match(await history.innerText(), /第二场只保留备注/)
+  assert.equal(await firstPage.getByLabel('第 1 场旁白').inputValue(), '')
+  assert.equal(await reopened.getByRole('button', { name: '只重建这一场' }).count(), 0)
+  assert.equal(speechCalls(), 2)
 } finally {
   if (app) await app.close()
   await provider.close()

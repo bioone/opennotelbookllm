@@ -1,0 +1,60 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:13:5
+   |
+12 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+13 |     ReadingDone,
+   |     ^^^^^^^^^^^
+14 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.79s
+BUILD_EXIT=0
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib test) generated 1 warning (run `cargo fix --lib -p open-notebook-core --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.83s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 13 tests
+test comparison_policy::tests::missing_values_are_unknown ... ok
+test comparison_policy::tests::revoking_a_source_removes_its_exclusive_marks_only ... ok
+test comparison_policy::tests::unit_conversion_records_path_and_original ... ok
+test comparison_policy::tests::different_conditions_are_not_compared_directly ... ok
+test research_reports::comparison::tests::a_missing_value_is_unknown ... ok
+test research_reports::comparison::tests::conflicting_values_under_the_same_condition_keep_both_items ... ok
+test comparison_policy::tests::conflicting_values_under_the_same_condition_are_both_kept ... ok
+test research_reports::comparison::tests::different_conditions_are_not_compared_directly ... ok
+test research_reports::comparison::tests::different_units_without_a_conversion_are_a_unit_mismatch ... ok
+test research_reports::comparison::tests::revoking_a_source_removes_only_its_own_items ... ok
+test research_reports::comparison::tests::conversion_records_its_path_and_keeps_the_original_queryable ... ok
+test research_reports::comparison::tests::every_grouped_item_echoes_its_source_and_version ... ok
+test context_plan::studio::comparison::tests::compare_prefers_a_representative_per_role_and_reports_only_sent_keywords ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 258 filtered out; finished in 0.02s
+
+TEST_EXIT=0
+✔ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (1742.8141ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1836.7252
+NODE_EXIT=0

@@ -1,0 +1,74 @@
+PASS the episode lists its three lines with frozen scope sources and per-line evidence markers
+PASS the first synthesis sends all three lines and the UI reports 3 TTS requests
+PASS editing one line saves it and leaves the other two lines byte-identical
+PASS only the edited line is re-synthesized; the UI reports 1 sent and 2 reused cached clips
+PASS a failed synthesis keeps the previous complete episode visible and playable
+播客提纲
+
+先生成可核对的讨论提纲，再合成或播放节目音频。
+
+来源资料版本已变化，请重新审阅台词后再合成
+
+为「台词编辑验收」编写简报，确认台词后生成可播放的节目。
+
+参与角色
+主持人 · 串联问题
+研究员 · 依据简报回答
+评论员 · 指出局限
+节目标题节目简报
+生成提纲
+三段证据节目
+音频已合成
+## 提纲
+依次核对三段证据。
+生成台词时冻结的选源范围
+选源资料甲
+版本 dbc2e23d
+选源资料乙
+版本 2c1012d1
+
+来源资料版本已变化，请重新核对台词后再合成；旧版本下确认的语音审核不会继承。
+
+请逐句核对。保存只修改这一句；未改动的句子在重新合成时复用已有缓存片段。
+
+主持人
+第 1 句
+
+A 段先核对第一段证据。编辑
+
+证据：第一段证据标记甲。
+研究员
+第 2 句
+
+B 段改过的台词，仍然核对第二段证据。编辑
+
+证据：第二段证据标记乙。
+主持人
+第 3 句
+
+旧版本上改的第三段台词。编辑
+已保存，需重新合成。
+
+证据：第三段证据标记丙。
+播客任务未完成，请检查台词、语音设置和模型服务
+播放
+确认台词并合成
+语音插问
+插话提问
+暂停并提问
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Timeout 15000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: '播客提纲' }).locator('article[data-episode-id="ae31956a-1ed0-4155-9db4-2e3bf87a36d8"]').locator('[data-stale-conflict]') to be visible[22m
+
+    at E:\electron\notebook\open-notebook-rust\tests\ui-podcast-lines.mjs:235:18 {
+  log: [
+    `  - waiting for getByRole('dialog', { name: '播客提纲' }).locator('article[data-episode-id="ae31956a-1ed0-4155-9db4-2e3bf87a36d8"]').locator('[data-stale-conflict]') to be visible`
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

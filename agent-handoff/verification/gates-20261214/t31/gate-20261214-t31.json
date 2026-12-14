@@ -1,0 +1,116 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "R3-T31",
+  "title": "大型工作区与无障碍",
+  "status": "in_progress",
+  "reason": "本机可验证范围完成（100 本/1000 份临时工作区、同名/归档/共享/空本、最近改动排序、归档恢复、跨本隔离、作用域检索与首屏/检索时延）；大型工作区的 Electron 焦点/滚动路径与多窗口保留 Not Run。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "source_sha256": {
+    "tests/large-workspace.test.mjs": "33a95df83d855510759101a7f9be8a12309df34564f60649690be19bfbbfcb23",
+    "package.json": "ce688fbfa9b9f4ced9797d7895502fb52f23981b0e94f4ab3f1150c274e93f69"
+  },
+  "criteria": [
+    {
+      "requirement": "100 本、1000 份资料（同名、归档、共享、空本）",
+      "verdict": "PASS",
+      "observed": "100 notebooks / 1000 sources created through the production API in 5219 ms; every notebook has a duplicate-titled 同名资料; one notebook empty; one source shared into a second notebook",
+      "evidence": "t31/large-workspace-run1.log"
+    },
+    {
+      "requirement": "查找、最近使用、归档、恢复与跨本隔离",
+      "verdict": "PASS",
+      "observed": "list 7 ms; archived notebooks stay listed and flagged (49 archived); the restored notebook is first after update; workspace lists exactly 10 owned sources; shared source appears in both notebooks; in-scope marker search hits, foreign marker search has 0 hits",
+      "evidence": "t31/large-workspace-run1.log"
+    },
+    {
+      "requirement": "列表首屏与搜索延迟记录",
+      "verdict": "PASS",
+      "observed": "import_ms 5219, list_ms 7, workspace_ms 10, search_ms 5 (100/1000, local machine, single run; no threshold promised)",
+      "evidence": "t31/large-workspace-run1.log"
+    },
+    {
+      "requirement": "完整焦点路径、窄窗与键盘（大型工作区）",
+      "verdict": "NOT RUN",
+      "reason": "本切片只做 API/数据规模验证；窄窗与键盘由 T30 的小规模 UI 用例覆盖（ui-sidebar-accessibility、ui-workspace），1000 份资料下的 Electron 焦点路径未跑",
+      "evidence": "t31/guards.log"
+    },
+    {
+      "requirement": "阅读返回保留滚动与草稿（大型工作区）",
+      "verdict": "NOT RUN",
+      "reason": "现有 ui-workspace 覆盖小规模草稿保留；大型工作区的阅读返回滚动未单独跑",
+      "evidence": "t31/baseline.log"
+    },
+    {
+      "requirement": "多窗口",
+      "verdict": "NOT RUN",
+      "reason": "产品未开放多窗口；本回执不宣称多窗口可用",
+      "evidence": "t31/large-workspace-run1.log"
+    },
+    {
+      "requirement": "回归基座无新增失败",
+      "verdict": "PASS",
+      "observed": "source-library+library-search 28/28；guards 20/20（新测试已注册）；本票未改生产源码，产品回归沿用同一 revision 的 T20 批次（integration 487/487、ui-2 76 PASS、rust 435/0/2）",
+      "evidence": "t31/baseline.log, t31/guards.log"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "R3-T31",
+      "batch_step": "large-workspace",
+      "argv": [
+        "node",
+        "--test",
+        "tests/large-workspace.test.mjs"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t31/large-workspace-run1.log",
+      "sha256": "78710133fdd16547f750512e6c7e806eb4d65c109b78a538c7856dccc68296d5"
+    },
+    {
+      "ticket": "R3-T31",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t31/guards.log",
+      "sha256": "53099cc97c99120e45668ed8e5cda5035fe02c81e12a6ca41d1030acaa2c10ce"
+    },
+    {
+      "ticket": "R3-T31",
+      "batch_step": "regression-base",
+      "argv": [
+        "node",
+        "--test",
+        "tests/source-library.test.mjs",
+        "tests/library-search.test.mjs"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t31/baseline.log",
+      "sha256": "b5ccb1c0f93f986932849eb685fd91db69e002d568695c6e87ac0eb384dd0d7f"
+    }
+  ],
+  "not_run": [
+    "large-workspace Electron focus path, narrow window and keyboard in the UI",
+    "reading return preserving scroll and draft at 1000-source scale",
+    "multi-window (not exposed)"
+  ]
+}

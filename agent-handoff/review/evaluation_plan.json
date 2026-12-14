@@ -1,990 +1,1473 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "3.0",
   "evaluations": [
     {
-      "evaluation_id": "R2-E01",
+      "evaluation_id": "R3-E01",
       "task_ids": [
-        "R2-T01"
+        "R3-T01"
       ],
       "issue_ids": [
-        "R2-I01"
-      ],
-      "feature_ids": [
-        "G03",
-        "G15",
-        "G23"
-      ],
-      "name": "统一主批量网页导入的 URL 身份",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "通过测试专用可注入fetch/transport或已有公开受控fixture，A/B不同URL同正文各有独立source/chunks与正确引用；生产SSRF拒绝loopback/私网仍通过",
-        "同URL重复导入遵守现有去重，重定向requested/final分别保存",
-        "取消/失败/过期票据不留下部分来源"
-      ],
-      "commands": [
-        "node --test tests/source-imports.test.mjs tests/source-library.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E02",
-      "task_ids": [
-        "R2-T02"
-      ],
-      "issue_ids": [
-        "R2-I01"
-      ],
-      "feature_ids": [
-        "G03",
-        "G15",
-        "G23"
-      ],
-      "name": "修复网页 JSON 交换身份和快照去重",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "本包source_runtime_repro的R2S01-json反例变为2→2，两个URL与引用不串",
-        "同URL异正文保留两份可追溯快照，目标当前正文不变",
-        "老bundle成功导入，失败事务不创建半个笔记本"
-      ],
-      "commands": [
-        "node --test tests/portable-copy.test.mjs tests/source-library.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E03",
-      "task_ids": [
-        "R2-T03"
-      ],
-      "issue_ids": [
-        "R2-I02"
-      ],
-      "feature_ids": [
-        "G15",
-        "G16",
-        "G24"
-      ],
-      "name": "原子保存网页正文与媒体信息",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "caption→新caption/description/普通页均同步，旧cues不会配新正文",
-        "JSON往返四媒体字段和时间点完整",
-        "故障和取消保留上一份完整快照，不能混代"
-      ],
-      "commands": [
-        "node --test tests/source-imports.test.mjs tests/source-library.test.mjs tests/portable-copy.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E04",
-      "task_ids": [
-        "R2-T04"
-      ],
-      "issue_ids": [
-        "R2-I03"
-      ],
-      "feature_ids": [
-        "G06",
-        "G19"
-      ],
-      "name": "将 EPUB 原件纳入整库备份完整性核验",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "正常真实EPUB+PDF+图片整库往返字节一致",
-        "缺EPUB与同长度翻转一个字节均失败并定位source",
-        "portable无原件快照仍可恢复；旧有效备份未被失败过程覆盖"
-      ],
-      "commands": [
-        "cargo test --locked -p open-notebook-core --test workspace_backup"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E05",
-      "task_ids": [
-        "R2-T05"
-      ],
-      "issue_ids": [
-        "R2-I04"
-      ],
-      "feature_ids": [
-        "G03",
-        "G06",
-        "G19",
-        "G59"
-      ],
-      "name": "修复解绑 EPUB 历史引用的可移植往返",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "真实EPUB导入→旧引用→unlink→export→import不再400",
-        "原文快照可查，目标笔记本不自动增加来源成员",
-        "legacy与anchor两种引文都测，已删除源与无章节源覆盖"
-      ],
-      "commands": [
-        "node --test tests/portable-copy.test.mjs tests/epub-chapters.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E06",
-      "task_ids": [
-        "R2-T06"
-      ],
-      "issue_ids": [
-        "R2-I05"
-      ],
-      "feature_ids": [
-        "G30",
-        "G31"
-      ],
-      "name": "新生成回答统一执行结构化依据验证",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "42ms证据→900ms[1]在notebook/source buffered/streamed四入口都不发布cited",
-        "旧bundle文本仍可阅读并保留未验证状态",
-        "正确结构化答案、拒答与编号越界回归均保持"
-      ],
-      "commands": [
-        "cargo test --locked -p open-notebook-core --lib grounded_reply",
-        "node --test tests/grounded-refusals.test.mjs tests/streaming.test.mjs tests/source-chat.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E07",
-      "task_ids": [
-        "R2-T07"
-      ],
-      "issue_ids": [
-        "R2-I06"
-      ],
-      "feature_ids": [
-        "G27",
-        "G36",
-        "G66"
-      ],
-      "name": "让深入研究复用完整模型窗口预算",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "4K/8K/16K×中英×0/1/2轮接收端复算从不超窗",
-        "4K窗口不再发送4096输出另加输入",
-        "容量不足无假完成，未发送材料不出现在已读列表"
-      ],
-      "commands": [
-        "node --test tests/research-reports.test.mjs tests/ask-budget.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E08",
-      "task_ids": [
-        "R2-T08"
-      ],
-      "issue_ids": [
-        "R2-I07"
-      ],
-      "feature_ids": [
-        "G20",
-        "G25",
-        "G29",
-        "G30",
-        "G36",
-        "G44"
-      ],
-      "name": "修复深研证据类型和发布前范围复核",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "同一来源原文+两洞见+独立笔记四项保留正确类型与标题",
-        "模型暂停后unlink/edit/reparse，旧结果不能冒充当前依据发布",
-        "存储excerpt的hash可独立复算，当前与历史定位有明确状态"
-      ],
-      "commands": [
-        "node --test tests/research-reports.test.mjs tests/note-evidence.test.mjs tests/citation-locator.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E09",
-      "task_ids": [
-        "R2-T09"
-      ],
-      "issue_ids": [
-        "R2-I08"
-      ],
-      "feature_ids": [
-        "G29",
-        "G32"
-      ],
-      "name": "Ask 原结果点击引用走服务器 resolver",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "网页v1→v2后旧Ask引用显示v1快照且无声跳新文本被阻止",
-        "note/insight修改、unlink、chunk失效均显示正确状态",
-        "未变PDF正常定位，伪造job/ref拒绝"
-      ],
-      "commands": [
-        "node --test tests/ask.test.mjs tests/citation-locator.test.mjs",
-        "node tests/ui-ask-citations.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E10",
-      "task_ids": [
-        "R2-T10"
-      ],
-      "issue_ids": [
-        "R2-I09"
-      ],
-      "feature_ids": [
-        "G27"
-      ],
-      "name": "单资料对话使用问句相关的长文检索",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "4K/8K中英文头中尾埋点，实际发出的证据含目标片段",
-        "另一资料同名关键词不得进入prompt",
-        "整章超窗明确说明或分阶段，不静默只读头部"
-      ],
-      "commands": [
-        "node --test tests/source-chat.test.mjs tests/context-acceptance.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E11",
-      "task_ids": [
-        "R2-T11"
-      ],
-      "issue_ids": [
-        "R2-I10"
-      ],
-      "feature_ids": [
-        "G31",
-        "G32"
-      ],
-      "name": "允许 Ask 最终汇总撤回为证据不足",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "非空individual→仅unsupported gap汇总，应completed/no_evidence可保存笔记",
-        "部分支持+gap为partial，空乱码仍failed",
-        "不能为过关恢复已被最终模型撤回的错误结论"
-      ],
-      "commands": [
-        "node --test tests/ask.test.mjs tests/grounded-refusals.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E12",
-      "task_ids": [
-        "R2-T12"
-      ],
-      "issue_ids": [
-        "R2-I11"
-      ],
-      "feature_ids": [
-        "G30",
-        "G31"
-      ],
-      "name": "将数值校验绑定至具体 claim 和引用",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "标题+前置引用、列表、表格、后置、多引用正例均通过",
-        "换数字/单位/条件的负例继续拒绝",
-        "80ms[1]与120ms[2]绑定不会互换"
-      ],
-      "commands": [
-        "cargo test --locked -p open-notebook-core --lib grounded_reply",
-        "node --test tests/grounded-refusals.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E13",
-      "task_ids": [
-        "R2-T13"
-      ],
-      "issue_ids": [
-        "R2-I12"
-      ],
-      "feature_ids": [
-        "G36"
-      ],
-      "name": "深入研究遍历未尝试缺口并记录停机原因",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "gaps=[A,B]、A搜索后仍在，剩余一次应查B",
-        "A不重复查，预算耗尽不发额外请求",
-        "区分all_gaps_attempted/no_hits/budget_exhausted"
-      ],
-      "commands": [
-        "node --test tests/research-reports.test.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E14",
-      "task_ids": [
-        "R2-T14"
-      ],
-      "issue_ids": [
-        "R2-I13"
-      ],
-      "feature_ids": [
-        "G32",
-        "G36",
-        "G37",
-        "G40",
-        "G44",
-        "G59",
-        "G61"
-      ],
-      "name": "让研究报告可按笔记本找回和重开",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "生成→关闭面板→重启→按本找回同id和同excerpt",
-        "中断可辨认且不自动重复收费请求",
-        "切换本不混入其他本报告；空列表有明确入口"
-      ],
-      "commands": [
-        "node --test tests/research-reports.test.mjs",
-        "npm run build:web",
-        "node tests/ui-deep-research.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E15",
-      "task_ids": [
-        "R2-T15"
-      ],
-      "issue_ids": [
-        "R2-I13"
-      ],
-      "feature_ids": [
-        "G36",
-        "G37",
-        "G40",
-        "G44",
-        "G59",
-        "G61"
-      ],
-      "name": "把深研发现送入现有候选审阅和交换链",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "旧报告候选进入收件箱且回链原report/round，重复提交不重复",
-        "读取页面后人工批准才入库，搜索摘要不冒充全文",
-        "报告导出/导入保留引用快照和候选来源；失败不残留半条"
-      ],
-      "commands": [
-        "node --test tests/research-reports.test.mjs tests/research.test.mjs tests/portable-copy.test.mjs",
-        "node tests/ui-deep-research.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E16",
-      "task_ids": [
-        "R2-T16"
-      ],
-      "issue_ids": [
-        "R2-I14"
-      ],
-      "feature_ids": [
-        "G41",
-        "G42",
-        "G43",
-        "G44",
-        "G59"
-      ],
-      "name": "修复历史作品恢复的当前版本 CAS",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "R2当前查看R1，真实UI点击恢复生成R3，内容等于R1",
-        "另一窗口已改成R3时恢复返回冲突且不覆盖",
-        "正常版本浏览和编辑保留"
-      ],
-      "commands": [
-        "node --test tests/artifacts.test.mjs",
-        "npm run build:web",
-        "node tests/ui-artifact-history.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E17",
-      "task_ids": [
-        "R2-T17"
-      ],
-      "issue_ids": [
-        "R2-I15"
-      ],
-      "feature_ids": [
-        "G41",
-        "G42",
-        "G43",
-        "G44",
-        "G59"
-      ],
-      "name": "让作品导出固定所见修订",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "查看R1实际下载MD/HTML含OLD且不含R2 NEW",
-        "当前R2导出仍正确，越权revision拒绝",
-        "导出期间head前移不影响已指定R1"
-      ],
-      "commands": [
-        "node --test tests/artifact-export.test.mjs",
-        "npm run build:web",
-        "node tests/ui-artifact-history.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E18",
-      "task_ids": [
-        "R2-T18"
-      ],
-      "issue_ids": [
-        "R2-I16"
-      ],
-      "feature_ids": [
-        "G52",
-        "G56",
-        "G57",
-        "G59",
-        "G61"
-      ],
-      "name": "给幻灯片与叙述视频增加列表和重开入口",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "已有两页deck关闭/重启后可从卡片打开原id并导出PPTX",
-        "同deck叙述音频与视频可继续查看",
-        "跨本列表隔离，新建不覆盖已有deck"
-      ],
-      "commands": [
-        "node --test tests/slides.test.mjs tests/video.test.mjs",
-        "npm run build:web",
-        "node tests/ui-slide-outline.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E19",
-      "task_ids": [
-        "R2-T19"
-      ],
-      "issue_ids": [
-        "R2-I17"
-      ],
-      "feature_ids": [
-        "G52",
-        "G66"
-      ],
-      "name": "视频发出 TTS 前完成预检并清理临时文件",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "不存在deck/页数错误/needs_review/非法旁白均0次TTS",
-        "第二句TTS失败或取消后新增暂存文件0，旧render SHA不变",
-        "合成期间页改变不发布新render，清理本次暂存"
-      ],
-      "commands": [
-        "node --test tests/video.test.mjs",
-        "node tests/ui-explainer-video.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E20",
-      "task_ids": [
-        "R2-T20"
-      ],
-      "issue_ids": [
-        "R2-I18"
-      ],
-      "feature_ids": [
-        "G52",
-        "G57",
-        "G59"
-      ],
-      "name": "分场重建使用稳定页身份和同一证据版本",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "42→99重建目标场时input与audit同代",
-        "未改B的片段/音频SHA与audit不变",
-        "删A导致B前移，旧A不能自动变成B",
-        "错误时旧render与旧audit一致保留"
-      ],
-      "commands": [
-        "node --test tests/video.test.mjs tests/slides.test.mjs",
-        "node tests/ui-explainer-video.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E21",
-      "task_ids": [
-        "R2-T21"
-      ],
-      "issue_ids": [
-        "R2-I19"
-      ],
-      "feature_ids": [
-        "G42",
-        "G43",
-        "G44",
-        "G62"
-      ],
-      "name": "结构化作品即时和预约显式选源",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
-      "cases": [
-        "全本>50k而A200字，选A可生成且prompt不含B标记",
-        "即时/预约同范围同签名，换范围新签名",
-        "空选不能静默退回全本，已移除来源显式拒绝"
-      ],
-      "commands": [
-        "node --test tests/artifacts.test.mjs tests/job-notifications.test.mjs",
-        "node tests/ui-artifact-history.mjs"
-      ],
-      "required_evidence": [
-        "source SHA",
-        "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
-      ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
-    },
-    {
-      "evaluation_id": "R2-E22",
-      "task_ids": [
-        "R2-T22"
-      ],
-      "issue_ids": [
-        "R2-I20"
+        "R3-I11"
       ],
       "feature_ids": [
         "G01",
         "G59",
         "G61"
       ],
-      "name": "统一新旧交接入口和机器台账",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
+      "name": "统一唯一交接入口与可验证台账",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
       "cases": [
-        "CSV恰67行、ID唯一、字段数一致",
-        "JSON全部互引存在、任务DAG无环",
-        "新Agent不会自动重跑旧T03-A；不会把缺陷复现退出0当修复"
+        "新 agent 只读活动入口即可得出 R3-T02 为首个产品代码任务",
+        "当前票/next_action 不再指向 v48 或 T03-A",
+        "保留旧回执且不冒称其 SHA 对应当前 ZIP",
+        "校验器能拒绝注入的互相冲突当前队列"
       ],
       "commands": [
-        "python scripts/check-handoff-consistency.py"
+        "python scripts/check-handoff-consistency.py",
+        "python ../checks/verify_delivery.py --structure-only"
       ],
-      "required_evidence": [
-        "source SHA",
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
         "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
       ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
     },
     {
-      "evaluation_id": "R2-E23",
+      "evaluation_id": "R3-E02",
       "task_ids": [
-        "R2-T23"
+        "R3-T02"
       ],
       "issue_ids": [
-        "R2-I21"
+        "R3-I01"
       ],
       "feature_ids": [
-        "G65"
+        "G25",
+        "G26",
+        "G29",
+        "G30",
+        "G31",
+        "G32"
       ],
-      "name": "把许可验证扩展到实际安装物清单",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
+      "name": "将每条事实主张绑定至自己的引用",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
       "cases": [
-        "实际安装物每个分发组件都有归属与版本来源",
-        "随机删除或改notice必使门禁失败",
-        "Tesseract以外至少音频MPL、OCR模型、Electron/Chromium和renderer依赖覆盖",
-        "无实际installer时返回Not Run，不能fixture重构当成品"
+        "A=42[1]、B错误42[2]且B原文900不得 cited",
+        "前置/后置引用、段落、列表、表格正确输入可用",
+        "同值不同主体、单位换算、条件冲突分别覆盖",
+        "原四入口 legacy_unverified 风险修复保持",
+        "流式暂存与最终可保存结果明确区分"
       ],
       "commands": [
-        "npm run test:release"
+        "node --test tests/grounded-refusals.test.mjs tests/claim-outcome.test.mjs",
+        "cargo test --locked -p open-notebook-core grounded_reply"
       ],
-      "required_evidence": [
-        "source SHA",
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
         "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
       ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
     },
     {
-      "evaluation_id": "R2-E24",
+      "evaluation_id": "R3-E03",
       "task_ids": [
-        "R2-T24"
+        "R3-T03"
       ],
       "issue_ids": [
-        "R2-I22"
+        "R3-I05"
+      ],
+      "feature_ids": [
+        "G20",
+        "G25",
+        "G29",
+        "G36",
+        "G44"
+      ],
+      "name": "在同一资料快照内生成证据和范围戳",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "确定性屏障下读取内容后解绑必须停止或重读",
+        "笔记编辑、同文重解析、source版本变更都不配错 locator",
+        "模型调用期间变化的已有回归保持",
+        "source/note/insight 类型与身份空间不混",
+        "导入历史报告显示 snapshot_only"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E04",
+      "task_ids": [
+        "R3-T04"
+      ],
+      "issue_ids": [
+        "R3-I02"
+      ],
+      "feature_ids": [
+        "G35",
+        "G36",
+        "G40"
+      ],
+      "name": "为每个研究缺口记录结果并继续调度",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "预算2时A无结果仍搜索B",
+        "A全不可读或重复URL后B仍可尝试",
+        "只有A时正常结束",
+        "预算/总轮数不超且无隐式无限重试",
+        "报告区分未研究和已研究但无证据"
+      ],
+      "commands": [
+        "node --test tests/research-reports.test.mjs"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E05",
+      "task_ids": [
+        "R3-T05"
+      ],
+      "issue_ids": [
+        "R3-I03"
+      ],
+      "feature_ids": [
+        "G15",
+        "G23",
+        "G36",
+        "G37",
+        "G59"
+      ],
+      "name": "批准研究候选时保存用户真正审阅的正文",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "已存在42ms来源、读入900ms再批准后可回查900ms批准快照",
+        "同URL同正文幂等",
+        "不同URL同正文不合并",
+        "批准前并发刷新按CAS处理",
+        "重复批准和交换后重开不丢已审阅内容"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E06",
+      "task_ids": [
+        "R3-T06"
+      ],
+      "issue_ids": [
+        "R3-I04"
+      ],
+      "feature_ids": [
+        "G36",
+        "G37",
+        "G40",
+        "G44"
+      ],
+      "name": "让报告和候选的最终发布成为一次事务",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "第二个候选INSERT失败回滚所有新候选",
+        "最终UPDATE失败不留下候选",
+        "成功发布幂等",
+        "失败报告可重开且不会自动再调模型",
+        "历史failed候选只审计不批量误删"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E07",
+      "task_ids": [
+        "R3-T07"
+      ],
+      "issue_ids": [
+        "R3-I06"
+      ],
+      "feature_ids": [
+        "G52",
+        "G56",
+        "G57",
+        "G59"
+      ],
+      "name": "以稳定页身份贯通旁白草稿与场景操作",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "A/B生成后删A，B仍显示B旁白",
+        "B重建命中原scene2而非新position1",
+        "重排、关闭、重开、撤销保持绑定",
+        "删除页不重绑到其他页",
+        "实际Electron入口覆盖上述动作"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E08",
+      "task_ids": [
+        "R3-T08"
+      ],
+      "issue_ids": [
+        "R3-I07"
+      ],
+      "feature_ids": [
+        "G52",
+        "G53",
+        "G54",
+        "G57",
+        "G59"
+      ],
+      "name": "将画面、旁白、字幕、音频组成同一场景修订",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "42→99时旧42旁白、字幕或音频不能带新依据标ready",
+        "旁白哈希不变且页面/证据未变才复用音频",
+        "重建一场不重写其他场审计",
+        "中途失败保留完整旧成片",
+        "语义评测与确定性检查分别记分"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E09",
+      "task_ids": [
+        "R3-T09"
+      ],
+      "issue_ids": [
+        "R3-I08"
+      ],
+      "feature_ids": [
+        "G50",
+        "G52",
+        "G66"
+      ],
+      "name": "在所有 TTS 前冻结并核验全部输入音频",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "第一场需TTS第二场音频缺失时speech调用0次",
+        "损坏、空文件、路径错误、混合输入均先失败",
+        "预检后替换文件不能静默使用新字节",
+        "成功失败取消都清本次暂存并保留上传原件"
+      ],
+      "commands": [
+        "node --test tests/video.test.mjs"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E10",
+      "task_ids": [
+        "R3-T10"
+      ],
+      "issue_ids": [
+        "R3-I10"
       ],
       "feature_ids": [
         "G26",
         "G27",
+        "G29",
         "G30",
-        "G35",
+        "G31",
         "G36",
-        "G45",
-        "G46",
-        "G47",
-        "G48",
-        "G49",
-        "G50",
-        "G51",
-        "G52",
-        "G53",
-        "G54",
-        "G56",
-        "G58",
         "G66"
       ],
-      "name": "建立真实研究质量与性能基线",
-      "status": "planned_after_fix",
-      "method": "production entry regression plus affected gate",
+      "name": "修复质量评测器的身份、拒答和场景执行逻辑",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
       "cases": [
-        "至少覆盖支持/无证据/单位/条件冲突/尾部/来源更新/撤回七类",
-        "正确引用与正确结论单独计；置信区间和分母明确",
-        "10k/50k/100k候选档记录Recall与P50/P95/RSS，阈值为提案非现成绩",
-        "真实失败、重试和费用记录均保留"
+        "正常[1]引用映射到真实source后不误判",
+        "无法回答但夹带42ms错误必须失败",
+        "空字符串不能通过withdrawal",
+        "source_update真实经历两版本且gold对应指定状态",
+        "local fixture完整执行到评分、receipt绑定输入模型和源码",
+        "未授权默认不发remote且正确标NotRun"
       ],
       "commands": [
-        "node --test tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs"
+        "node --test tests/eval/model-baseline.test.mjs",
+        "运行本地mock authorized路径及评分器反例；不使用真实付费API"
       ],
-      "required_evidence": [
-        "source SHA",
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
         "environment",
-        "exact command",
-        "exit code",
-        "output receipt",
-        "limitations"
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
       ],
-      "current_observation": "见issue_register相应问题及evidence；缺陷复现不算该修复验收通过",
-      "target_kind": "proposed acceptance contract, not current result"
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
     },
     {
-      "evaluation_id": "R2-E25",
+      "evaluation_id": "R3-E11",
       "task_ids": [
-        "R2-T25"
+        "R3-T11"
       ],
       "issue_ids": [
-        "R2-I23"
+        "R3-I09"
       ],
       "feature_ids": [
-        "G03",
-        "G06",
-        "G19",
-        "G61",
-        "G64"
+        "G21",
+        "G27",
+        "G43",
+        "G46",
+        "G48",
+        "G49"
       ],
-      "name": "修复窄窗侧栏导入按钮的可访问名称",
-      "status": "planned_after_fix",
-      "method": "real Electron and controlled viewport/state comparisons",
+      "name": "用任务目标驱动 Studio 证据规划并展示覆盖",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
       "cases": [
-        "Given宽度1000/1190/1191/1280且应用加载完成，When读取侧栏无障碍树，Then导入按钮始终有“导入笔记本”名称，角色定位唯一可用。",
-        "Given空库和已有一本笔记本两种状态，When键盘Tab聚焦并Enter激活侧栏导入按钮，Then调用原native file picker；取消选择不改变工作区。",
-        "Given空库，Then欢迎页“导入已有笔记本”仍可访问；已有EPUB便携导入原测试完成至末尾PASS。",
-        "不使用force click、隐藏文本选择器或单纯延长timeout作为缺名修复。"
+        "20页中指定第10页的731kPa进入实际messages",
+        "多资料每份可获必要覆盖，超预算不隐式声称全读",
+        "4K/8K/128K均保留输出和系统预算",
+        "引用只能来自实际发送摘录",
+        "UI显示覆盖与漏读范围，重点变化重新规划"
       ],
       "commands": [
-        "npm run build:web",
-        "node tests/ui-sidebar-accessibility.mjs",
-        "node tests/ui-epub-chapters.mjs"
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
       ],
-      "required_evidence": [
-        "source SHA",
-        "viewport",
-        "visibility mode",
-        "command",
-        "exit code",
-        "actual DOM/accessible snapshot",
-        "limitations"
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
       ],
-      "current_observation": "见evidence/ui-independent，原始status保持",
-      "target_kind": "proposed acceptance contract, not current result"
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
     },
     {
-      "evaluation_id": "R2-E26",
+      "evaluation_id": "R3-E12",
       "task_ids": [
-        "R2-T26"
+        "R3-T12"
       ],
       "issue_ids": [
-        "R2-I22"
+        "R3-I13"
+      ],
+      "feature_ids": [
+        "G02",
+        "G25",
+        "G26",
+        "G27",
+        "G35"
+      ],
+      "name": "建立可重建的持久词法索引并测规模",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "10k/50k/100k同硬件相同语料冷暖P50/P95/RSS可复现",
+        "至少100条标注查询与12条marker用例分开计分",
+        "source删除/解绑/编辑重解析不泄漏旧范围",
+        "索引损坏可从SQLite事实重建并原子切换",
+        "拟议P95≤250ms单独列为目标，未达到不得写通过"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E13",
+      "task_ids": [
+        "R3-T13"
+      ],
+      "issue_ids": [
+        "R3-I19"
+      ],
+      "feature_ids": [
+        "G34",
+        "G36",
+        "G40",
+        "G62"
+      ],
+      "name": "把研究与 Studio 接入现有持久任务和事件流",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "关窗重开能回到同一job与成果",
+        "订阅断线按cursor补事件且不重复执行",
+        "取消发生在publish前后有确定语义",
+        "进程中断区分安全重试和unknown_remote",
+        "不存在第二套主workflow数据库",
+        "预算耗尽保存部分成果和明确原因"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E14",
+      "task_ids": [
+        "R3-T14"
+      ],
+      "issue_ids": [
+        "R3-I14"
       ],
       "feature_ids": [
         "G09",
-        "G19",
+        "G10",
+        "G11",
+        "G13",
+        "G18",
+        "G19"
+      ],
+      "name": "补齐复杂文档结构和解析质量评测",
+      "status": "partially_accepted_controlled_scope",
+      "current_acceptance_result": "controlled_samples: 7 cases / 187 checks passed / comparator mutation self-check 11/11 / gold unchanged; human_review=not_run; registered suites 16/16",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "双栏论文、扫描、跨页表、图注、中文EPUB各有人工gold",
+        "页码/坐标/字符offset能回原件",
+        "重新解析产生新parse版本不重写历史locator",
+        "表格数值单位保留，提取不确定性可见",
+        "损坏大文件限资源且可取消"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t14-t30/gate-20261214-t14-t30.json",
+        "agent-handoff/verification/gates-20261214/t14-t30/t14/document-gold/report.json",
+        "agent-handoff/verification/gates-20261214/t14-t30/t14/document-gold/report.md"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E15",
+      "task_ids": [
+        "R3-T15"
+      ],
+      "issue_ids": [
+        "R3-I14"
+      ],
+      "feature_ids": [
+        "G26",
+        "G30",
+        "G36",
+        "G44",
+        "G45"
+      ],
+      "name": "形成跨论文比较的结构化证据工作流",
+      "status": "local_scope_complete_ticket_in_progress",
+      "current_acceptance_result": "local implementation + independent unpack verification complete; full gate green (rust 472/0/2, integration 494/494, ui 35 scripts/95 PASS); human blind review not_run (T14 gold); ticket in_progress",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "同名指标不同实验条件不直接比较",
+        "单位换算写转换规则，原值可回查",
+        "相互冲突证据同屏可见",
+        "表格单元格可回具体source/version",
+        "真实问题盲评事实准确和引用支持分别打分"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t15/gate-20261214-t15.json",
+        "agent-handoff/verification/gates-20261214/final2-audit-fix/"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E16",
+      "task_ids": [
+        "R3-T16"
+      ],
+      "issue_ids": [
+        "R3-I16"
+      ],
+      "feature_ids": [
+        "G42",
+        "G43",
+        "G44",
+        "G56",
+        "G57",
+        "G58"
+      ],
+      "name": "扩展报告与幻灯片为可审阅内容计划",
+      "status": "local_scope_complete_ticket_in_progress",
+      "current_acceptance_result": "UI entry built and verified (ui-slide-plans PASS, plan edit/review gate/pinned revision); real-model generation and human visual review not_run; ticket in_progress",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "两页metric演示扩展为真实资料5–8页内容链",
+        "大纲修订保留来源范围和revision",
+        "删页重排不破坏旁白映射",
+        "每个事实对象有证据或明确创作标记",
+        "历史所见版本导出与局部编辑保持",
+        "真实内容与视觉人工评审另留receipt"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t16/gate-20261214-t16.json",
+        "agent-handoff/verification/gates-20261214/final2-audit-fix/"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E17",
+      "task_ids": [
+        "R3-T17"
+      ],
+      "issue_ids": [
+        "R3-I16"
+      ],
+      "feature_ids": [
+        "G50",
+        "G51",
+        "G59"
+      ],
+      "name": "把播客升级为基于资料的分段内容与音频流水线",
+      "status": "local_scope_complete_ticket_in_progress",
+      "current_acceptance_result": "UI entry built and verified (ui-podcast-lines 7 PASS, per-line edit/scope markers/409 keeps old episode/tts_requests reuse); human listening review not_run; ticket in_progress",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "脚本实际收到目标资料而非仅briefing",
+        "一段改动只重做该段TTS",
+        "源版本变化标需要复核",
+        "多段时长/字幕/音频可解码且引用可回查",
+        "失败保留旧完整节目",
+        "真实声音、插话延迟与事实密度单独评测"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t17/gate-20261214-t17.json",
+        "agent-handoff/verification/gates-20261214/final2-audit-fix/"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E18",
+      "task_ids": [
+        "R3-T18"
+      ],
+      "issue_ids": [
+        "R3-I17"
+      ],
+      "feature_ids": [
+        "G43",
+        "G47",
+        "G48",
+        "G49"
+      ],
+      "name": "在现有测验与学习概览上增加学习目标证据",
+      "status": "local_scope_complete_ticket_in_progress",
+      "current_acceptance_result": "UI entry built and verified (ui-learning-objectives 3 PASS incl. DOM/accessibility negative checks, legacy unknown, source-removal staleness); human scoring review not_run; ticket in_progress",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "旧测验记录提示使用不明时为unknown",
+        "看答案/有提示不算独立掌握",
+        "目标改版不重写旧attempt",
+        "未提交API不泄漏答案键",
+        "一个概览可连接已有测验与目标且跨本拒绝",
+        "同一attempt幂等关联"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t18/gate-20261214-t18.json",
+        "agent-handoff/verification/gates-20261214/final2-audit-fix/"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E19",
+      "task_ids": [
+        "R3-T19"
+      ],
+      "issue_ids": [
+        "R3-I17"
+      ],
+      "feature_ids": [
+        "G47",
+        "G48",
+        "G49",
+        "G62"
+      ],
+      "name": "为评估证据建立可解释的复习策略",
+      "status": "local_scope_complete_ticket_in_progress",
+      "current_acceptance_result": "UI explanation test built and verified (ui-review-queue 8 PASS incl. 24h boundary, restart uniqueness, append-only skip/defer); human policy-soundness judgement not_run; ticket in_progress",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "自评会了与独立测验通过分别显示",
+        "旧unknown不自动转为independent",
+        "重启和时区变化不重复到期事件",
+        "跳过复习不算完成",
+        "提示作答与独立作答产生不同状态",
+        "政策升级可重算但保留原始记录"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t19/gate-20261214-t19.json",
+        "agent-handoff/verification/gates-20261214/final2-audit-fix/"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E20",
+      "task_ids": [
+        "R3-T20"
+      ],
+      "issue_ids": [
+        "R3-I16",
+        "R3-I17"
+      ],
+      "feature_ids": [
+        "G47",
+        "G49"
+      ],
+      "name": "补自动出卡、翻面练习与到期复习入口",
+      "status": "local_scope_delivered_controlled",
+      "current_acceptance_result": "chapter-scoped generation with slice-only prompt and verbatim citation check, flip a11y/keyboard isolation, per-card review events with revision binding and request_id idempotency, restart resume verified locally; real model quality and auto-generation UI not_run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "从指定章节生成卡片且引用正确",
+        "翻面前答案不在可见或无障碍树泄露",
+        "人工known只标自评",
+        "重复提交复习事件幂等",
+        "旧卡修订与新卡隔离",
+        "到期队列可中断续接"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t20/gate-20261214-t20.json",
+        "agent-handoff/verification/gates-20261214/t20/targeted/flashcards-run1.log",
+        "agent-handoff/verification/gates-20261214/t20/gate/ui-2.log"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E21",
+      "task_ids": [
+        "R3-T21"
+      ],
+      "issue_ids": [
+        "R3-I19"
+      ],
+      "feature_ids": [
+        "G41",
+        "G44",
+        "G46",
+        "G49",
+        "G56",
+        "G59",
+        "G61",
+        "G62"
+      ],
+      "name": "统一成果入口与任务返回体验",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "跨本隔离",
+        "无模型请求的重开",
+        "历史版标题和导出一致",
+        "键盘可到所有操作且窄窗名称不丢",
+        "source已变与旧快照提示可理解",
+        "任务结果与成果列表同一ID"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E22",
+      "task_ids": [
+        "R3-T22"
+      ],
+      "issue_ids": [
+        "R3-I12"
+      ],
+      "feature_ids": [
+        "G06",
+        "G59",
+        "G65"
+      ],
+      "name": "对真实安装物做发布、升级恢复和许可验收",
+      "status": "local_scripts_verified_installer_not_run",
+      "current_acceptance_result": "release scripts and negative license/SBOM cases verified (18 pass / 3 skipped with reasons); real installer, Chromium runtime report and lifecycle not_run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "签名/未签名策略、哈希、build env明确",
+        "实际Chromium版本来自打包Electron运行时而非Electron版本号",
+        "删任一实际组件声明或源码供给后门禁失败",
+        "旧工作区升级失败不损坏可恢复副本",
+        "无Python必需依赖",
+        "各平台未做项明确NotRun"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t22/gate-20261214-t22.json"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E23",
+      "task_ids": [
+        "R3-T23"
+      ],
+      "issue_ids": [
+        "R3-I14"
+      ],
+      "feature_ids": [
+        "G09",
+        "G10",
+        "G18",
+        "G26",
+        "G27",
+        "G29",
+        "G30",
+        "G31",
+        "G36",
+        "G45",
+        "G48",
+        "G50",
+        "G52",
+        "G66",
+        "G03",
+        "G12",
+        "G16",
+        "G17",
+        "G22",
+        "G24",
+        "G28"
+      ],
+      "name": "完成同资料同问题的真实模型质量基线",
+      "status": "local_orchestration_verified_real_measurement_not_run",
+      "current_acceptance_result": "fixture orchestration/scoring verified (7/7, exit 0; runner exit 2=not_run); real model quality measurement not_run with locked-condition checklist",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "无真实调用时只能NotRun",
+        "gold与source ID/version精确映射",
+        "引用有效性、主张支持率、拒答率、覆盖率、延迟成本分列",
+        "跨产品使用同输入并保存产品条件与日期",
+        "盲评有评分规程与分歧处理",
+        "不因模型分数低修改事实gold"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t23/gate-20261214-t23.json"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E24",
+      "task_ids": [
+        "R3-T24"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G38"
+      ],
+      "name": "加入受限分析与代码执行能力",
+      "status": "local_scope_delivered_controlled",
+      "current_acceptance_result": "registered filter/group/aggregate/chart with saved steps and input digest, deterministic replay, formula-as-data, closed code entry and cross-notebook refusal verified locally; cancellable long analysis and T22-gated release acceptance not_run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "注册操作可复现、原数据不变",
+        "输出表/图保留输入版本和步骤",
+        "任意代码模式未具备隔离时明确不可用",
+        "超时取消限资源",
+        "公式/脚本注入负例",
+        "不把utility_process或child_process本身称安全沙箱"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t24/gate-20261214-t24.json"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E25",
+      "task_ids": [
+        "R3-T25"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G60"
+      ],
+      "name": "生成可隔离预览和导出的交互成果",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "生成内容不能调用业务IPC或读取主workspace",
+        "预览默认不访问网络",
+        "页面关闭销毁运行资源",
+        "离线导出能重放并保留证据索引",
+        "重新打开不重新生成",
+        "发布需有可审阅成品和目标"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E26",
+      "task_ids": [
+        "R3-T26"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G39"
+      ],
+      "name": "增加由用户控制的外部工具调用方向",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "只读MCP不被误当已支持出站Apps",
+        "工具schema变化需重新验证",
+        "撤销后下一次调用失败且无数据外发",
+        "写动作能展示对象与payload供审阅",
+        "注入文档不能改权限",
+        "未知远端结果不自动重试写入"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E27",
+      "task_ids": [
+        "R3-T27"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G04",
+        "G05"
+      ],
+      "name": "补齐协作与公开笔记本的独立产品方案",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "两个用户越权/撤销/分享过期场景有验收",
+        "公开快照不会隐含发布整个工作区",
+        "来源授权和个人凭据不进入分享包",
+        "离线修改冲突可解释",
+        "公开目录与私有协作分别验收"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E28",
+      "task_ids": [
+        "R3-T28"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G07",
+        "G14"
+      ],
+      "name": "规划 Drive 和跨应用同步的版本冲突契约",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "OAuth token只存可信凭据侧",
+        "撤权停止刷新且旧快照标状态",
+        "同远端文件修订不制造身份碰撞",
+        "本地笔记与远端来源冲突不覆盖",
+        "同步范围明确且可关闭"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E29",
+      "task_ids": [
+        "R3-T29"
+      ],
+      "issue_ids": [
+        "R3-I20"
+      ],
+      "feature_ids": [
+        "G08",
+        "G33",
+        "G40",
+        "G66"
+      ],
+      "name": "统一模型能力、费用预算与实际用量记录",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "不支持视觉/语音模型被预检拦截",
+        "provider没返usage时显示估算",
+        "失败/取消/unknown_remote不写成0成本",
+        "并发任务共享预算不超发",
+        "本地模型可运行且联网搜索/TTS的外发条件清楚"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E30",
+      "task_ids": [
+        "R3-T30"
+      ],
+      "issue_ids": [
+        "R3-I15"
+      ],
+      "feature_ids": [
+        "G09",
+        "G18",
         "G21",
         "G29",
-        "G31",
         "G46",
         "G61",
         "G64"
       ],
-      "name": "补齐 UI 就绪断言并隔离引用与导出可操作性故障",
-      "status": "planned_after_fix",
-      "method": "real Electron and controlled viewport/state comparisons",
+      "name": "闭合本轮 UI 门禁失败并保留可解释回执",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
       "cases": [
-        "PDF颜色取样在render结束后，块列表在加载完成后；保留error/empty诊断",
-        "SourceGuide首问与换问值都等正确状态，不能只等面板可见",
-        "引用与Mermaid源码状态跨三个通知轮询保持可操作；定位点击无force",
-        "PNG导出按钮在1000/1190/1280视口中心命中自身且实际下载正确",
-        "27脚本独立记录status，smoke完成前不能计完整通过"
+        "记录ui-smoke超时准确阶段，不声称后续步骤通过",
+        "PDF等待真正render完成后验证图像像素与原件身份",
+        "rAF与DOM/点击各自独立断言，前置失败不会被当作后项通过",
+        "1000/1190/1191/1280与键盘路径",
+        "本轮其他UI失败逐项有根因与修复或平台限制",
+        "播客引用按实际暂停时间和timeline验收，完整执行恢复/第二次插问/失败恢复/重启后路径。"
       ],
       "commands": [
-        "npm run build:web",
-        "node tests/ui-render-stability.mjs",
-        "node tests/ui-document-import.mjs",
-        "node tests/ui-doc-blocks.mjs",
-        "node tests/ui-source-guide.mjs",
-        "node tests/ui-grounded-refusals.mjs",
-        "node tests/ui-mind-maps.mjs",
-        "node tests/ui-smoke.mjs"
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
       ],
-      "required_evidence": [
-        "source SHA",
-        "viewport",
-        "visibility mode",
-        "command",
-        "exit code",
-        "actual DOM/accessible snapshot",
-        "limitations"
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
       ],
-      "current_observation": "见evidence/ui-independent，原始status保持",
-      "target_kind": "proposed acceptance contract, not current result"
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E31",
+      "task_ids": [
+        "R3-T31"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G02",
+        "G61",
+        "G64"
+      ],
+      "name": "完善大量笔记本组织与桌面可访问操作",
+      "status": "local_scope_delivered_controlled",
+      "current_acceptance_result": "100 notebooks/1000 sources findability, archive/restore, shared and cross-notebook isolation, scope search and latencies verified locally; large-scale Electron focus/scroll and multi-window not_run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "100本和1000来源下可查找归档",
+        "窄窗图标有可访问名称",
+        "焦点返回原操作控件",
+        "多窗口不会互改未发送草稿或越本范围",
+        "正常窗口和headless分别记录体验与性能"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic.",
+      "evidence_files": [
+        "agent-handoff/verification/gates-20261214/t31/gate-20261214-t31.json"
+      ]
+    },
+    {
+      "evaluation_id": "R3-E32",
+      "task_ids": [
+        "R3-T32"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G63",
+        "G67"
+      ],
+      "name": "保留移动采集和实时语音为完整目标",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "采集时明确目标本和实际上传范围",
+        "断网重试幂等",
+        "撤销配对阻止新上传",
+        "语音转写与回答证据可回查",
+        "移动端实机和网络切换有回执"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E33",
+      "task_ids": [
+        "R3-T33"
+      ],
+      "issue_ids": [
+        "R3-I09"
+      ],
+      "feature_ids": [
+        "G21",
+        "G27"
+      ],
+      "name": "让来源导览使用实际覆盖范围",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "中部与末部关键主题进入概要规划",
+        "预算不足显示部分覆盖",
+        "用户点击建议问题仍走当前source相关检索",
+        "source更新使guide缓存失效",
+        "历史guide标其source版本"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E34",
+      "task_ids": [
+        "R3-T34"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G55"
+      ],
+      "name": "评估可选科研动画 worker 的价值与边界",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "主产品无Python仍能安装运行",
+        "worker缺失时功能清晰不可用",
+        "输入不允许任意宿主shell",
+        "输出bytes/时长/帧率/公式渲染可测",
+        "复杂学术动画的正确性人工验收"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+    },
+    {
+      "evaluation_id": "R3-E35",
+      "task_ids": [
+        "R3-T35"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "feature_ids": [
+        "G68"
+      ],
+      "name": "将漫画能力作为新增扩展单独评估",
+      "status": "planned_after_implementation",
+      "current_acceptance_result": "Not Run",
+      "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+      "cases": [
+        "事实对白能回来源",
+        "多格角色一致性和文字可读性有评审",
+        "局部重画不重置全部内容",
+        "引用与导出在独立证据页保留",
+        "未实施时矩阵明确L0"
+      ],
+      "commands": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "evidence_required": [
+        "source_sha256",
+        "input_sha256",
+        "environment",
+        "exact_command",
+        "exit_code",
+        "output_receipt",
+        "executed_assertions",
+        "limits"
+      ],
+      "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
     }
   ],
-  "quality_policy": {
-    "real_model_results": "Not Run",
-    "google_notebooklm_side_by_side": "Not Run",
-    "open_notebook_deployed_side_by_side": "Not Run",
-    "mock_contract_results": "available in evidence; never substitute for semantic quality"
-  },
-  "metric_definitions": {
-    "claim_support_precision": "被人工判支持的可核查主张数 / 全部可核查主张数",
-    "citation_precision": "引用确实支持对应主张的引用边数 / 所有引用边数",
-    "citation_recall": "具有正确依据的应引用主张数 / 所有应引用主张数",
-    "abstention_precision": "正确拒答数 / 全部拒答数",
-    "abstention_recall": "正确拒答数 / 全部应拒答题数",
-    "retrieval_recall_at_k": "召回的金标证据单元数 / 该题全部金标证据单元数",
-    "runtime_feature_coverage": "有本轮执行证据的功能数 / 67；执行证据可以是失败，非完成率"
-  }
+  "quality_policy": "Fixture orchestration, real retrieval and real model correctness are separate measures. Not Run is not zero and not pass."
 }

@@ -9,7 +9,11 @@ import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.m
 const require = createRequire(import.meta.url)
 const bookName = '郊野记录学习'
 const overviewName = '从河岸到山径'
-const focus = '沿途怎样辨认观测位置？'
+const focus = '沿途怎样辨认观测位置？核对第 10 页的压力阈值。'
+const reading = '压力阈值为 731 kPa'
+const log = { title: '沿途观测档案', pages: Array.from({ length: 20 }, (_, i) => ({
+  page: i + 1, text: `第 ${i + 1} 页。${i === 9 ? reading : ''}${'当日的常规观测记录。'.repeat(75)}`,
+})) }
 const mapName = '山径核对图'
 const deckName = '路标记忆卡'
 const quizName = '路线复核测验'
@@ -31,6 +35,8 @@ const provider = await mockProvider({ reply(body) {
   if (instruction.startsWith('Learning overview generation.')) {
     assert.equal(prompt.chapter_count, 2)
     assert.equal(prompt.focus, focus)
+    assert.ok(prompt.evidence.some(entry => entry.page === 10 && entry.excerpt.includes(reading)),
+      'the requested page must be present in the actual model input')
     return JSON.stringify({ chapters: [
       { ...first, citations: [cite(river)], recommended: [] },
       { ...second, citations: [cite(trail)], recommended: ['flashcards', 'mind_map', 'quiz'] },
@@ -73,11 +79,12 @@ try {
     const request = seed.core.request.bind(seed.core)
     book = await request('POST', '/api/notebooks', { name: bookName })
     const model = await request('POST', '/api/providers', { name: '本机导读测试', kind: 'openai', base_url: provider.base_url,
-      chat_model: 'overview-fixture', is_default: true })
+      chat_model: 'overview-fixture', source_chat_context_tokens: 8192, is_default: true })
     providerId = model.id
     const add = source => request('POST', '/api/sources', { notebook_id: book.id, title: source.title, kind: 'text', content: source.text })
     await add(river)
     const source = await add(trail)
+    await request('POST', '/api/sources', { notebook_id: book.id, kind: 'pdf', ...log })
     const cards = [
       { prompt: '入口写着什么？', answer: '银杏小径', citation: trail.quote },
       { prompt: '在哪里转向？', answer: '木桥', citation: '走到木桥后转向东侧。' },
@@ -113,9 +120,23 @@ try {
   await dialog().getByLabel('学习重点').fill(focus)
   await dialog().getByLabel('章节数量').fill('2')
   await dialog().getByRole('combobox', { name: '生成模型' }).selectOption(providerId)
-  for (const source of [river, trail]) await dialog().getByRole('checkbox', { name: source.title, exact: true }).check()
+  for (const source of [river, trail, log]) await dialog().getByRole('checkbox', { name: source.title, exact: true }).check()
   await button(dialog(), '生成学习概览').click()
   await chapter().getByText(first.body, { exact: true }).waitFor({ timeout: 20_000 })
+  const coverage = () => dialog().locator('.lo-studio > [data-testid="studio-coverage"]')
+  assert.equal(await coverage().getAttribute('data-mode'), 'partial')
+  await coverage().locator('summary').click()
+  assert.ok((await coverage().getByTestId('coverage-focus').innerText()).includes(focus))
+  const sourceRows = coverage().getByTestId('coverage-source')
+  assert.equal(await sourceRows.count(), 3)
+  for (const source of [river, trail]) {
+    assert.match(await sourceRows.filter({ hasText: source.title }).innerText(), /已送出 1\/1 个片段/)
+  }
+  const selectedPages = await sourceRows.filter({ hasText: log.title }).innerText()
+  assert.match(selectedPages, /取自第 .*10.* 页/)
+  assert.match(selectedPages, /未送出第 .* 页/)
+  assert.match(selectedPages, /仅送出部分正文/)
+  await coverage().locator('summary').click()
   await chapter().getByRole('button', { name: /^核对引用 .*河岸台账$/ }).click()
   const snapshot = dialog().getByRole('region', { name: '章节引用快照' })
   await snapshot.getByText(river.quote, { exact: true }).waitFor()
@@ -150,10 +171,34 @@ try {
   await collapse(false).waitFor()
   assert.equal(await draftAnswer.inputValue(), '银杏小径')
   assert.ok(await button(embedded(), '下一张').isEnabled())
-  await button(embedded(), '标为已掌握').click()
-  await embedded().getByText(/已掌握 · 卡片第/).waitFor()
-  await button(embedded(), '下一张').click()
+
+  // R3-T20 flip practice: the answer must not be readable before the reveal,
+  // the reveal is a keyboard-reachable control, and grading stays separate
+  // from editing.
+  await button(embedded(), '开始翻面练习').click()
+  const flip = embedded().getByRole('button', { name: '翻面', exact: true })
+  await flip.waitFor()
+  assert.equal(await flip.getAttribute('aria-expanded'), 'false')
+  assert.equal(await embedded().getByRole('textbox', { name: '当前答案', exact: true }).count(), 0, 'practice hides the editor')
+  assert.equal(await embedded().getByText('银杏小径', { exact: true }).count(), 0, 'the answer is absent before the reveal')
+  await flip.focus()
+  await page.keyboard.press('Enter')
+  const reveal = embedded().getByRole('button', { name: '收起答案', exact: true })
+  await reveal.waitFor()
+  assert.equal(await reveal.getAttribute('aria-expanded'), 'true')
+  assert.equal(await reveal.getAttribute('aria-controls'), 'flashcard-answer')
+  const answerRegion = embedded().getByRole('region', { name: '卡片答案' })
+  await answerRegion.getByText('银杏小径', { exact: true }).waitFor()
+  assert.equal(await answerRegion.getByText('银杏小径', { exact: true }).count(), 1, 'only the current face shows')
+  assert.equal(await embedded().getByRole('textbox', { name: '当前答案', exact: true }).count(), 0, 'answering stays separate from self-rating')
+  await button(embedded(), '记住了').click()
   await embedded().getByRole('heading', { name: '在哪里转向？', exact: true }).waitFor()
+  assert.equal(await embedded().getByText('银杏小径', { exact: true }).count(), 0, 'the next card starts hidden')
+  const reviewEvents = await page.evaluate(id => window.notebook.request('GET', '/api/learning-cards/' + id + '/review-events'), deck.cards[0].id)
+  assert.equal(reviewEvents.events.length, 1)
+  assert.equal(reviewEvents.events[0].grade, 'known')
+  assert.equal(reviewEvents.events[0].card_revision, 1)
+  await button(embedded(), '退出练习').click()
   const savedDeck = await page.evaluate(id => window.notebook.request('GET', '/api/learning-decks/' + id), deck.id)
   assert.equal(savedDeck.cards[0].mastery, 'known')
   assert.equal(savedDeck.position, 2)
@@ -162,6 +207,7 @@ try {
   await selectExisting('思维导图', mapName)
   await button(activities(), '打开思维导图 ' + mapName).click()
   await button(embedded(), '选择节点 入口指示牌').click()
+  assert.equal(await embedded().getByTestId('studio-coverage').getAttribute('data-mode'), 'complete')
   const nodeDetails = embedded().getByRole('region', { name: '节点详情' })
   await nodeDetails.getByText('从银杏小径出发', { exact: true }).waitFor()
   await button(nodeDetails, '编辑节点标题').click()
@@ -198,6 +244,7 @@ try {
   await embedded().getByRole('checkbox', { name: trail.title, exact: true }).check()
   await button(embedded(), '生成测验').click()
   await button(activities(), '打开测验 ' + quizName).waitFor({ timeout: 20_000 })
+  assert.equal(await embedded().getByTestId('studio-coverage').getAttribute('data-mode'), 'complete')
   await button(embedded(), '开始作答').click()
   const quizQuestion = embedded().getByRole('group', { name: '路线入口叫什么？' })
   await quizQuestion.getByRole('radio', { name: '银杏小径', exact: true }).check()
@@ -214,6 +261,7 @@ try {
   await composer.fill(draft)
   await openOverview()
   await chapter().getByText(second.body, { exact: true }).waitFor()
+  assert.equal(await coverage().getAttribute('data-mode'), 'partial', 'reopening must retain the original scope')
   assert.equal(await go(second.title).getAttribute('aria-current'), 'step')
   for (const [kind, title] of [['学习卡片', deckName], ['思维导图', mapName], ['测验', quizName]]) {
     await button(activities(), '打开' + kind + ' ' + title).waitFor()

@@ -1,0 +1,80 @@
+{
+  "scope": "Independent source-checked projections, not full Rust or desktop execution",
+  "source_zip_sha256": "66ef48d48c44127b765f653cc2b93b466d220cd77f9d569b0bb001e17048c0e0",
+  "exit_zero_means": "counterexamples observed; not product acceptance",
+  "production_api": "Not Run here; see production_core_probes.mjs",
+  "results": [
+    {
+      "id": "CORE-NUMERIC-REF-UNION",
+      "level": "source_checked_control_flow_projection",
+      "answer": "Record A: 42 ms [1]. Record B: 42 ms [2].",
+      "evidence": {
+        "1": "42 ms",
+        "2": "900 ms"
+      },
+      "observed": "accepted_by_union",
+      "wanted": "reject_the_42_ms_claim_bound_only_to_ref_2"
+    },
+    {
+      "id": "CORE-GAP-NO-HITS",
+      "level": "source_checked_control_flow_projection",
+      "budget": 2,
+      "gaps": [
+        "A",
+        "B"
+      ],
+      "searched": [
+        "A"
+      ],
+      "stop": "no_hits",
+      "unsearched_with_available_budget": [
+        "B"
+      ]
+    },
+    {
+      "id": "CORE-REPORT-NONATOMIC-PUBLISH",
+      "level": "production_SQL_fault_injection_projection",
+      "injected_fault": "abort_final_report_UPDATE",
+      "candidates_left": 1,
+      "report_state": "running",
+      "wanted": "rollback_all_candidate_inserts"
+    },
+    {
+      "id": "CORE-REPORT-READ-STAMP-RACE",
+      "level": "production_SQL_interleaving_projection",
+      "interleaving": [
+        "read old evidence",
+        "unlink source",
+        "capture expected stamp",
+        "publish compares same stamp"
+      ],
+      "evidence": "old evidence",
+      "expected_stamp": [
+        "oldhash",
+        0
+      ],
+      "publish_stamp": [
+        "oldhash",
+        0
+      ],
+      "equality_gate_allows_publish": true
+    },
+    {
+      "id": "CORE-CANDIDATE-SAME-URL-NEW-BODY",
+      "level": "source_checked_SQL_projection",
+      "approved_page_text": "new fetched page",
+      "dedup_return": [
+        "s",
+        "old page"
+      ],
+      "body_matches_approved_read": false
+    }
+  ],
+  "source_hashes": {
+    "crates/notebook-core/src/grounded_reply/measurements.rs": "3438f9c1ac3a73e72fc870100f0c2d1add6ec0fa0659c25539cdcf2487e68e68",
+    "crates/notebook-core/src/research_reports.rs": "7f9aff38779ae18725ec8ae2624500c6fd60fa6e0b3ad49b8904ef7649a54aea",
+    "crates/notebook-core/src/research_candidates.rs": "bb2aa19bac7437ed830044869e983751c6f5ae21cf923acebdfdad181e4cb637",
+    "crates/notebook-core/src/store.rs": "4bcacd4a6d4141cfff0b3e0fb04bef5d1bbb61208977fc73caa142094c1b5258",
+    "crates/notebook-core/src/lib.rs": "d100c3ae7625d7a92236d734ed1dc8bd72b324176f2af10473de2beb68460140"
+  }
+}

@@ -1,0 +1,35 @@
+
+> open-notebook-rs@0.1.0 test:release
+> node --test tests/bundle-licenses.test.mjs tests/package-config.test.mjs tests/install-verification.test.mjs
+
+T24-A fixture origin: reconstruction from repository sources; no unpacked build at E:\electron\notebook\open-notebook-rust\release\win-unpacked
+T24-A layout checked: resources/app.asar.unpacked/node_modules/tesseract.js/package.json and resources/licenses/tesseract-Apache-2.0.txt
+✔ T24-A verifies version, notice location and notice digest of a bundled dependency (290.6449ms)
+✔ T24-A fails with a nonzero exit code when the bundled notice file is deleted (269.0697ms)
+✔ T24-A fails when the package carries an encoder the app is supposed to leave on the machine (488.4765ms)
+✔ T24-A fails when the bundled notice bytes no longer match the shipped source file (237.7142ms)
+✔ T24-A fails when the packaged dependency version differs from the lockfile (296.5047ms)
+✔ T24-A reports not_run instead of passing when there is no unpacked package to check (203.7223ms)
+﹣ T24-A checks an unpacked build in place when ON_PACKAGED_DIR or release/win-unpacked exists (0.2372ms) # no unpacked build at E:\electron\notebook\open-notebook-rust\release\win-unpacked
+✔ R2-T23 the SBOM covers audio MPL, OCR models, Electron/Chromium and the renderer dependencies (238.0448ms)
+✔ R2-T23 deleting or tampering with any repository notice fails the gate (4808.4365ms)
+✔ R2-T23 reports not_run without a real unpacked artifact and never treats a reconstruction as one (379.8991ms)
+✔ T23-A harness refuses a file that is not an NSIS package (588.6974ms)
+✔ T23-A harness reports not_run, never a pass, when the candidate is missing (594.2652ms)
+✔ T23-A harness rejects an unknown phase instead of silently skipping it (505.8816ms)
+✔ T23-A a requested phase that never ran cannot make the run pass (563.1011ms)
+✔ T23-A the harness arms cleanup as soon as the installer has run (1479.2961ms)
+✔ T23-A the identity phase persists the installer it inspected for later phases (664.8957ms)
+﹣ T23-A identity phase hashes the bytes it was given, and a pinned digest is compared (0.4309ms) # set ON_INSTALLER to a built candidate
+﹣ T23-A an unidentified or unexpected candidate cannot pass the identity phase (0.2496ms) # set ON_INSTALLER to a built candidate
+✔ T23-A packaging config keeps its defaults when no override is set (269.2489ms)
+✔ T23-A packaging config copies the sidecar ON_CORE_BIN names, not target/release (170.2559ms)
+✔ T23-A packaging config names the artifact ON_ARTIFACT_NAME names, and default otherwise (347.9776ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 3
+ℹ todo 0
+ℹ duration_ms 7436.7546

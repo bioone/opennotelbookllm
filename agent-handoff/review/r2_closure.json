@@ -1,0 +1,416 @@
+{
+  "schema_version": "3.0",
+  "task_count": 26,
+  "closures": [
+    {
+      "task_id": "R2-T01",
+      "old_issue_ids": [
+        "R2-I01"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "网页批量入库使用 requested URL 身份并保留 final URL",
+      "source_evidence": "crates/notebook-core/src/source_imports.rs:543-568,627-633,886-969",
+      "existing_test_evidence": "tests/source-imports.test.mjs:747",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "外网和桌面行为需总审查运行证据",
+      "linked_findings": [],
+      "title": "统一主批量网页导入的 URL 身份",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T02",
+      "old_issue_ids": [
+        "R2-I01"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "portable web 以 URL + body digest 保留不同正文快照，不覆盖当前同 URL 正文",
+      "source_evidence": "crates/notebook-core/src/transfer.rs:447-475; crates/notebook-core/src/store.rs:SourceIdentity::PortableWeb",
+      "existing_test_evidence": "tests/portable-copy.test.mjs",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "不等于所有入库入口已统一；R3-CORE-03 是候选路径独立问题",
+      "linked_findings": [],
+      "title": "修复网页 JSON 交换身份和快照去重",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T03",
+      "old_issue_ids": [
+        "R2-I02"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "WebMedia/WebSnapshot 在导入、刷新与交换整体写入或清空",
+      "source_evidence": "crates/notebook-core/src/source_library.rs:59-214,230+; crates/notebook-core/src/source_imports.rs:918-925; crates/notebook-core/src/transfer.rs:499-512",
+      "existing_test_evidence": "tests/source-imports.test.mjs:846",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "历史媒体版本能力未因此自动获得",
+      "linked_findings": [],
+      "title": "原子保存网页正文与媒体信息",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T04",
+      "old_issue_ids": [
+        "R2-I03"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "EPUB 原件进入 verified_managed_originals 的备份完整性校验",
+      "source_evidence": "crates/notebook-core/src/workspace_backup.rs:553-595",
+      "existing_test_evidence": "crates/notebook-core/tests/workspace_backup.rs:888-1015",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "本子审查未重复执行完整跨平台备份套件",
+      "linked_findings": [],
+      "title": "将 EPUB 原件纳入整库备份完整性核验",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T05",
+      "old_issue_ids": [
+        "R2-I04"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "不再要求历史 EPUB 章节引用的 source 必须当前 linked；restore 时 detach 保留快照",
+      "source_evidence": "crates/notebook-core/src/transfer.rs:428-443,787-800",
+      "existing_test_evidence": "tests/epub-chapters.test.mjs:170-240",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "源码确认历史身份兼容；测试执行由总审查报告",
+      "linked_findings": [],
+      "title": "修复解绑 EPUB 历史引用的可移植往返",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T06",
+      "old_issue_ids": [
+        "R2-I05"
+      ],
+      "author_claim": "verified",
+      "review_status": "partial_strong_contract_core_risk_fixed",
+      "recognized_fix": "四入口新自由文本 legacy_unverified，不再误标 cited，历史文本继续可读",
+      "source_evidence": "crates/notebook-core/src/grounded_reply.rs:172-178; crates/notebook-core/src/evidence.rs; crates/notebook-core/src/source_chat/answer.rs:631-635; apps/desktop/src/AnswerOutcomeNotice.tsx",
+      "existing_test_evidence": "tests/grounded-refusals.test.mjs:123-175",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "原卡数值错误不得 cited 的验收已由实现满足；新生成必须 typed envelope/验证后才可保存的更强要求未完整完成，不以非结构化本身报告全部未修",
+      "linked_findings": [],
+      "title": "新生成回答统一执行结构化依据验证",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T07",
+      "old_issue_ids": [
+        "R2-I06"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "SynthesisStage 计入系统、问题、消息 framing、证据与输出预留；不适配证据报告 excluded",
+      "source_evidence": "crates/notebook-core/src/research_reports.rs:310-407",
+      "existing_test_evidence": "tests/research-reports.test.mjs:232-313",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "UTF-8 字节为保守估算，非精确 tokenizer；模型质量未测",
+      "linked_findings": [],
+      "title": "让深入研究复用完整模型窗口预算",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T08",
+      "old_issue_ids": [
+        "R2-I07"
+      ],
+      "author_claim": "verified",
+      "review_status": "partial",
+      "recognized_fix": "source/note/insight 类型、record_id、title、excerpt_hash 与发布 scope check 已补",
+      "source_evidence": "crates/notebook-core/src/research_reports.rs:415-468,729-801,1020",
+      "existing_test_evidence": "tests/research-reports.test.mjs:345",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "R3-CORE-05 初始 evidence/stamp 读取窗口；version/revision、定位和 schema_version 契约仍不足",
+      "linked_findings": [
+        "R3-CORE-05"
+      ],
+      "title": "修复深研证据类型和发布前范围复核",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T09",
+      "old_issue_ids": [
+        "R2-I08"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "Ask 有服务端 receipt citation resolver，历史引用不信任客户端任意 source_id",
+      "source_evidence": "crates/notebook-core/src/ask.rs:34,230-264; crates/notebook-core/src/citation_resolve.rs:resolve_ask",
+      "existing_test_evidence": "tests/ask.test.mjs:754",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "本子审查确认生产调用链；独立桌面入口由总审查报告",
+      "linked_findings": [],
+      "title": "Ask 原结果点击引用走服务器 resolver",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T10",
+      "old_issue_ids": [
+        "R2-I09"
+      ],
+      "author_claim": "verified",
+      "review_status": "core_defect_fixed_bounded_capability",
+      "recognized_fix": "单资料长文根据问题筛选正文段落，记录 passage locator 与 truncated；不是永远截头",
+      "source_evidence": "crates/notebook-core/src/source_chat/answer.rs:205-437,642-652",
+      "existing_test_evidence": "tests/source-chat.test.mjs:307-358",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "测试覆盖中英/4K8K/头中尾但为关键词场景；语义改写、全书覆盖、章节策略不能据此外推完成",
+      "linked_findings": [],
+      "title": "单资料对话使用问句相关的长文检索",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T11",
+      "old_issue_ids": [
+        "R2-I10"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "空 synthesis blocks + named gaps 可保存 no_evidence，不把旧 findings 重新作为最终答案",
+      "source_evidence": "crates/notebook-core/src/ask/grounding.rs:371-401; crates/notebook-core/src/ask.rs:677-721",
+      "existing_test_evidence": "tests/ask.test.mjs:819",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "冲突过滤特殊回退仍单独处理；真实模型是否合理撤回未评测",
+      "linked_findings": [],
+      "title": "允许 Ask 最终汇总撤回为证据不足",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T12",
+      "old_issue_ids": [
+        "R2-I11"
+      ],
+      "author_claim": "verified",
+      "review_status": "partial_confirmed_counterexample",
+      "recognized_fix": "兼容前置引用/标题布局有所改善",
+      "source_evidence": "crates/notebook-core/src/grounded_reply/measurements.rs:191-254",
+      "existing_test_evidence": "tests/grounded-refusals.test.mjs:314",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "R3-CORE-01 真实 API 复现：相邻标签并集让错误 B 数值借用 A",
+      "linked_findings": [
+        "R3-CORE-01"
+      ],
+      "title": "将数值校验绑定至具体 claim 和引用",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T13",
+      "old_issue_ids": [
+        "R2-I12"
+      ],
+      "author_claim": "verified",
+      "review_status": "partial_confirmed_counterexample",
+      "recognized_fix": "按 attempts 选择未尝试 gap，重复 A 不再阻止 B",
+      "source_evidence": "crates/notebook-core/src/research_reports.rs:894-968",
+      "existing_test_evidence": "tests/research-reports.test.mjs:403",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "R3-CORE-02 真实 API 复现：A no_hits 仍阻止 B",
+      "linked_findings": [
+        "R3-CORE-02"
+      ],
+      "title": "深入研究遍历未尝试缺口并记录停机原因",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T14",
+      "old_issue_ids": [
+        "R2-I13"
+      ],
+      "author_claim": "verified",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "运行前有 durable running 条目，列表重开、失败标记、启动后中断协调且不自动重放",
+      "source_evidence": "crates/notebook-core/src/research_reports.rs:706-879; apps/desktop/src/LibraryAsk.tsx",
+      "existing_test_evidence": "tests/research-reports.test.mjs:469",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "这是可发现/可诊断的报告生命周期，不是通用恢复执行、取消或幂等队列",
+      "linked_findings": [],
+      "title": "让研究报告可按笔记本找回和重开",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T15",
+      "old_issue_ids": [
+        "R2-I13"
+      ],
+      "author_claim": "verified",
+      "review_status": "partial_confirmed_counterexample",
+      "recognized_fix": "报告候选记录 round/source，read/approve/reject，bundle v22 报告与候选交换",
+      "source_evidence": "crates/notebook-core/src/research_candidates.rs:91-140; crates/notebook-core/src/research_reports.rs:632-675,1012-1033; crates/notebook-core/src/transfer.rs:934-1013",
+      "existing_test_evidence": "tests/research-reports.test.mjs:541; tests/portable-copy.test.mjs:136",
+      "execution_scope": "Static source verification in this subreview; root owns existing-suite runtime results. Runtime counterexamples listed separately.",
+      "limitations": "R3-CORE-03 同 URL 新正文丢失；R3-CORE-04 发布非原子；报告导入 schema/identity 后续任务",
+      "linked_findings": [
+        "R3-CORE-03",
+        "R3-CORE-04"
+      ],
+      "title": "把深研发现送入现有候选审阅和交换链",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T16",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "UI 当前头 base_revision_id + 后端追加修订 CAS；冲突后重新读取并要求再次操作。",
+      "limitations": "本子任务未单独跑 Electron 历史恢复；主代理门禁与回执另报。",
+      "source_evidence": [
+        "apps/desktop/src/ArtifactEditor.tsx",
+        "crates/notebook-core/src/artifacts.rs"
+      ],
+      "linked_findings": [],
+      "title": "修复历史作品恢复的当前版本 CAS",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json",
+      "independent_ui": "ui-artifact-history / ui-job-notifications relevant scripts passed on current build; exact per-script scope in raw logs."
+    },
+    {
+      "task_id": "R2-T17",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "HTML/Markdown 导出均带所见 revision_id，后端校验所属 artifact。",
+      "limitations": "本子任务未单独跑下载 UI；主代理门禁与回执另报。",
+      "source_evidence": [
+        "apps/desktop/src/ArtifactEditor.tsx",
+        "crates/notebook-core/src/artifacts.rs"
+      ],
+      "linked_findings": [],
+      "title": "让作品导出固定所见修订",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json",
+      "independent_ui": "ui-artifact-history / ui-job-notifications relevant scripts passed on current build; exact per-script scope in raw logs."
+    },
+    {
+      "task_id": "R2-T18",
+      "review_status": "original_gap_fixed_residual_followup",
+      "recognized_fix": "workspace 列表和 deckId 重开，已有 video_id 读回。",
+      "limitations": "不能把删除页后的错位归为完全未做重开。",
+      "source_evidence": [
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/SlideEditor.tsx",
+        "crates/notebook-core/src/slides.rs"
+      ],
+      "linked_findings": [
+        "STUDIO-01"
+      ],
+      "title": "给幻灯片与叙述视频增加列表和重开入口",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json",
+      "independent_ui": "ui-slide-outline and ui-explainer-video passed their normal scenarios; deletion identity residual separate."
+    },
+    {
+      "task_id": "R2-T19",
+      "review_status": "partial_with_confirmed_residual",
+      "recognized_fix": "checked_pages/check_line 在 TTS 前；StagedNarration Drop 清理；页面快照发布前比较。",
+      "limitations": "混合调用者音频与自动合成的预检仍有遗漏；P02 确认一次语音调用后 400。",
+      "source_evidence": [
+        "crates/notebook-core/src/video.rs",
+        "tests/video.test.mjs"
+      ],
+      "linked_findings": [
+        "STUDIO-03"
+      ],
+      "title": "视频发出 TTS 前完成预检并清理临时文件",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T20",
+      "review_status": "original_backend_gap_fixed_cross_modal_residual",
+      "recognized_fix": "后端按 page_id 定位目标，当前 slide_text 与 audit 同代，未目标场保留原审计；已删除页拒绝重绑。",
+      "limitations": "既有测试未检查更新后 narration/subtitle/audio 的一致性；P03 复现 42/99 冲突，P04 确认后端稳定身份有效。",
+      "source_evidence": [
+        "crates/notebook-core/src/video.rs",
+        "tests/video.test.mjs"
+      ],
+      "linked_findings": [
+        "STUDIO-01",
+        "STUDIO-02"
+      ],
+      "title": "分场重建使用稳定页身份和同一证据版本",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T21",
+      "review_status": "fixed_in_source",
+      "recognized_fix": "source_ids 进入即时生成和预约签名；空选被阻止；后台 pins 校验资料、模板和连接。",
+      "limitations": "范围选择已存在，与 STUDIO-04 的所选资料内覆盖是不同问题。",
+      "source_evidence": [
+        "apps/desktop/src/ArtifactEditor.tsx",
+        "apps/desktop/src/ArtifactSchedule.tsx",
+        "crates/notebook-core/src/artifacts.rs",
+        "crates/notebook-core/src/artifacts/schedule.rs"
+      ],
+      "linked_findings": [],
+      "title": "结构化作品即时和预约显式选源",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json",
+      "independent_ui": "ui-artifact-history / ui-job-notifications relevant scripts passed on current build; exact per-script scope in raw logs."
+    },
+    {
+      "task_id": "R2-T22",
+      "review_status": "partial",
+      "recognized_fix": "R2 JSON/CSV与历史目录已补；26卡原验收字段保持。",
+      "limitations": "活动入口与STATE仍有旧队列；substring检查不能证明一致。",
+      "linked_findings": [
+        "R3-I11"
+      ],
+      "title": "统一新旧交接入口和机器台账",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T23",
+      "review_status": "partial_release_not_run",
+      "recognized_fix": "清单扩为9项并加源码供给和负例。",
+      "limitations": "实际安装物与正确组件版本未闭合；Linux不构成Windows安装验收。",
+      "linked_findings": [
+        "R3-I12"
+      ],
+      "title": "把许可验证扩展到实际安装物清单",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T24",
+      "review_status": "partial_grader_defect",
+      "recognized_fix": "增加NotRun诚实回执、语料、marker规模基准。",
+      "limitations": "评分器反例；真实模型质量与同题对照仍NotRun。",
+      "linked_findings": [
+        "R3-I10",
+        "R3-I13",
+        "R3-I14"
+      ],
+      "title": "建立真实研究质量与性能基线",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T25",
+      "review_status": "fixed_and_independent_ui_pass",
+      "recognized_fix": "紧凑侧栏有可访问名称，1000/1190/1191/1280px、键盘和空/有数据路径独立通过。",
+      "limitations": "不外推整个UI全部可访问/稳定。",
+      "linked_findings": [],
+      "title": "修复窄窗侧栏导入按钮的可访问名称",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    },
+    {
+      "task_id": "R2-T26",
+      "review_status": "source_change_recognized_gate_open",
+      "recognized_fix": "稳定消息引用回调、RichMarkdown 修复和专门 UI 回归已加入。",
+      "limitations": "Root 实跑 ui-render-stability，在 Linux headless rAF p95=1017ms 处失败；引文已呈现，但后续 DOM 身份/点击/宽度命中均未执行。环境敏感原因待辨，见 ui_gate_triage.json。",
+      "source_evidence": [
+        "apps/desktop/src/App.tsx",
+        "tests/ui-render-stability.mjs"
+      ],
+      "linked_findings": [],
+      "title": "补齐 UI 就绪断言并隔离引用与导出可操作性故障",
+      "author_claim": "verified",
+      "independent_gate_reference": "evidence/test_summary.json + evidence/ui/results.json"
+    }
+  ],
+  "interpretation": "Credit original fixes; scope-level residuals receive R3 IDs."
+}

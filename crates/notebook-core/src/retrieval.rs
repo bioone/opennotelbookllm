@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+pub(crate) mod lexical_index;
+
 pub(crate) const CONTEXT_CHAR_BUDGET: usize = 50_000;
 const CONTEXT_ITEM_OVERHEAD: usize = 100;
 // Every possible citation refers to a distinct item in a budgeted context.
@@ -183,6 +185,23 @@ pub fn decode_vector(raw: &str) -> Result<Vec<f64>> {
     Ok(serde_json::from_str::<Vec<f64>>(raw)?)
 }
 pub fn bm25(chunks: &[Chunk], query: &str, limit: usize) -> Vec<Chunk> {
+    bm25_with_corpus(chunks, query, limit, None)
+}
+
+/// Excluding documents with no query term preserves document frequencies,
+/// but the IDF denominator and average length still need the entire scope.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Corpus {
+    pub passages: usize,
+    pub tokens: usize,
+}
+
+pub(crate) fn bm25_with_corpus(
+    chunks: &[Chunk],
+    query: &str,
+    limit: usize,
+    corpus: Option<Corpus>,
+) -> Vec<Chunk> {
     // Sum in a fixed order so floating-point ties stay stable across page requests.
     let terms = tokens(query).into_iter().collect::<BTreeSet<_>>();
     if terms.is_empty() || chunks.is_empty() {
@@ -192,7 +211,11 @@ pub fn bm25(chunks: &[Chunk], query: &str, limit: usize) -> Vec<Chunk> {
         .iter()
         .map(|c| tokens(&format!("{} {}", c.source_title, c.content)))
         .collect::<Vec<_>>();
-    let average = docs.iter().map(Vec::len).sum::<usize>() as f64 / docs.len() as f64;
+    let corpus = corpus.unwrap_or_else(|| Corpus {
+        passages: chunks.len(),
+        tokens: docs.iter().map(Vec::len).sum(),
+    });
+    let average = corpus.tokens as f64 / corpus.passages as f64;
     let mut document_frequency = HashMap::<String, usize>::new();
     for doc in &docs {
         for token in doc.iter().collect::<HashSet<_>>() {
@@ -216,7 +239,7 @@ pub fn bm25(chunks: &[Chunk], query: &str, limit: usize) -> Vec<Chunk> {
                     continue;
                 }
                 let df = *document_frequency.get(term).unwrap_or(&0) as f64;
-                let idf = (1.0 + (chunks.len() as f64 - df + 0.5) / (df + 0.5)).ln();
+                let idf = (1.0 + (corpus.passages as f64 - df + 0.5) / (df + 0.5)).ln();
                 score += idf * (count * 2.2)
                     / (count + 1.2 * (0.25 + 0.75 * tokens.len() as f64 / average.max(1.0)));
             }

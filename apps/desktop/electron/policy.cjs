@@ -29,8 +29,35 @@ const rules = [
   ['PATCH', '^/api/source-import-settings$'],
   ['PATCH', `^/api/(?:notebooks|notes|sessions|transformations)/${ID}$`],
   ['DELETE', `^/api/(?:notebooks|notes|sessions|providers|transformations)/${ID}$`],
+  ['GET', `^/api/learning-cards/${ID}/review-events$`],
+  ['POST', `^/api/learning-cards/${ID}/review-events$`],
+  ['GET', '^/api/outbound-tools$'],
+  ['GET', `^/api/notebooks/${ID}/outbound-tools/grants$`],
+  ['POST', `^/api/notebooks/${ID}/outbound-tools/grants$`],
+  ['DELETE', `^/api/outbound-tools/grants/${ID}$`],
+  ['POST', `^/api/notebooks/${ID}/outbound-tools/call$`],
+  ['GET', `^/api/notebooks/${ID}/outbound-tools/audit$`],
+  ['GET', `^/api/notebooks/${ID}/interactive-artifacts$`],
+  ['POST', `^/api/notebooks/${ID}/interactive-artifacts$`],
+  ['GET', `^/api/interactive-artifacts/${ID}$`],
+  ['GET', `^/api/interactive-artifacts/${ID}/export$`],
+  ['GET', `^/api/notebooks/${ID}/data-table-analyses$`],
+  ['POST', `^/api/notebooks/${ID}/data-table-analyses$`],
+  ['GET', `^/api/data-table-analyses/${ID}$`],
+  ['POST', `^/api/data-table-analyses/${ID}/replay$`],
+  ['GET', `^/api/notebooks/${ID}/review-queue$`],
+  ['POST', `^/api/notebooks/${ID}/review-queue/${ID}/skip$`],
+  ['POST', `^/api/notebooks/${ID}/review-queue/${ID}/defer$`],
+  ['GET', `^/api/notebooks/${ID}/learning-objectives$`],
+  ['POST', `^/api/notebooks/${ID}/learning-objectives$`],
+  ['GET', `^/api/notebooks/${ID}/learning-objectives/${ID}$`],
+  ['PATCH', `^/api/notebooks/${ID}/learning-objectives/${ID}$`],
+  ['POST', `^/api/notebooks/${ID}/learning-objectives/${ID}/evidence$`],
+  ['POST', `^/api/notebooks/${ID}/quizzes/${ID}/attempts/${ID}/help$`],
   ['GET', `^/api/notebooks/${ID}/(?:workspace|export|delete-preview|podcasts)$`],
   ['POST', `^/api/notebooks/${ID}/podcasts$`],
+  ['GET', `^/api/notebooks/${ID}/podcasts/${ID}$`],
+  ['PATCH', `^/api/notebooks/${ID}/podcasts/${ID}/lines/${ID}$`],
   ['POST', `^/api/notebooks/${ID}/podcasts/${ID}/speak$`],
   ['POST', `^/api/notebooks/${ID}/podcasts/${ID}/voice$`],
   ['GET', `^/api/notebooks/${ID}/podcasts/${ID}/playback$`],
@@ -84,6 +111,10 @@ const rules = [
   // Where recorded audio may be sent.
   ['GET', '^/api/egress-policy$'],
   ['PATCH', '^/api/egress-policy$'],
+  ['GET', `^/api/jobs/${ID}/usage$`],
+  ['GET', `^/api/notebooks/${ID}/usage$`],
+  ['PATCH', `^/api/notebooks/${ID}/usage$`],
+  ['POST', `^/api/videos/${ID}/scenes/${ID}/reviews$`],
   ['GET', '^/api/jobs/center$'],
   ['GET', '^/api/jobs/notifications$'],
   ['GET', `^/api/jobs/${ID}/(?:steps|events)$`],
@@ -95,6 +126,8 @@ const rules = [
   ['GET', `^/api/research-runs/${ID}$`],
   ['POST', `^/api/research-runs/${ID}/candidates/${ID}/read$`],
   ['POST', `^/api/research-runs/${ID}/decide$`],
+  ['GET', `^/api/notebooks/${ID}/comparisons$`],
+  ['POST', `^/api/notebooks/${ID}/comparisons$`],
   ['GET', `^/api/notebooks/${ID}/research-reports$`],
   ['POST', `^/api/notebooks/${ID}/research-reports$`],
   ['GET', `^/api/research-reports/${ID}$`],
@@ -159,6 +192,12 @@ const rules = [
   ['DELETE', `^/api/slides/${ID}/pages/${ID}$`],
   ['GET', `^/api/slides/${ID}/pptx$`],
   ['POST', `^/api/slides/${ID}/video$`],
+  // Plan-mode decks: create, edit, review and render are all reached from the
+  // slide studio, so each needs its own bridge entry.
+  ['POST', `^/api/notebooks/${ID}/slide-plans$`],
+  ['PATCH', `^/api/slides/${ID}/plan$`],
+  ['POST', `^/api/slides/${ID}/plan/review$`],
+  ['POST', `^/api/slides/${ID}/generate$`],
   ['GET', `^/api/videos/${ID}$`],
   ['GET', `^/api/videos/${ID}/package$`],
   ['GET', `^/api/videos/${ID}/media$`],
@@ -183,7 +222,9 @@ function validateRequest(method, path, body) {
   // treatment as the source list rather than an open query string.
   const anchorBase = /^\/api\/sources\/[A-Za-z0-9:_-]{1,160}\/anchors$/
   const anchorQuery = method === 'GET' && !listQuery && path.includes('?') && anchorBase.test(path.split('?')[0])
-  const route = listQuery ? '/api/sources' : anchorQuery ? path.split('?')[0] : path
+  const events = method === 'GET' && /^\/api\/jobs\/[A-Za-z0-9:_-]{1,160}\/events\?after_seq=([0-9]{1,16})$/.exec(path)
+  if (events && (!Number.isSafeInteger(Number(events[1])) || /[\r\n]/.test(path))) throw new Error('任务事件游标无效。')
+  const route = listQuery ? '/api/sources' : anchorQuery || events ? path.split('?')[0] : path
   if (!rules.some(([m, r]) => m === method && r.test(route))) {
     throw new Error('不允许的应用请求。')
   }
@@ -204,7 +245,8 @@ function validateRequest(method, path, body) {
     throw new Error('文件导入必须使用系统选择器。')
   }
   const json = body === undefined ? undefined : JSON.stringify(body)
-  const limit = path === '/api/import' && method === 'POST' ? 256 : 32
+  const notebookImport = method === 'POST' && (path === '/api/import' || path === '/api/portable-copy/import')
+  const limit = notebookImport ? 256 : 32
   if (json && Buffer.byteLength(json, 'utf8') > limit * 1024 * 1024) throw new Error(`请求内容超过 ${limit} MB，请分批导入。`)
   return json
 }

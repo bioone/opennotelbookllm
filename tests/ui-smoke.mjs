@@ -172,7 +172,10 @@ try {
     await studio.getByRole('button', {name:'重新生成台词', exact:true}).click()
     await studio.getByRole('button', {name:'确认台词并合成', exact:true}).click()
     await waitForAudio(replayUrl)
-    assert.equal(generationCount(), before + 4)
+    // R3-T17: the regenerated script is identical, so the unchanged line's
+    // audio is reused. A new timeline is still published (the player source
+    // changes above), but no second speech request is made for it.
+    assert.equal(generationCount(), before + 3)
     await studio.getByRole('button', {name:'关闭窗口', exact:true}).click()
   })
   await step('Saves the default import embedding mode from the compact sidebar', async () => {

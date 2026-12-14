@@ -4,6 +4,9 @@ import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { createServer } from 'node:http'
 import { startCore, mockProvider } from './fixtures.mjs'
+import './migrations/workspace-v51.mjs'
+import './migrations/studio-ledger.mjs'
+import './studio-jobs.mjs'
 
 test('saved model credentials are scoped to a provider type and base URL', { timeout: 20_000 }, async () => {
   const app = await startCore()

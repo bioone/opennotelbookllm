@@ -1,0 +1,778 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "batch": [
+    "R3-T14",
+    "R3-T30"
+  ],
+  "stage": "M2 closure batch (goal run 2026-12-14)",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "cargo": "1.100.1",
+    "electron": "45.6.1",
+    "playwright": "1.65.2",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "core_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+  "source_sha256": {
+    "tests/eval/document-gold/gold-cases.json": "57770eb9bf1e1227de434a0008be7ce5ce65b3e0527e5e022eed498e66fa71ff",
+    "tests/eval/document-gold/report.mjs": "cb3a00c168b1ddb696adb170a4581f605a72603f451da67338724bff03aafabc"
+  },
+  "tickets": {
+    "R3-T14": {
+      "ledger_status": "in_progress",
+      "reason": "controlled per-sample report and comparator self-check delivered; independent human gold is Not Run, so the ticket cannot be verified",
+      "criteria": [
+        {
+          "requirement": "五类受控样本逐例差异报告（计划/实际/通过/错误/未跑与案例 ID）",
+          "verdict": "PASS",
+          "scope": "controlled_samples",
+          "observed": "7 cases, 187 checks (187 passed), 16 registered suite tests (16 passed)",
+          "evidence": "t14/document-gold/report.json"
+        },
+        {
+          "requirement": "比较器对临时副本改单字段能报错且原 gold 不变",
+          "verdict": "PASS",
+          "scope": "comparator_self_check",
+          "observed": "11 mutations, all detected exactly once; gold_unchanged=True",
+          "evidence": "t14/document-gold/report.json"
+        },
+        {
+          "requirement": "页码/坐标/字符 offset 能回原件",
+          "verdict": "PASS",
+          "scope": "controlled_samples",
+          "observed": "text_recovery 12/12; normalized boxes valid; anchor |x|,|y| abs error reported with tol 0.001; EPUB scalar chunk ranges reconstructed",
+          "evidence": "t14/document-gold/report.json"
+        },
+        {
+          "requirement": "重新解析不重写历史 locator；真正换版可区分",
+          "verdict": "PASS",
+          "scope": "controlled_samples",
+          "observed": "duplicate version/blocks preserved (fake reparse + re-import); revised bytes create a new source and version; old content unchanged",
+          "evidence": "t14/document-gold/report.json"
+        },
+        {
+          "requirement": "表格数值单位保留，提取不确定性可见",
+          "verdict": "PASS",
+          "scope": "controlled_samples",
+          "observed": "units 42 ms / 3.2 V / 900 ms / 4.8 V / 7 ms / 4.9 V / 20 C / 35 C all preserved; OCR supplement reports includes_ocr=true and text_layer quality",
+          "evidence": "t14/document-gold/report.json"
+        },
+        {
+          "requirement": "损坏大文件限资源且可取消",
+          "verdict": "PASS",
+          "scope": "registered_suite",
+          "observed": "3 extraction cancellation/limit tests pass",
+          "evidence": "gate/ui.log"
+        },
+        {
+          "requirement": "独立人工 gold 与真实复杂文档",
+          "verdict": "NOT RUN",
+          "scope": "human",
+          "reason": "no licensed real documents or independent annotator on this machine; human_review=not_run on every case",
+          "evidence": "t14/document-gold/report.json"
+        }
+      ]
+    },
+    "R3-T30": {
+      "ledger_status": "in_progress",
+      "reason": "Windows evidence complete; the original-world Linux comparison is Not Run, so the ticket cannot be verified",
+      "criteria": [
+        {
+          "requirement": "ui-smoke",
+          "verdict": "PASS",
+          "observed": "exit 0; PASS ui-smoke complete: 41 steps; ui-validation.json 41/41, 0 not_run",
+          "evidence": "t30/ui-smoke.log"
+        },
+        {
+          "requirement": "ui-render-stability",
+          "verdict": "PASS",
+          "observed": "exit 0; hidden=false; rAF P95=6 ms; 3 polls; center hit and Enter open pass",
+          "evidence": "t30/artifacts/ui-render-stability.json"
+        },
+        {
+          "requirement": "ui-sidebar-accessibility",
+          "verdict": "PASS",
+          "observed": "exit 0; unique 导入笔记本 button at 1000/1190/1191/1280 px in empty and populated workspace; Tab+Enter trigger",
+          "evidence": "t30/ui-sidebar-accessibility.log"
+        },
+        {
+          "requirement": "ui-document-import / ui-doc-blocks",
+          "verdict": "PASS",
+          "observed": "exit 0; rotated anchor + zoom, same-text originals, 14 extensions/3 failed items; 4 blocks reading order with highlight stability",
+          "evidence": "t30/ui-document-import.log, t30/ui-doc-blocks.log"
+        },
+        {
+          "requirement": "ui-podcast-voice",
+          "verdict": "PASS",
+          "observed": "exit 0; pause points 3185 ms/8284 ms in intended segments; natural resume, early return, STT 503 durable, restart resume",
+          "evidence": "t30/ui-podcast-voice.log"
+        },
+        {
+          "requirement": "full test:ui chain",
+          "verdict": "PASS",
+          "observed": "exit 0; 31 scripts; 76 PASS lines; terminal ui-deep-research reached",
+          "evidence": "gate/ui.log"
+        },
+        {
+          "requirement": "Linux/macOS UI comparison (original failing environment)",
+          "verdict": "NOT RUN",
+          "scope": "platform",
+          "reason": "no Linux or macOS environment on this win32 machine; same inputs cannot be reproduced",
+          "evidence": "t30/t30-summary.json"
+        }
+      ]
+    }
+  },
+  "commands": [
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:55:28Z",
+      "ended_utc": "2026-12-14T04:55:29Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/handoff.log",
+      "sha256": "d9c609b52f8511455268462fe2472a24c70ea5165eb316ebd3bdf122746ac8a3",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:55:29Z",
+      "ended_utc": "2026-12-14T04:55:32Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/selftest.log",
+      "sha256": "20d81affdf3028145d4698427e41a785e09e2ee9cf7809470f804573c68bc0d0",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:55:33Z",
+      "ended_utc": "2026-12-14T04:55:33Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/buildCore.log",
+      "sha256": "a16685927daa0790a2b357e2b56df170e7bad259186d3c802d6d441422dfd0cf",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:55:36Z",
+      "ended_utc": "2026-12-14T04:56:17Z",
+      "exit_code": 101,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/rust.log",
+      "sha256": "57be0065d514e58df0279f8621f8b515bdea378fecacb4f2aab0e0bea0e6f7bd",
+      "note": "first attempt OOM in rustc; kept as failure history"
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "rust-j2",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:56:47Z",
+      "ended_utc": "2026-12-14T04:59:14Z",
+      "exit_code": 0,
+      "core_after_sha256": "bcc9c5d44a9c6fe522ad3284fc80b9ea62056175731f02882086d28350f8dd6e",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/rust-j2.log",
+      "sha256": "8cae5aa545e1eb1c3b5ca63cf20fb9a68b0ab25244b73862f28db3124b1771a9",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:59:21Z",
+      "ended_utc": "2026-12-14T04:59:22Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/rebuild.log",
+      "sha256": "d9533554809e0846c6113df1671caf5d74f2a7b9763b0232786a0b652704164a",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:59:23Z",
+      "ended_utc": "2026-12-14T04:59:24Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/fresh.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:59:25Z",
+      "ended_utc": "2026-12-14T04:59:28Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/typecheck.log",
+      "sha256": "6ec7ff79986282a0f897f1b1ab5d214d525aa56a0593ba69e5c76f0b05d2c3da",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:59:29Z",
+      "ended_utc": "2026-12-14T04:59:31Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/buildWeb.log",
+      "sha256": "4e95651d66afde1febf2f8c82855b289cee3d1437cce4d817ca162f5db20745e",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:59:32Z",
+      "ended_utc": "2026-12-14T04:59:32Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/guards.log",
+      "sha256": "2285ffc816e49559c601af5d0c6924aeaab482a8469b12ba5a7db01352f20b15",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T04:59:38Z",
+      "ended_utc": "2026-12-14T05:00:23Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/integration.log",
+      "sha256": "f5bb9a80f6a4a02dcc0257017ced86e3a61b698a89ad4731bd19f6729c7984eb",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T05:00:23Z",
+      "ended_utc": "2026-12-14T05:00:26Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/desktop.log",
+      "sha256": "e952e62a6178f56817249ae3e1a9db81b60b79b588f88b617b5ed597b8a69d4a",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T05:00:27Z",
+      "ended_utc": "2026-12-14T05:01:13Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/baseline.log",
+      "sha256": "6105f0fdfffde710d80da0e5680bab2a2b565f84a119c64d6d05e486a7ed3664",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T05:01:14Z",
+      "ended_utc": "2026-12-14T05:01:18Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/release.log",
+      "sha256": "1261e06d28ea29b02a02c7ea46ffc5b3d67e9dcbfcadde10b90032ceef7795df",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14+R3-T30",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T05:01:29Z",
+      "ended_utc": "2026-12-14T05:05:16Z",
+      "exit_code": 0,
+      "core_after_sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/gate/ui.log",
+      "sha256": "3cbb21765af53537a3285a03ca869ce6b7217500d05b83b9a9331b856b25c6f0",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "build-core",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/build-core.log",
+      "sha256": "deb6cb4a6c3e79707fe01a80013f10f53ed028864b8a94992b33872d11736be8",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "freshness",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/freshness.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "doc-suite",
+      "argv": [
+        "node",
+        "--test",
+        "--test-concurrency=2",
+        "tests/doc-blocks.test.mjs",
+        "tests/epub-chapters.test.mjs",
+        "tests/ocr.test.mjs"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/doc-suite.log",
+      "sha256": "7c0848ef9b41bdd05775691af1c8c46f4c671b5d7a31a6110b3161e4def3d2c2",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "build-web",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/build-web.log",
+      "sha256": "70a90a951d54e55ed89587ffe943bf978665149c47c101fca57b6004c2470efc",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "ui-document-import",
+      "argv": [
+        "node",
+        "tests/ui-document-import.mjs"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/ui-document-import.log",
+      "sha256": "0cc854bcf1451a0fb5805906751fb4408da136a4fb166eefd116ec1146d5f85b",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "ui-doc-blocks",
+      "argv": [
+        "node",
+        "tests/ui-doc-blocks.mjs"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/ui-doc-blocks.log",
+      "sha256": "5ccaae9a8a1298105c65cce39ff24894fdc39a444f36235fb2668c4bc6d39974",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "ui-epub-chapters",
+      "argv": [
+        "node",
+        "tests/ui-epub-chapters.mjs"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/ui-epub-chapters.log",
+      "sha256": "af86f844a972cb2ca055a6caec8eab516522ecccae67d06c8c9b6efcc1f7ecf3",
+      "note": null
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "doc-gold-report-1",
+      "argv": [
+        "node",
+        "tests/eval/document-gold/report.mjs",
+        "--self-check"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/document-gold-run.log",
+      "sha256": "89ae5ea65545db3258aca4238e32fac80f9d292fcef54f8a79d4160c739c1c78",
+      "note": "first harness bring-up run: two expectation/harness defects found and fixed (production untouched)"
+    },
+    {
+      "ticket": "R3-T14",
+      "batch_step": "doc-gold-report-2",
+      "argv": [
+        "node",
+        "tests/eval/document-gold/report.mjs",
+        "--self-check"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t14/document-gold-run2.log",
+      "sha256": "75620914a5551d375621522ba5a2967b2277154dab39f0daae99e318cb342b3f",
+      "note": null
+    },
+    {
+      "ticket": "R3-T30",
+      "batch_step": "ui-smoke",
+      "argv": [
+        "node",
+        "tests/ui-smoke.mjs"
+      ],
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-smoke.log",
+      "sha256": "d35b864895328e18c60c86d297c184f9c70e80cb5c1f5f19490aea902d9d3253"
+    },
+    {
+      "ticket": "R3-T30",
+      "batch_step": "ui-render-stability",
+      "argv": [
+        "node",
+        "tests/ui-render-stability.mjs"
+      ],
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-render-stability.log",
+      "sha256": "cf93cd359735a1b0f3cfa8c0e217d839fd215a4bb1c04fed6e1df27265fd49fb"
+    },
+    {
+      "ticket": "R3-T30",
+      "batch_step": "ui-sidebar-accessibility",
+      "argv": [
+        "node",
+        "tests/ui-sidebar-accessibility.mjs"
+      ],
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-sidebar-accessibility.log",
+      "sha256": "c6215126c760dc5a5a2bbb44ac6a7cc1b1992815a5f76a8b512f66e29ec5e9ce"
+    },
+    {
+      "ticket": "R3-T30",
+      "batch_step": "ui-document-import",
+      "argv": [
+        "node",
+        "tests/ui-document-import.mjs"
+      ],
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-document-import.log",
+      "sha256": "0cc854bcf1451a0fb5805906751fb4408da136a4fb166eefd116ec1146d5f85b"
+    },
+    {
+      "ticket": "R3-T30",
+      "batch_step": "ui-doc-blocks",
+      "argv": [
+        "node",
+        "tests/ui-doc-blocks.mjs"
+      ],
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-doc-blocks.log",
+      "sha256": "5ccaae9a8a1298105c65cce39ff24894fdc39a444f36235fb2668c4bc6d39974"
+    },
+    {
+      "ticket": "R3-T30",
+      "batch_step": "ui-podcast-voice",
+      "argv": [
+        "node",
+        "tests/ui-podcast-voice.mjs"
+      ],
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-podcast-voice.log",
+      "sha256": "5dc0b2a82762be02d1e1ce9cf641780e11359f91e8bfe547bdd00e128b7ebec2"
+    }
+  ],
+  "not_run": [
+    "independent human annotation of real complex documents (T14/T15/T23)",
+    "Linux / macOS UI verification of the original failing environment (T30)",
+    "real paid models and vendor invoices",
+    "real installer build/install/upgrade/uninstall lifecycle"
+  ],
+  "artifacts": {
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/baseline.log": {
+      "sha256": "6105f0fdfffde710d80da0e5680bab2a2b565f84a119c64d6d05e486a7ed3664",
+      "bytes": 1604
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/buildCore.log": {
+      "sha256": "a16685927daa0790a2b357e2b56df170e7bad259186d3c802d6d441422dfd0cf",
+      "bytes": 72
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/buildWeb.log": {
+      "sha256": "4e95651d66afde1febf2f8c82855b289cee3d1437cce4d817ca162f5db20745e",
+      "bytes": 1195
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/commands.jsonl": {
+      "sha256": "139122e6b7e0ed84944ecb321991acccf17226c22ff49033dfb8d34e64b013b7",
+      "bytes": 7618
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/desktop.log": {
+      "sha256": "e952e62a6178f56817249ae3e1a9db81b60b79b588f88b617b5ed597b8a69d4a",
+      "bytes": 2779
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/fresh.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/guards.log": {
+      "sha256": "2285ffc816e49559c601af5d0c6924aeaab482a8469b12ba5a7db01352f20b15",
+      "bytes": 1858
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/handoff.log": {
+      "sha256": "d9c609b52f8511455268462fe2472a24c70ea5165eb316ebd3bdf122746ac8a3",
+      "bytes": 129
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/integration.log": {
+      "sha256": "f5bb9a80f6a4a02dcc0257017ced86e3a61b698a89ad4731bd19f6729c7984eb",
+      "bytes": 51420
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/rebuild.log": {
+      "sha256": "d9533554809e0846c6113df1671caf5d74f2a7b9763b0232786a0b652704164a",
+      "bytes": 72
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/release.log": {
+      "sha256": "1261e06d28ea29b02a02c7ea46ffc5b3d67e9dcbfcadde10b90032ceef7795df",
+      "bytes": 2704
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/rust-j2.log": {
+      "sha256": "8cae5aa545e1eb1c3b5ca63cf20fb9a68b0ab25244b73862f28db3124b1771a9",
+      "bytes": 43694
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/rust.log": {
+      "sha256": "57be0065d514e58df0279f8621f8b515bdea378fecacb4f2aab0e0bea0e6f7bd",
+      "bytes": 261482
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/selftest.log": {
+      "sha256": "20d81affdf3028145d4698427e41a785e09e2ee9cf7809470f804573c68bc0d0",
+      "bytes": 1143
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/typecheck.log": {
+      "sha256": "6ec7ff79986282a0f897f1b1ab5d214d525aa56a0593ba69e5c76f0b05d2c3da",
+      "bytes": 139
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/gate/ui.log": {
+      "sha256": "3cbb21765af53537a3285a03ca869ce6b7217500d05b83b9a9331b856b25c6f0",
+      "bytes": 10568
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/build-core.log": {
+      "sha256": "deb6cb4a6c3e79707fe01a80013f10f53ed028864b8a94992b33872d11736be8",
+      "bytes": 72
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/build-web.log": {
+      "sha256": "70a90a951d54e55ed89587ffe943bf978665149c47c101fca57b6004c2470efc",
+      "bytes": 1195
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/doc-suite.log": {
+      "sha256": "7c0848ef9b41bdd05775691af1c8c46f4c671b5d7a31a6110b3161e4def3d2c2",
+      "bytes": 1765
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/document-gold/report.json": {
+      "sha256": "76a6bdeebe909642edd93fc4220337328049299a0d5f0b6bb50dcb8e2fca87bb",
+      "bytes": 49525
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/document-gold/report.md": {
+      "sha256": "b04ca43d6acb040defc34d8699dd8478b7511cc7eb84768b72a95455bf688513",
+      "bytes": 3677
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/document-gold-run.log": {
+      "sha256": "89ae5ea65545db3258aca4238e32fac80f9d292fcef54f8a79d4160c739c1c78",
+      "bytes": 1502
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/document-gold-run2.log": {
+      "sha256": "75620914a5551d375621522ba5a2967b2277154dab39f0daae99e318cb342b3f",
+      "bytes": 1339
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/freshness.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/ui-doc-blocks.log": {
+      "sha256": "5ccaae9a8a1298105c65cce39ff24894fdc39a444f36235fb2668c4bc6d39974",
+      "bytes": 153
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/ui-document-import.log": {
+      "sha256": "0cc854bcf1451a0fb5805906751fb4408da136a4fb166eefd116ec1146d5f85b",
+      "bytes": 369
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t14/ui-epub-chapters.log": {
+      "sha256": "af86f844a972cb2ca055a6caec8eab516522ecccae67d06c8c9b6efcc1f7ecf3",
+      "bytes": 195
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/artifacts/artifact-export.html": {
+      "sha256": "ee87871f98041b8c76f0d9cc06e9fc818bea306af312a97a5e7ba825f9ad28d0",
+      "bytes": 1291
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/artifacts/ARTIFACTS.sha256": {
+      "sha256": "8e0dd75a1a62de9732b92062296c9e31abea7fbb880b1eb000f80acfcf008f92",
+      "bytes": 266
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/artifacts/ui-render-stability.json": {
+      "sha256": "71f3511fadb240d8eebc4207d4d496654479bf4b49dab84afb5d3fcb8e3b6ad1",
+      "bytes": 453
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/artifacts/ui-render-stability.sha256": {
+      "sha256": "ef4e9fddae0ea73b82c275ec51e409116a2e6ac88a720c4c81241acd7d58ecc5",
+      "bytes": 136
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/artifacts/ui-validation.json": {
+      "sha256": "f28f649ec5d9ec0113bbee757444b88533cae4859b27a7702ec6f8168bb411a7",
+      "bytes": 5847
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/artifacts/ui-validation.sha256": {
+      "sha256": "6c2c3b33044c07c5ca5d30937812465a53b32fcd7a4aebc9b7e602eb486f27b1",
+      "bytes": 130
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/env.txt": {
+      "sha256": "15162f4b25cbb4f901c959ffeb07d185ce2390f2c05cfd295760c746f15de154",
+      "bytes": 510
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/pre/artifacts-before.txt": {
+      "sha256": "c2a3b75e45b71563acc89c08faf9625f8a0d0a5ac386d24570852d80de6eeb9b",
+      "bytes": 340
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/t30-summary.json": {
+      "sha256": "0527f2e75b0b65f07cc56ab6b07cc3d8fdd8c15a46f9ceaa3b3f94848d7b1855",
+      "bytes": 10666
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-doc-blocks.log": {
+      "sha256": "5ccaae9a8a1298105c65cce39ff24894fdc39a444f36235fb2668c4bc6d39974",
+      "bytes": 153
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-document-import.log": {
+      "sha256": "0cc854bcf1451a0fb5805906751fb4408da136a4fb166eefd116ec1146d5f85b",
+      "bytes": 369
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-podcast-voice.log": {
+      "sha256": "5dc0b2a82762be02d1e1ce9cf641780e11359f91e8bfe547bdd00e128b7ebec2",
+      "bytes": 539
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-render-stability.log": {
+      "sha256": "cf93cd359735a1b0f3cfa8c0e217d839fd215a4bb1c04fed6e1df27265fd49fb",
+      "bytes": 192
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-sidebar-accessibility.log": {
+      "sha256": "c6215126c760dc5a5a2bbb44ac6a7cc1b1992815a5f76a8b512f66e29ec5e9ce",
+      "bytes": 154
+    },
+    "agent-handoff/verification/gates-20261214/t14-t30/t30/ui-smoke.log": {
+      "sha256": "d35b864895328e18c60c86d297c184f9c70e80cb5c1f5f19490aea902d9d3253",
+      "bytes": 3679
+    }
+  },
+  "notes": [
+    "First cargo test attempt failed with OOM in rustc (exit 101); rerun with -j 2 passed 422 tests / 0 failed / 2 ignored with reasons. Both records kept.",
+    "release suite: 18 passed, 3 skipped for missing installer artifacts (reasons recorded in gate/release.log).",
+    "No production source file was changed by this batch; only tests/eval/document-gold/gold-cases.json and report.mjs were added."
+  ]
+}

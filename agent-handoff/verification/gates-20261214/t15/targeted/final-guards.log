@@ -1,0 +1,17 @@
+✔ the rule fails for each kind of gap it is meant to catch (0.7964ms)
+✔ the gate reaches every test file and UI scenario under tests/ (0.1722ms)
+✔ every test file a script or workflow names still exists (0.0786ms)
+✔ the oracle can go both ways, so a green parity result means something (2.6564ms)
+✔ the extraction really sees the router (0.2551ms)
+✔ every mounted route is either allowlisted or a declared exception (5.643ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.2831ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (2.108ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 120.4707
+EXIT=0

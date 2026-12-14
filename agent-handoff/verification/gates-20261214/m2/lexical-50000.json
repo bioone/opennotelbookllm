@@ -1,0 +1,1041 @@
+{
+  "task": "R3-T12",
+  "evaluation": "R3-E12",
+  "started_at": "2026-12-14T02:35:17.435Z",
+  "command": {
+    "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\electron\\notebook\\open-notebook-rust\\tests\\eval\\lexical-bench.mjs",
+      "--size",
+      "50000",
+      "--cold-runs",
+      "1",
+      "--out",
+      "test-output/r3-m2/lexical-50000.json"
+    ],
+    "ON_CORE_BIN": "E:\\electron\\notebook\\open-notebook-rust\\test-output\\r3-m2\\build4.exe"
+  },
+  "core_sha256": "789e4091ca3aed70ba3219611764c6804da905811c644c21c891cbf015fd37d4",
+  "source_sha256": "7f4ef01a59a33bc019eed1b4263ad595487399c8662ce40d08b8dcb9776a70cb",
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "os": "10.0.26300",
+    "cpu": "Intel(R) Core(TM) Ultra X7 358H",
+    "logical_cores": 16,
+    "memory_bytes": 33873752064,
+    "node": "v26.13.1"
+  },
+  "dataset": {
+    "sources": 100,
+    "pages_per_source": 500,
+    "passages": 50000,
+    "selected_sources": 5,
+    "kind": "synthetic PDF page text supplied over HTTP; no PDF parser or network provider"
+  },
+  "method": {
+    "cold": "First global search in a fresh workspace includes lazy index construction. OS file cache is not flushed.",
+    "warm": "12 distinct exact markers per scope. Timings are end-to-end HTTP milliseconds, nearest-rank percentiles.",
+    "counters": "Body reads and index maintenance are separate. Corpus metadata is aggregated over the full selected scope.",
+    "rss": "Core process resident bytes at named checkpoints, not peak RSS. Null means unavailable.",
+    "target": "250 ms P95 is a proposal only. These marker timings do not establish semantic relevance."
+  },
+  "human_labeled_queries": {
+    "status": "Not Run",
+    "required": 100,
+    "evaluated": 0
+  },
+  "runs": [
+    {
+      "input_sha256": "af7634dbdb34dbb4442fec6a045a0664290f55834f46bd663ff8fe5f1d02eff7",
+      "import_ms": 12139.352,
+      "counts": {
+        "schema_version": 51,
+        "chunks": 50000,
+        "documents": 50000,
+        "postings": 1050000,
+        "pending": 0
+      },
+      "cold": {
+        "marker": "zqxplant00000000",
+        "http_ms": 55441.814,
+        "hits": 1,
+        "rows_read": {
+          "chunks": 1,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 50000,
+          "read_total": 50001
+        },
+        "lexical": {
+          "path": "postings",
+          "generation": 391,
+          "corpus_passages": 50000,
+          "corpus_tokens": 1100000,
+          "metadata_records": 50000,
+          "maintenance_rows": 50000,
+          "committed_batches": 391
+        },
+        "sql": {
+          "vm_steps": 402531,
+          "statement_runs": 6
+        },
+        "elapsed_us": {
+          "read": 55439535,
+          "sparse": 244,
+          "dense": 0,
+          "fuse": 0,
+          "page": 84,
+          "total": 55440022
+        }
+      },
+      "warm": {
+        "global": {
+          "passages": 50000,
+          "markers": 12,
+          "top1_exact": 12,
+          "n": 12,
+          "p50_ms": 51.844,
+          "p95_ms": 55.238,
+          "max_ms": 55.238,
+          "samples": [
+            {
+              "marker": "zqxplant00000000",
+              "http_ms": 41.634,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 39675,
+                "sparse": 131,
+                "dense": 0,
+                "fuse": 0,
+                "page": 59,
+                "total": 39927
+              }
+            },
+            {
+              "marker": "zqxplant00004545",
+              "http_ms": 54.294,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 50213,
+                "sparse": 128,
+                "dense": 0,
+                "fuse": 0,
+                "page": 57,
+                "total": 50449
+              }
+            },
+            {
+              "marker": "zqxplant00009090",
+              "http_ms": 52.758,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 50796,
+                "sparse": 156,
+                "dense": 0,
+                "fuse": 0,
+                "page": 62,
+                "total": 51195
+              }
+            },
+            {
+              "marker": "zqxplant00013636",
+              "http_ms": 50.681,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 48910,
+                "sparse": 135,
+                "dense": 0,
+                "fuse": 0,
+                "page": 59,
+                "total": 49164
+              }
+            },
+            {
+              "marker": "zqxplant00018181",
+              "http_ms": 48.092,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 46475,
+                "sparse": 135,
+                "dense": 0,
+                "fuse": 0,
+                "page": 60,
+                "total": 46734
+              }
+            },
+            {
+              "marker": "zqxplant00022726",
+              "http_ms": 51.844,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 50086,
+                "sparse": 129,
+                "dense": 0,
+                "fuse": 0,
+                "page": 53,
+                "total": 50333
+              }
+            },
+            {
+              "marker": "zqxplant00027272",
+              "http_ms": 51.062,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 49166,
+                "sparse": 135,
+                "dense": 0,
+                "fuse": 0,
+                "page": 132,
+                "total": 49488
+              }
+            },
+            {
+              "marker": "zqxplant00031817",
+              "http_ms": 52.125,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 50441,
+                "sparse": 132,
+                "dense": 0,
+                "fuse": 0,
+                "page": 60,
+                "total": 50692
+              }
+            },
+            {
+              "marker": "zqxplant00036362",
+              "http_ms": 50.417,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 48878,
+                "sparse": 118,
+                "dense": 0,
+                "fuse": 0,
+                "page": 53,
+                "total": 49106
+              }
+            },
+            {
+              "marker": "zqxplant00040908",
+              "http_ms": 52.946,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 51043,
+                "sparse": 229,
+                "dense": 0,
+                "fuse": 0,
+                "page": 62,
+                "total": 51399
+              }
+            },
+            {
+              "marker": "zqxplant00045453",
+              "http_ms": 55.238,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 53259,
+                "sparse": 132,
+                "dense": 0,
+                "fuse": 0,
+                "page": 60,
+                "total": 53519
+              }
+            },
+            {
+              "marker": "zqxplant00049999",
+              "http_ms": 53.438,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 50000,
+                "corpus_tokens": 1100000,
+                "metadata_records": 50000,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 402531,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 51691,
+                "sparse": 165,
+                "dense": 0,
+                "fuse": 0,
+                "page": 60,
+                "total": 51981
+              }
+            }
+          ]
+        },
+        "selected": {
+          "passages": 2500,
+          "markers": 12,
+          "top1_exact": 12,
+          "n": 12,
+          "p50_ms": 32.88,
+          "p95_ms": 35.423,
+          "max_ms": 35.423,
+          "samples": [
+            {
+              "marker": "zqxplant00000000",
+              "http_ms": 34.839,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 32836,
+                "sparse": 141,
+                "dense": 0,
+                "fuse": 0,
+                "page": 61,
+                "total": 33154
+              }
+            },
+            {
+              "marker": "zqxplant00000227",
+              "http_ms": 33.427,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 31731,
+                "sparse": 133,
+                "dense": 0,
+                "fuse": 0,
+                "page": 60,
+                "total": 32000
+              }
+            },
+            {
+              "marker": "zqxplant00000454",
+              "http_ms": 34.091,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 32118,
+                "sparse": 202,
+                "dense": 0,
+                "fuse": 0,
+                "page": 59,
+                "total": 32482
+              }
+            },
+            {
+              "marker": "zqxplant00000681",
+              "http_ms": 32.88,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 31124,
+                "sparse": 150,
+                "dense": 0,
+                "fuse": 0,
+                "page": 60,
+                "total": 31425
+              }
+            },
+            {
+              "marker": "zqxplant00000908",
+              "http_ms": 35.423,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 33634,
+                "sparse": 130,
+                "dense": 0,
+                "fuse": 0,
+                "page": 59,
+                "total": 33900
+              }
+            },
+            {
+              "marker": "zqxplant00001135",
+              "http_ms": 31.692,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 30009,
+                "sparse": 130,
+                "dense": 0,
+                "fuse": 0,
+                "page": 58,
+                "total": 30284
+              }
+            },
+            {
+              "marker": "zqxplant00001363",
+              "http_ms": 33.689,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 32068,
+                "sparse": 126,
+                "dense": 0,
+                "fuse": 0,
+                "page": 56,
+                "total": 32341
+              }
+            },
+            {
+              "marker": "zqxplant00001590",
+              "http_ms": 25.538,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 23878,
+                "sparse": 166,
+                "dense": 0,
+                "fuse": 0,
+                "page": 53,
+                "total": 24172
+              }
+            },
+            {
+              "marker": "zqxplant00001817",
+              "http_ms": 32.085,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 30123,
+                "sparse": 135,
+                "dense": 0,
+                "fuse": 0,
+                "page": 61,
+                "total": 30395
+              }
+            },
+            {
+              "marker": "zqxplant00002044",
+              "http_ms": 33.122,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 31369,
+                "sparse": 129,
+                "dense": 0,
+                "fuse": 0,
+                "page": 60,
+                "total": 31650
+              }
+            },
+            {
+              "marker": "zqxplant00002271",
+              "http_ms": 32.406,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 30860,
+                "sparse": 127,
+                "dense": 0,
+                "fuse": 0,
+                "page": 58,
+                "total": 31116
+              }
+            },
+            {
+              "marker": "zqxplant00002499",
+              "http_ms": 30.558,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "generation": 391,
+                "corpus_passages": 2500,
+                "corpus_tokens": 55000,
+                "metadata_records": 2500,
+                "maintenance_rows": 0,
+                "committed_batches": 0
+              },
+              "sql": {
+                "vm_steps": 22880,
+                "statement_runs": 6
+              },
+              "elapsed_us": {
+                "read": 28844,
+                "sparse": 191,
+                "dense": 0,
+                "fuse": 0,
+                "page": 60,
+                "total": 29171
+              }
+            }
+          ]
+        }
+      },
+      "excluded": {
+        "marker": "zqxplant00049999",
+        "http_ms": 31.922,
+        "hits": 0,
+        "rows_read": {
+          "chunks": 0,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 0
+        },
+        "lexical": {
+          "path": "postings",
+          "generation": 391,
+          "corpus_passages": 2500,
+          "corpus_tokens": 55000,
+          "metadata_records": 2500,
+          "maintenance_rows": 0,
+          "committed_batches": 0
+        },
+        "sql": {
+          "vm_steps": 22868,
+          "statement_runs": 6
+        },
+        "elapsed_us": {
+          "read": 30148,
+          "sparse": 28,
+          "dense": 0,
+          "fuse": 0,
+          "page": 37,
+          "total": 30283
+        }
+      },
+      "after_restart": {
+        "marker": "zqxplant00049999",
+        "http_ms": 59.168,
+        "hits": 1,
+        "rows_read": {
+          "chunks": 1,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 1
+        },
+        "lexical": {
+          "path": "postings",
+          "generation": 391,
+          "corpus_passages": 50000,
+          "corpus_tokens": 1100000,
+          "metadata_records": 50000,
+          "maintenance_rows": 0,
+          "committed_batches": 0
+        },
+        "sql": {
+          "vm_steps": 402531,
+          "statement_runs": 6
+        },
+        "elapsed_us": {
+          "read": 54369,
+          "sparse": 339,
+          "dense": 0,
+          "fuse": 0,
+          "page": 135,
+          "total": 55034
+        }
+      },
+      "rss_bytes": {
+        "before_search": 27725824,
+        "after_first_search": 35872768,
+        "after_warm": 36208640,
+        "after_restart_search": 27938816
+      },
+      "parity": {
+        "scope": "selected",
+        "query": "校准 calibration",
+        "grouped_records": 5,
+        "identical_results_scores_pagination": true,
+        "indexed": {
+          "chunks": 2500,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 2500
+        },
+        "exhaustive": {
+          "chunks": 2500,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 2500
+        }
+      }
+    }
+  ],
+  "cold_http": {
+    "n": 1,
+    "p50_ms": 55441.814,
+    "p95_ms": 55441.814,
+    "max_ms": 55441.814
+  },
+  "status": "marker_checks_passed",
+  "exit_code": 0,
+  "finished_at": "2026-12-14T02:36:29.285Z"
+}

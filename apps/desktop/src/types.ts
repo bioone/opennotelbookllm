@@ -19,7 +19,10 @@ export type Chunk = { kind?: 'source'; id: string; source_id: string; source_tit
 export type NoteSearchHit = { kind: 'note'; id: string; note_id: string; note_title: string; content: string; content_hash: string; start_char: number; end_char: number; score?: number }
 export type InsightSearchHit = { kind: 'insight'; id: string; insight_id: string; insight_title: string; source_id: string; source_title: string; content: string; score: number }
 export type SearchHit = Chunk | NoteSearchHit | InsightSearchHit
-export type Note = { id: string; notebook_id: string; title: string; content: string; kind: 'manual' | 'answer' | 'transformation'; created_at: string; updated_at: string; has_origin?: boolean }
+export type Note = {
+  id: string; notebook_id: string; title: string; content: string; kind: 'manual' | 'answer' | 'transformation'
+  created_at: string; updated_at: string; has_origin?: boolean; current_revision_id: string | null
+}
 // An Ask note's initial body can include an evidence appendix beyond its answer.
 export type NoteOrigin = { origin_message_id: string | null; original_answer: string; original_answer_hash: string; body_matches_original: boolean; body_matches_saved?: boolean; save_request_id: string; snapshots: SavedCitation[] }
 export type NoteDetail = Note & { origin: NoteOrigin | null }
@@ -112,12 +115,13 @@ export type SourceChatTurn = {
   answer_outcome?: StoredAnswerOutcome | null
   epub_chapter?: EpubChapter; chapter_version_id?: string
 }
+export type JobResultRef = { kind: string; id: string; revision_id?: string | null }
 export type Job = {
   id: string; kind: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
   phase: 'legacy' | 'queued' | 'extract' | 'prepare' | 'planning' | 'retrieval' | 'fetch' | 'provider' | 'answering' | 'synthesis' | 'publish' | 'done' | 'scheduled'
   progress: { done: number; total: number }; error: string | null
   source_id: string | null; notebook_id: string | null; created_at: string; updated_at: string
-  retryable: boolean; retry_of: string | null; result: { changed?: boolean; digest_id?: string; artifact_id?: string; revision_id?: string; reused_steps?: string[] } | null
+  retryable: boolean; retry_of: string | null; result: { report_id?: string; episode_id?: string; timeline_id?: string; result_ref?: JobResultRef; changed?: boolean; digest_id?: string; artifact_id?: string; revision_id?: string; reused_steps?: string[] } | null
   resumable: boolean; remote_state: 'none' | 'unknown'; not_before: string | null
   step_summary?: { total: number; completed: number; unknown_remote: number }; last_event_id?: number
 }
@@ -175,7 +179,12 @@ export type SourceInsight = { id: string; source_id: string; title: string; cont
 // cuts above the block and `column_index` says which side it came from.
 export type DocBlock = {
   id: string; page: number; ordinal: number
-  kind: 'title' | 'paragraph' | 'list_item'
+  text_ranges?: [number, number][] | null
+  table?: { start_page: number; continued: boolean; repeated_header: boolean } | null
+  includes_ocr?: boolean
+  kind: 'title' | 'paragraph' | 'list_item' | 'caption' | 'equation' | 'table_row'
+  inferred_role?: boolean
+  version_id?: string | null
   text: string; quality: string; line_count: number
   column: number; column_index: number
   x: number; y: number; width: number; height: number
@@ -226,7 +235,7 @@ export type LearningOverviewDetail = LearningOverviewSummary & {
     version: number; current_chapter_id: string; completed_chapter_ids: string[]; activities: OverviewActivityLink[]
   }
 }
-export type Workspace = { notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[]; artifacts: ArtifactSummary[]; decks: LearningDeckSummary[]; data_tables: DataTableSummary[]; mind_maps: MindMapSummary[]; quizzes: QuizSummary[]; learning_overviews: LearningOverviewSummary[]; short_videos: { id: string; title: string }[]; infographics: { id: string; title: string }[]; cinematic_videos: { id: string; title: string }[]; visual_answers: { id: string; question: string; source_title: string }[]; slides: { id: string; title: string; page_count: number; updated_at: string; video_id?: string | null }[] }
+export type Workspace = { artifact_catalog?: import('./artifact-library/catalog').CatalogSupplement; notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[]; artifacts: ArtifactSummary[]; decks: LearningDeckSummary[]; data_tables: DataTableSummary[]; mind_maps: MindMapSummary[]; quizzes: QuizSummary[]; learning_overviews: LearningOverviewSummary[]; short_videos: { id: string; title: string }[]; infographics: { id: string; title: string }[]; cinematic_videos: { id: string; title: string }[]; visual_answers: { id: string; question: string; source_title: string }[]; slides: { id: string; title: string; page_count: number; updated_at: string; video_id?: string | null }[] }
 export type SourceDetail = { source: Source; content: string; chunks: Chunk[]; visual_kind?: 'image' | 'pdf'; chapters?: EpubChapter[] }
 export type Runtime = { state: 'ready' | 'error' | 'starting'; version: string; error?: string; key_storage: 'encrypted' | 'memory' }
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'

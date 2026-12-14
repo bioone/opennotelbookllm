@@ -1,0 +1,28 @@
+{
+  "issue_aliases": {
+    "R2S01": "R2-I01",
+    "R2S02": "R2-I02",
+    "R2S03": "R2-I03",
+    "R2S04": "R2-I04",
+    "CR01": "R2-I05",
+    "CR02": "R2-I06",
+    "CR03": "R2-I07",
+    "CR04": "R2-I08",
+    "CR05": "R2-I09",
+    "CR06": "R2-I10",
+    "CR07": "R2-I11",
+    "CR08": "R2-I12",
+    "CR09": "R2-I13",
+    "STUDIO-01": "R2-I14",
+    "STUDIO-02": "R2-I15",
+    "STUDIO-03": "R2-I16",
+    "STUDIO-04": "R2-I17",
+    "STUDIO-05": "R2-I18",
+    "STUDIO-06": "R2-I19",
+    "UI-01": "R2-I23"
+  },
+  "historical_duplicate_ticket_policy": "Original T04-C must be addressed by id + title/summary + tickets index. Never overwrite by id alone.",
+  "current_task_prefix": "R2-T",
+  "current_issue_prefix": "R2-I",
+  "current_evaluation_prefix": "R2-E"
+}

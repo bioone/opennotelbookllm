@@ -13,7 +13,7 @@ const MAX_MODEL_BYTES: usize = 256 * 1024;
 
 pub(super) struct GeneratedQuiz {
     pub(super) questions: Vec<Question>,
-    evidence: StudioGeneration,
+    pub(super) evidence: StudioGeneration,
 }
 
 pub(super) fn verify_sources(
@@ -120,7 +120,7 @@ fn parse(
 pub(super) async fn prepare(
     state: &AppState,
     notebook_id: &str,
-    title: &str,
+    (title, focus): (&str, Option<&str>),
     source_ids: &[String],
     provider_id: Option<String>,
     kinds: Vec<Kind>,
@@ -133,13 +133,21 @@ pub(super) async fn prepare(
     {
         return Err(ApiError::validation("请选择互不重复的题型和 3 至 12 道题"));
     }
-    let evidence = studio_evidence::generate(
+    let mut input = json!({"title":title,"kinds":kinds,"question_count":count});
+    if let Some(focus) = focus {
+        if focus.chars().count() > 2_000 || focus.contains('\0') {
+            return Err(ApiError::validation("测验重点须为不超过 2000 字的文本"));
+        }
+        input["focus"] = json!(focus.trim());
+    }
+    let evidence = studio_evidence::generate_for(
         state,
         notebook_id,
         source_ids,
         provider_id,
         SYSTEM,
-        json!({"title":title,"kinds":kinds,"question_count":count}),
+        input,
+        "quiz",
     )
     .await?;
     let questions = parse(&evidence.text, &kinds, count, |r, s, l| {

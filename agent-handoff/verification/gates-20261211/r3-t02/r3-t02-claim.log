@@ -1,0 +1,14 @@
+✔ T08: a turn distinguishes unverified plain text, model omissions and insufficient evidence, and verifies a structured answer (430.4849ms)
+✔ a paraphrased zero-hit question can still cite exact proof from the actual fallback (286.4586ms)
+✔ T08: a streaming turn reports the same outcome as the buffered one (311.7902ms)
+✔ T08: full-text mode never claims the system found no evidence (283.6241ms)
+✔ T08: a label outside the sent evidence is still a hard error, not an outcome (255.786ms)
+✔ R3-T02: a claim cannot borrow a neighbouring reference quantity (287.6258ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2041.9328

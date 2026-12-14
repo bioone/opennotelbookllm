@@ -1,0 +1,515 @@
+=== toplevel ===
+E:/electron/notebook/open-notebook-rust
+=== HEAD ===
+bf564314d8a2dc3431f31117024f6b63cf77a0ac
+=== status ===
+## main...origin/main
+ M AGENTS.md
+ M AGENT_START_HERE.md
+ M CHANGELOG.md
+ M README.md
+ M agent-handoff/STATE.json
+R  agent-handoff/PACKAGE_MANIFEST.json -> agent-handoff/history/r1r2-2026-12-11/PACKAGE_MANIFEST.json
+R  agent-handoff/QUEUE.md -> agent-handoff/history/r1r2-2026-12-11/QUEUE.md
+R  agent-handoff/review/00_EXECUTIVE_SUMMARY.md -> agent-handoff/history/r1r2-2026-12-11/review/00_EXECUTIVE_SUMMARY.md
+R  agent-handoff/review/01_FIRST_PRINCIPLES.md -> agent-handoff/history/r1r2-2026-12-11/review/01_FIRST_PRINCIPLES.md
+R  agent-handoff/review/02_NOTEBOOKLM_PRODUCT_ANALYSIS.md -> agent-handoff/history/r1r2-2026-12-11/review/02_NOTEBOOKLM_PRODUCT_ANALYSIS.md
+R  agent-handoff/review/03_OPEN_NOTEBOOK_SOURCE_REVIEW.md -> agent-handoff/history/r1r2-2026-12-11/review/03_OPEN_NOTEBOOK_SOURCE_REVIEW.md
+R  agent-handoff/review/04_CURRENT_CODEBASE_AUDIT.md -> agent-handoff/history/r1r2-2026-12-11/review/04_CURRENT_CODEBASE_AUDIT.md
+R  agent-handoff/review/05_FEATURE_PARITY_MATRIX.md -> agent-handoff/history/r1r2-2026-12-11/review/05_FEATURE_PARITY_MATRIX.md
+R  agent-handoff/review/06_ARCHITECTURE_REVIEW.md -> agent-handoff/history/r1r2-2026-12-11/review/06_ARCHITECTURE_REVIEW.md
+R  agent-handoff/review/07_TARGET_ARCHITECTURE.md -> agent-handoff/history/r1r2-2026-12-11/review/07_TARGET_ARCHITECTURE.md
+R  agent-handoff/review/08_DOCUMENT_INTELLIGENCE.md -> agent-handoff/history/r1r2-2026-12-11/review/08_DOCUMENT_INTELLIGENCE.md
+R  agent-handoff/review/09_RETRIEVAL_CONTEXT_CITATION.md -> agent-handoff/history/r1r2-2026-12-11/review/09_RETRIEVAL_CONTEXT_CITATION.md
+R  agent-handoff/review/10_AGENT_AND_RESEARCH_RUNTIME.md -> agent-handoff/history/r1r2-2026-12-11/review/10_AGENT_AND_RESEARCH_RUNTIME.md
+R  agent-handoff/review/11_STUDIO_AND_ARTIFACT_ENGINE.md -> agent-handoff/history/r1r2-2026-12-11/review/11_STUDIO_AND_ARTIFACT_ENGINE.md
+R  agent-handoff/review/12_UI_UX_REDESIGN.md -> agent-handoff/history/r1r2-2026-12-11/review/12_UI_UX_REDESIGN.md
+R  agent-handoff/review/13_SECURITY_PERFORMANCE_REVIEW.md -> agent-handoff/history/r1r2-2026-12-11/review/13_SECURITY_PERFORMANCE_REVIEW.md
+R  agent-handoff/review/14_EVALUATION_AND_BENCHMARK.md -> agent-handoff/history/r1r2-2026-12-11/review/14_EVALUATION_AND_BENCHMARK.md
+R  agent-handoff/review/15_IMPLEMENTATION_ROADMAP.md -> agent-handoff/history/r1r2-2026-12-11/review/15_IMPLEMENTATION_ROADMAP.md
+R  agent-handoff/review/16_FILE_LEVEL_REFACTOR_PLAN.md -> agent-handoff/history/r1r2-2026-12-11/review/16_FILE_LEVEL_REFACTOR_PLAN.md
+R  agent-handoff/review/17_CODING_AGENT_TASKS.md -> agent-handoff/history/r1r2-2026-12-11/review/17_CODING_AGENT_TASKS.md
+R  agent-handoff/review/18_REVIEW_COVERAGE_AND_EVIDENCE.md -> agent-handoff/history/r1r2-2026-12-11/review/18_REVIEW_COVERAGE_AND_EVIDENCE.md
+R  agent-handoff/review/19_OPEN_SOURCE_LICENSE_REVIEW.md -> agent-handoff/history/r1r2-2026-12-11/review/19_OPEN_SOURCE_LICENSE_REVIEW.md
+R  agent-handoff/review/OPEN-NOTEBOOK-KEEP-CUT-REVIEW-2026-12-10.md -> agent-handoff/history/r1r2-2026-12-11/review/OPEN-NOTEBOOK-KEEP-CUT-REVIEW-2026-12-10.md
+R  agent-handoff/review/OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md -> agent-handoff/history/r1r2-2026-12-11/review/OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md
+R  agent-handoff/review/OPEN-NOTEBOOK-RUST-ROADMAP.md -> agent-handoff/history/r1r2-2026-12-11/review/OPEN-NOTEBOOK-RUST-ROADMAP.md
+R  agent-handoff/review/RUST-ANYTHING-REFERENCE-2026-12-10.md -> agent-handoff/history/r1r2-2026-12-11/review/RUST-ANYTHING-REFERENCE-2026-12-10.md
+R  agent-handoff/review/development_backlog.json -> agent-handoff/history/r1r2-2026-12-11/review/development_backlog.json
+R  agent-handoff/review/evaluation_plan.json -> agent-handoff/history/r1r2-2026-12-11/review/evaluation_plan.json
+R  agent-handoff/review/evidence/alternate-pdf-desktop-test.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/alternate-pdf-desktop-test.log
+R  agent-handoff/review/evidence/cargo-audit.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/cargo-audit.log
+R  agent-handoff/review/evidence/cargo-check.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/cargo-check.log
+R  agent-handoff/review/evidence/cargo-clippy.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/cargo-clippy.log
+R  agent-handoff/review/evidence/cargo-test.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/cargo-test.log
+R  agent-handoff/review/evidence/command-results.json -> agent-handoff/history/r1r2-2026-12-11/review/evidence/command-results.json
+R  agent-handoff/review/evidence/core-integration-smoke.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/core-integration-smoke.log
+R  agent-handoff/review/evidence/core-process-original.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/core-process-original.log
+R  agent-handoff/review/evidence/desktop-isolated.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/desktop-isolated.log
+R  agent-handoff/review/evidence/desktop-start.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/desktop-start.log
+R  agent-handoff/review/evidence/desktop-suite.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/desktop-suite.log
+R  agent-handoff/review/evidence/existing-tests.tsv -> agent-handoff/history/r1r2-2026-12-11/review/evidence/existing-tests.tsv
+R  agent-handoff/review/evidence/file-inventory.tsv -> agent-handoff/history/r1r2-2026-12-11/review/evidence/file-inventory.tsv
+R  agent-handoff/review/evidence/gold-seed-zh.json -> agent-handoff/history/r1r2-2026-12-11/review/evidence/gold-seed-zh.json
+R  agent-handoff/review/evidence/http-api.tsv -> agent-handoff/history/r1r2-2026-12-11/review/evidence/http-api.tsv
+R  agent-handoff/review/evidence/inventory-summary.json -> agent-handoff/history/r1r2-2026-12-11/review/evidence/inventory-summary.json
+R  agent-handoff/review/evidence/javascript-syntax.json -> agent-handoff/history/r1r2-2026-12-11/review/evidence/javascript-syntax.json
+R  agent-handoff/review/evidence/library-search-materialization.json -> agent-handoff/history/r1r2-2026-12-11/review/evidence/library-search-materialization.json
+R  agent-handoff/review/evidence/locked-dependencies.tsv -> agent-handoff/history/r1r2-2026-12-11/review/evidence/locked-dependencies.tsv
+R  agent-handoff/review/evidence/main-ipc.tsv -> agent-handoff/history/r1r2-2026-12-11/review/evidence/main-ipc.tsv
+R  agent-handoff/review/evidence/migration-smoke.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/migration-smoke.log
+R  agent-handoff/review/evidence/node-typecheck.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/node-typecheck.log
+R  agent-handoff/review/evidence/npm-ci-offline.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/npm-ci-offline.log
+R  agent-handoff/review/evidence/package.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/package.log
+R  agent-handoff/review/evidence/packaged-test.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/packaged-test.log
+R  agent-handoff/review/evidence/pdf-identity-experiment.json -> agent-handoff/history/r1r2-2026-12-11/review/evidence/pdf-identity-experiment.json
+R  agent-handoff/review/evidence/podcast_fixture_decode.json -> agent-handoff/history/r1r2-2026-12-11/review/evidence/podcast_fixture_decode.json
+R  agent-handoff/review/evidence/repo-tree.txt -> agent-handoff/history/r1r2-2026-12-11/review/evidence/repo-tree.txt
+R  agent-handoff/review/evidence/schema-probe.json -> agent-handoff/history/r1r2-2026-12-11/review/evidence/schema-probe.json
+R  agent-handoff/review/evidence/schema-probe.sql -> agent-handoff/history/r1r2-2026-12-11/review/evidence/schema-probe.sql
+R  agent-handoff/review/evidence/source-manifest.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/source-manifest.log
+R  agent-handoff/review/evidence/symbol-index.tsv -> agent-handoff/history/r1r2-2026-12-11/review/evidence/symbol-index.tsv
+R  agent-handoff/review/evidence/ui-e2e.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/ui-e2e.log
+R  agent-handoff/review/evidence/web-build.log -> agent-handoff/history/r1r2-2026-12-11/review/evidence/web-build.log
+R  agent-handoff/review/feature_matrix.csv -> agent-handoff/history/r1r2-2026-12-11/review/feature_matrix.csv
+R  agent-handoff/review/feature_matrix.json -> agent-handoff/history/r1r2-2026-12-11/review/feature_matrix.json
+R  agent-handoff/review/feature_metrics.json -> agent-handoff/history/r1r2-2026-12-11/review/feature_metrics.json
+R  agent-handoff/review/history-20261210/development_backlog.json -> agent-handoff/history/r1r2-2026-12-11/review/history-20261210/development_backlog.json
+R  agent-handoff/review/history-20261210/evaluation_plan.json -> agent-handoff/history/r1r2-2026-12-11/review/history-20261210/evaluation_plan.json
+R  agent-handoff/review/history-20261210/feature_matrix.csv -> agent-handoff/history/r1r2-2026-12-11/review/history-20261210/feature_matrix.csv
+R  agent-handoff/review/history-20261210/issue_register.json -> agent-handoff/history/r1r2-2026-12-11/review/history-20261210/issue_register.json
+R  agent-handoff/review/history-20261210/task_dependency_graph.json -> agent-handoff/history/r1r2-2026-12-11/review/history-20261210/task_dependency_graph.json
+R  agent-handoff/review/id_aliases.json -> agent-handoff/history/r1r2-2026-12-11/review/id_aliases.json
+R  agent-handoff/review/issue_register.json -> agent-handoff/history/r1r2-2026-12-11/review/issue_register.json
+R  agent-handoff/review/old_task_delta.json -> agent-handoff/history/r1r2-2026-12-11/review/old_task_delta.json
+R  agent-handoff/review/original-brief.txt -> agent-handoff/history/r1r2-2026-12-11/review/original-brief.txt
+R  agent-handoff/review/task_dependency_graph.json -> agent-handoff/history/r1r2-2026-12-11/review/task_dependency_graph.json
+R  agent-handoff/tasks/T01-A.md -> agent-handoff/history/r1r2-2026-12-11/tasks/T01-A.md
+R  agent-handoff/tasks/T03-A.md -> agent-handoff/history/r1r2-2026-12-11/tasks/T03-A.md
+R  agent-handoff/tasks/chat-and-notes.md -> agent-handoff/history/r1r2-2026-12-11/tasks/chat-and-notes.md
+ M apps/desktop/electron/document-imports.cjs
+ M apps/desktop/electron/extract.mjs
+ M apps/desktop/electron/file-imports.cjs
+ M apps/desktop/electron/main.cjs
+ M apps/desktop/electron/policy.cjs
+ M apps/desktop/src/AnswerOutcomeNotice.tsx
+ M apps/desktop/src/App.tsx
+ M apps/desktop/src/ArtifactEditor.tsx
+ M apps/desktop/src/CinematicVideoStudio.tsx
+ M apps/desktop/src/InfographicStudio.tsx
+ M apps/desktop/src/LearningOverviewStudio.tsx
+ M apps/desktop/src/LibraryAsk.tsx
+ M apps/desktop/src/LibrarySearch.tsx
+ M apps/desktop/src/MindMapStudio.tsx
+ M apps/desktop/src/PdfViewer.tsx
+ M apps/desktop/src/PodcastStudio.tsx
+ M apps/desktop/src/QuizStudio.tsx
+ M apps/desktop/src/ResearchInbox.tsx
+ M apps/desktop/src/ShortVideoStudio.tsx
+ M apps/desktop/src/SlideEditor.tsx
+ M apps/desktop/src/TaskCenter.tsx
+ M apps/desktop/src/VisualAnswerStudio.tsx
+ M apps/desktop/src/job-status.ts
+ M apps/desktop/src/library-ask.css
+ M apps/desktop/src/quizzes/QuizGeneration.tsx
+ M apps/desktop/src/types.ts
+ M crates/notebook-core/src/anchors.rs
+ M crates/notebook-core/src/api.rs
+ M crates/notebook-core/src/artifacts.rs
+ M crates/notebook-core/src/artifacts/schedule.rs
+ M crates/notebook-core/src/context_plan.rs
+ M crates/notebook-core/src/grounded_reply.rs
+ M crates/notebook-core/src/grounded_reply/measurements.rs
+ M crates/notebook-core/src/infographics/routes.rs
+ M crates/notebook-core/src/infographics/store.rs
+ M crates/notebook-core/src/insights.rs
+ M crates/notebook-core/src/job_notifications.rs
+ M crates/notebook-core/src/job_steps.rs
+ M crates/notebook-core/src/jobs.rs
+ M crates/notebook-core/src/learning_overviews/generation.rs
+ M crates/notebook-core/src/learning_overviews/routes.rs
+ M crates/notebook-core/src/learning_overviews/store.rs
+ M crates/notebook-core/src/lib.rs
+ M crates/notebook-core/src/library_search.rs
+ M crates/notebook-core/src/mind_maps/generation.rs
+ M crates/notebook-core/src/mind_maps/routes.rs
+ M crates/notebook-core/src/mind_maps/store.rs
+ M crates/notebook-core/src/note_revisions.rs
+ M crates/notebook-core/src/podcast.rs
+ M crates/notebook-core/src/portable_copy.rs
+ M crates/notebook-core/src/providers.rs
+ M crates/notebook-core/src/quizzes/generation.rs
+ M crates/notebook-core/src/quizzes/routes.rs
+ M crates/notebook-core/src/quizzes/store.rs
+ M crates/notebook-core/src/research_candidates.rs
+ M crates/notebook-core/src/research_reports.rs
+ M crates/notebook-core/src/retrieval.rs
+ M crates/notebook-core/src/slides.rs
+ M crates/notebook-core/src/source_chat/backup.rs
+ M crates/notebook-core/src/source_guide.rs
+ M crates/notebook-core/src/source_imports.rs
+ M crates/notebook-core/src/source_tags.rs
+ M crates/notebook-core/src/store.rs
+ M crates/notebook-core/src/studio_evidence.rs
+ M crates/notebook-core/src/transfer.rs
+ M crates/notebook-core/src/video.rs
+ M crates/notebook-core/src/video/cinematic.rs
+ M crates/notebook-core/src/video/cinematic/provider.rs
+ M crates/notebook-core/src/video/cinematic/routes.rs
+ M crates/notebook-core/src/video/cinematic/service.rs
+ M crates/notebook-core/src/video/cinematic/store.rs
+ M crates/notebook-core/src/video/shorts.rs
+ M crates/notebook-core/src/video/shorts/routes.rs
+ M crates/notebook-core/src/video/shorts/service.rs
+ M crates/notebook-core/src/video/shorts/store.rs
+ M crates/notebook-core/src/visual_answers/provider.rs
+ M crates/notebook-core/src/visual_answers/routes.rs
+ M crates/notebook-core/src/visual_answers/service.rs
+ M crates/notebook-core/tests/core.rs
+ M crates/notebook-core/tests/doc_blocks.rs
+ M crates/notebook-core/tests/insight_lifecycle.rs
+ M crates/notebook-core/tests/source_identity.rs
+ M crates/notebook-doc-import/src/epub.rs
+ M docs/architecture-and-migration.md
+ M docs/contract.md
+ M docs/feature-parity.md
+ M docs/validation.md
+ M scripts/check-handoff-consistency.py
+ M tests/artifacts.test.mjs
+ M tests/ask-budget.test.mjs
+ M tests/cinematic-videos.test.mjs
+ M tests/claim-outcome.test.mjs
+ M tests/core-integration.test.mjs
+ M tests/desktop.test.mjs
+ M tests/doc-blocks.test.mjs
+ M tests/epub-chapter-fixture.mjs
+ M tests/epub-chapters.test.mjs
+ M tests/eval/compare-products.md
+ M tests/eval/model-baseline.test.mjs
+ M tests/eval/model-run-receipt.schema.json
+ M tests/eval/run-model-baseline.mjs
+ M tests/infographics.test.mjs
+ M tests/learning-overviews.test.mjs
+ M tests/library-index.test.mjs
+ M tests/library-search.test.mjs
+ M tests/mind-maps.test.mjs
+ M tests/note-revisions.test.mjs
+ M tests/ocr.test.mjs
+ M tests/portable-copy.test.mjs
+ M tests/quizzes.test.mjs
+ M tests/research-reports.test.mjs
+ M tests/research.test.mjs
+ M tests/short-videos.test.mjs
+ M tests/slides.test.mjs
+ M tests/source-guide.test.mjs
+ M tests/source-library.test.mjs
+ M tests/source-tags.test.mjs
+ M tests/ui-deep-research.mjs
+ M tests/ui-doc-blocks.mjs
+ M tests/ui-document-import.mjs
+ M tests/ui-explainer-video.mjs
+ M tests/ui-job-notifications.mjs
+ M tests/ui-learning-overviews.mjs
+ M tests/ui-mind-maps.mjs
+ M tests/ui-note-history.mjs
+ M tests/ui-podcast-voice.mjs
+ M tests/ui-quizzes.mjs
+ M tests/ui-render-stability.mjs
+ M tests/ui-source-guide.mjs
+ M tests/ui-workspace.mjs
+ M tests/video.test.mjs
+ M tests/visual-answers.test.mjs
+?? agent-handoff/PI_AGENT_GUIDE.md
+?? agent-handoff/PI_AGENT_PROMPT.md
+?? agent-handoff/WORKLOG.md
+?? agent-handoff/contracts/
+?? agent-handoff/history/README.md
+?? agent-handoff/history/r1r2-2026-12-11/STATE-r2-sections.json
+?? agent-handoff/review/
+?? agent-handoff/verification/gates-20261211/gate-20261211-r3-t01.json
+?? agent-handoff/verification/gates-20261211/gate-20261211-r3-t02.json
+?? agent-handoff/verification/gates-20261211/gate-20261211-r3-t03.json
+?? agent-handoff/verification/gates-20261211/r3-t01/
+?? agent-handoff/verification/gates-20261211/r3-t02/
+?? agent-handoff/verification/gates-20261211/r3-t03/
+?? agent-handoff/verification/gates-20261214/
+?? agent-handoff/verification/r3-diagnostics-20261211/
+?? apps/desktop/src/ArtifactLibrary.tsx
+?? apps/desktop/src/CitationMarkdown.tsx
+?? apps/desktop/src/ContextCoverage.tsx
+?? apps/desktop/src/DeepResearch.tsx
+?? apps/desktop/src/MessageRow.tsx
+?? apps/desktop/src/Modal.tsx
+?? apps/desktop/src/NoteDialog.tsx
+?? apps/desktop/src/SourceGuide.tsx
+?? apps/desktop/src/TaskUsage.tsx
+?? apps/desktop/src/artifact-library/
+?? apps/desktop/src/context-coverage.css
+?? apps/desktop/src/pdf/
+?? apps/desktop/src/slides/
+?? apps/desktop/src/studio-task.css
+?? apps/desktop/src/task-usage.css
+?? apps/desktop/src/useStudioTask.tsx
+?? crates/notebook-core/src/anchors/
+?? crates/notebook-core/src/api/
+?? crates/notebook-core/src/artifact_catalog.rs
+?? crates/notebook-core/src/artifacts/submission.rs
+?? crates/notebook-core/src/context_plan/
+?? crates/notebook-core/src/grounded_reply/claims.rs
+?? crates/notebook-core/src/jobs/
+?? crates/notebook-core/src/library_search/
+?? crates/notebook-core/src/podcast/outline.rs
+?? crates/notebook-core/src/providers/media.rs
+?? crates/notebook-core/src/research_candidates/
+?? crates/notebook-core/src/research_reports/
+?? crates/notebook-core/src/retrieval/
+?? crates/notebook-core/src/source_guide/
+?? crates/notebook-core/src/store/
+?? crates/notebook-core/src/studio_evidence/
+?? crates/notebook-core/src/studio_jobs.rs
+?? crates/notebook-core/src/studio_jobs/
+?? crates/notebook-core/src/transfer/
+?? crates/notebook-core/src/usage_ledger.rs
+?? crates/notebook-core/src/usage_ledger/
+?? crates/notebook-core/src/video/cinematic/tasks.rs
+?? crates/notebook-core/src/video/preflight.rs
+?? crates/notebook-core/src/video/publication.rs
+?? crates/notebook-core/src/video/recovery.rs
+?? crates/notebook-core/src/video/render_files.rs
+?? crates/notebook-core/src/video/render_requests.rs
+?? crates/notebook-core/src/video/reviews.rs
+?? crates/notebook-core/src/video/scene_revision.rs
+?? crates/notebook-core/src/video/shorts/tasks.rs
+?? crates/notebook-core/src/video/tasks.rs
+?? crates/notebook-core/src/video/tests.rs
+?? tests/eval/baseline/
+?? tests/eval/document-gold/
+?? tests/eval/lexical-bench.mjs
+?? tests/eval/lexical/
+?? tests/migrations/
+?? tests/research/
+?? tests/studio-jobs.mjs
+?? tests/studio-learning-jobs.mjs
+?? tests/studio/
+?? tests/video-jobs.mjs
+?? tests/video-publication.mjs
+?? tests/video-review.mjs
+=== diff --stat ===
+ AGENTS.md                                          |    4 +-
+ AGENT_START_HERE.md                                |  124 +-
+ CHANGELOG.md                                       |   13 +-
+ README.md                                          |   22 +-
+ agent-handoff/STATE.json                           | 3149 +++++++++-----------
+ apps/desktop/electron/document-imports.cjs         |   34 +-
+ apps/desktop/electron/extract.mjs                  |    3 +
+ apps/desktop/electron/file-imports.cjs             |   33 +-
+ apps/desktop/electron/main.cjs                     |   36 +-
+ apps/desktop/electron/policy.cjs                   |   11 +-
+ apps/desktop/src/AnswerOutcomeNotice.tsx           |    3 +-
+ apps/desktop/src/App.tsx                           |  357 +--
+ apps/desktop/src/ArtifactEditor.tsx                |    5 +-
+ apps/desktop/src/CinematicVideoStudio.tsx          |   15 +-
+ apps/desktop/src/InfographicStudio.tsx             |    7 +-
+ apps/desktop/src/LearningOverviewStudio.tsx        |   12 +-
+ apps/desktop/src/LibraryAsk.tsx                    |  180 +-
+ apps/desktop/src/LibrarySearch.tsx                 |    9 +-
+ apps/desktop/src/MindMapStudio.tsx                 |   18 +-
+ apps/desktop/src/PdfViewer.tsx                     |  122 +-
+ apps/desktop/src/PodcastStudio.tsx                 |   33 +-
+ apps/desktop/src/QuizStudio.tsx                    |   25 +-
+ apps/desktop/src/ResearchInbox.tsx                 |   22 +-
+ apps/desktop/src/ShortVideoStudio.tsx              |    9 +-
+ apps/desktop/src/SlideEditor.tsx                   |  175 +-
+ apps/desktop/src/TaskCenter.tsx                    |   66 +-
+ apps/desktop/src/VisualAnswerStudio.tsx            |    7 +-
+ apps/desktop/src/job-status.ts                     |    7 +-
+ apps/desktop/src/library-ask.css                   |   11 +
+ apps/desktop/src/quizzes/QuizGeneration.tsx        |   13 +-
+ apps/desktop/src/types.ts                          |   17 +-
+ crates/notebook-core/src/anchors.rs                |  467 +--
+ crates/notebook-core/src/api.rs                    |  115 +-
+ crates/notebook-core/src/artifacts.rs              |  967 +++---
+ crates/notebook-core/src/artifacts/schedule.rs     |   17 +-
+ crates/notebook-core/src/context_plan.rs           |    4 +-
+ crates/notebook-core/src/grounded_reply.rs         |   83 +-
+ .../src/grounded_reply/measurements.rs             |  110 +-
+ crates/notebook-core/src/infographics/routes.rs    |   21 +-
+ crates/notebook-core/src/infographics/store.rs     |    2 +
+ crates/notebook-core/src/insights.rs               |    7 +-
+ crates/notebook-core/src/job_notifications.rs      |    2 +-
+ crates/notebook-core/src/job_steps.rs              |   30 +-
+ crates/notebook-core/src/jobs.rs                   |   19 +-
+ .../src/learning_overviews/generation.rs           |    5 +-
+ .../notebook-core/src/learning_overviews/routes.rs |   21 +-
+ .../notebook-core/src/learning_overviews/store.rs  |   17 +-
+ crates/notebook-core/src/lib.rs                    |   15 +-
+ crates/notebook-core/src/library_search.rs         |   51 +-
+ crates/notebook-core/src/mind_maps/generation.rs   |    5 +-
+ crates/notebook-core/src/mind_maps/routes.rs       |   21 +-
+ crates/notebook-core/src/mind_maps/store.rs        |   24 +-
+ crates/notebook-core/src/note_revisions.rs         |   47 +-
+ crates/notebook-core/src/podcast.rs                |  101 +-
+ crates/notebook-core/src/portable_copy.rs          |    6 +-
+ crates/notebook-core/src/providers.rs              |   51 +-
+ crates/notebook-core/src/quizzes/generation.rs     |   16 +-
+ crates/notebook-core/src/quizzes/routes.rs         |   49 +-
+ crates/notebook-core/src/quizzes/store.rs          |   34 +-
+ crates/notebook-core/src/research_candidates.rs    |   70 +-
+ crates/notebook-core/src/research_reports.rs       | 1027 +------
+ crates/notebook-core/src/retrieval.rs              |   27 +-
+ crates/notebook-core/src/slides.rs                 |    8 -
+ crates/notebook-core/src/source_chat/backup.rs     |   26 +-
+ crates/notebook-core/src/source_guide.rs           |  255 +-
+ crates/notebook-core/src/source_imports.rs         |   13 +-
+ crates/notebook-core/src/source_tags.rs            |    2 +-
+ crates/notebook-core/src/store.rs                  |  105 +-
+ crates/notebook-core/src/studio_evidence.rs        |  184 +-
+ crates/notebook-core/src/transfer.rs               |  114 +-
+ crates/notebook-core/src/video.rs                  |  924 +-----
+ crates/notebook-core/src/video/cinematic.rs        |    1 +
+ .../notebook-core/src/video/cinematic/provider.rs  |   29 +-
+ crates/notebook-core/src/video/cinematic/routes.rs |  190 +-
+ .../notebook-core/src/video/cinematic/service.rs   |    8 +-
+ crates/notebook-core/src/video/cinematic/store.rs  |   20 +-
+ crates/notebook-core/src/video/shorts.rs           |    1 +
+ crates/notebook-core/src/video/shorts/routes.rs    |  105 +-
+ crates/notebook-core/src/video/shorts/service.rs   |   11 +-
+ crates/notebook-core/src/video/shorts/store.rs     |   11 +-
+ .../notebook-core/src/visual_answers/provider.rs   |   26 +-
+ crates/notebook-core/src/visual_answers/routes.rs  |   18 +-
+ crates/notebook-core/src/visual_answers/service.rs |    2 +
+ crates/notebook-core/tests/core.rs                 |   14 +-
+ crates/notebook-core/tests/doc_blocks.rs           |    4 +-
+ crates/notebook-core/tests/insight_lifecycle.rs    |    2 +-
+ crates/notebook-core/tests/source_identity.rs      |    2 +-
+ crates/notebook-doc-import/src/epub.rs             |   53 +-
+ docs/architecture-and-migration.md                 |   26 +-
+ docs/contract.md                                   |   46 +-
+ docs/feature-parity.md                             |    6 +-
+ docs/validation.md                                 |    7 +-
+ scripts/check-handoff-consistency.py               |  661 +++-
+ tests/artifacts.test.mjs                           |   79 +-
+ tests/ask-budget.test.mjs                          |    1 +
+ tests/cinematic-videos.test.mjs                    |   87 +-
+ tests/claim-outcome.test.mjs                       |   53 +
+ tests/core-integration.test.mjs                    |    3 +
+ tests/desktop.test.mjs                             |   16 +
+ tests/doc-blocks.test.mjs                          |    9 +-
+ tests/epub-chapter-fixture.mjs                     |    2 +-
+ tests/epub-chapters.test.mjs                       |   23 +
+ tests/eval/compare-products.md                     |   38 +-
+ tests/eval/model-baseline.test.mjs                 |   28 +-
+ tests/eval/model-run-receipt.schema.json           |   44 +-
+ tests/eval/run-model-baseline.mjs                  |  177 +-
+ tests/infographics.test.mjs                        |    8 +
+ tests/learning-overviews.test.mjs                  |   79 +
+ tests/library-index.test.mjs                       |    6 +-
+ tests/library-search.test.mjs                      |  215 ++
+ tests/mind-maps.test.mjs                           |   49 +-
+ tests/note-revisions.test.mjs                      |   81 +-
+ tests/ocr.test.mjs                                 |    1 +
+ tests/portable-copy.test.mjs                       |  181 ++
+ tests/quizzes.test.mjs                             |   18 +-
+ tests/research-reports.test.mjs                    |  122 +-
+ tests/research.test.mjs                            |   95 +-
+ tests/short-videos.test.mjs                        |   18 +
+ tests/slides.test.mjs                              |   34 +
+ tests/source-guide.test.mjs                        |  102 +
+ tests/source-library.test.mjs                      |    6 +-
+ tests/source-tags.test.mjs                         |    2 +-
+ tests/ui-deep-research.mjs                         |   36 +-
+ tests/ui-doc-blocks.mjs                            |  388 +--
+ tests/ui-document-import.mjs                       |   12 +-
+ tests/ui-explainer-video.mjs                       |   88 +
+ tests/ui-job-notifications.mjs                     |   67 +-
+ tests/ui-learning-overviews.mjs                    |   30 +-
+ tests/ui-mind-maps.mjs                             |   13 +-
+ tests/ui-note-history.mjs                          |  106 +-
+ tests/ui-podcast-voice.mjs                         |   15 +-
+ tests/ui-quizzes.mjs                               |   12 +
+ tests/ui-render-stability.mjs                      |   24 +-
+ tests/ui-source-guide.mjs                          |   62 +-
+ tests/ui-workspace.mjs                             |   37 +-
+ tests/video.test.mjs                               |   26 +-
+ tests/visual-answers.test.mjs                      |   22 +
+ 137 files changed, 6432 insertions(+), 6930 deletions(-)
+=== diff --cached --stat ===
+ agent-handoff/{ => history/r1r2-2026-12-11}/PACKAGE_MANIFEST.json         | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/QUEUE.md                      | 0
+ .../{ => history/r1r2-2026-12-11}/review/00_EXECUTIVE_SUMMARY.md          | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/01_FIRST_PRINCIPLES.md | 0
+ .../r1r2-2026-12-11}/review/02_NOTEBOOKLM_PRODUCT_ANALYSIS.md             | 0
+ .../r1r2-2026-12-11}/review/03_OPEN_NOTEBOOK_SOURCE_REVIEW.md             | 0
+ .../{ => history/r1r2-2026-12-11}/review/04_CURRENT_CODEBASE_AUDIT.md     | 0
+ .../{ => history/r1r2-2026-12-11}/review/05_FEATURE_PARITY_MATRIX.md      | 0
+ .../{ => history/r1r2-2026-12-11}/review/06_ARCHITECTURE_REVIEW.md        | 0
+ .../{ => history/r1r2-2026-12-11}/review/07_TARGET_ARCHITECTURE.md        | 0
+ .../{ => history/r1r2-2026-12-11}/review/08_DOCUMENT_INTELLIGENCE.md      | 0
+ .../{ => history/r1r2-2026-12-11}/review/09_RETRIEVAL_CONTEXT_CITATION.md | 0
+ .../{ => history/r1r2-2026-12-11}/review/10_AGENT_AND_RESEARCH_RUNTIME.md | 0
+ .../{ => history/r1r2-2026-12-11}/review/11_STUDIO_AND_ARTIFACT_ENGINE.md | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/12_UI_UX_REDESIGN.md   | 0
+ .../r1r2-2026-12-11}/review/13_SECURITY_PERFORMANCE_REVIEW.md             | 0
+ .../{ => history/r1r2-2026-12-11}/review/14_EVALUATION_AND_BENCHMARK.md   | 0
+ .../{ => history/r1r2-2026-12-11}/review/15_IMPLEMENTATION_ROADMAP.md     | 0
+ .../{ => history/r1r2-2026-12-11}/review/16_FILE_LEVEL_REFACTOR_PLAN.md   | 0
+ .../{ => history/r1r2-2026-12-11}/review/17_CODING_AGENT_TASKS.md         | 0
+ .../r1r2-2026-12-11}/review/18_REVIEW_COVERAGE_AND_EVIDENCE.md            | 0
+ .../{ => history/r1r2-2026-12-11}/review/19_OPEN_SOURCE_LICENSE_REVIEW.md | 0
+ .../r1r2-2026-12-11}/review/OPEN-NOTEBOOK-KEEP-CUT-REVIEW-2026-12-10.md   | 0
+ .../r1r2-2026-12-11}/review/OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md    | 0
+ .../{ => history/r1r2-2026-12-11}/review/OPEN-NOTEBOOK-RUST-ROADMAP.md    | 0
+ .../r1r2-2026-12-11}/review/RUST-ANYTHING-REFERENCE-2026-12-10.md         | 0
+ .../{ => history/r1r2-2026-12-11}/review/development_backlog.json         | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/evaluation_plan.json   | 0
+ .../r1r2-2026-12-11}/review/evidence/alternate-pdf-desktop-test.log       | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/cargo-audit.log         | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/cargo-check.log         | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/cargo-clippy.log        | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/cargo-test.log          | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/command-results.json    | 0
+ .../r1r2-2026-12-11}/review/evidence/core-integration-smoke.log           | 0
+ .../r1r2-2026-12-11}/review/evidence/core-process-original.log            | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/desktop-isolated.log    | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/desktop-start.log       | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/desktop-suite.log       | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/existing-tests.tsv      | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/file-inventory.tsv      | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/gold-seed-zh.json       | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/evidence/http-api.tsv  | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/inventory-summary.json  | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/javascript-syntax.json  | 0
+ .../r1r2-2026-12-11}/review/evidence/library-search-materialization.json  | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/locked-dependencies.tsv | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/evidence/main-ipc.tsv  | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/migration-smoke.log     | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/node-typecheck.log      | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/npm-ci-offline.log      | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/evidence/package.log   | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/packaged-test.log       | 0
+ .../r1r2-2026-12-11}/review/evidence/pdf-identity-experiment.json         | 0
+ .../r1r2-2026-12-11}/review/evidence/podcast_fixture_decode.json          | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/evidence/repo-tree.txt | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/schema-probe.json       | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/schema-probe.sql        | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/source-manifest.log     | 0
+ .../{ => history/r1r2-2026-12-11}/review/evidence/symbol-index.tsv        | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/evidence/ui-e2e.log    | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/evidence/web-build.log | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/feature_matrix.csv     | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/feature_matrix.json    | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/feature_metrics.json   | 0
+ .../r1r2-2026-12-11}/review/history-20261210/development_backlog.json     | 0
+ .../r1r2-2026-12-11}/review/history-20261210/evaluation_plan.json         | 0
+ .../r1r2-2026-12-11}/review/history-20261210/feature_matrix.csv           | 0
+ .../r1r2-2026-12-11}/review/history-20261210/issue_register.json          | 0
+ .../r1r2-2026-12-11}/review/history-20261210/task_dependency_graph.json   | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/id_aliases.json        | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/issue_register.json    | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/old_task_delta.json    | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/review/original-brief.txt     | 0
+ .../{ => history/r1r2-2026-12-11}/review/task_dependency_graph.json       | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/tasks/T01-A.md                | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/tasks/T03-A.md                | 0
+ agent-handoff/{ => history/r1r2-2026-12-11}/tasks/chat-and-notes.md       | 0
+ 78 files changed, 0 insertions(+), 0 deletions(-)

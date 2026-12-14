@@ -1,0 +1,231 @@
+{
+  "ticket": "R3-T30",
+  "title": "闭合本轮 UI 门禁失败并保留可解释回执",
+  "platform_of_run": "win32",
+  "run_started_at": "2026-12-14T12:30:13+08:00",
+  "run_finished_at": "2026-12-14T12:33:31+08:00",
+  "output_dir": "test-output/pi/t30/20261214-122950",
+  "web_build": {
+    "rebuilt_this_run": false,
+    "reason": "Instructed not to rebuild; the existing web build produced minutes earlier at the current source was used.",
+    "build_log": "test-output/pi/t14/20261214-122610/build-web.log",
+    "build_log_exit_code": 0,
+    "dist_dir": "apps/desktop/dist",
+    "dist_mtime": "2026-12-14 12:27:22.544817400 +0800",
+    "dist_newest_file": "apps/desktop/dist/index.html",
+    "dist_newest_mtime": "2026-12-14 12:27:22.544817400 +0800"
+  },
+  "environment": {
+    "platform": "win32",
+    "architecture": "x64",
+    "git_head": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "git_working_tree_dirty": true,
+    "git_status_porcelain_lines": 290,
+    "node_version": "v26.13.1",
+    "npm_version": "11.20.0",
+    "electron_version": "45.6.1",
+    "playwright_version": "1.65.2",
+    "core_binary": {
+      "path": "target/debug/open-notebook-core.exe",
+      "exists": true,
+      "sha256": "ae93141d15c0802fd040e4e2109dd57e67b4519d27e6701bbb0168ddd70aa481",
+      "mtime": "2026-12-14 11:41:15.258609000 +0800"
+    },
+    "env_cleared_before_each_run": [
+      "ELECTRON_RUN_AS_NODE",
+      "ON_CORE_BIN",
+      "CARGO_TARGET_DIR"
+    ],
+    "leftover_electron_processes_before_runs": 0,
+    "leftover_electron_processes_after_runs": 0
+  },
+  "scripts": [
+    {
+      "name": "ui-smoke",
+      "argv": ["node", "tests/ui-smoke.mjs"],
+      "cwd": "E:/electron/notebook/open-notebook-rust",
+      "log_relpath": "test-output/pi/t30/20261214-122950/ui-smoke.log",
+      "log_sha256": "d35b864895328e18c60c86d297c184f9c70e80cb5c1f5f19490aea902d9d3253",
+      "exit_code": 0,
+      "pass_lines": 42,
+      "failed_step_description": null,
+      "artifact_paths": [
+        "test-output/ui-validation.json",
+        "test-output/pi/t30/20261214-122950/artifacts/ui-validation.json",
+        "test-output/artifact-export.html",
+        "test-output/pi/t30/20261214-122950/artifacts/artifact-export.html"
+      ],
+      "wall_seconds": 61,
+      "timeout_seconds": 2400,
+      "required_pass_line_present": true,
+      "required_pass_line": "PASS ui-smoke complete: 41 steps recorded in test-output/ui-validation.json",
+      "evidence": {
+        "ui_validation_json": {
+          "complete": true,
+          "status": "passed",
+          "platform": "win32",
+          "architecture": "x64",
+          "headless": false,
+          "steps": 41,
+          "statuses": {"passed": 41},
+          "not_run_or_failed_steps": [],
+          "sha256": "f28f649ec5d9ec0113bbee757444b88533cae4859b27a7702ec6f8168bb411a7",
+          "mtime": "2026-12-14 12:31:20.919778600 +0800"
+        }
+      }
+    },
+    {
+      "name": "ui-render-stability",
+      "argv": ["node", "tests/ui-render-stability.mjs"],
+      "cwd": "E:/electron/notebook/open-notebook-rust",
+      "log_relpath": "test-output/pi/t30/20261214-122950/ui-render-stability.log",
+      "log_sha256": "cf93cd359735a1b0f3cfa8c0e217d839fd215a4bb1c04fed6e1df27265fd49fb",
+      "exit_code": 0,
+      "pass_lines": 1,
+      "failed_step_description": null,
+      "artifact_paths": [
+        "test-output/ui-render-stability.json",
+        "test-output/pi/t30/20261214-122950/artifacts/ui-render-stability.json"
+      ],
+      "wall_seconds": 10,
+      "timeout_seconds": 1500,
+      "evidence": {
+        "hidden": false,
+        "raf_p95_ms": 6,
+        "raf_p95_lt_120_ms": true,
+        "activity_polls_observed": 3,
+        "citation_connected_after_polls": true,
+        "citation_is_button": true,
+        "reader_opened": true,
+        "center_hit": {"1000": true, "1190": true, "1191": true, "1280": true},
+        "keyboard_opened": true,
+        "not_checked": [],
+        "status": "passed",
+        "sha256": "71f3511fadb240d8eebc4207d4d496654479bf4b49dab84afb5d3fcb8e3b6ad1",
+        "mtime": "2026-12-14 12:31:42.627489300 +0800"
+      }
+    },
+    {
+      "name": "ui-sidebar-accessibility",
+      "argv": ["node", "tests/ui-sidebar-accessibility.mjs"],
+      "cwd": "E:/electron/notebook/open-notebook-rust",
+      "log_relpath": "test-output/pi/t30/20261214-122950/ui-sidebar-accessibility.log",
+      "log_sha256": "c6215126c760dc5a5a2bbb44ac6a7cc1b1992815a5f76a8b512f66e29ec5e9ce",
+      "exit_code": 0,
+      "pass_lines": 1,
+      "failed_step_description": null,
+      "artifact_paths": [],
+      "wall_seconds": 4,
+      "timeout_seconds": 1500,
+      "evidence": {
+        "modes": ["empty workspace", "populated workspace with one seeded notebook"],
+        "widths_css_px": [1000, 1190, 1191, 1280],
+        "unique_button_by_accessible_name": "导入笔记本 count == 1 and visible at every width",
+        "tab_and_enter_trigger_target": "Tab reaches sidebar import button; Enter invokes the native picker IPC once",
+        "note": "Script writes no test-output artifact; evidence is the captured log line."
+      }
+    },
+    {
+      "name": "ui-document-import",
+      "argv": ["node", "tests/ui-document-import.mjs"],
+      "cwd": "E:/electron/notebook/open-notebook-rust",
+      "log_relpath": "test-output/pi/t30/20261214-122950/ui-document-import.log",
+      "log_sha256": "0cc854bcf1451a0fb5805906751fb4408da136a4fb166eefd116ec1146d5f85b",
+      "exit_code": 0,
+      "pass_lines": 4,
+      "failed_step_description": null,
+      "artifact_paths": [],
+      "wall_seconds": 32,
+      "timeout_seconds": 1500,
+      "evidence": {
+        "pass_lines_content": [
+          "PASS same-text PDFs open to their own originals; bars are 64 and 224 PDF points wide",
+          "PASS rotated page anchors occurrence 1 and the box stays put through zoom (138px -> 186px)",
+          "PASS a staged PDF from an address is extracted on the desktop signal and published by byte identity",
+          "PASS 14 document extensions, 3 failed items, restart, backup/restore, and original lifecycle"
+        ],
+        "note": "Script writes no test-output artifact; evidence is the captured log lines."
+      }
+    },
+    {
+      "name": "ui-doc-blocks",
+      "argv": ["node", "tests/ui-doc-blocks.mjs"],
+      "cwd": "E:/electron/notebook/open-notebook-rust",
+      "log_relpath": "test-output/pi/t30/20261214-122950/ui-doc-blocks.log",
+      "log_sha256": "5ccaae9a8a1298105c65cce39ff24894fdc39a444f36235fb2668c4bc6d39974",
+      "exit_code": 0,
+      "pass_lines": 1,
+      "failed_step_description": null,
+      "artifact_paths": [],
+      "wall_seconds": 5,
+      "timeout_seconds": 1500,
+      "evidence": {
+        "pass_line_content": "PASS two column blocks read 4 blocks in reading order; the left/right highlights sit at 0.118/0.654 and hold through zoom (703px -> 948.0000381469727px)",
+        "note": "Script writes no test-output artifact; evidence is the captured log line."
+      }
+    },
+    {
+      "name": "ui-podcast-voice",
+      "argv": ["node", "tests/ui-podcast-voice.mjs"],
+      "cwd": "E:/electron/notebook/open-notebook-rust",
+      "log_relpath": "test-output/pi/t30/20261214-122950/ui-podcast-voice.log",
+      "log_sha256": "5dc0b2a82762be02d1e1ce9cf641780e11359f91e8bfe547bdd00e128b7ebec2",
+      "exit_code": 0,
+      "pass_lines": 1,
+      "failed_step_description": null,
+      "artifact_paths": [],
+      "wall_seconds": 15,
+      "timeout_seconds": 1500,
+      "evidence": {
+        "checkpoints": [
+          {"pause_ms": 3185, "segment": {"position": 0, "start_ms": 0, "end_ms": 6000}, "expectedIndex": 0},
+          {"pause_ms": 8284, "segment": {"position": 1, "start_ms": 6000, "end_ms": 15000}, "expectedIndex": 1}
+        ],
+        "scenarios": [
+          "first interjection inside line 1, natural resume",
+          "second interjection inside line 2, early return while host answer still playing",
+          "STT failure (503 transcription unavailable) with durable paused position 10456 ms",
+          "app restart resumes from the failed pause position without regenerating program or replies"
+        ],
+        "pass_line_content": "PASS synthetic microphone reached STT as 16 kHz PCM (12928/12416/12544 samples); audible host replies cited the two measured lines; natural end, early return and restart after failed STT restored 3185/8284/10456 ms",
+        "note": "Script writes no test-output artifact; evidence is the captured log lines."
+      }
+    }
+  ],
+  "artifacts_saved": [
+    {
+      "source": "test-output/ui-validation.json",
+      "copy": "test-output/pi/t30/20261214-122950/artifacts/ui-validation.json",
+      "sha256": "f28f649ec5d9ec0113bbee757444b88533cae4859b27a7702ec6f8168bb411a7"
+    },
+    {
+      "source": "test-output/ui-render-stability.json",
+      "copy": "test-output/pi/t30/20261214-122950/artifacts/ui-render-stability.json",
+      "sha256": "71f3511fadb240d8eebc4207d4d496654479bf4b49dab84afb5d3fcb8e3b6ad1"
+    },
+    {
+      "source": "test-output/artifact-export.html",
+      "copy": "test-output/pi/t30/20261214-122950/artifacts/artifact-export.html",
+      "sha256": "ee87871f98041b8c76f0d9cc06e9fc818bea306af312a97a5e7ba825f9ad28d0"
+    }
+  ],
+  "not_run": [
+    {
+      "scope": "Linux UI verification (visible and hidden windows)",
+      "status": "not run",
+      "reason": "No Linux environment exists on this machine; the run platform is win32. The same inputs cannot be reproduced on Linux here."
+    },
+    {
+      "scope": "macOS UI verification (visible and hidden windows)",
+      "status": "not run",
+      "reason": "No macOS environment exists on this machine; the run platform is win32. The same inputs cannot be reproduced on macOS here."
+    }
+  ],
+  "observations": [
+    "All six scripts exited 0 on the first attempt; no timeouts, no forced clicks, no fixed-wait substitutions, no test modifications.",
+    "ui-validation.json and ui-render-stability.json were regenerated by this run (mtimes 12:31:20 and 12:31:42) but their bytes are identical to the artifacts already present from the 11:35/11:36 run; this is consistent with deterministic output.",
+    "The git working tree is dirty (290 porcelain lines), so HEAD alone does not identify the exact tested source revision; tests ran against the working tree as-is.",
+    "No Electron crash, unhandled error, or NOT RUN line appears in any of the six logs; no leftover Electron/open-notebook processes were present before or after the runs.",
+    "Files modified under test-output during this session: ui-validation.json, ui-render-stability.json (by their scripts) and artifact-export.html (by ui-smoke)."
+  ]
+}

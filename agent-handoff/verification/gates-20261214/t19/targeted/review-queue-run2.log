@@ -1,0 +1,37 @@
+✖ R3-T19: one independent correct is developing and the queue stays unique across restarts (338.7951ms)
+✖ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (253.4864ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 680.3623
+
+✖ failing tests:
+
+test at tests\review-queue.test.mjs:79:1
+✖ R3-T19: one independent correct is developing and the queue stays unique across restarts (338.7951ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 1797496055064
+  - 1797496055054
+               ^
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:108:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1797496055064,
+    expected: 1797496055054,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\review-queue.test.mjs:114:1
+✖ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (253.4864ms)
+  [Error: EBUSY: resource busy or locked, unlink 'C:\Users\Megarobo\AppData\Local\Temp\on-native-test-Gktsqs\notebook.sqlite3-shm'] { errno: -4082, code: 'EBUSY', syscall: 'unlink', path: 'C:\\Users\\Megarobo\\AppData\\Local\\Temp\\on-native-test-Gktsqs\\notebook.sqlite3-shm' }

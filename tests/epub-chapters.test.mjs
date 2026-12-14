@@ -7,6 +7,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { chapterFacts, chapterTitles, chapterTexts, makeEpub, sharedPhrase } from './epub-chapter-fixture.mjs'
 import { binary, mockProvider, startCore, waitForJob } from './fixtures.mjs'
+import { chineseBook } from './eval/document-gold/chinese-epub.mjs'
 
 const extract = original => JSON.parse(execFileSync(binary, ['--extract-document', 'epub'], {
   input: original, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 20_000,
@@ -67,6 +68,28 @@ async function sendFile({ app, request }, bookId, title, original, { extractAs =
 async function addBook(request, name) {
   return request('POST', '/api/notebooks', { name })
 }
+
+test('R3-T14: Chinese EPUB nested contents use spine order and scalar offsets in saved chunks', async t => {
+  const raw = chineseBook()
+  const book = extract(raw)
+  assert.equal(book.epub_digest, digest(raw))
+  assert.deepEqual(book.chapters.map(c => c.title), ['开机检查', '校准流程', '现场复核'])
+  assert.deepEqual(book.chapters.map(c => chapterText(book, c).trimEnd()), [
+    '第一章🧪\n\n预热。', '校准\n\n样本🌊为 42 ms。', '第二章\n\n复核为 900 ms。',
+  ])
+  const f = await testCore(t)
+  const notebook = await addBook(f.request, '中文章节定位')
+  const job = await sendFile(f, notebook.id, '中文现场记录', raw)
+  assert.equal(job.status, 'completed', job.error)
+  const detail = await f.request('GET', '/api/sources/' + job.source_id)
+  assert.deepEqual(detail.chapters, book.chapters)
+  assert.equal(detail.chunks.length, 3)
+  for (const [index, chunk] of detail.chunks.entries()) {
+    const chapter = detail.chapters[index]
+    assert.ok(chunk.start_char >= chapter.start_char && chunk.end_char <= chapter.end_char)
+    assert.equal(Array.from(book.content).slice(chunk.start_char, chunk.end_char).join(''), chunk.content)
+  }
+})
 
 test('EPUB navigation follows the spine and splits two headings in the same XHTML without text or Unicode drift', () => {
   const raw = makeEpub()

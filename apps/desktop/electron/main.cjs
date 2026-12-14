@@ -6,7 +6,7 @@ const fs = require('node:fs/promises')
 const { CoreProcess } = require('./core-process.cjs')
 const { KeyVault, providerScope } = require('./key-vault.cjs')
 const { createFileImports, FILE_EXTENSIONS } = require('./file-imports.cjs')
-const { DOCUMENT_EXTENSIONS, extractDocument } = require('./document-imports.cjs')
+const { DOCUMENT_EXTENSIONS, extractDocument, readUtilityResult } = require('./document-imports.cjs')
 const { createLiveStreams } = require('./live-streams.cjs')
 const { validateRequest, trustedRenderer } = require('./policy.cjs')
 const { createPodcastMicrophone } = require('./podcast-microphone.cjs')
@@ -79,30 +79,17 @@ function requireId(value) {
   return value
 }
 
-async function extract(filename) {
+async function extract(filename, jobSignal) {
+  const signal = AbortSignal.any([documentStop.signal, jobSignal])
+  signal.throwIfAborted()
   const extension = path.extname(filename).slice(1)
-  if (DOCUMENT_EXTENSIONS.includes(extension)) return extractDocument(core.binary, filename, extension, documentStop.signal)
+  if (DOCUMENT_EXTENSIONS.includes(extension)) return extractDocument(core.binary, filename, extension, signal)
   if (extractors.size >= 2) throw new Error('已有文件正在导入，请等待完成。')
-  return new Promise((resolve, reject) => {
-    const child = utilityProcess.fork(path.join(__dirname, 'extract.mjs'), [], { serviceName: 'Notebook Document Import', stdio: 'pipe' })
-    extractors.add(child)
-    let settled = false
-    const finish = (error, value) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      extractors.delete(child)
-      child.kill()
-      if (error) reject(error)
-      else resolve(value)
-    }
-    const timer = setTimeout(() => finish(new Error('文件解析超时，请拆分文件后重试。')), extension === 'pdf' ? 600_000 : 120_000)
-    child.stdout?.resume()
-    child.stderr?.resume()
-    child.once('spawn', () => child.postMessage({ filename }))
-    child.on('message', result => result?.ok ? finish(null, result.data) : finish(Object.assign(new Error(result?.error || '文件解析失败。'), { extractionFailure: result?.extractionFailure })))
-    child.once('exit', () => finish(new Error('文件解析进程意外退出。')))
-  })
+  const child = utilityProcess.fork(path.join(__dirname, 'extract.mjs'), [], { serviceName: 'Notebook Document Import', stdio: 'pipe' })
+  extractors.add(child)
+  try {
+    return await readUtilityResult(child, filename, signal, extension === 'pdf' ? 600_000 : 120_000)
+  } finally { extractors.delete(child) }
 }
 
 function registerBridge() {
@@ -231,6 +218,9 @@ function registerBridge() {
     }
     const result = await core.request(method, requestPath, body)
     if (method === 'POST' && /^\/api\/jobs\/[^/]+\/retry$/.test(requestPath)) imports.schedule(result)
+    if (method === 'POST' && /^\/api\/jobs\/[^/]+\/cancel$/.test(requestPath)) {
+      imports.confirmCancellation(requestPath.split('/')[3], result)
+    }
     return result
   })
   register('notebook:pick-import-files', imports.pickFiles)

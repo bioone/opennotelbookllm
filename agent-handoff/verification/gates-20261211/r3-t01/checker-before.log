@@ -1,0 +1,6 @@
+PASS feature_matrix.csv：67 行 × 37 字段，feature_id 唯一，与 JSON 投影一致
+PASS JSON 互引：任务/问题/功能/评测编号全部存在，依赖图无环，T04-C 政策在册
+PASS 交接入口：新 Agent 不再从 T03-A 起步，exit 0 判据与当前版本号在册
+
+PASS 交接台账一致：CSV/JSON/入口文档全部符合 R2 基线
+checker exit=0

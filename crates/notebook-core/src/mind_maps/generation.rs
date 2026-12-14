@@ -12,7 +12,7 @@ const SYSTEM: &str = r#"Mind map generation. Organize the supplied evidence into
 
 pub(super) struct GeneratedMap {
     pub(super) root: MindNode,
-    evidence: StudioGeneration,
+    pub(super) evidence: StudioGeneration,
 }
 
 pub(super) async fn prepare(
@@ -22,13 +22,14 @@ pub(super) async fn prepare(
     source_ids: &[String],
     provider_id: Option<String>,
 ) -> Result<GeneratedMap> {
-    let evidence = studio_evidence::generate(
+    let evidence = studio_evidence::generate_for(
         state,
         notebook_id,
         source_ids,
         provider_id,
         SYSTEM,
         json!({"title":title}),
+        "mind_map",
     )
     .await?;
     let root = parse(&evidence.text, &evidence)?;

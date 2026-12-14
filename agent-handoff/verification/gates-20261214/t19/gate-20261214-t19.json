@@ -1,0 +1,250 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "T19",
+  "title": "可解释复习队列 UI 解释测试",
+  "status": "in_progress",
+  "reason": "复原审计驳回点 T19：新增“复习队列解释” UI 测试——状态/下一动作/到期/原因/策略版本/证据计数原样显示，24 小时边界、重复事件唯一、重启无重复、跳过/延期只追加不完成，并通过可访问树暴露。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22
+  },
+  "gate_summary": {
+    "batch": "agent-handoff/verification/gates-20261214/final2-audit-fix/",
+    "handoff": 0,
+    "selftest": 0,
+    "buildCore": 0,
+    "rust": {
+      "passed": 472,
+      "failed": 0,
+      "ignored": 2
+    },
+    "rebuild": 0,
+    "fresh": 0,
+    "typecheck": 0,
+    "buildWeb": 0,
+    "guards": {
+      "passed": 20,
+      "failed": 0
+    },
+    "integration": {
+      "passed": 494,
+      "failed": 0
+    },
+    "desktop": {
+      "passed": 27,
+      "failed": 0
+    },
+    "baseline": {
+      "passed": 11,
+      "failed": 0
+    },
+    "release": {
+      "passed": 18,
+      "skipped": 3
+    },
+    "ui": {
+      "scripts": 35,
+      "pass_lines": 95,
+      "artifact": "test-output/ui-validation.json"
+    }
+  },
+  "source_sha256": {
+    "apps/desktop/src/LearningGoals.tsx": "76660917e7f3f8d0a871619efebf24be83294eac43f3fa60bf8ce449297a24a7",
+    "tests/ui-review-queue.mjs": "25e35f5ffedc937bee7d5e3ed6d408473e38f1a69ddb0c7c0403e431c633a420"
+  },
+  "criteria": [
+    {
+      "requirement": "UI 解释测试（状态/原因/到期/策略版本）",
+      "verdict": "PASS",
+      "observed": "逐项显示服务端字段（data-state/data-next-action/data-due-at/data-policy-version/data-evidence-count），跳过/延期只追加不记完成",
+      "evidence": "t19/audit-fix/ui-review-queue-run*.log（8 PASS）"
+    },
+    {
+      "requirement": "边界/重启/重复消费",
+      "verdict": "PASS",
+      "observed": "t0+23:59:59 vs t0+24:00:00 边界；重启同一队列项唯一；重复事件不产生重复项",
+      "evidence": "t19/audit-fix/"
+    },
+    {
+      "requirement": "回归",
+      "verdict": "PASS",
+      "observed": "review-queue/learning/quizzes/job-notifications 12/12",
+      "evidence": "t19/audit-fix/regressions.log"
+    }
+  ],
+  "commands": [
+    {
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/handoff.log"
+    },
+    {
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/selftest.log"
+    },
+    {
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/buildCore.log"
+    },
+    {
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "42c965ff423fec47c21bbeb8bf81a786752d7c4a89ece481477dc8e8688e1af5",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/rust.log"
+    },
+    {
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/rebuild.log"
+    },
+    {
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/fresh.log"
+    },
+    {
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/typecheck.log"
+    },
+    {
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/buildWeb.log"
+    },
+    {
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/guards.log"
+    },
+    {
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/integration.log"
+    },
+    {
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/desktop.log"
+    },
+    {
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/baseline.log"
+    },
+    {
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/release.log"
+    },
+    {
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/ui.log"
+    }
+  ],
+  "not_run": [
+    "human judgement on whether the policy reasons are pedagogically sound"
+  ]
+}

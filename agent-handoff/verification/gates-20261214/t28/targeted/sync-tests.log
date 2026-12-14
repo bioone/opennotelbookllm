@@ -1,0 +1,14 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 46.74s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 6 tests
+test sync_policy::tests::a_different_account_is_an_identity_collision ... ok
+test sync_policy::tests::a_direct_child_imports_and_divergent_history_conflicts ... ok
+test sync_policy::tests::offline_retries_never_import_the_same_revision_twice ... ok
+test sync_policy::tests::same_revision_is_a_noop ... ok
+test sync_policy::tests::disabled_and_revoked_bindings_send_nothing ... ok
+test sync_policy::tests::scopes_are_recorded_separately ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 239 filtered out; finished in 0.00s
+

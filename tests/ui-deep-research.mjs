@@ -40,8 +40,9 @@ async function searchFixture() {
   return { queries, base_url: `http://127.0.0.1:${server.address().port}`, close: async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) } }
 }
 
+let heldReport
 const provider = await mockProvider({
-  reply(body) {
+  async reply(body) {
     const system = String(body.messages[0]?.content || '')
     const input = JSON.parse(body.messages.at(-1).content)
     if (system.startsWith('Ask planning')) return JSON.stringify({ reasoning: '先查库内记录。', searches: [{ term: '响应时间', instructions: '找出响应时间记录。' }] })
@@ -51,6 +52,10 @@ const provider = await mockProvider({
       return JSON.stringify({ blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: allowed.slice(0, 1) }], gaps: [{ kind: 'unsupported', text: '湿润条件下的响应时间' }] })
     }
     if (system.startsWith('你是研究报告助手')) {
+      if (heldReport) {
+        heldReport.received.resolve()
+        await heldReport.release.promise
+      }
       const web = input.evidence.filter(item => item.kind === 'web')
       if (web.length === 0) return JSON.stringify({ blocks: [{ text: '干燥条件下中位响应时间 80 ms。', citations: [1] }], gaps: [{ kind: 'unsupported', text: '湿润条件下的响应时间' }] })
       if (web.length === 1) return JSON.stringify({ blocks: [{ text: '湿润条件下中位响应时间 0.12 s。', citations: [2] }], gaps: [{ kind: 'unsupported', text: '工作电压范围' }] })
@@ -203,6 +208,7 @@ try {
   assert.doesNotMatch(await candidates.innerText(), /FULL_PAGE_WET_0\.12_S/, 'the stored excerpt is not the fetched page')
   await candidates.getByRole('button', { name: '阅读页面：湿润条件' }).click()
   await dialog2.getByRole('button', { name: '批准入库：湿润条件' }).waitFor({ timeout: 10_000 })
+  assert.match(await candidates.locator('.report-page-preview').innerText(), /FULL_PAGE_WET_0\.12_S/, 'the reader can see the exact page before approval')
   await candidates.getByRole('button', { name: '批准入库：湿润条件' }).click()
   await candidates.getByText('已入库', { exact: false }).first().waitFor({ timeout: 10_000 })
   assert.match(await states(), /已入库 · 第 1 轮/)
@@ -215,7 +221,35 @@ try {
   assert.equal(await dialog2.getByTestId('report-candidate').count(), 2)
   assert.match(await states(), /已入库 · 第 1 轮/)
   assert.match(await states(), /已拒绝 · 第 2 轮/)
+
+  // R3-T13: a pending report survives a closed dialog, its ID is stable on
+  // reopen, and cancelling never publishes a late answer or replays a call.
+  heldReport = { received: Promise.withResolvers(), release: Promise.withResolvers() }
+  await dialog2.getByRole('button', { name: '返回报告列表' }).click()
+  await dialog2.getByRole('button', { name: '生成报告', exact: true }).click()
+  const progress = dialog2.getByTestId('report-progress')
+  await progress.getByRole('button', { name: '取消研究', exact: true }).waitFor()
+  await Promise.race([
+    heldReport.received.promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('model call did not reach fixture')), 10_000).unref()),
+  ])
+  const pendingId = await progress.getAttribute('data-report-id')
+  assert.ok(pendingId && pendingId !== firstId)
+  await dialog2.getByRole('button', { name: '关闭研究报告' }).click()
+  await region2.getByRole('button', { name: '深入外部研究', exact: true }).click()
+  await dialog2.getByRole('button', { name: '查看进度', exact: true }).click()
+  assert.equal(await progress.getAttribute('data-report-id'), pendingId)
+  await progress.getByRole('button', { name: '取消研究', exact: true }).click()
+  await progress.getByTestId('report-terminal').waitFor()
+  assert.equal(await progress.getByTestId('report-terminal').innerText(), '已取消')
+  heldReport.release.resolve()
+  await dialog2.getByRole('button', { name: '返回报告列表' }).click()
+  await dialog2.getByTestId('report-entry').filter({ hasText: '已取消' }).waitFor()
+  assert.equal(await dialog2.getByTestId('report-entry').count(), 2)
+  assert.equal(provider.calls.filter(call => String(call.body.messages[0]?.content || '').startsWith('你是研究报告助手')).length, 4)
+  assert.deepEqual(pageErrors, [])
 } finally {
+  heldReport?.release.resolve()
   if (app) await app.close()
   await provider.close()
   if (fixture) await fixture.close()

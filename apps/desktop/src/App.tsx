@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  Archive, ArrowUp, Bell, BookOpen, BookMarked, Check, CheckCircle2, ChevronDown, ChevronRight,
-  Circle, Copy, Download, FileText, FolderOpen, Globe, History, Layers, Link2, ListChecks, Loader2,
+  Archive, ArrowUp, Bell, BookOpen, BookMarked, CheckCircle2, ChevronDown, ChevronRight,
+  Circle, Copy, Download, FileText, FolderOpen, Globe, Layers, Link2, ListChecks, Loader2,
   MessageSquare, Monitor, Moon, Notebook as NotebookIcon, Pencil, Plus, Radio, Search, Settings2, Sparkles,
   Sun, Trash2, Upload, X, AlertCircle, RotateCw, KeyRound, Save,
 } from 'lucide-react'
 import { BrandSymbol } from './BrandSymbol'
+import { ErrorBox, Modal, Spinner } from './Modal'
+import { NoteDialog, type NoteDraft } from './NoteDialog'
 import { PdfViewer, type PageAnchor } from './PdfViewer'
 import { PodcastStudio } from './PodcastStudio'
-import { RichMarkdown } from './RichMarkdown'
+import { Markdown, citationTag, citationTitle } from './CitationMarkdown'
+import { MessageRow } from './MessageRow'
 import { errorMessage, nativeBridge, request } from './api'
 import { captureEvidenceReturn, restoreEvidenceReturn, type EvidenceReturn } from './evidence-return'
 import { EgressBlockedNotice, EgressPolicyPanel, onOpenEgressSettings } from './egress-policy'
@@ -26,13 +29,18 @@ import { ImportReceipts, ImportSettingsForm, ImportWizard, useImportActivity } f
 import { SourceLibrary, SourceLibraryForm, sourceKind, type LibraryAction } from './SourceLibrary'
 import { TemplateManager, templateProvider } from './TemplateManager'
 import { TaskCenter } from './TaskCenter'
+import { onStudioJob } from './useStudioTask'
+import { ArtifactLibrary } from './ArtifactLibrary'
+import { ResearchJobDialog } from './DeepResearch'
 import { JobNotifications } from './JobNotifications'
+import { SourceGuide } from './SourceGuide'
 import { notificationArtifact, useJobNotifications } from './useJobNotifications'
 import { TableSheet, type SheetCell } from './TableSheet'
 import { DataTableEditor } from './DataTableEditor'
 import { MindMapStudio } from './MindMapStudio'
 import { QuizStudio } from './QuizStudio'
 import { LearningOverviewStudio } from './LearningOverviewStudio'
+import { LearningGoals } from './LearningGoals'
 import { ShortVideoStudio } from './ShortVideoStudio'
 import { CinematicVideoStudio } from './CinematicVideoStudio'
 import { InfographicStudio } from './InfographicStudio'
@@ -45,8 +53,8 @@ import { ArtifactEditor } from './ArtifactEditor'
 import { PortableCopyDialog } from './PortableCopyDialog'
 import { ConnectorsDialog } from './ConnectorsDialog'
 import type { CellCitation, Citation, ContextPlan, EmbeddingMode, ImportSettings, InsightCitation, Job, JobNotification, Message, Note, NoteCitation, Notebook, Provider, Runtime, SavedCitation, SavedCitationResolution, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
-import { AnswerOutcomeNotice, committedAnswer } from './AnswerOutcomeNotice'
-import { ChatPreferences, sameChatSettings, TurnChatSettings } from './ChatPreferences'
+import { committedAnswer } from './AnswerOutcomeNotice'
+import { ChatPreferences, sameChatSettings } from './ChatPreferences'
 import type { ChatSettings, EpubChapter } from './types'
 
 type CitationScope = { notebookId: string; sessionId: string }
@@ -59,7 +67,7 @@ type ModalState =
   | { type: 'web-refresh'; source: Source }
   | { type: 'message-citation'; scope: CitationScope; messageId: string; citation: SourceCitation; returnTo?: EvidenceReturn; resolution?: SavedCitationResolution; error?: string }
   | { type: 'provider' }
-  | { type: 'note'; note?: Note; initial?: string; title?: string; kind?: Note['kind']; originMessageId?: string }
+  | ({ type: 'note' } & NoteDraft)
   | { type: 'note-origin'; noteId: string }
   | { type: 'saved-citation'; noteId: string; label: number; citation: SavedCitation }
   | { type: 'search-note'; target: SearchNoteTarget }
@@ -70,13 +78,14 @@ type ModalState =
   | { type: 'search' }
   | { type: 'template' }
   | { type: 'session-rename'; session: Session }
-  | { type: 'podcast' }
+  | { type: 'podcast'; episodeId?: string; timelineId?: string }
+  | { type: 'research-job'; jobId: string }
   | { type: 'task-center'; jobId?: string; fromNotification?: boolean }
   | { type: 'job-notifications' }
   | { type: 'connectors' }
   | { type: 'artifact'; artifactId?: string; notebookId?: string; revisionId?: string; notificationId?: string }
   | { type: 'portable-copy'; notebookId?: string }
-  | { type: 'slides'; deckId?: string }
+  | { type: 'slides'; deckId?: string; videoId?: string }
   | { type: 'data-table'; notebookId: string; tableId?: string }
   | { type: 'mind-map'; notebookId: string; mapId?: string }
   | { type: 'quiz'; notebookId: string; quizId?: string }
@@ -92,8 +101,6 @@ type Toast = { message: string; error?: boolean }
 const formatDate = (value: string) => new Intl.DateTimeFormat('zh-CN', { month: 'short', day: 'numeric' }).format(new Date(value))
 
 const noteKind = { manual: '我的笔记', answer: '对话摘录', transformation: '分析成果' }
-const citationTitle = (citation: Citation | SourceExcerptCitation) => citation.kind === 'note' ? citation.note_title : citation.kind === 'insight' ? citation.insight_title : citation.source_title
-const citationTag = (citation: SavedCitation) => citation.kind === 'note' ? '笔记' : citation.kind === 'insight' ? '洞见' : citation.page === null ? '' : `第 ${citation.page} 页`
 const contextLabel: Record<SourceContextLevel, string> = { excluded: '排除', insights: '仅洞见', full: '全文' }
 type SourceContext = Record<string, SourceContextLevel>
 const studioCitationLabels = { '思维导图': '节点引用', '测验': '题目引用', '学习概览': '章节引用', '短视频': '分镜引用', '电影式视频': '镜头引用', '信息图': '图文引用' } as const
@@ -133,48 +140,8 @@ function nextContext(source: Source, current: SourceContextLevel): SourceContext
 }
 
 
-function Spinner({ label }: { label?: string }) {
-  return <span className="loading-inline"><Loader2 size={16} className="spin" />{label}</span>
-}
-function ErrorBox({ children }: { children: ReactNode }) {
-  return <div className="error-box" role="alert"><AlertCircle size={17} /><span>{children}</span></div>
-}
 function SourceGlyph({ kind, size = 17 }: { kind: Source['kind']; size?: number }) {
   return kind === 'web' ? <Globe size={size} /> : <FileText size={size} />
-}
-function Modal({ title, subtitle, children, onClose, wide = false, locked = false, restoreFocus = true }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean; locked?: boolean; restoreFocus?: boolean }) {
-  const titleId = useId()
-  const panel = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    const focusTimer = setTimeout(() => panel.current?.querySelector<HTMLElement>('input, textarea, select, button')?.focus(), 40)
-    // Readers returning to a conversation restore its caret and scroll position.
-    return () => { clearTimeout(focusTimer); if (restoreFocus) previous?.focus() }
-  }, [restoreFocus])
-  useEffect(() => {
-    function keydown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !locked) onClose()
-      if (event.key !== 'Tab') return
-      const nodes = Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex="0"]') ?? [])
-        .filter(node => !node.closest('[hidden]'))
-      if (!nodes?.length) return
-      const first = nodes[0], last = nodes[nodes.length - 1]
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
-    }
-    document.addEventListener('keydown', keydown)
-    return () => document.removeEventListener('keydown', keydown)
-  }, [onClose, locked])
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !locked) onClose() }}>
-    <div ref={panel} className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <header className="modal-heading"><div><h2 id={titleId}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" aria-label="关闭窗口" disabled={locked} onClick={onClose}><X size={19} /></button></header>
-      {children}
-    </div>
-  </div>
-}
-
-function Markdown<C extends Citation | SourceExcerptCitation = Citation>({ children, citations = [], onCitation }: { children: string; citations?: C[]; onCitation?: (c: C) => void }) {
-  return <RichMarkdown citations={citations} onCitation={onCitation} citationTitle={citationTitle}>{children}</RichMarkdown>
 }
 
 type ThemeMode = 'system' | 'light' | 'dark'
@@ -207,6 +174,8 @@ export default function App() {
   const [libraryRevision, setLibraryRevision] = useState(0)
   const activeRef = useRef<string | null>(null)
   activeRef.current = activeId
+  const visibleNotebookRef = useRef<string | null>(null)
+  visibleNotebookRef.current = library ? null : activeId
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [sourceContext, setSourceContext] = useState<SourceContext>({})
   const [selectedNotes, setSelectedNotes] = useState<Set<string>>(new Set())
@@ -410,12 +379,19 @@ export default function App() {
     onPlan: (messageId, plan) => { if (plan) setTurnPlans(current => ({ ...current, [messageId]: plan })) },
   })
 
-  const addInsightNote = useCallback((note: Note) => {
+  const recordNote = useCallback((note: Note, deleted = false) => {
     if (activeRef.current !== note.notebook_id) return
     localWorkspaceChange.current++
     setWorkspace(current => {
-      if (current?.notebook.id !== note.notebook_id || current.notes.some(item => item.id === note.id)) return current
-      return { ...current, notebook: { ...current.notebook, note_count: current.notes.length + 1 }, notes: [note, ...current.notes] }
+      if (current?.notebook.id !== note.notebook_id) return current
+      const notes = current.notes.filter(item => item.id !== note.id)
+      if (!deleted) notes.unshift(note)
+      return { ...current, notebook: { ...current.notebook, note_count: notes.length }, notes }
+    })
+    if (deleted) setSelectedNotes(current => {
+      const next = new Set(current)
+      next.delete(note.id)
+      return next
     })
   }, [])
 
@@ -429,6 +405,13 @@ export default function App() {
       return { ...current, jobs }
     })
   }, [])
+
+  useEffect(() => onStudioJob(job => {
+    recordJob(job)
+    if (job.notebook_id && activeRef.current === job.notebook_id && !isPendingJob(job)) {
+      void refreshWorkspace(job.notebook_id).catch(() => {})
+    }
+  }), [recordJob, refreshWorkspace])
 
   useEffect(() => {
     let cancelled = false
@@ -540,21 +523,6 @@ export default function App() {
     }
   }
 
-  // R2-T26: a per-message citation handler with a stable identity. Reading the
-  // live callback through the ref keeps the closure fresh while the identity
-  // survives notification-driven re-renders.
-  const onCitationRef = useRef(onCitation)
-  onCitationRef.current = onCitation
-  const citationHandlersRef = useRef(new Map<string, (citation: Citation) => void>())
-  const messageCitationHandler = (message: Message) => {
-    let handler = citationHandlersRef.current.get(message.id)
-    if (!handler) {
-      handler = citation => onCitationRef.current(citation, message)
-      citationHandlersRef.current.set(message.id, handler)
-    }
-    return handler
-  }
-
   const scope = modal && 'scope' in modal ? modal.scope : undefined
   const scopeChanged = Boolean(scope && (scope.notebookId !== activeId || scope.sessionId !== sessionId || library))
     || Boolean((modal?.type === 'data-table' || modal?.type === 'mind-map' || modal?.type === 'quiz') &&
@@ -640,9 +608,9 @@ export default function App() {
     setTransforming(template.id)
     try {
       const note = await request<Note>('POST', `/api/transformations/${template.id}/run`, { notebook_id: notebookId, source_ids: fullSourceIds })
-      await refreshWorkspace(notebookId)
-      if (activeRef.current === notebookId) setModal({ type: 'note', note })
-      notify('分析已完成，并保存为笔记。')
+      noteCommitted(note, '分析已完成，并保存为笔记。')
+      // Completion must never replace another editor or its unsaved draft.
+      if (visibleNotebookRef.current === notebookId) setModal(current => current ?? { type: 'note', note })
     } catch (error) { notify(errorMessage(error), true) }
     finally { setTransforming(null) }
   }
@@ -733,15 +701,27 @@ export default function App() {
   }
 
   const libraryTarget = library?.kind === 'sources' ? library.target : undefined
-  async function refreshAfterNoteChange(notebookId: string) {
+  function noteCommitted(note: Note, message: string, deleted = false) {
+    recordNote(note, deleted)
     setLibraryRevision(value => value + 1)
-    if (activeRef.current === notebookId) await refreshWorkspace(notebookId)
+    notify(message)
+    // A refresh is a separate read. A failed GET cannot make a committed
+    // create available for replay or leave a restored note stale in the list.
+    if (activeRef.current === note.notebook_id) void refreshWorkspace(note.notebook_id).catch(() => {
+      if (activeRef.current === note.notebook_id) notify(`${message} 工作区刷新失败，重新打开笔记本可刷新列表。`, true)
+    })
   }
-  function renderNote(notebookId: string, fields: { note?: Note; initial?: string; title?: string; kind?: Note['kind']; originMessageId?: string }) {
-    return <NoteDialog notebookId={notebookId} note={fields.note} initial={fields.initial} initialTitle={fields.title} kind={fields.kind} originMessageId={fields.originMessageId} onClose={closeModal}
-      onSaved={async () => { await refreshAfterNoteChange(notebookId); closeModal(); notify('笔记已保存。') }}
+  function renderNote(notebookId: string, fields: NoteDraft) {
+    return <NoteDialog key={`${notebookId}:${fields.note?.id ?? fields.originMessageId ?? 'draft'}`}
+      notebookId={notebookId} draft={fields} onClose={closeModal}
+      onInvalidate={() => refreshWorkspace(notebookId)}
+      onCommitted={(note, action) => {
+        if (action === 'save') setModal(current => current === modal ? null : current)
+        noteCommitted(note, action === 'save' ? '笔记已保存。' : '已恢复并保存为新版本。')
+      }}
       onDelete={note => setModal({ type: 'confirm', title: '删除这条笔记？', description: `“${note.title}”将永久删除。`, action: async () => {
-        await request('DELETE', `/api/notes/${note.id}`); await refreshAfterNoteChange(note.notebook_id); notify('笔记已删除。')
+        await request('DELETE', `/api/notes/${note.id}`, { base_revision_id: note.current_revision_id })
+        noteCommitted(note, '笔记已删除。', true)
       } })} />
   }
   const visibleNotebooks = notebooks.filter(n => n.archived === showArchived)
@@ -771,7 +751,7 @@ export default function App() {
       citation={citation} anchorPhrase={reader.anchorPhrase} anchorOccurrence={reader.anchorOccurrence} anchorPage={reader.anchorPage} epubChapter={reader.epubChapter}
       notebookId={notebookId} citationNotebookId={notebookId} sourceStudio={studio} onClose={onReturn} renderFrame={renderFrame}
       providers={providers} templates={templates} insightJob={workspace.jobs.find(job => job.kind === 'insight' && job.source_id === reader.sourceId)}
-      onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={addInsightNote} />
+      onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={recordNote} />
   }
 
   return <div className="app-shell">
@@ -853,18 +833,9 @@ export default function App() {
                           <div className="research-symbol"><Sparkles size={28} strokeWidth={1.4} /></div><p className="eyebrow">与资料一起思考</p><h2>{hasEvidence ? '从一个问题开始探索' : '让研究更进一步'}</h2>
                           <p>{hasEvidence ? `已选 ${selected.length} 份资料和 ${selectedNotes.size} 条笔记。提出问题，追溯证据。` : '先添加资料或新建笔记，\n再设置希望模型参考的上下文。'}</p>
                           {sources.length > 0 && <div className="question-suggestions"><button onClick={() => setDraft('请根据所选资料，总结主要观点，并为每个观点标明引用。')}><BookOpen size={15} /><span>这些资料的主要观点是什么？</span><ChevronRight size={14} /></button><button onClick={() => setDraft('请比较所选资料的共同点、分歧和证据，标明引用。')}><Layers size={15} /><span>它们有哪些共识与分歧？</span><ChevronRight size={14} /></button><button onClick={() => setDraft('请从所选资料中列出值得继续研究的问题，并区分资料支持的事实与推测。')}><ListChecks size={15} /><span>还有哪些问题值得继续研究？</span><ChevronRight size={14} /></button></div>}
-                        </div> : <div className="messages">{messages.map(message => <article key={message.id} data-message-id={message.id} className={`message ${message.role}`}>
-                          <div className="message-avatar">{message.role === 'assistant' ? <Sparkles size={15} /> : '我'}</div>
-                          <div className="message-body"><div className="message-author">{message.role === 'assistant' ? '研究助手' : '你'}</div>
-                            <Markdown citations={message.citations} onCitation={messageCitationHandler(message)}>{message.role === 'assistant'
-                              ? committedAnswer(message.content, message.citations.length, message.answer_outcome) : message.content}</Markdown>
-                            {message.role === 'assistant' && <AnswerOutcomeNotice outcome={message.answer_outcome} content={message.content}
-                              references={message.citations.length} scope="本轮所选材料" />}
-                            {message.role === 'assistant' && <TurnChatSettings settings={message.chat_settings} />}
-                            <ContextCoverageNotice plan={turnPlans[message.id]} />
-                            {message.citations.length > 0 && <div className="citation-list">{message.citations.map(c => <button key={c.label} className="citation-chip" onClick={() => onCitation(c, message)} title={citationTitle(c)}><span>{c.label}</span>{citationTitle(c)}{citationTag(c) && <small>{citationTag(c)}</small>}</button>)}</div>}
-                            {message.role === 'assistant' && <div className="message-actions"><button onClick={() => answerToNote(message)}><BookMarked size={13} />保存为笔记</button><button aria-label="复制回答" onClick={() => void copyMessage(message)}>{copiedId === message.id ? <Check size={13} /> : <Copy size={13} />}{copiedId === message.id ? '已复制' : '复制'}</button></div>}
-                          </div></article>)}
+                        </div> : <div className="messages">{messages.map(message =>
+                          <MessageRow key={message.id} message={message} plan={turnPlans[message.id]} copied={copiedId === message.id}
+                            onCitation={onCitation} onSave={answerToNote} onCopy={copyMessage} />)}
                           {localPending && <><article className="message user"><div className="message-avatar">我</div><div className="message-body"><div className="message-author">你</div><p className="pending-question">{localPending.question}</p></div></article><article className="message assistant pending"><div className="message-avatar"><Sparkles size={15} /></div><div className="message-body"><div className="message-author">研究助手 · 未保存</div><LivePreview turn={localPending} /></div></article></>}
                         </div>}
                         <div ref={threadEnd} />
@@ -894,68 +865,8 @@ export default function App() {
                             <span><strong>{template.title}</strong><small>{transforming === template.id ? '正在分析所选资料…' : template.description || '使用此分析模板'}</small></span><ChevronRight size={14} />
                           </button>
                         })}{!templates.length && <p className="muted small-text">创建一个模板，复用你的分析方法。</p>}</div>
-                        <div className="studio-section-title"><span>结构化作品</span><button className="text-button small-text" disabled={!workspace.sources.length} onClick={() => setModal({ type: 'artifact' })}><Plus size={14} />生成</button></div>
-                        {workspace.artifacts?.length ? <div className="notes-list">{workspace.artifacts.map(artifact =>
-                          <button className="note-card" key={artifact.id} onClick={() => setModal({ type: 'artifact', artifactId: artifact.id })}>
-                            <div className="note-card-label"><FileText size={14} />
-                              <span>{artifact.kind === 'study_guide' ? '学习指南' : artifact.kind === 'faq' ? '常见问题' : '研究报告'}</span>
-                              {unreadArtifacts.has(artifact.id) && <span className="artifact-unread">未读版本</span>}
-                              <small>第 {artifact.revision_number} 版</small>
-                            </div>
-                            <strong>{artifact.title}</strong><p>{artifact.section_count} 节 · {artifact.evidence_count} 条证据</p>
-                          </button>)}</div> : <p className="muted small-text">把资料生成可逐节修订、可回溯版本的报告。</p>}
-                        <div className="studio-section-title"><span>学习概览</span><button className="text-button small-text" onClick={() => setModal({ type: 'learning-overview', notebookId: workspace.notebook.id })}><Plus size={14} />新建学习概览</button></div>
-                        {workspace.learning_overviews?.length ? <div className="notes-list">{workspace.learning_overviews.map(overview =>
-                          <button className="note-card" key={overview.id} aria-label={`打开学习概览 ${overview.title}`}
-                            onClick={() => setModal({ type: 'learning-overview', notebookId: workspace.notebook.id, overviewId: overview.id })}>
-                            <strong>{overview.title}</strong><p>已完成 {overview.completed_count} / {overview.chapter_count} 章</p>
-                          </button>)}</div> : null}
-                        <div className="studio-section-title"><span>数据表</span><button className="text-button small-text" onClick={() => setModal({ type: 'data-table', notebookId: workspace.notebook.id })}><Plus size={14} />新建数据表</button></div>
-                        {workspace.data_tables?.length ? <div className="notes-list">{workspace.data_tables.map(table =>
-                          <button className="note-card" key={table.id} aria-label={`打开数据表 ${table.title}`}
-                            onClick={() => setModal({ type: 'data-table', notebookId: workspace.notebook.id, tableId: table.id })}>
-                            <strong>{table.title}</strong><p>{table.row_count} 行 · {table.column_count} 列 · 第 {table.revision_number} 版</p>
-                          </button>)}</div> : null}
-                        <div className="studio-section-title"><span>思维导图</span><button className="text-button small-text" onClick={() => setModal({ type: 'mind-map', notebookId: workspace.notebook.id })}><Plus size={14} />新建思维导图</button></div>
-                        {workspace.mind_maps?.length ? <div className="notes-list">{workspace.mind_maps.map(map =>
-                          <button className="note-card" key={map.id} aria-label={`打开思维导图 ${map.title}`}
-                            onClick={() => setModal({ type: 'mind-map', notebookId: workspace.notebook.id, mapId: map.id })}>
-                            <strong>{map.title}</strong><p>{map.node_count} 个节点 · 第 {map.revision} 版</p>
-                          </button>)}</div> : null}
-                        <div className="studio-section-title"><span>短视频</span><button className="text-button small-text" disabled={!sources.length} onClick={() => setModal({ type: 'short-video', notebookId: workspace.notebook.id })}><Plus size={14} />新建短视频</button></div>
-                        {!!workspace.short_videos?.length && <div className="notes-list">{workspace.short_videos.map(short =>
-                          <button className="note-card" key={short.id} aria-label={`打开短视频 ${short.title}`}
-                            onClick={() => setModal({ type: 'short-video', notebookId: workspace.notebook.id, videoId: short.id })}><strong>{short.title}</strong></button>)}</div>}
-                        <div className="studio-section-title"><span>电影式视频</span><button className="text-button small-text" disabled={!sources.length} onClick={() => setModal({ type: 'cinematic-video', notebookId: workspace.notebook.id })}><Plus size={14} />新建电影式视频</button></div>
-                        {!!workspace.cinematic_videos?.length && <div className="notes-list">{workspace.cinematic_videos.map(video =>
-                          <button className="note-card" key={video.id} aria-label={`打开电影式视频 ${video.title}`}
-                            onClick={() => setModal({ type: 'cinematic-video', notebookId: workspace.notebook.id, videoId: video.id })}><strong>{video.title}</strong></button>)}</div>}
-                        <div className="studio-section-title"><span>信息图</span><button className="text-button small-text" disabled={!sources.length} onClick={() => setModal({ type: 'infographic', notebookId: workspace.notebook.id })}><Plus size={14} />新建信息图</button></div>
-                        {!!workspace.infographics?.length && <div className="notes-list">{workspace.infographics.map(graphic =>
-                          <button className="note-card" key={graphic.id} aria-label={`打开信息图 ${graphic.title}`}
-                            onClick={() => setModal({ type: 'infographic', notebookId: workspace.notebook.id, infographicId: graphic.id })}><strong>{graphic.title}</strong></button>)}</div>}
-                        {!!workspace.visual_answers?.length && <>
-                          <div className="studio-section-title"><span>视觉回答</span></div>
-                          <div className="notes-list">{workspace.visual_answers.map(answer =>
-                            <button className="note-card" key={answer.id} aria-label={`打开视觉回答 ${answer.question}`}
-                              onClick={() => setModal({ type: 'visual-answer', notebookId: workspace.notebook.id, answerId: answer.id })}>
-                              <strong>{answer.question}</strong><p>{answer.source_title}</p>
-                            </button>)}</div>
-                        </>}
-                        <div className="studio-section-title"><span>幻灯片</span><button className="text-button small-text" disabled={!sources.length} onClick={() => setModal({ type: 'slides' })}>从表格生成</button></div>
-                        {workspace.slides?.length ? <div className="notes-list">{workspace.slides.map(deck =>
-                          <button className="note-card" key={deck.id} aria-label={`打开幻灯片 ${deck.title}`}
-                            onClick={() => setModal({ type: 'slides', deckId: deck.id })}>
-                            <strong>{deck.title}</strong><p>{deck.page_count} 页{deck.video_id ? ' · 有叙述视频' : ''}</p>
-                          </button>)}</div> : <p className="muted small-text">从带单位的表格生成一份幻灯片，关闭或重启后仍能从这里打开。</p>}
-                        <div className="studio-section-title"><span>测验</span><button className="text-button small-text" onClick={() => setModal({ type: 'quiz', notebookId: workspace.notebook.id })}><Plus size={14} />新建测验</button></div>
-                        {workspace.quizzes?.length ? <div className="notes-list">{workspace.quizzes.map(quiz =>
-                          <button className="note-card" key={quiz.id} aria-label={`打开测验 ${quiz.title}`}
-                            onClick={() => setModal({ type: 'quiz', notebookId: workspace.notebook.id, quizId: quiz.id })}>
-                            <strong>{quiz.title}</strong><p>第 {quiz.revision} 版 · {quiz.question_count} 题</p>
-                          </button>)}</div> : null}
-                        <div className="studio-section-title"><span>学习卡片</span><button className="text-button small-text" disabled={!sources.length} onClick={() => setModal({ type: 'study' })}>新建一组</button></div>
-                        {workspace.decks?.length ? <div className="notes-list">{workspace.decks.map(deck => <button className="note-card" key={deck.id} onClick={() => setModal({ type: 'study', deckId: deck.id })}><div className="note-card-label"><ListChecks size={14} /><span>学习卡片</span><small>第 {deck.position} 张</small></div><strong>{deck.title}</strong><p>{deck.card_count} 张</p></button>)}</div> : <p className="muted small-text">保存三张带答案和引文的卡，关闭后仍停在原来的位置。</p>}
+                        <ArtifactLibrary key={workspace.notebook.id} workspace={workspace} unread={unreadArtifacts}
+                          onOpen={target => setModal(target)} onRefresh={() => refreshWorkspace(workspace.notebook.id)} />
                         <div className="studio-section-title notes-title"><span>笔记<span>{workspace.notes.length}</span></span><button className="text-button small-text" onClick={() => setModal({ type: 'note' })}><Plus size={14} />新建</button></div>
                         {workspace.notes.length ? <div className="notes-list">{workspace.notes.map(note => <div className="note-entry" key={note.id}><button className="note-card" onClick={() => setModal({ type: 'note', note })}><div className="note-card-label"><FileText size={14} /><span>{noteKind[note.kind]}</span><small>{formatDate(note.updated_at)}</small></div><strong>{note.title || '未命名笔记'}</strong><p>{note.content.replace(/[#*_>`\[\]]/g, '').slice(0, 150)}</p></button>{note.has_origin && <button className="text-button small-text" aria-label={`查看 ${note.title} 的原答与引用`} onClick={() => setModal({ type: 'note-origin', noteId: note.id })}>原答与引用</button>}<label className="check-label note-context-toggle"><input type="checkbox" aria-label={`将笔记 ${note.title} 加入对话`} checked={selectedNotes.has(note.id)} disabled={isSending} onChange={event => { const checked = event.target.checked; setSelectedNotes(current => { const next = new Set(current); checked ? next.add(note.id) : next.delete(note.id); return next }) }} />加入对话</label></div>)}</div> : <div className="notes-empty"><Pencil size={23} strokeWidth={1.4} /><h3>好想法，值得记下来</h3><p>写一条笔记，或将对话中的<br />发现保存到这里。</p><button className="text-button" onClick={() => setModal({ type: 'note' })}><Plus size={14} />写下第一条笔记</button></div>}
                         {workspace.jobs.length > 0 && <div className="jobs-section">
@@ -986,6 +897,15 @@ export default function App() {
       onClose={modal.fromNotification ? showNotifications : closeModal} wide>
       <div className="modal-body"><TaskCenter key={modal.jobId ?? 'jobs'} initialJobId={modal.jobId}
         onClose={modal.fromNotification ? showNotifications : closeModal}
+        onOpenResult={({ notebookId, target }) => {
+          const notebook = notebooks.find(item => item.id === notebookId)
+          if (!notebook) { notify('找不到该任务所属的笔记本。', true); return }
+          setShowArchived(notebook.archived)
+          setLibrary(null)
+          setActiveId(notebookId)
+          if (activeId === notebookId) void refreshWorkspace(notebookId).catch(() => notify('成果库未刷新，请稍后重试。', true))
+          setModal(target)
+        }}
         onChanged={() => { void refreshWorkspace(); void notifications.refresh() }} /></div>
     </Modal>}
     {modal?.type === 'portable-copy' && (modal.notebookId ?? activeId) && <Modal title="可复制清单" subtitle="预览将携带的内容，再复制成一本新笔记本。" onClose={closeModal}>
@@ -1012,7 +932,7 @@ export default function App() {
           ? <SourceDialog key={JSON.stringify([citation.source_id, citation.sheet, citation.coordinate])}
               sourceId={citation.source_id} cellCitation={citation} notebookId={modal.notebookId} onClose={onReturn}
               providers={providers} templates={templates} insightJob={workspace.jobs.find(job => job.kind === 'insight' && job.source_id === citation.source_id)}
-              onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={addInsightNote} />
+              onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={recordNote} />
           : <CellSnapshotDialog citation={citation} reason="此引用没有关联的原始资料。" onClose={onReturn} />}
       />}
     {modal?.type === 'mind-map' && !scopeChanged && workspace?.notebook.id === modal.notebookId &&
@@ -1034,7 +954,8 @@ export default function App() {
         activityItems={overviewActivityItems(workspace)} draftDisabled={isSending}
         onChanged={() => void refreshWorkspace(modal.notebookId)}
         onAsk={question => draftStudioQuestion(modal.notebookId, question)}
-        renderEditor={(content, locked) => <Modal title="学习概览" onClose={closeModal} locked={locked} wide>{content}</Modal>}
+        renderEditor={(content, locked) => <Modal title="学习概览" onClose={closeModal} locked={locked} wide>{content}
+          <LearningGoals notebookId={modal.notebookId} quizzes={workspace.quizzes} overviews={workspace.learning_overviews} decks={workspace.decks} sources={workspace.sources} locked={locked} /></Modal>}
         renderSource={(citation, resolution, onReturn) => renderStudioSource('学习概览', modal.notebookId, citation, resolution, onReturn)}
         renderActivity={target => <EmbeddedActivity target={target} notebookId={modal.notebookId}
           providers={providers} sources={workspace.sources} draftDisabled={isSending}
@@ -1067,7 +988,7 @@ export default function App() {
             ? <SourceDialog key={JSON.stringify([source.id, cell.sheet, cell.coordinate])} sourceId={source.id}
                 cellCitation={snapshot} cellReturnLabel="返回信息图" notebookId={modal.notebookId} onClose={onReturn}
                 providers={providers} templates={templates} insightJob={workspace.jobs.find(job => job.kind === 'insight' && job.source_id === source.id)}
-                onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={addInsightNote} />
+                onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={recordNote} />
             : <CellSnapshotDialog citation={snapshot} reason="这里保留生成时的单元格记录。" onClose={onReturn} returnLabel="返回信息图" />
         }} />}
     {modal?.type === 'visual-answer' && activeId === modal.notebookId && workspace?.notebook.id === modal.notebookId && !library &&
@@ -1089,7 +1010,7 @@ export default function App() {
           </Modal>
         }} />}
     {modal?.type === 'slides' && activeId && <Modal title="幻灯片" subtitle="单位、数值和引文是分开的对象。" onClose={closeModal} wide>
-      <div className="modal-body"><SlideEditor key={modal.deckId ?? 'new'} notebookId={activeId} deckId={modal.deckId} sources={workspace?.sources ?? []} onChanged={() => void refreshWorkspace()}
+      <div className="modal-body"><SlideEditor key={modal.deckId ?? 'new'} notebookId={activeId} deckId={modal.deckId} initialRenderId={modal.videoId} sources={workspace?.sources ?? []} onChanged={() => void refreshWorkspace()}
         onCreateShort={deck => setModal({ type: 'short-video', notebookId: activeId, deck: { id: deck.id, sourceId: deck.source_id, pages: deck.pages } })} /></div>
     </Modal>}
     {modal?.type === 'study' && activeId && <Modal title="学习卡片" subtitle="进度和熟练度会留下来，卡片定义和资料版本仍可核对。" onClose={closeModal} wide>
@@ -1164,7 +1085,7 @@ export default function App() {
       notebookId={modal.libraryResult ? undefined : modal.insight?.notebookId ?? (activeId && workspace?.notebook.id === activeId && sources.some(source => source.id === modal.sourceId) ? activeId : undefined)}
       onVisualAsk={(source, page) => { if (activeId && source.source.notebook_ids.includes(activeId)) setModal({ type: 'visual-answer', notebookId: activeId, source, page }) }}
       providers={providers} templates={templates} insightJob={workspace?.jobs.find(job => job.kind === 'insight' && job.source_id === modal.sourceId)}
-      onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={addInsightNote} />}
+      onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={recordNote} />}
     {modal?.type === 'web-refresh' && <WebRefreshDialog key={modal.source.id} source={modal.source} onClose={closeModal} onPublished={webPublished} />}
     {modal?.type === 'note' && activeId && renderNote(activeId, modal)}
     {modal?.type === 'search-note' && <LibraryNote key={modal.target.id} target={modal.target} renderEditor={note => renderNote(note.notebook_id, { note })}
@@ -1178,8 +1099,12 @@ export default function App() {
       onSaved={item => setTemplates(items => items.some(t => t.id === item.id) ? items.map(t => t.id === item.id ? item : t) : [...items, item])}
       onDeleted={id => setTemplates(items => items.filter(t => t.id !== id))} />}
     {modal?.type === 'session-rename' && <SessionRenameDialog session={modal.session} onClose={closeModal} onSaved={async () => { await refreshWorkspace(); closeModal(); notify('对话标题已更新。') }} />}
-    {modal?.type === 'podcast' && activeId && <Modal title="播客提纲" subtitle="先生成可核对的讨论提纲，再合成或播放节目音频。" onClose={closeModal} wide>
-      <PodcastStudio notebookId={activeId} notebookName={notebooks.find(book => book.id === activeId)?.name || '当前笔记本'} />
+    {modal?.type === 'research-job' && <ResearchJobDialog jobId={modal.jobId}
+      onClose={() => { closeModal(); void refreshWorkspace().catch(() => notify('成果库未刷新，请稍后重试。', true)) }} />}
+    {modal?.type === 'podcast' && activeId && <Modal title="播客提纲" subtitle="先生成可核对的讨论提纲，再合成或播放节目音频。"
+      onClose={() => { closeModal(); void refreshWorkspace().catch(() => notify('成果库未刷新，请稍后重试。', true)) }} wide>
+      <PodcastStudio key={activeId} notebookId={activeId} notebookName={notebooks.find(book => book.id === activeId)?.name || '当前笔记本'}
+        episodeId={modal.episodeId} timelineId={modal.timelineId} />
     </Modal>}
     {modal?.type === 'confirm' && <ConfirmDialog title={modal.title} description={modal.description} confirmLabel={modal.confirmLabel} danger={modal.danger} action={modal.action} onClose={closeModal} />}
   </div>
@@ -1397,41 +1322,6 @@ function SourceSnapshot({ citation, label = '回答中的引用' }: { citation: 
   return <div className="citation-context"><div><Link2 size={15} /><strong>{label} [{citation.label}]</strong>{citation.page !== null && <span>第 {citation.page} 页</span>}</div><blockquote>{citation.content}</blockquote></div>
 }
 
-// T06. What the turn actually read. The core measures the request in UTF-8 bytes
-// with one byte counted as one token, so every number here is an estimate and
-// says so; the section list is what makes a whole-document answer auditable. The
-// plan is computed per turn and is not stored with the answer, so reopening a
-// session shows nothing here — see docs/validation.md.
-const COVERAGE_MODE: Record<ContextPlan['coverage']['mode'], string> = {
-  complete: '整篇已送出',
-  full_text: '全文上下文模式',
-  ranked_with_tail: '按相关度选取，另补了来源结尾',
-  ranked: '仅按相关度选取，未覆盖全部章节',
-  unmapped: '没有可报告的章节结构',
-}
-
-function ContextCoverageNotice({ plan }: { plan?: ContextPlan }) {
-  if (!plan) return null
-  const { coverage, estimate } = plan
-  const named = (row: ContextPlan['coverage']['sections'][number]) => row.page !== null
-    ? `第 ${row.page} 页`
-    : row.kind === 'note' || row.kind === 'insight' ? row.source_title : `第 ${row.first_ordinal + 1}–${row.last_ordinal + 1} 段`
-  return <div className="context-coverage" role="status" data-testid="context-coverage"
-    data-mode={coverage.mode} data-sections-covered={coverage.sections_covered}
-    data-sections-total={coverage.sections_total} data-tail-covered={String(coverage.tail_covered)}
-    data-swaps={coverage.coverage_swaps}>
-    <BookOpen size={13} />
-    <div>
-      <p className="context-coverage-head">{COVERAGE_MODE[coverage.mode] ?? coverage.mode}<span>{coverage.sections_covered}/{coverage.sections_total} 节</span>{coverage.tails_total > 0 && coverage.tail_covered && <span>含来源结尾</span>}</p>
-      <p className="context-coverage-sections">{coverage.sections.length
-        ? `这次读过：${coverage.sections.map(named).join('、')}${coverage.sections_truncated ? '（列表已截断，上面的计数仍然完整）' : ''}`
-        : '这次没有送出可报告的章节。'}</p>
-      {coverage.coverage_swaps > 0 && <p className="form-hint">为读到来源结尾，换出了 {coverage.coverage_swaps} 条靠前的证据。</p>}
-      <p className="form-hint">按字节估算：输入预算 {estimate.input_budget_tokens}，本轮约 {estimate.request_estimate_tokens}，余量约 {estimate.margin_estimate_tokens}。1 字节按 1 token 计，不是供应商 tokenizer 的精确 token 数。</p>
-    </div>
-  </div>
-}
-
 // T20-A. Evidence opened from a conversation can be closed back into it.
 function ReturnToMessage({ onReturn }: { onReturn: () => void }) {
   return <div className="evidence-return">
@@ -1489,20 +1379,6 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
   const [cells, setCells] = useState<SheetCell[]>([])
   const [chatOpened, setChatOpened] = useState(false)
   const [guideAsk, setGuideAsk] = useState<{ text: string; nonce: number } | null>(null)
-  // G21: the guide is fetched when its view opens, and generated on request.
-  type SourceGuideView = { scope: { kind: string; chars: number; chunks: number; pages: number | null; cells: number }; guide: { overview: string; questions: { question: string; evidence_excerpt: string }[]; model: string | null; created_at: string; stale: boolean } | null }
-  const [guide, setGuide] = useState<SourceGuideView | null>(null)
-  const [guideBusy, setGuideBusy] = useState(false), [guideError, setGuideError] = useState('')
-  async function loadGuide() {
-    setGuideBusy(true); setGuideError('')
-    try { setGuide(await request<SourceGuideView>('GET', `/api/sources/${sourceId}/guide`)) }
-    catch (cause) { setGuideError(errorMessage(cause)) } finally { setGuideBusy(false) }
-  }
-  async function generateGuide() {
-    setGuideBusy(true); setGuideError('')
-    try { setGuide(await request<SourceGuideView>('POST', `/api/sources/${sourceId}/guide`, {})) }
-    catch (cause) { setGuideError(errorMessage(cause)) } finally { setGuideBusy(false) }
-  }
   const [focusedInsight, setFocusedInsight] = useState(initialInsightId)
   const [sourceQuote, setSourceQuote] = useState<{ offset: number; text: string } | null>(null)
   const quoteElement = useRef<HTMLElement>(null)
@@ -1676,7 +1552,7 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
       {cells.length > 0 && <button aria-pressed={view === 'table'} className={view === 'table' ? 'active' : ''} onClick={() => setView('table')}>表格</button>}
       <button aria-pressed={view === 'chunks'} className={view === 'chunks' ? 'active' : ''} onClick={() => setView('chunks')}>分段</button>
       <button aria-pressed={view === 'full'} className={view === 'full' ? 'active' : ''} onClick={() => setView('full')}>全文</button>
-      <button aria-pressed={view === 'guide'} className={view === 'guide' ? 'active' : ''} onClick={() => { setView('guide'); void loadGuide() }}>来源指南</button>
+      <button aria-pressed={view === 'guide'} className={view === 'guide' ? 'active' : ''} onClick={() => setView('guide')}>来源指南</button>
       <button aria-pressed={view === 'insights'} className={view === 'insights' ? 'active' : ''} onClick={() => setView('insights')}>洞见</button>
       {notebookId && <button aria-pressed={view === 'chat'} className={view === 'chat' ? 'active' : ''} onClick={() => { setChatOpened(true); setView('chat') }}>资料对话</button>}
     </div></div>
@@ -1702,19 +1578,11 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
         onReturn={returnToChat ? () => setView('chat') : undefined} />
     </div> : view === 'pdf' && detail.source.kind === 'pdf' ? <div className="reader-content"><PdfViewer sourceId={sourceId} notebookId={notebookId} initialPage={initialPdfPage} anchor={anchor} onPageChange={setCurrentPdfPage} /></div>
       : view === 'image' && notebookId ? <ManagedSourceImage notebookId={notebookId} source={detail.source} />
-            : view === 'guide' ? <div className="reader-content source-guide" data-testid="source-guide">
-        {!guide && !guideError && <p className="muted" role="status">{guideBusy ? '正在生成来源指南…' : '正在读取来源指南…'}</p>}
-        {guideError && <ErrorBox>{guideError}</ErrorBox>}
-        {guide && <>
-          <p className="form-hint" data-testid="guide-scope">范围：{(sourceKind as Record<string, string>)[guide.scope.kind] ?? guide.scope.kind} · {guide.scope.chars} 字符 · {guide.scope.chunks} 个片段{guide.scope.pages ? ` · 至第 ${guide.scope.pages} 页` : ''}{guide.scope.cells ? ` · ${guide.scope.cells} 个单元格` : ''}</p>
-          {guide.guide ? <>
-            {guide.guide.stale && <p className="form-hint" data-testid="guide-stale">这份指南是按旧解析生成的，资料已重新解析；重新生成可依据当前正文。</p>}
-            <section className="guide-overview" aria-label="概览"><h3>概览</h3><p>{guide.guide.overview}</p></section>
-            <section className="guide-questions" aria-label="建议追问"><h3>3 个有据问题</h3><ol>{guide.guide.questions.map((item, index) => <li key={index} data-testid="guide-question"><p>{item.question}</p><blockquote>{item.evidence_excerpt}</blockquote>{notebookId && <button className="text-button small-text" onClick={() => { setChatOpened(true); setView('chat'); setGuideAsk({ text: item.question, nonce: Date.now() }) }}>去资料对话追问</button>}</li>)}</ol></section>
-            <div className="artifact-actions"><button className="button secondary" disabled={guideBusy} onClick={() => void generateGuide()}>重新生成</button></div>
-          </> : <div className="pane-empty"><h3>还没有来源指南</h3><p>生成一份概览和 3 个有据问题，先决定是否细读。</p><button className="button primary" disabled={guideBusy} onClick={() => void generateGuide()}>{guideBusy ? '生成中…' : '生成来源指南'}</button></div>}
-        </>}
-      </div>
+      : view === 'guide' ? <SourceGuide key={sourceId} sourceId={sourceId} onAsk={notebookId ? text => {
+        setChatOpened(true)
+        setView('chat')
+        setGuideAsk({ text, nonce: Date.now() })
+      } : undefined} />
       : view === 'insights' && notebookId ? <SourceInsights key={`${notebookId}:${focusedInsight ?? ''}`} notebookId={notebookId} sourceId={sourceId} initialInsightId={focusedInsight} providers={providers} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'insights' ? <LibraryInsights sourceId={sourceId} insightId={focusedInsight} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'table' ? <div className="reader-content"><TableSheet cells={cells} initialCell={cellCitation} /></div>
@@ -1722,55 +1590,6 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
         ? <>{detail.content.slice(0, sourceQuote.offset)}<mark ref={quoteElement}>{sourceQuote.text}</mark>{detail.content.slice(sourceQuote.offset + sourceQuote.text.length)}</>
         : detail.content}</div> : detail.chunks.map(chunk => <section className={`reader-chunk ${chunk.id === focusId ? 'highlighted' : ''}`} id={`reader-${chunk.id}`} key={chunk.id}><div className="chunk-label"><span>{chunk.page !== null ? `第 ${chunk.page} 页` : '文本资料'}</span><small>片段 {chunk.ordinal + 1}</small></div><p>{chunk.content}</p></section>)}</div>}
   </>}{!detail && snapshot}{!detail && returnTo && <ReturnToMessage onReturn={onClose} />}</div>)
-}
-
-function NoteDialog({ notebookId, note, initial, initialTitle, kind, originMessageId, onClose, onSaved, onDelete }: { notebookId: string; note?: Note; initial?: string; initialTitle?: string; kind?: Note['kind']; originMessageId?: string; onClose: () => void; onSaved: () => Promise<void>; onDelete: (n: Note) => void }) {
-  const [title, setTitle] = useState(note?.title || initialTitle || ''), [content, setContent] = useState(note?.content || initial || ''), [preview, setPreview] = useState(false)
-  const [busy, setBusy] = useState(false), [error, setError] = useState('')
-  // One request ID per user save, so a double click or a retry replays instead of
-  // creating a second note. An explicit "save again" opens a fresh dialog.
-  const [requestId] = useState(() => crypto.randomUUID())
-  // G41: the note's own history and its standalone file. The server already
-  // enforces the append-only rules; this is the desktop entrance for them.
-  type Revision = { id: string; revision: number; title: string; content: string; origin_kind: string; created_at: string; is_current: boolean }
-  type RevisionView = { current_revision: number | null; current_revision_id: string | null; truncated: boolean; revisions: Revision[] }
-  const [history, setHistory] = useState<RevisionView>(), [historyOpen, setHistoryOpen] = useState(false)
-  async function openHistory() {
-    if (!note) return
-    setBusy(true); setError('')
-    try { setHistory(await request<RevisionView>('GET', `/api/notes/${note.id}/revisions`)); setHistoryOpen(true) }
-    catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
-  }
-  async function restoreRevision(item: Revision) {
-    if (!note || !history?.current_revision_id) return
-    setBusy(true); setError('')
-    try {
-      const view = await request<RevisionView>('POST', `/api/notes/${note.id}/restore`, { revision_id: item.id, base_revision_id: history.current_revision_id })
-      setHistory(view); setHistoryOpen(true); setTitle(item.title); setContent(item.content)
-    } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
-  }
-  async function exportMarkdown() {
-    if (!note) return
-    setBusy(true); setError('')
-    try {
-      const exported = await request<{ markdown: string; title: string }>('GET', `/api/notes/${note.id}/export-markdown`)
-      const url = URL.createObjectURL(new Blob([exported.markdown], { type: 'text/markdown;charset=utf-8' }))
-      const link = document.createElement('a'); link.href = url; link.download = `${exported.title || '笔记'}.md`; link.click(); URL.revokeObjectURL(url)
-    } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
-  }
-  async function submit(event: FormEvent) {
-    event.preventDefault(); if (!content.trim() || !title.trim()) return; setBusy(true); setError('')
-    try {
-      if (originMessageId && !note) {
-        await request<Note>('POST', `/api/notebooks/${notebookId}/messages/${originMessageId}/save-as-note`, { title: title.trim(), content, request_id: requestId })
-      } else {
-        await request<Note>(note ? 'PATCH' : 'POST', note ? `/api/notes/${note.id}` : '/api/notes', { title: title.trim(), content, ...(note ? {} : { notebook_id: notebookId, kind: kind || 'manual' }) })
-      }
-      await onSaved()
-    }
-    catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
-  }
-  return <Modal title={note ? '编辑笔记' : '记录一个发现'} subtitle="把思考写下来，留给未来的自己。" onClose={onClose} wide locked={busy}><form className="modal-body form note-editor" onSubmit={submit}><label>标题<input required value={title} placeholder="笔记标题" onChange={e => setTitle(e.target.value)} /></label><div className="note-editor-toolbar"><span>正文<span className="optional">支持 Markdown</span></span><div className="segmented"><button type="button" className={!preview ? 'active' : ''} onClick={() => setPreview(false)}>编辑</button><button type="button" className={preview ? 'active' : ''} onClick={() => setPreview(true)}>预览</button></div></div>{preview ? <div className="note-preview">{content ? <Markdown>{content}</Markdown> : <p className="muted">写下内容后，在这里查看预览。</p>}</div> : <textarea className="note-textarea" aria-label="笔记正文" required value={content} onChange={e => setContent(e.target.value)} placeholder="一个观点、一段证据，或一个还没有答案的问题…" rows={13} />}{historyOpen && history && <div className="note-history" aria-label="版本历史"><div className="studio-section-title notes-title"><span>版本历史<span>{history.revisions.length}{history.truncated ? '+' : ''}</span></span><button type="button" className="text-button small-text" onClick={() => setHistoryOpen(false)}>收起</button></div><ul>{history.revisions.map(item => <li key={item.id} className={item.is_current ? 'current' : ''}><div className="note-history-head"><strong>第 {item.revision} 版</strong><small>{formatDate(item.created_at)} · {item.origin_kind === 'answer' ? '来自回答' : item.origin_kind === 'insight' ? '来自洞见' : item.origin_kind === 'artifact' ? '来自作品' : '手动编辑'}</small></div><p>{item.content.replace(/[#*_>`\[\]]/g, '').slice(0, 80)}</p>{item.is_current ? <span className="muted small-text">当前版本</span> : <button type="button" className="text-button small-text" disabled={busy} onClick={() => void restoreRevision(item)}>恢复此版本</button>}</li>)}</ul><p className="form-hint">恢复不会删除任何历史：所选版本会追加为新的当前版本。</p></div>}{error && <ErrorBox>{error}</ErrorBox>}<div className="modal-actions">{note && <><button type="button" className="text-button" onClick={() => void openHistory()} disabled={busy}><History size={15} />历史版本</button><button type="button" className="text-button" onClick={() => void exportMarkdown()} disabled={busy}><Download size={15} />导出 Markdown</button><button type="button" className="text-button danger" onClick={() => onDelete(note)} disabled={busy}><Trash2 size={15} />删除笔记</button></>}<span className="flex-spacer" /><button type="button" className="button secondary" onClick={onClose} disabled={busy}>取消</button><button className="button primary" disabled={busy || !title.trim() || !content.trim()}>{busy ? <Spinner label="保存中" /> : <><Save size={15} />保存笔记</>}</button></div></form></Modal>
 }
 
 function NoteCitationDialog({ citation, note, onOpen, onClose }: { citation: NoteCitation; note?: Note; onOpen: (note: Note) => void; onClose: () => void }) {

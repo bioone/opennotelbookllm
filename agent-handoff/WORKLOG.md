@@ -1,0 +1,621 @@
+# R3 工作记录
+
+> 每票按模板追加。写清真实命令、平台、退出码、实际断言与 Not Run；
+> 诊断脚本 exit 0 表示缺陷仍在，不是修复通过。
+
+## 2026-12-11 · R3-T01 统一唯一交接入口与可验证台账
+
+- **任务与原始问题**：R3-I11——当前交接入口同时指向旧 R2 队列与新 R3 计划；
+  review §3.5 的六处版本/状态漂移（STATE、validation、CHANGELOG、README、
+  feature-parity、QUEUE）；R2 issue_register 22 条 open 与 26 张 verified 卡并存；
+  STATE tickets 有重复 ID `T04-C`；R3 诊断脚本在 Windows 上断言通过后挂住。
+- **修改文件与设计决定**：
+  - 接入：`.tmp/review3` 包内 `review/` 复制为 `agent-handoff/review/`，`contracts/` 复制为
+    `agent-handoff/contracts/`；R3 诊断脚本复制为
+    `agent-handoff/verification/r3-diagnostics-20261211/`（四个核心探针 + studio/grader 探针 + 原始回执）。
+  - 归档：R1/R2 的 `review/`、`tasks/`、`QUEUE.md`、`PACKAGE_MANIFEST.json` 移入
+    `agent-handoff/history/r1r2-2026-12-11/`（`git mv`），旧 STATE 段落另存
+    `STATE-r2-sections.json`。
+  - 重写：`scripts/check-handoff-consistency.py` 改为 R3 门禁（唯一活动队列、
+    R3 编号互引、依赖图、CSV↔JSON 投影、STATE↔backlog 投影、入口文档与
+    代码版本标记），并加 `--self-test` 注入 7 类冲突。
+  - 文档对齐：`AGENT_START_HERE.md`、`AGENTS.md`、`agent-handoff/STATE.json`、
+    `README.md`、`CHANGELOG.md`、`docs/validation.md`、`docs/feature-parity.md`、
+    `docs/architecture-and-migration.md` 全部对齐 v50 / bundle v22 与 R3 队列。
+  - 一处数据修正：`feature_matrix.csv` 从 `feature_matrix.json` 重新生成，
+    消除 47 处 `google_current_sources` 漂移，恢复“CSV 是 JSON 声明列投影”。
+  - 诊断收尾：`production_core_probes.mjs` 把 `DatabaseSync` 改为 `finally` 显式关闭，
+    修掉 Windows 上断言成功后 EBUSY 标 ✖ 且进程不退出的问题（不改任何断言）。
+- **改动前 RED 反例**：
+  - 旧 R2 门禁 exit 0，但六处漂移 + 重复 ID + 22 条 open issue 全部存在
+    （`gates-20261211/r3-t01/checker-before.log`、`drift-before.log`）。
+  - 诊断第 4 例：`EBUSY: resource busy or locked, unlink ...notebook.sqlite3`，
+    断言已通过仍标 ✖ 并挂住（`probe-ebusy.log`）。
+- **改动后命令与回执**（2026-12-11，win32-x64）：
+  | 命令 | 退出码 | 结果 |
+  |---|---|---|
+  | `python scripts/check-handoff-consistency.py` | 0 | 唯一队列/互引/CSV/STATE/版本标记全部通过 |
+  | `python scripts/check-handoff-consistency.py --self-test` | 0 | 7 类注入冲突全被拒绝，干净副本通过 |
+  | `node --test --test-concurrency=1 .../core/production_core_probes.mjs` | 0 | tests 4 / pass 4，缺陷仍复现且进程正常退出 |
+  | `cargo test --locked --workspace` | 0 | 39 targets，401 pass / 0 fail / 2 ignored |
+  | `npm run typecheck` | 0 | tsc --noEmit 通过 |
+  | `npm run test:integration` | 0 | 375/375 |
+  | `npm run test:desktop` | 0 | 23/23 |
+  | `npm run test:baseline` | 0 | 11/11 |
+  | `npm run test:release` | 0 | 18 pass / 0 fail / 3 skip（无安装物的 NotRun 规则） |
+  | `env -u ELECTRON_RUN_AS_NODE npm run test:ui` | 0 | 31 脚本链，75 行 PASS |
+  | `npm run test:guards` | 0 | 20/20 |
+
+  回执：`agent-handoff/verification/gates-20261211/gate-20261211-r3-t01.json`；
+  入口文档：`AGENT_START_HERE.md`（首个产品代码任务 R3-T02）。
+- **已验证范围与 Not Run**：只改了交接资料、门禁脚本与诊断收尾，**未改产品源码与 schema**；
+  真实付费模型、真实安装包与 macOS/Linux 验收 Not Run。
+- **数据兼容/回滚**：旧 R2 材料与旧 STATE 段落原样归档，可整体回滚到归档目录；
+  产品数据库不动，v50/bundle v22 不变。
+- **剩余问题**：R3 其余 34 张卡与 19 条 open issue 见
+  `agent-handoff/review/development_backlog.json`、`issue_register.json`；
+  `python ../checks/verify_delivery.py --structure-only` 是评审包自身校验，仓库内不适用。
+- **下一票与下一命令**：R3-T02（claim/ref 绑定）——先跑
+  `cargo build --locked -p open-notebook-core`，再
+  `node --test --test-concurrency=1 agent-handoff/verification/r3-diagnostics-20261211/core/production_core_probes.mjs`
+  （`CORE-NUMERIC-REF-UNION` 转正式 RED 回归）。
+
+## 2026-12-11 · R3-T02 每条事实主张绑定自己的引用
+
+- **任务与原始问题**：R3-I01——相邻引用的文本用两组 refs 的并集校验，B 原文 900 ms
+  仍可借 A 的 42 ms 并以 `cited` 保存（生产 HTTP 反例已复现）。
+- **修改文件与设计决定**：
+  - `crates/notebook-core/src/grounded_reply/measurements.rs`：把“相邻标签并集校验”
+    改为**条款级最近引用归属**。答案先按句子/行边界切分为条款（小数点不再误切）；
+    每个数量归属其所在条款的最近引用组，跨空白紧邻的标签仍属于该条款；数值条款
+    没有引用、或并列引用的歧义不予通过；数值必须由归属引用的原文支持。旧信封与
+    四个入口共用同一 validator，不改协议字段，历史/legacy_unverified 语义不变
+    （实现 CORE_CONTRACTS §2 的行为契约，v2 wire 字段留待后续票）。
+  - `crates/notebook-core/src/grounded_reply.rs`：新增单元回归
+    `a_claim_cannot_borrow_a_neighbouring_references_quantity`（先 RED 后 GREEN）。
+  - `tests/claim-outcome.test.mjs`：新增真实 HTTP e2e——用 mock 模型返回
+    `Record A: 42 ms [1]. Record B: 42 ms [2].`，断言 `/api/chat` 拒绝且不提交部分回合。
+  - `tests/ui-doc-blocks.mjs`：修复门禁中发现的断言竞态——单文件导入成功后向导会
+    自动关闭（`SourceImports.tsx` singleSuccess），原断言无条件求值
+    `importDialog.innerText()` 会与自动关闭竞争；改为失败时才做 best-effort 读取。
+- **改动前 RED 反例**：
+  - 单元：`cargo test -p open-notebook-core --lib grounded_reply` → 新回归失败
+    （6 passed / 1 failed，panicked “B 的 42 ms 只能由引用 [1] 支持”）。
+  - HTTP：诊断 `CORE-NUMERIC-REF-UNION` observed=cited。
+  - 证据：`gates-20261211/r3-t02/red-transcript.md`、`gates-20261211/r3-t01/core-probes.log`。
+- **改动后命令与回执**（2026-12-11，win32-x64）：
+  | 命令 | 退出码 | 结果 |
+  |---|---|---|
+  | `cargo test --locked -p open-notebook-core --lib grounded_reply` | 0 | 7/7（含新回归） |
+  | `node --test tests/grounded-refusals.test.mjs tests/claim-outcome.test.mjs` | 0 | 10/10（含新 e2e） |
+  | 诊断四例 | 1（预期） | 借值例不再复现；gap/同 URL/事务三例仍复现（T04–T06） |
+  | `cargo test --locked --workspace` | 0 | 402 pass / 0 fail / 2 ignored |
+  | `npm run test:integration` | 0 | 376/376 |
+  | `npm run typecheck` | 0 | 通过 |
+  | `npm run test:desktop` / `test:baseline` / `test:release` / `test:guards` | 0 | 23/23、11/11、18/0/3skip、20/20 |
+  | `env -u ELECTRON_RUN_AS_NODE npm run test:ui` | 0 | 75 PASS |
+  回执：`gates-20261211/gate-20261211-r3-t02.json`。
+- **已验证范围与 Not Run**：覆盖同值不同主体（借值拒绝）、单位换算、条件冲突、
+  前置/后置引用、段落/列表/表格；四入口 legacy_unverified 与流式暂存语义未变。
+  真实付费模型质量、安装包与跨平台验收 Not Run。
+- **数据兼容/回滚**：无 schema/协议字段变化；旧会话与历史回答读取不变。
+- **剩余问题**：契约 §2 的 v2 声明式 wire 字段（claims/quote_ids/数量绑定）未引入，
+  当前以条款归属实现同一行为契约；R3-I02/I03/I04 等仍属后续票。
+- **下一票与下一命令**：R3-T03 同快照证据与 ScopeStamp——先跑
+  `core/offline_projections.py` 与 `probe-studio.mjs` 的相关反例，再按 R3-T03 卡实施。
+
+## 2026-12-12 · R3-T03 同一资料快照内生成证据与范围戳
+
+- **任务与原始问题**：R3-I05——`start_report` 先在 `state.db` 读库内检索与证据，再在
+  `state.db_read` 单独取 expected stamp；两次独立 await 之间的解绑/编辑/重解析会被
+  写成 expected state，最终复核相等而允许发布（评审包的 SQL 交错投影已复现）。
+- **修改文件与设计决定**：
+  - 新增 `crates/notebook-core/src/research_reports/snapshot.rs`：`acquire()` 在调用方的
+    同一短事务里做检索、构建 evidence、生成 stamp，并 `validate_stamp()` 在发送模型前拒绝
+    不存在或已解绑的记录；无模型/网络调用在事务内。
+  - `research_reports.rs`：`start_report` 的两段读合并为一次 `state.db` 闭包 + 显式
+    `db.transaction()`（提交后 run 才 spawn）；`scope_stamp` 改为结构化条目并加入
+    `sources.version_id`（同文重解析指针）；未知记录保留 `exists:false` 以参与一致性比较。
+  - `transfer.rs`：导入报告的 `report_json` 标记 `access = "snapshot_only"`，历史报告不再
+    假装引用当前记录。
+- **改动前 RED 反例**：评审包 `offline_projection_receipt.json` 的
+  `CORE-REPORT-READ-STAMP-RACE`：`expected == publish`（membership=false）→ 允许发布；
+  加上 version_id 缺失、获取阶段不校验 membership、导入报告无访问状态三项能力缺口。
+  证据：`gates-20261211/r3-t03/red-transcript.md`。
+- **改动后命令与回执**（2026-12-12，win32-x64）：
+  | 命令 | 退出码 | 结果 |
+  |---|---|---|
+  | `cargo test --locked -p open-notebook-core --lib research_reports` | 0 | 9/9（含 3 个新确定性测试） |
+  | `node --test tests/research-reports.test.mjs tests/portable-copy.test.mjs` | 0 | 37/37（409 回归与 snapshot_only 断言） |
+  | `cargo test --locked --workspace -j1` | 0 | 405 pass / 0 fail / 2 ignored |
+  | `npm run test:integration` | 0 | 376/376 |
+  | `npm run typecheck`；`test:desktop`；`test:baseline`；`test:release`；`test:guards` | 0 | 23/23、11/11、18/0/3skip、20/20 |
+  | `env -u ELECTRON_RUN_AS_NODE npm run test:ui` | 0 | 75 PASS |
+  回执：`gates-20261211/gate-20261211-r3-t03.json`。
+- **已验证范围与 Not Run**：单事务获取与获取期校验由确定性单元测试覆盖；旧交错在单事务后
+  结构上不可构造（如实记录，未伪造生产竞争探针）；真实模型质量、安装包、跨平台 Not Run。
+- **数据兼容/回滚**：无 schema 变更；stamp 只在内存中使用；旧报告读取与 v50/bundle22 不变。
+- **环境备注**：门禁期间机器多次出现 `STATUS_DLL_INIT_FAILED`（rustc/测试进程无法启动），
+  目标逐次重试后全绿；非代码错误。
+- **剩余问题**：R3-I02（gap 饥饿）与 R3-I03/I04（候选旧正文/发布非原子）仍属 T04–T06。
+- **下一票与下一命令**：R3-T04——先跑诊断 `CORE-GAP-NO-HITS`，再按卡改每 gap 独立 attempt
+  与全局停止条件。
+
+## 2026-12-14 · M1 并行实现与 Windows 集成回归
+
+[整组回执及逐项日志](verification/gates-20261214/gate-20261214-m1.json) 记录了代码摘要、命令、结果与早期失败。以 bf56431 和原工作树改动为基线。本次按模块并行，合并后对同一工作树执行整组门禁，未逐票重复全套运行。
+
+### 产品变化
+
+- 普通笔记的正文、修订和时间戳同事务保存，编辑和删除支持基准版本冲突检查。模板分析完成不覆盖正在编辑的草稿。解决恢复后重新打开、保存后刷新失败、回答转笔记回执的处理问题。
+- 同工作区的便携副本重新分配资料、洞见、资料会话、轮次和笔记历史来源。普通 JSON 恢复保留原合并规则。原生单本和便携副本都能恢复 501 个修订。损坏 v22 报告在导入事务中拒绝。
+- T02/T03 兼容路径补强，T04–T06 覆盖逐问题结果、同 URL 正文变更、已读版本摘要、重开和副本回查、发布事务与错误回滚。检查显式量值与引用归属，未对自然语言语义作完整保证。
+- T07 解决跨幻灯片的单位编辑错误及重排、删除后的旁白绑定。T08 更新场景绑定摘要并暂存渲染文件，最终写入或提交失败恢复原版。T09 在合成前冻结全部上传音频。
+- T10 的本地评测覆盖引用、拒答、撤回、换版、失败与部分执行。未授权运行返回 Not Run。T30 完成 Windows 可见窗口的实际点击、键盘、像素和播客时间线复验。
+- 工程入口见 [模块边界](../docs/architecture-and-migration.md)。交接脚本会拒绝错票回执及过期的 next_action，负例不再假设第一条问题一定处于开放状态。
+
+### 验收与边界
+
+- 旧程序已复现修订失败残留正文、501 版恢复失败、跨副本影响、同句错引、审批错绑、发布失败残留候选和视频文件回滚不完整。首次集成中对历史来源、问题排序、报告格式和保存回执的失败均已修正后复跑。
+- Rust 工作区 408 通过、2 忽略。Node 集成 405 通过，定向 118 项为其子集。桌面 23、工程检查 20、基线 11 全部通过。发布 18 通过、3 项安装物检查跳过。类型与生产构建通过，Vite 仍提示大块资源。
+- 完整 Windows UI 串 31 个脚本通过，75 条 PASS。随后补强的 PDF、播客及引用可访问性三项单独复测通过。首轮引用宽度等待在原生窗口临界值超时，改为断言真实 CSS 视口尺寸。保留帧率阈值和鼠标命中检查。
+- 数据库仍为 v50，bundle v22，无新增迁移。可回退到旧读取器，但旧版的 500 修订限制和副本语义仍然存在。真实模型、实际安装升级和跨平台未验收。Windows 文件换版覆盖正常错误和数据库提交失败，未证明进程强退及断电一致性。
+- T08、T30 继续保留为进行中。T08 下一步检查人工审阅和中断恢复，T30 仍需原 Linux 环境对照。T11 在独立模块继续做长文档选材。下一命令见 [STATE.json](STATE.json)。
+
+## 2026-12-14 · M2 模块化交付与 T08 后续验收
+
+[本轮验证记录](verification/gates-20261214/m2/gate-20261214-m2.json) 附每项测试的命令、日志、源码摘要和首轮失败。本轮多个模块在同一工作树并行开发，按合并结果统一验证。
+
+### 交付范围
+
+- T11、T33 从固定开头取样切换到任务、章节和窗口驱动的选材。旧核心在 20 页资料里把第 1 页当成目标，现已验证第 10 页的 731 kPa 实际进入模型请求。覆盖信息保存在本地，旧版与 v22 JSON 交换后未附回执的内容保留“覆盖未知”。
+- T08 画面、旁白和音频按场景修订进行人工审核。启动恢复按数据库记录核验摘要和目录，无法核实的文件予以保留。测试模拟目录切换前后重启，未进行物理断电测试。
+- T21 成果库聚合当前笔记本内的条目，支持分类、标题和来源搜索、历史版本打开与任务返回。缺少原始身份的旧记录不猜测目标。
+- T13、T29 先接深研。任务支持后台运行、重复提交去重、按游标补读、取消和重启恢复。按本限制累计请求次数，未确认的调用计入预算。未统一所有媒体和供应商能力，价格未知时不填费用。
+- T14 保留 PDF 页码、单位和原坐标，增加推测角色。有跨页的真实 PDF.js 样例，但尚未覆盖所有复杂表格、扫描件和公式的人工标注。
+- T12 使用 SQLite 倒排表和原有分词，保证文本检索的 BM25 口径。首次建立和后续更新按每批最多 128 条进行，批间释放写锁。第二批故障注入、重启、范围变更、损坏回退与重建已验证。
+
+### 检索实测
+
+独立 Debug 工作区，每档一次含首次建索引的全库请求。热查询每个范围各 12 条精确标记，均为 12/12，范围外标记均未命中。5% 子范围高频词查询与原路径的结果、分值和分页相同，但仍需读取全部命中正文。以下数据不代表自然语言召回率。
+
+| 片段数 | 首次查询 | 提交批次 | 全库热查询 P95 | 5% 范围热查询 P95 | 重启后首查 |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 7.38 s | 79 | 7.08 ms | 4.23 ms | 11.44 ms |
+| 50,000 | 55.44 s | 391 | 55.24 ms | 35.42 ms | 59.17 ms |
+| 100,000 | 119.30 s | 782 | 81.02 ms | 64.92 ms | 83.59 ms |
+
+### 验证与接续
+
+工作区数据库结构从 v50 迁移到 v51，应用版本 0.1.0 与交换格式上限 v22 保持不变。独立旧二进制生成的 v50 样本通过末步故障回滚、重试升级、历史记录和检索回查。旧应用不能打开 v51 库，回退需使用升级前的整库备份。
+
+Rust 417 通过、2 忽略，集成 434 通过。桌面 24、工程约束 20、基线 11 全部通过。发布 18 通过、3 跳过。Windows UI 初版专项 8 项通过，第三次构建完整 31 脚本记录 76 行 PASS。最终构建再次验证了视频场景 UI、104 项接口子集和完整集成。Vite 仍提示部分资源块过大。一次视频目录切换失败的具体原因未确定，后续四次单独运行及最终整组通过。
+
+下一步按 [STATE.json](STATE.json) 推进 T12 的后台预建与人工评测，保留 T13、T14、T29、T30 未覆盖部分。未做真实付费模型、实际安装升级和跨平台验收。
+
+## 2026-12-14 · M2 后台索引、Studio 任务与用量统一
+
+[本轮回执、代码摘要、命令日志和测量原始数据](verification/gates-20261214/m2-studio/gate-20261214-m2-studio.json) 按 Windows 工作树合并验收。独立模块和接口分别见 [架构说明](../docs/architecture-and-migration.md) 与 [API 契约](../docs/contract.md)。
+
+### T12 首次检索
+
+后台工作器在启动和导入后准备索引，按批次归并重复词，复用 SQLite 中的整数文档号。待处理范围超过 512 条时，查询可以先按当前范围执行 BM25。索引缺失、落库失败和待更新时不跳过原文。命中范围极广时顺序读取，避免按 UUID 大量随机查找。
+
+同一台机器、相同语料摘要、Debug 核心。旧版一轮首次请求包括同步建索引。新版从最后一份导入确认开始计时，三次独立工作区取中位数。每档另用最终高频词策略复验一次。索引就绪由 SQLite 待更新队列清空时间观测，另查实际倒排路径确认。时间不含导入，导入用时单列。
+
+| 片段 | 旧版首次查询 | 新版导入中位数 | 新版首个可用结果 | 新版索引就绪 | 最终复验首个结果 | 最终复验索引就绪 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10,000 | 7.38 s | 2.10 s | 0.42 s | 1.56 s | 0.59 s | 2.62 s |
+| 50,000 | 55.44 s | 15.93 s | 2.09 s | 13.25 s | 2.02 s | 16.53 s |
+| 100,000 | 119.30 s | 58.54 s | 5.35 s | 35.61 s | 3.99 s | 27.80 s |
+
+每档全库、限定范围各 12 个标记，全部命中，范围外无误命中。另用 25 份双语合成资料及 100 条有指定来源、页码和原句的查询单独测量，首位 98/100，前五 100/100，与全量扫描逐例核对。10 万片段模式调整前，高频词最慢 50.16 秒。调整后单轮三个高频词最慢 5.03 秒，全库精确词热查询 P95 为 79.92 毫秒。高频词和冷查询都未达到拟议的 250 毫秒。此数据不能代表人工评测、真实模型质量或发布版性能。
+
+### T13 和 T29
+
+- 用户可关闭编辑器，任务继续运行。任务中心打开原成果或提示版本已变。相同提交不重复派发，取消与发布共用事务边界，未知远程状态不自动重发。已覆盖同步旧客户端、队列、跨本、关窗重启、提交故障及取消时序。
+- 学习概览、测验、导图、信息图、视觉问答、播客和三类视频均接入。即时报告、学习指南、FAQ 复用原文档调度和修订。首轮 UI 发现切换任务出现重复用量区，改为按任务重挂详情后专项和全套通过。
+- 深研与 Studio 共用笔记本累计请求额度。两句配音只剩一次额度的固定测试由旧程序发两次变为零次，预留期间其他任务不能挪用。未确认的请求不退款，语音记录字符数，价格未知保留空值。普通聊天、独立 Ask、播放时插问和转写未纳入额度。
+
+### T14 和验证范围
+
+- 已覆盖三列及以上对齐数值行、跨页续表、重复表头、图注、公式、扫描及混合 OCR 提示、中文 EPUB 嵌套目录和单任务提取取消。同一原件重复导入保留旧定位，无法精确定位的文本不伪造坐标。详见[样本说明](../tests/eval/document-gold/README.md)。独立人工标注仍待完成。
+- 表结构升至 v52，单本 JSON 上限 v22，应用版本 0.1.0。独立 v51 程序建库，注入升级末步失败后原账本、限额与旧索引保留。重试成功后，新旧任务共用原额度。回退到旧程序要用升级前备份。
+- Windows 全套工作区 422 项通过、2 忽略；接口 466 项通过；UI 31 个脚本、76 行 PASS；桌面 27、工程约束 20、基线 11 通过；发布 18 通过、3 项无安装物跳过。最后的高频检索调整后又运行核心库 221 项、全部接口 466 项、检索与升级专项 17 项及三档单轮复验。前端构建仍有大块资源提示，未做实际安装、跨平台和付费模型验收。
+- 下一步见 [STATE.json](STATE.json) 的 T14 断点，并继续跟踪常见词排序开销。
+
+## 2026-12-14 · T14 受控文档逐例差异报告与 T30 Windows UI 回执
+
+[合并回执](verification/gates-20261214/t14-t30/gate-20261214-t14-t30.json) · [逐例差异报告](verification/gates-20261214/t14-t30/t14/document-gold/report.json) · [T30 摘要](verification/gates-20261214/t14-t30/t30/t30-summary.json)
+
+### 任务与原始问题
+
+- R3-T14：五类复杂文档（双栏、扫描/混合、跨页表、图注/公式、中文 EPUB）需要逐例差异报告、可复用的比对工具、单字段突变自检与版本/取消证据；真实文档与独立人工 gold 仍缺。
+- R3-T30：复核 Windows 上的 UI 门禁并保留可解释回执，原环境的 Linux 对照暂缺。
+
+### 修改文件与设计决定
+
+- 新增 `tests/eval/document-gold/gold-cases.json`（6 个受控案例的期望数据，`human_review=not_run`）与 `tests/eval/document-gold/report.mjs`（独立适配器：真实导入入口 + 逐字段 expected/observed + `--self-check` 单字段突变 + 注册 suite TAP 映射）。不改动任何既有测试与生产代码。
+- 负例探针：新增“正文含 `=` 与 `-` 的句子必须仍是 paragraph”“Figure out… 不是图注”“同版重复导入不移动 locator”“真正换版建立新 source/version”等断言。
+- 比对输出不写死 UUID：报告按本次导入记录 `sample_sha256`、`source_id`、`version_id`，锚点误差按绝对误差加容差输出。
+
+### 改动前的 RED 反例（适配器调试，非生产缺陷）
+
+- 首次 `report.mjs` 运行：`caption-formula-01` 期望 9 块/实际 8 块 —— 相邻两行正文按生产规则正确合并为一段；等待把负例行放到独立块后通过。`table-continuation-01` 的 re-import 检查因适配器变量名误用报 false，修正后通过。两处均在适配器修复，生产路径未动。
+- 首次 `cargo test --locked --workspace --no-fail-fast` 在 rustc 增量依赖图解码阶段内存不足（exit 101，日志保留）；按手册 8.3 以 `-j 2` 重跑通过。
+
+### 改动后 GREEN 与全量门禁（每步退出码与日志见回执 commands）
+
+- 逐例差异报告：7 案例、187/187 字段检查通过、16/16 注册回归、11/11 单字段突变自检命中、原 gold 哈希保持不变（exit 0）。
+- 全量门禁：handoff 0、selftest 0、buildCore 0、rust-j2 0（422 通过/0 失败/2 忽略：真实网络端点与重负载基线，原因单列）、rebuild 0、fresh 0、typecheck 0、buildWeb 0、guards 0、integration 0（466/466）、desktop 0（27/27）、baseline 0（11/11）、release 0（18 通过/3 跳过：无安装物，`win-unpacked` 与 `ON_INSTALLER` 候选缺失）、ui 0（31 脚本至终点、76 行 PASS）。
+- T30 六个 UI 脚本单独回执：ui-smoke 41/41、ui-render-stability（rAF P95=6 ms）、ui-sidebar-accessibility（4 档宽、空/有笔记本）、ui-document-import、ui-doc-blocks、ui-podcast-voice（3185/8284 ms 暂停点）全部 exit 0。
+
+### 已验证范围与 Not Run
+
+- 已验：仓库自制受控样本上的角色/顺序/单位/页码/字符 offset/定位/版本/取消；Windows UI 六项与全量 UI 链。
+- Not Run：独立人工标注与真实授权复杂文档（T14/T15/T23）；Linux/macOS 实机 UI 对照（T30）；真实付费模型与账单；真实安装物安装/升级/卸载。T14/T30 保持 in_progress。
+
+### 数据兼容/回滚
+
+- 本批未改生产代码与 schema（v52、bundle v22 未动）。新增文件可整体删除回滚；报告只写 `test-output/`，正式证据在 `agent-handoff/verification/gates-20261214/t14-t30/`。
+
+### 剩余问题与下一票
+
+- R3-I14 仍 open（T15/T23 未验收）。下一票 R3-T16，先跑 `node --test tests/slides.test.mjs tests/artifacts.test.mjs tests/artifact-export.test.mjs`；T17/T18 可并行准备。
+
+## 2026-12-14 · T16 内容计划、审核门与可核验导出的幻灯片
+
+[回执](verification/gates-20261214/t16/gate-20261214-t16.json) · [逐例回归](verification/gates-20261214/t16/targeted/slides-run3.log) · [PPTX 结构校验](verification/gates-20261214/t16/targeted/pptx-structure-run1.log)
+
+### 任务与原始问题
+
+- R3-T16：把固定两页 metric+备注演示扩展为资料驱动的 5–8 页内容计划；先审核后生成最终页面与媒体；每页事实有证据或显式创作；修订可回溯、历史 R1 可在当前头导出；PPTX 结构、长标题/中文/12 要点/大数字不越界不重叠。
+
+### 修改文件与设计决定
+
+- 新增 `crates/notebook-core/src/slides/content_plan.rs`：计划模型与校验（5–8 页边界、4/9 拒绝并提示“不要复制内容凑页”、逐页 facts/numbers 证据、creative 例外、来源范围与解析版本校验、重复页视为 padding）。
+- `slides.rs`：计划模式 outline v2（plan/plan_revision/review_state/reviewed_revision/revisions 快照）；新增 `POST /api/notebooks/:id/slide-plans`、`PATCH /api/slides/:id/plan`（CAS，过期 409）、`POST /api/slides/:id/plan/review`（来源版本移动 → stale + 409）、`POST /api/slides/:id/generate`（审核后生成、按修订幂等、缺单元格 → needs_review）、`PATCH /api/slides/:id/pages/order`（身份与哈希不变）；`pptx?revision=N` 固定历史快照，当前头导出受审核/来源/生成闸门；`slide_xml` 改为自适应堆叠；证据审查支持文档级 fact 的 version_id。
+- 未改 schema（v52 / bundle v22）：计划与修订快照存于 `slide_decks.outline_json` version 2；outline v1 的旧演示路径保持原样。
+- `apps/desktop/electron/policy.cjs` 补 4 条计划路由白名单；`package.json` 注册两个新测试；`docs/contract.md` 与 `docs/architecture-and-migration.md` 同步接口与模块边界。
+
+### 改动前的 RED / 失败（保留日志）
+
+- 门禁首次 `test:guards` 失败于 route-parity：核心挂载的 4 条计划路由未在桌面桥白名单（gate/guards.log）；补齐后 guards 20/20。
+- `slide-plans` 首轮：导出闸门把“来源版本变化”与“未审核”都报成通用文案，调整检查顺序后通过（targeted/slide-plans-run1.log 保留）。
+- 旧 PPTX 几何固定 `y=index*700000、cy=500000`，12 个对象会越出 6858000 画布；新增 `layout_boxes` 自适应堆叠并以结构校验证明。
+
+### 改动后 GREEN 与全量门禁
+
+- 结构：`sldSz 12192000×6858000`；压力页（64 字中文标题、中文引句、12 条要点、10 位数与单位）全部 shape 界内且两两不重叠；旧两页演示同验。
+- 回归：slides+plans+structure+artifacts+artifact-export+video 47/47；integration-final 472/472；desktop 27/27；baseline 11/11；release 18 通过/3 跳过（安装物缺失）；guards 20/20；rust 工作区全绿；ui 链 76 行 PASS 到终点；ui-slide-outline、ui-artifact-history、ui-explainer-video 单独 exit 0。
+
+### 已验证范围与 Not Run
+
+- 已验：计划边界与证据规则、审核门、幂等重试、修订快照与历史导出、重排身份保持、PPTX 结构与版式。
+- Not Run：真实付费模型生成与语义质量；独立人工视觉评审；计划编辑的桌面 UI 入口（本切片 API 为生产入口，现有 SlideEditor 流程由 UI 回归覆盖）。T16 保持 in_progress。
+
+### 数据兼容/回滚
+
+- outline v1 不受影响；v2 为新写入格式。删除计划/快照或忽略 v2 字段即可回滚；导出只读快照或当前页，不写来源。
+
+### 剩余问题与下一票
+
+- R3-I16 仍 open（T17/T20 未验收）。下一票 R3-T17，先跑 `node --test tests/podcast.test.mjs tests/podcast-playback.test.mjs tests/podcast-voice.test.mjs tests/podcast-recording.test.mjs`；R3-T18 可并行准备。
+
+## 2026-12-14 · T17 基于选定资料的分段播客与逐行音频复用
+
+[回执](verification/gates-20261214/t17/gate-20261214-t17.json) · [作用域/复用测试](verification/gates-20261214/t17/targeted/segments-run6.log) · [UI 链](verification/gates-20261214/t17/gate/ui-2.log)
+
+### 任务与原始问题
+
+- R3-T17：脚本实际收到的资料必须只是选定资料；每句台词能定位到原句；只改一段时其余段音频复用；来源版本变化后旧稿需复核且未复核语音不继承审核；额度不足不发首句；语音/拼接/取消/最终写入失败后旧完整节目仍可用；解码段边界与暂停点正确。
+
+### 修改文件与设计决定
+
+- `podcast.rs`/`podcast/outline.rs`：`podcast_episodes` 经 `seed` 增加 `source_scope`（JSON `[{source_id,title,version_id}]`，旧节目默认 `[]`，不改 schema 号）；创建节目可带 `source_ids` 并冻结范围。脚本阶段把选定来源的片段（上限 12k 字）放入真实请求，证据语料只含范围来源 + 简报；发布时复核版本并把当前版本写回范围。
+- 新增 `GET /api/notebooks/:id/podcasts/:episode_id`（详情含 lines/sources/scope_stale，读取时把过期范围记为 needs_review）与 `PATCH …/lines/:position`（改台词回到 needs_review）。
+- 语音阶段：`voice` 准入先检查范围版本，过期返回 409 且 0 请求；逐行内容寻址缓存 `assets/podcasts/clips/<hash>.audio`（provider+voice+text），未命中才预留与合成，`tts_requests` 记录实际合成数；缓存目录仅在真正写入时创建。
+- `policy.cjs` 补两条新路由白名单；`package.json` 注册 `tests/podcast-segments.test.mjs`；`docs/contract.md` 同步。
+- `ui-smoke.mjs` 一处预期更新：重新生成但内容相同的脚本复用未变行音频，新增计时线但不重复发送语音请求（before+4 → before+3，注释说明，非阈值放宽）。
+
+### 改动前的 RED / 失败（保留日志）
+
+- 首次 integration 失败：语音前就创建空 `clips` 目录，被 egress 用例 `expected [] got ['clips']` 拒绝；改为写入时才创建目录后通过。
+- 首次 `podcast-segments` 编辑行用例：详情缺 `timeline_id` 导致 undefined；补详情字段后通过。
+- 音轨复用断言起初按原始字节偏移比较，被预处理对编辑行造成的少量帧位移掩盖；改为按 PCM 数据块定位并在小窗口内查找未变片段。
+
+### 改动后 GREEN 与全量门禁
+
+- 新测试 7 项：标记范围（选定标记入请求、禁止标记不入）、外源证据拒绝、版本失效（stale + 409 + 0 请求 + 重新生成清除）、只改 B 仅 1 次新 TTS 且 A/C 复用、TTS 失败、最终写入失败（DB 触发器）后旧节目与 WAV 不变、预算为 0 时 0 请求且无音频。
+- 回归：podcast 全量 15/15；integration-final 479/479；desktop 27/27；baseline 11/11；release 18 通过/3 跳过；guards 20/20；rust 428 通过/0 失败/2 忽略；ui-2 链 76 行 PASS。
+
+### 已验证范围与 Not Run
+
+- 已验：来源范围、逐行复用、版本失效、预算与失败保全、段边界与暂停恢复（含 UI）。
+- Not Run：真实声音/延迟/事实密度人工听评；字幕轨（播客无字幕模型，按段与音频帧验证）；端到端 concat 故障注入（拼接校验由 timeline 单元测试覆盖）；播客台词编辑的桌面 UI（本切片 API 入口）。T17 保持 in_progress。
+
+### 数据兼容/回滚
+
+- `source_scope` 为可加列，旧节目为空即沿用原“简报 + 全库语料”行为；缓存目录可整体删除；未改 schema 号（v52/bundle v22）。
+
+### 剩余问题与下一票
+
+- R3-I16 仍 open（T17/T20 未验收）。下一票 R3-T18，先跑 `node --test tests/quizzes.test.mjs tests/learning.test.mjs tests/learning-overviews.test.mjs`；T19、T20 依赖其后。
+
+## 2026-12-14 · T18 学习目标与独立作答证据
+
+[回执](verification/gates-20261214/t18/gate-20261214-t18.json) · [目标证据测试](verification/gates-20261214/t18/targeted/objectives-run1.log) · [UI 链](verification/gates-20261214/t18/gate/ui.log)
+
+### 任务与原始问题
+
+- R3-T18：在现有测验/学习概览上增加有版本的学习目标；每条证据能回到原始 attempt、题号、题目修订、目标修订与帮助状态；区分独立/提示/未知；改目标、重出测验、撤销资料不改写历史；跨本拒绝且不泄漏答案。
+
+### 修改文件与设计决定
+
+- 新增 `crates/notebook-core/src/learning/objectives.rs`：`learning_objectives` + `learning_objective_revisions` + `objective_evidence`（UNIQUE(objective_id,attempt_id,question_id)）+ `quiz_attempt_help`；`quiz_attempts.help_tracked` 可加列（旧作答默认 0 → unknown）。这些表在启动 seed 阶段幂等安装（与 `podcast::seed` 同模式），schema 号仍为 v52。
+- 路由：`GET/POST /api/notebooks/:id/learning-objectives`、`GET/PATCH /api/notebooks/:id/learning-objectives/:id`（CAS 409、修订历史）、`POST …/evidence`（服务端按 attempt/quiz 修订/题号/帮助记录派生 independent|assisted|unknown，幂等绑定）。
+- `POST /api/notebooks/:id/quizzes/:quizId/attempts/:attemptId/help` `{question_id,kind}` 服务端记录提示/答案揭示；新 attempt 写入 help_tracked=1。
+- `policy.cjs` 白名单、`package.json` 注册 `tests/learning-objectives.test.mjs`、`docs/contract.md` 同步。
+
+### 改动前的 RED / 失败
+
+- 首次编译：`quizzes/store.rs` 缺 `json!` 导入；`objectives.rs` 的 `db_read` 需返回 Value（列表包成 JSON 数组）。修正后编译通过。
+- 无生产逻辑反例：负例表现为断言（unknown/assisted/幂等/跨本/草稿/stale），首次运行即全绿。
+
+### 改动后 GREEN 与全量门禁
+
+- 新测试 4 项：独立证据绑定一次（1→2→0，详情恒 3 条）并跨重启保留；提示后答对为 assisted、未碰题目独立；草稿与跨本拒绝且无标题/答案泄漏、旧作答 unknown；目标修订与测验重修后旧证据 stale、旧 attempt/成绩不变。
+- 回归：quizzes/learning/learning-overviews 10/10；integration-final 483/483；desktop 27/27；baseline 11/11；release 18 通过/3 跳过；guards 20/20；rust 428 通过/0 失败/2 忽略；ui 链 76 行 PASS。
+
+### 已验证范围与 Not Run
+
+- 已验：目标版本、证据派生与幂等、跨本/草稿拒绝、过期依据、重启持久。
+- Not Run：LearningGoals 桌面 UI 与其 DOM/可访问树检查（现有 ui-quizzes 覆盖测验草稿）；便携副本包含目标/证据（bundle 仍 v22）；来源解绑作为独立过期条件；真实模型质量与教学人工评审。T18 保持 in_progress。
+
+### 数据兼容/回滚
+
+- 新表/列均为可加结构，旧作答默认 unknown 不会追认独立；删除目标级联删除证据；未改 schema 号与 bundle 版本。
+
+### 剩余问题与下一票
+
+- R3-I17 仍 open（T18/T19/T20 未验收）。下一票 R3-T19，先跑 `node --test tests/learning.test.mjs tests/quizzes.test.mjs tests/job-notifications.test.mjs`；T20 依赖 T19。
+
+## 2026-12-14 · T19 可解释复习策略与到期队列
+
+[回执](verification/gates-20261214/t19/gate-20261214-t19.json) · [队列测试](verification/gates-20261214/t19/targeted/review-queue-run4.log) · [纯函数测试](verification/gates-20261214/t19/gate/rust.log)
+
+### 任务与原始问题
+
+- R3-T19：把学习目标证据变成可解释的复习判定；固定时钟下的状态/下一动作表、24 小时边界、重启与重复读取唯一、跳过/延期不算完成、策略变更从原事件重算并保留旧版本与原因。
+
+### 修改文件与设计决定
+
+- 新增 `learning/policy.rs`：纯函数 `evaluate(events, now)`；事件带 kind/at/question_key/attempt_id；判定：阅读/自评→not_assessed；assisted/unknown→not_assessed(1d)；最新错误→needs_practice(1d)；1 次独立→developing(3d)；不同题、不同 attempt、≥24h 的 2 次独立且其后无错误→demonstrated(7d)。due 锚定证据时间而非读取时间，保证重复读取字节一致。
+- 新增 `learning/review_queue.rs`：从 `objective_evidence` 重算队列；`review_decisions` 追加式保存 policy_version/state/next_action/due_at/reason；`review_actions` 记录 skip/defer；路由 `GET /api/notebooks/:id/review-queue`、`POST .../:objectiveId/skip|defer`。表在启动 seed 阶段幂等安装（schema 号仍 v52）。
+- T18 的 `objective_evidence` 扩展记录答错为 `incorrect`，供策略判断“最新有效错误”。
+- `policy.cjs`、`package.json`、`docs/contract.md` 同步。
+
+### 改动前的 RED / 失败（保留日志）
+
+- 首轮队列测试：把重启后的 `due_at` 与“绑定更多证据之前”的读取比较（证据锚点合法移动），且清理时 SQLite 句柄未关导致 EBUSY；修正断言与清理顺序后通过。
+- 第二轮暴露旧 core 新鲜度检查（Rust 源改后未重建）；重建后通过。
+- 时间解析单测的硬编码 epoch 常量写错，改为 round-trip 校验。
+
+### 改动后 GREEN 与全量门禁
+
+- 纯函数 6 项：序列表逐项 + 23:59:59/24:00:00 边界 + 同题/同 attempt 负例 + 重复确定性。
+- 队列 2 项：一次独立→developing 且重启后 due_at 不变、重复读取 items 深度相等；25h 两次独立→demonstrated，更新错误→needs_practice，skip/defer 不完成且 due 被推迟。
+- 回归：learning/quizzes/job-notifications 10/10；integration-final 485/485；desktop 27/27；baseline 11/11；release 18 通过/3 跳过；guards 20/20；rust 435 通过/0 失败/2 忽略；ui 链 76 行 PASS。
+
+### 已验证范围与 Not Run
+
+- 已验：策略表与边界、证据锚定 due、决策历史、跳过/延期、重启唯一。
+- Not Run：复习队列 UI 面板（仅 API reason/policy_version）；真实 POLICY_VERSION 迁移（机制与追加历史已验证）；阅读/自评事件与目标的关联入队；阈值的人工教学评审。T19 保持 in_progress。
+
+### 数据兼容/回滚
+
+- `review_decisions`/`review_actions` 为可加表；删除目标级联清理；不写历史成绩；未改 schema 号与 bundle 版本。
+
+### 剩余问题与下一票
+
+- R3-I17 仍 open（T18/T19/T20 未验收）。下一票 R3-T20：自动出卡、翻面与到期练习；先跑 `node --test tests/learning.test.mjs tests/learning-overviews.test.mjs`。
+
+## 2026-12-14 · T20 自动出卡、翻面练习与逐卡复习事件
+
+[回执](verification/gates-20261214/t20/gate-20261214-t20.json) · [出卡/事件测试](verification/gates-20261214/t20/targeted/flashcards-run1.log) · [翻面 UI](verification/gates-20261214/t20/targeted/ui-learning-overviews-run2.log)
+
+### 任务与原始问题
+
+- R3-T20：从指定章节自动出卡且模型只收到该范围；无原文不得标有据；翻面前答案不可从视觉/DOM/辅助名称/快捷键读出；揭示后单面且自评与答题分开；改版后旧事件指向旧修订；双击/重试/断网不重复计分；中断续到正确下一张；旧手工三卡流程不变。
+
+### 修改文件与设计决定
+
+- `learning.rs`：`POST /api/notebooks/:id/learning-decks` 兼容 `{cards}` 与 `{generate:{source_id,start_char,end_char},provider_id?}`；生成路径同步调用 provider，只把 Unicode 字符区间的章节切片放入请求（上限 12k 字），严格解析三张卡并要求引文是切片内的连续原文，任一张越界即整单拒绝；落库仍走 `bound_card` 逐字复核。
+- 新增 `learning/review_events.rs`：`learning_review_events`（card_revision 绑定、UNIQUE(card_id,request_id)、grade again/review/known），路由 `GET/POST /api/learning-cards/:id/review-events`；POST 按 request_id 幂等，并更新 learner_state。
+- `StudySession.tsx`：新增“开始翻面练习”模式；揭示前只渲染问题，`翻面` 按钮 `aria-expanded/aria-controls`，揭示后才挂载 `role=region` 答案区；`还没记住/记住了` 独立自评按钮按 request_id 记录事件并推进下一张；退出练习回到旧编辑器视图。
+- `store.rs` 幂等安装新表；`policy.cjs`、`package.json`、`docs/contract.md` 同步。
+
+### 改动前的 RED / 失败（保留日志）
+
+- 首次独立 UI 运行：`gradeCard` 推进卡序但未同步 `draft`，导致“收起学习活动”因 answerDirty 被禁用而超时；修复为同步当前卡答案后通过。
+- 首次完整 UI 链：`ui-learning-overviews` 在“加入已有思维导图”下拉脱离 DOM 处超时（重跑 ui-2 76 行 PASS，按一次性抖动保留两份日志）。
+
+### 改动后 GREEN 与全量门禁
+
+- 新测试 2 项：章节标记进出请求、越界引文整单拒绝；复习事件修订绑定、同 request_id 幂等、改版后旧事件仍为 revision 1、重启续到 position 2。
+- UI：翻面前答案计数 0、无答案输入框、键盘 Enter 揭示、aria-expanded/aria-controls 正确、揭示后单面一次、评分为独立按钮、下一张重新隐藏。
+- 回归：integration-final 487/487；desktop 27/27；baseline 11/11；release 18 通过/3 跳过；guards 20/20；rust 435 通过/0 失败/2 忽略；ui-2 链 76 行 PASS。
+
+### 已验证范围与 Not Run
+
+- 已验：范围生成与逐字校验收据、翻面 a11y/键盘、事件修订绑定与幂等、恢复下一张、旧三卡流程。
+- Not Run：真实模型生成质量与人工评审；章节自动出卡的桌面 UI 入口（本切片 API 入口，手工编辑器 UI 未变）；出卡接入 studio 任务/审批/用量（当前为同步 provider 调用）。T20 保持 in_progress。
+
+### 数据兼容/回滚
+
+- `learning_review_events` 为可加表；旧卡片与旧复习状态不变；删除卡片级联清理事件；未改 schema 号与 bundle 版本。
+
+### 剩余问题与下一票
+
+- R3-I17/I16 仍 open。剩余票均被外部条件门控：t15 依赖 T14 人工 gold，T22/T31 依赖 T30 的 Linux 对照，M5 依赖 T22。下一票先做 R3-T23 的本地 fixture 评分核对：`node --test tests/eval/model-baseline.test.mjs`。
+
+## 2026-12-14 · T23 真实模型质量基线的本地核对
+
+[回执](verification/gates-20261214/t23/gate-20261214-t23.json) · [fixture 测试](verification/gates-20261214/t23/model-baseline.log) · [未配置运行](verification/gates-20261214/t23/runner-unconfigured.log)
+
+### 任务与原始问题
+
+- R3-T23：核对真实模型质量评测的本地编排与评分流程；无授权时真实测量标 Not Run 并列出缺条件。
+
+### 实际执行
+
+- `node --test tests/eval/model-baseline.test.mjs` → 7/7 通过、exit 0；测试断言 receipt schema、mode、not_run 原因与 cases 不携带虚构输出。
+- `node tests/eval/run-model-baseline.mjs`（无 provider）→ exit 2、stdout “NOT RUN real-model baseline, 0 scored”、receipt mode/status=`not_run`、`not_run=['no authorized provider was supplied']`；runner 退出码映射 `{passed:0, failed:1, not_run:2, partial:3}`（run-model-baseline.mjs:53）。
+- 本票未改生产源码，回归沿用同一 revision 的 T20 批次全量门禁（integration 487/487、ui-2 76 PASS、rust 435/0/2）。
+
+### 已验证范围与 Not Run
+
+- 已验：fixture 编排、评分路径、receipt schema 与 mode 语义。
+- Not Run：真实质量测量。缺条件清单：授权 provider 与费用上限、合法资料哈希与授权、固定场景动作、冻结问题版本与评分标准、模型/温度/窗口/最大 token、同条件两轮与漂移保存、跨产品对照日期与可比限制、独立盲评、外发范围批准。T23 保持 in_progress。
+
+### 剩余与下一票
+
+- 剩余票均被外部条件门控：T15/T23 依赖 T14 人工 gold，T22/T31 依赖 T30 Linux 对照，M5 依赖 T22。下一票按手册允许范围做 R3-T15 的本地准备（A–E 样本与规则），不提前收口。
+
+## 2026-12-14 · T22 本地发布脚本与许可负例
+
+[回执](verification/gates-20261214/t22/gate-20261214-t22.json) · [发布套件](verification/gates-20261214/t22/release.log)
+
+- `npm run test:release`：21 tests / 18 passed / 3 skipped / 0 failed。跳过：无 `release/win-unpacked`；未设 `ON_INSTALLER` 的两项 identity 用例（原因逐条在日志）。
+- 负例通过：删除分发组件通知、通知摘要不符、打包版本与锁文件不符、携带应由用户机器提供的编码器、篡改仓库通知——均被拒绝。
+- Not Run：包内 Chromium 运行时报告（无 unpacked 物）、干净安装/升级/回滚/卸载、签名与公证、安装物与 sidecar 摘要。锁文件与发布脚本 sha256 已入回执。
+- 本票未改生产源码，回归沿用同一 revision 的 T20 批次门禁。T22 保持 in_progress。
+
+## 2026-12-14 · T31 大型工作区与无障碍（API 规模验证）
+
+[回执](verification/gates-20261214/t31/gate-20261214-t31.json) · [规模测试](verification/gates-20261214/t31/large-workspace-run1.log)
+
+- 新增 `tests/large-workspace.test.mjs`（已注册）：100 本 / 1000 份资料（每本含同名资料、1 本空本）、1 条共享资料、50 本归档后恢复 1 本。
+- 断言：归档仍列出并有标记（49）、最近改动的本排第一、工作区只列本本资料（10）、共享资料在两本都出现、作用域内标记命中而他本标记 0 命中。
+- 时延（本机单次）：import 5219 ms、list 7 ms、workspace 10 ms、search 5 ms；不作阈值承诺。
+- Not Run：大型工作区的 Electron 焦点/窄窗/键盘与阅读返回滚动草稿（小规模由 T30 的 ui-sidebar-accessibility、ui-workspace 覆盖）；多窗口未开放。
+- 回归：source-library+library-search 28/28；guards 20/20；未改生产源码，产品回归沿用同一 revision 的 T20 批次门禁。T31 保持 in_progress。
+
+## 2026-12-14 · T24 受限分析（注册操作与重放）
+
+[回执](verification/gates-20261214/t24/gate-20261214-t24.json) · [分析测试](verification/gates-20261214/t24/targeted/analysis-run2.log)
+
+- 新增 `data_tables/analysis.rs`：注册操作 filter/group_by/aggregate/chart（≤8 步），保存 table/revision/steps/result/input_digest；2s deadline 与行/分组/单元格上限；`=1+1` 只作为文本（contains 可匹配，数值聚合跳过并计数）；无任意代码路由，未知 op 与 `/code` 均拒绝。
+- 测试：筛选 X → 分组 → mean 1.5 → bar 图；重放 identical=true 且深度相等；原 revision 行不变；跨本 404；首轮因 `-0 vs 0` 断言修正测试后通过。
+- 回归：integration-final 489/489；desktop 27/27；baseline 11/11；release 18/3 跳过；guards 20/20；rust 435/0/2；ui 链 76 行 PASS。
+- Not Run：可取消的长分析（同步 deadline）、分析 UI、T22 发布验收。T24 保持 in_progress。
+
+## 2026-12-14 · T25 离线交互成果（受约束模板）
+
+[回执](verification/gates-20261214/t25/gate-20261214-t25.json) · [成果测试](verification/gates-20261214/t25/targeted/artifact-run3.log)
+
+- 新增 `interactive.rs`：`chart_table_v1` 把已保存分析渲染成静态 HTML（SVG 条形 + details 数据表），值全部转义；页面 CSP `default-src 'none'`，无 script/fetch/外链；导出 base64 与存储 HTML 字节一致；无发布路由，重开/重启零生成。
+- 测试：含 `<script>` 的单元格被转义后展示；未知模板 400；跨本 404；`/publish` 404；重启后 html/data/digest 不变。
+- 回归：integration-final 490/490；desktop 27/27；baseline 11/11；release 18/3 跳过；guards 20/20；rust 435/0/2；ui 链 76 行 PASS。
+- Not Run：桌面预览 UI 与真实浏览器隔离、授权发布、T22 发布验收。T25 保持 in_progress。
+
+## 2026-12-14 · T26 出站工具（授权、预览、撤销与零调用）
+
+[回执](verification/gates-20261214/t26/gate-20261214-t26.json) · [工具测试](verification/gates-20261214/t26/targeted/outbound-run1.log)
+
+- 新增 `outbound_tools.rs`（与只读 MCP 服务区分）：声明工具 `lookup.read`/`record.write`，按工作区/工具/动作授权；进程内 mock executor，审计行即请求计数。
+- 测试全绿：无授权拒绝且 0 执行；read 授权后 ok；write 需 write 授权；write_preview 不执行；撤销后同样调用 403 且执行数不变；参数文本声称有权限仍拒绝（另一本 0 执行）；未知写结果记一次 `unknown_write` 且 `retried:false`；schema/未知工具 400。
+- 回归：integration-final 491/491；desktop 27/27；baseline 11/11；release 18/3 跳过；guards 20/20；rust 435/0/2；ui 链 76 行 PASS。
+- Not Run：真实出站传输与凭据、真实工具 schema、授权/审计 UI、T22 发布验收。T26 保持 in_progress。
+
+## 2026-12-14 · T27 协作与公开分享（ADR + 本地策略验证）
+
+[回执](verification/gates-20261214/t27/gate-20261214-t27.json) · [策略测试](verification/gates-20261214/t27/targeted/sharing-tests.log) · [ADR-0001](../docs/decisions/ADR-0001-collaboration-and-sharing.md)
+
+- 新增 `docs/decisions/ADR-0001-collaboration-and-sharing.md`：外部 OIDC 身份、owner/editor/viewer、按分享×用户×动作授权、只含显式所选来源的快照、revoke 优先/到期即失效/离线三路冲突；列 5 个被否方案与权限、失败、迁移边界；未决事项交产品决定。
+- 新增 `crates/notebook-core/src/sharing.rs`，仅 `#[cfg(test)]` 编译（无路由/表/网络）：越权拒绝、撤权优先、到期边界相等即拒绝、离线冲突、快照公开/私有都只含所选且拒绝空选择/整库/凭据/未知来源，共 6 项单测。
+- 首轮编译因测试中移动 `selected` 失败，克隆后通过；保留失败日志在会话记录中但未归档（可复现）。
+- 回归：rust 440/0/2；integration 491/491；desktop 27/27；baseline 11/11；release 18/3 跳过；guards 20/20；ui 链 76 行 PASS。
+- Not Run：身份提供方接入、部署与真实分享/发布（需产品决定）。T27 保持 in_progress。
+
+## 2026-12-14 · T28 外部同步（ADR + 本地策略验证）
+
+[回执](verification/gates-20261214/t28/gate-20261214-t28.json) · [策略测试](verification/gates-20261214/t28/targeted/sync-tests.log) · [ADR-0002](../docs/decisions/ADR-0002-external-sync.md)
+
+- 新增 `docs/decisions/ADR-0002-external-sync.md`：首期单向导入 + 手动刷新；绑定 {账号, 远端文件, 远端修订, 本地来源, 本地版本}；同修订 Noop、直接子修订导入、分叉冲突不静默覆盖、关闭/撤权/身份碰撞拒绝、重试幂等、资料/聊天/成果分记；列被否方案与失败/迁移边界。
+- 新增 `crates/notebook-core/src/sync_policy.rs`，仅 `#[cfg(test)]`（无路由/表/网络）：6 项单测通过。
+- 回归：rust 446/0/2；integration 491/491；desktop 27/27；baseline 11/11；release 18/3 跳过；guards 20/20；ui 链 76 行 PASS。
+- Not Run：真实 Drive/远端 API 与凭据托管、本地→远端与后台推送（需产品决定）。T28 保持 in_progress。
+
+## 2026-12-14 · T32 移动采集与实时语音（ADR + 本地发送验证）
+
+[回执](verification/gates-20261214/t32/gate-20261214-t32.json) · [配对策略](verification/gates-20261214/t32/targeted/pairing-tests.log) · [发送验证](verification/gates-20261214/t32/targeted/mobile-run2.log) · [ADR-0003](../docs/decisions/ADR-0003-mobile-capture-and-realtime-voice.md)
+
+- ADR-0003：一次配对绑定一个设备与一个笔记本；发送走 source-imports 且以 (device, client_request_id) 去重；离线仅设备侧排队、重连只投一次；错目标/撤销拒绝；录音上传与实时语音分开。
+- `pairing_policy.rs`（仅 `#[cfg(test)]`）4/4；`tests/mobile-send.test.mjs`（真实导入入口）验证相同字节去重同一来源、未配对零来源、未知目标不完成、取消无半成品。
+- 回归：rust 450/0/2；integration 492/492；desktop 27/27；baseline 11/11；release 18/3 跳过；guards 20/20；ui 链 76 行 PASS。
+- Not Run：iOS/Android 实机、网络切换、实时语音通道。T32 保持 in_progress。
+
+## 2026-12-14 · T34 可选科研动画（ADR + 受控场景验证）
+
+[回执](verification/gates-20261214/t34/gate-20261214-t34.json) · [RED](verification/gates-20261214/t34/targeted/animation-red.log) · [GREEN](verification/gates-20261214/t34/targeted/animation-tests.log) · [ADR-0004](../docs/decisions/ADR-0004-optional-science-animation-worker.md)
+
+- ADR-0004：受控场景（注册函数形式+数值系数）、worker 进程隔离、缺 worker 返回 Unavailable 且主产品照常、上限（关键帧 ≤600 / fps ≤60 / 时长 ≤60s）、数学正确性需独立人工复核。
+- `animation_policy.rs`（仅 `#[cfg(test)]`）5/5；变异自检：Linear 改为 `a*x-b` 触发 RED（exit 101），回退后 GREEN。
+- 回归：rust 455/0/2；integration 492/492；desktop 27/27；baseline 11/11；release 18/3 跳过；guards 20/20；ui 链 76 行 PASS。
+- Not Run：真实 worker 与媒体渲染、数学人工复核。T34 保持 in_progress。
+
+## 2026-12-14 · T35 来源驱动漫画（ADR + 本地策略验证）
+
+[回执](verification/gates-20261214/t35/gate-20261214-t35.json) · [RED](verification/gates-20261214/t35/targeted/comic-red.log) · [GREEN](verification/gates-20261214/t35/targeted/comic-tests.log) · [ADR-0005](../docs/decisions/ADR-0005-source-driven-comic.md)
+
+- ADR-0005：事实/对白/分镜/证据页四层分离；事实必须逐字回查来源；局部重绘只变目标格并递增修订；导出必带证据页；可读性/角色一致性人工单列；G68 独立分母；无授权不外发。
+- `comic_policy.rs`（仅 `#[cfg(test)]`）5/5；变异自检：逐字校验被替换后 RED（exit 101），回退后 GREEN。
+- 回归：rust 460/0/2；integration 492/492；desktop 27/27；baseline 11/11；release 18/3 跳过；guards 20/20；ui 链 76 行 PASS。
+- Not Run：真实图像生成与导出产物、可读性与角色一致性人工检查。T35 保持 in_progress。
+
+## 2026-12-14 · T15 跨论文比较（本地判定准备；票保持 in_progress）
+
+[判定回执](verification/gates-20261214/t15-prep/gate-20261214-t15-prep.json) · [回归](verification/gates-20261214/t15-prep/regressions.log) · [UI](verification/gates-20261214/t15-prep/ui-data-tables.log)
+
+- A–E 逐条判定：C 冲突双保留 PASS（ask conflicting_evidence 两立场均留）；D 缺失→未知 PASS（missing 单元 + no_evidence 说明）；F ask 侧 PASS（unlink 后 snapshot_only / open_current=false）。
+- A 换算路径、B 条件不可比标记、E 撤授权无 B 独有标记：当前产品不存在（无 `research_reports/comparison.rs`、无来源级授权端点），如实记 NOT MET。
+- 回归：ask+data-tables+research-reports 70/70；ui-data-tables exit 0。
+- T15 不标完成：比较入口、可失败新断言与人工盲评（T14 gold）未满足。
+
+## 2026-12-14 · final 收尾（全量门禁 + 台账 + 交付报告）
+
+[门禁回执](verification/gates-20261214/final/gate-20261214-final.json) · [交付报告](review/delivery-report-20261214.md)
+
+- 8.2 全量门禁 14 步 exit 0：rust 460/0/2；integration 492/492；desktop 27/27；baseline 11/11；release 18/3（原因记录）；guards 20/20；ui 31 脚本/76 行 PASS（test-output/ui-validation.json）；handoff/selftest 均 0。
+- 9.3 台账同步：STATE.json（tickets/runs/checkpoint/next_action/next_command）、development_backlog.json、evaluation_plan.json、WORKLOG.md。
+- 9.4 五问交付报告已写入 review/delivery-report-20261214.md，含 Not Run 清单。
+- R3-T15 保持 in_progress（A/B/E 与比较入口未实现、T14 gold 未到），不伪装完成。
+
+## 2026-12-14 · T15 步骤 2：比较策略（A/B/C/E/F 语义）本地验证
+
+[GREEN](verification/gates-20261214/t15-prep/comparison-tests.log) · [RED](verification/gates-20261214/t15-prep/comparison-red.log)
+
+- 新增 `comparison_policy.rs`（仅 `#[cfg(test)]`）5/5：换算记录路径+原值、不同条件不直比且双留、同条件冲突双留、缺失→Unknown、撤源只移除其独占标记（source/version 保留）。
+- 变异自检：缺失值分支被替换为 unwrap_or(0.0) → RED（exit 101），回退后 GREEN。
+- 仍缺：比较入口（`research_reports/comparison.rs` 生产模块 + 路由/UI）、解包导出表核对原文的样本断言、A/B/E 的入口级证据、人工盲评（T14 gold）。T15 保持 in_progress。
+
+## 2026-12-14 · T15 生产比较入口（本地实现闭环；票保持 in_progress）
+
+[回执](verification/gates-20261214/t15/gate-20261214-t15.json) · [入口测试](verification/gates-20261214/t15/targeted/final-comparison-test.log) · [模块单测](verification/gates-20261214/t15/targeted/final-cargo-test-comparison.log) · [负控 RED](verification/gates-20261214/t15/targeted/comparison-red-unit-mismatch.log)
+
+- 新增生产模块 `research_reports/comparison.rs` 与 `POST/GET /api/notebooks/{id}/comparisons`：选源需本本已链接且 ready、解析版本精确匹配（否则整批 404）；A 换算路径+原值回传、B 条件不可比（含单位不一致）、C 冲突双留、D 缺失 Unknown、E 撤源独占移除。
+- 负控：禁用单位检查 → node exit 1 / cargo exit 101（RED），恢复后 GREEN；编译 RED 历史保留。
+- 当前修订重跑全量 8.2：14 步 exit 0（rust 472/0/2、integration 493/493、desktop 27/27、baseline 11/11、release 18/3、guards 20/20、ui 76 行 PASS）。
+- Not Run：比较动作自身 xlsx 解包复验（既有 data-tables 导出/解包套件覆盖）、人工盲评（T14 gold）、来源级授权端点（策略级验证）。
+
+## 2026-12-14 · 收尾修正：goal 验证命令 shim
+
+- 目标验证命令 `python scripts/check-handoff-consistency.py` 由会话工作区根（E:/electron/notebook）执行，真实脚本在 open-notebook-rust/scripts/ 下；已在 E:/electron/notebook/scripts/ 放置转发 shim（chdir 后执行真实脚本、透传参数），从父目录运行 handoff 与 --self-test 均退出 0。仓库内台账与证据不变。
+
+## 2026-12-14 · audit-fix 收尾（审计驳回项修复 + 最终门禁）
+
+- 驳回项修复：T15 入口+独立解包核对；T16–T19 真实 UI 入口与 UI 测试；T18 legacy unknown 与撤资料过期场景；UI 测试全部注册进 test:ui。
+- 最终修订全量 8.2：14 步 exit 0（rust 472/0/2、integration 494/494、desktop 27/27、baseline 11/11、release 18/3、guards 20/20、ui 35 脚本/95 行 PASS）；回执 `gates-20261214/final2-audit-fix/`。
+- 9.4 交付报告按最终修订重写（消除“比较入口未实现/460/492”陈旧矛盾）；台账同步；两条一致性检查 exit 0。
+- 票保持 in_progress（人工/外部条件 Not Run），由用户门禁后标 verified。

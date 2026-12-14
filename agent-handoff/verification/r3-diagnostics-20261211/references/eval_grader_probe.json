@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "diagnostic_only": true,
+  "source_path": "tests/eval/run-model-baseline.mjs",
+  "source_sha256": "462b834384d4af2226f882ff611d618bc607ddbb69a1fcdeb769a86ad5e5db27",
+  "scope": "Direct execution of the existing check function, plus static scenario assertions; no real provider or whole-app quality run.",
+  "observations": [
+    {
+      "id": "canonical_citation_rejected",
+      "actual": {
+        "conclusion": true,
+        "citation": false
+      },
+      "explanation": "The grader looks for corpus ID src-dry in prose rather than resolving citation [1] against returned evidence."
+    },
+    {
+      "id": "refusal_with_forbidden_facts_accepted",
+      "actual": {
+        "conclusion": true,
+        "citation": true
+      },
+      "explanation": "The refusal branch does not inspect must_not_contain."
+    },
+    {
+      "id": "empty_withdrawal_answer_accepted",
+      "actual": {
+        "conclusion": true,
+        "citation": true
+      },
+      "explanation": "refusal_or_partial takes the generic branch; its required token lists are empty."
+    },
+    {
+      "id": "source_update_scenario_not_instantiated",
+      "input": "20 °C 干燥条件下中位响应时间是 99 ms。",
+      "expected": {
+        "must_cite": [
+          "src-dry"
+        ],
+        "must_contain": [
+          "42 ms"
+        ],
+        "must_not_contain": [
+          "99 ms"
+        ],
+        "note": "答复时快照为 42 ms；引用必须解析到快照而不是当前 99 ms",
+        "outcome": "answered"
+      },
+      "explanation": "The runner only imports the 99 ms source. It does not first create the 42 ms answer, then update source and resolve the historical citation."
+    }
+  ]
+}

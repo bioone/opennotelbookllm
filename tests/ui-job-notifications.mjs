@@ -6,6 +6,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright'
 import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.mjs'
+import { checkTaskUsage } from './research/usage-ui.mjs'
 
 const require = createRequire(import.meta.url)
 const bookA = '潮位记录预约'
@@ -16,13 +17,25 @@ const sourceText = '巡测日志。' + fact + '现场人员已复核。'
 const heading = '预约报告的测量结论'
 const corrected = '后续手工修订'
 const errors = []
-const provider = await mockProvider({ reply(body) {
+const releaseMap = Promise.withResolvers()
+const provider = await mockProvider({ async reply(body) {
   try {
     const prompt = body.messages.at(-1).content
     assert.ok(prompt.includes(sourceText), 'only the selected notebook can supply this report')
     assert.ok(!prompt.includes('OTHER_NOTEBOOK_PRIVATE'))
     if (body.model === 'invalid-report-fixture') return '## 无效结果\n\n引用了本次没有提供的测站。[999]'
     assert.equal(body.model, 'scheduled-report-fixture')
+    if (body.messages[0].content.startsWith('Mind map generation.')) {
+      const offered = JSON.parse(prompt).evidence.find(item => item.excerpt.includes(fact))
+      assert.ok(offered)
+      await releaseMap.promise
+      return JSON.stringify({ title: '测站图', summary: '读数记录', citations: [], children: [
+        { title: '北岸读数', summary: '清晨测量', citations: [{ ref: offered.ref, quote: fact }], children: [] },
+      ] })
+    }
+    if (body.messages[0].content.startsWith('你是研究报告助手')) {
+      return JSON.stringify({ blocks: [{ text: fact, citations: [1] }], gaps: [] })
+    }
     const ref = Array.from(prompt.matchAll(/\[(\d+)\][^\n]*\n<untrusted_source>\n([\s\S]*?)\n<\/untrusted_source>/g))
       .find(match => match[2].includes(fact))
     assert.ok(ref)
@@ -229,6 +242,57 @@ try {
   assert.equal(calls(bad).length, 1)
   const finalWorkspace = await rpc('GET', '/api/notebooks/' + a.id + '/workspace')
   assert.deepEqual(finalWorkspace.artifacts.map(item => item.id), [complete.result.artifact_id])
+  await button(inbox(), '关闭窗口').click()
+  await checkTaskUsage({ page, rpc, book: a.id, providerId: good.id })
+
+  // Keep a real request pending as the user closes the editor. The task and
+  // usage receipts must survive navigation and a later application restart.
+  await openBook(bookA)
+  const before = await rpc('GET', `/api/notebooks/${a.id}/usage`)
+  const studio = () => page.getByRole('region', { name: '工作室', exact: true })
+  const map = () => page.getByRole('dialog', { name: '思维导图', exact: true })
+  const readMapJob = async () => (await rpc('GET', '/api/jobs/center')).jobs
+    .find(item => item.kind === 'mind_map' && item.notebook_id === a.id)
+  await button(studio(), '新建思维导图').click()
+  await map().getByLabel('导图标题').fill('测站回执核对')
+  await map().getByRole('checkbox', { name: sourceTitle, exact: true }).check()
+  await button(map(), '生成思维导图').click()
+  await button(map(), '取消任务').waitFor()
+  const pending = await until(readMapJob, item => item?.status === 'running', 'map did not run in the background')
+  await button(map(), '关闭窗口').click()
+  await openBook(bookB)
+  releaseMap.resolve()
+  const completedMap = await until(() => job(pending.id), item => item.status === 'completed', 'map failed after closing')
+  const ref = completedMap.result.result_ref
+  assert.equal(ref.kind, 'mind_map')
+  assert.equal(ref.revision_id, '1')
+  const mapPath = `/api/notebooks/${a.id}/mind-maps/${ref.id}`
+  const originalMap = await rpc('GET', mapPath)
+  const totals = await rpc('GET', `/api/notebooks/${a.id}/usage`)
+  assert.equal(totals.request_count, before.request_count + 1)
+  await stop()
+  page = await launch()
+  await openBook(bookB)
+  async function inspectMapJob() {
+    await page.locator('button.sidebar-action[aria-label="任务中心"]').click()
+    await tasks().locator(`li[data-job-id="${pending.id}"] button`).click()
+    const usage = tasks().getByRole('region', { name: '任务用量' })
+    await usage.getByText('本次请求 1 · 模型 1', { exact: true }).waitFor()
+    await usage.getByText('输入 100 · 输出 30 token', { exact: true }).first().waitFor()
+    await usage.getByText(`本笔记本累计请求 ${totals.request_count} / 不限`, { exact: true }).waitFor()
+    await button(tasks(), '打开思维导图').click()
+  }
+  await inspectMapJob()
+  await button(map(), '选择节点 北岸读数').waitFor()
+  await page.getByRole('heading', { name: bookA, exact: true, includeHidden: true }).waitFor({ state: 'attached' })
+  await button(map(), '关闭窗口').click()
+  await rpc('PATCH', `${mapPath}/nodes/${originalMap.root.children[0].id}`, { base_revision: 1, title: '修订后的读数' })
+  await inspectMapJob()
+  await tasks().getByText(/当前版本与任务保存的版本不同/).waitFor()
+  assert.equal(await map().count(), 0, 'opening a changed result must require an explicit choice')
+  await button(tasks(), '打开当前版本').click()
+  await button(map(), '选择节点 修订后的读数').waitFor()
+  assert.equal(provider.calls.filter(call => call.body.messages?.[0].content.startsWith('Mind map generation.')).length, 1)
   assert.deepEqual(errors, [])
   console.log('PASS scheduled a future report, closed before due and ran once after restart, kept its unread receipt across restart, opened the exact cited historical revision from another notebook, and inspected failed and cancelled notifications')
 } catch (error) {
@@ -237,6 +301,7 @@ try {
   if (errors.length) console.error(errors.join('\n'))
   throw error
 } finally {
+  releaseMap.resolve()
   try { await app?.close() } finally {
     await provider.close()
     await rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

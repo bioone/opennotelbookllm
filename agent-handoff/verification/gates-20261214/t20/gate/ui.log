@@ -1,0 +1,86 @@
+
+> open-notebook-rs@0.1.0 test:ui
+> node tests/ui-smoke.mjs && node tests/ui-sidebar-accessibility.mjs && node tests/ui-render-stability.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs && node tests/ui-doc-blocks.mjs && node tests/ui-claim-refusal.mjs && node tests/ui-context-coverage.mjs && node tests/ui-data-tables.mjs && node tests/ui-mind-maps.mjs && node tests/ui-quizzes.mjs && node tests/ui-learning-overviews.mjs && node tests/ui-podcast-voice.mjs && node tests/ui-short-videos.mjs && node tests/ui-infographics.mjs && node tests/ui-explainer-video.mjs && node tests/ui-cinematic-videos.mjs && node tests/ui-visual-answers.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-chat-settings.mjs && node tests/ui-job-notifications.mjs && node tests/ui-epub-chapters.mjs && node tests/ui-source-tags.mjs && node tests/ui-connectors.mjs && node tests/ui-portable-copy.mjs && node tests/ui-note-history.mjs && node tests/ui-artifact-history.mjs && node tests/ui-ask-citations.mjs && node tests/ui-slide-outline.mjs && node tests/ui-source-guide.mjs && node tests/ui-deep-research.mjs
+
+PAGE_URL notebook://app/index.html
+PASS Electron starts the actual Rust core and loads the sandboxed React application
+PASS Opens template management from the icon-only sidebar in a narrow window
+PASS Creates a notebook through the desktop UI
+PASS Reopens a podcast and plays its local audio without another model request
+PASS Saves the default import embedding mode from the compact sidebar
+PASS Manages templates and previews pasted text through the desktop bridge without saving
+PASS Imports a text source and scopes the chat to selected evidence
+PASS Native file picker routes a real Markdown file through extraction and Rust persistence
+PASS Electron utility process imports a real PDF and preserves the second page
+PASS Retries a failed semantic index even if workspace refresh is unavailable
+PASS Answers via a configured provider, displays citations and opens their source text
+PASS Saves an answer as an editable, persisted research note
+PASS T08-A: the saved answer keeps its original answer and snapshots across a restart
+PASS T08-B: opening the current original is gated on the server-side check
+PASS T08-A: the saved note is reachable from the search entry
+PASS T05-A/T05-B: the reader names the media kind, explains a failed track, and only a caption offers jumps
+PASS Searches actual notebook content and returns a source fragment
+PASS Finds a note, opts it into chat, and opens its unchanged citation snapshot after editing
+PASS Copies an insight once even if the workspace refresh fails
+PASS Tracks an accepted insight across reopening and cancels it despite workspace refresh failure
+PASS Opts into insight text search and opens the exact original under its owning source
+PASS Controls per-source and bulk context and opens a persistent insight citation
+PASS Does not silently send an excluded source again when the same source is relinked
+PASS Manages independent source chats and reopens their truncated evidence snapshot
+PASS Applies preselected and additional templates to each imported file as source-only insights
+PASS Manages library-only and shared sources through the real desktop bridge
+PASS Keeps two same-text PDF originals separate, then reclaims one on global deletion without losing the citation or user files
+PASS Reopens and retries a failed web refresh receipt while the saved copy stays readable
+PASS Publishes only successful files, reopens receipts, and retries the failed file into two selected notebooks
+PASS Parses multiple link lines and shows a separate failure receipt for each
+PASS Keeps research candidates and imports with their selected notebook despite late responses
+PASS Searches the library in compact Electron and opens exact cross-notebook records
+PASS A delayed search result cannot overwrite a newer notebook draft
+PASS Keeps vector and hybrid pages consistent across fallback, recovery and ranking changes
+PASS Rebuilds the index in compact Electron, reopens progress and follows a semantic note hit
+PASS Saves Ask in two notebooks, then reopens original answers, scoped citations and parsed passages after reload and edits
+PASS Streams real model fragments in notebook and source chats, stops, reloads and cancels Ask
+PASS T20-A: a citation opened from a long conversation returns to the same answer and keeps the unsent draft
+PASS T02-C: the egress policy control reads, writes and explains the policy, and a refusal offers the way out
+PASS T09/T10: edits one report section, keeps the other, and shows the job in the task center
+PASS Renders the workspace without runtime errors or horizontal overflow
+PASS ui-smoke complete: 41 steps recorded in E:\electron\notebook\open-notebook-rust\test-output\ui-validation.json
+PASS sidebar accessibility: 导入笔记本 keeps its name at 1000/1190/1191/1280 and Tab+Enter opens the native picker in empty and populated workspaces
+PASS render stability: citation node stayed connected across 3 notification polls, hidden=false, rAF p95=6ms, center hit at 1000/1190/1191/1280; report in test-output/ui-render-stability.json
+PASS same-text PDFs open to their own originals; bars are 64 and 224 PDF points wide
+PASS rotated page anchors occurrence 1 and the box stays put through zoom (138px -> 186px)
+PASS a staged PDF from an address is extracted on the desktop signal and published by byte identity
+PASS 14 document extensions, 3 failed items, restart, backup/restore, and original lifecycle
+PASS workspace backup and replacement restore preserve PDF, Office and playable podcast bytes
+PASS two column blocks read 4 blocks in reading order; the left/right highlights sit at 0.118/0.654 and hold through zoom (703px -> 948.0000381469727px)
+PASS T08/G29 distinguishes uncited answers from refusals, opens the same PDF box from chat and saved notes at 0.667/0.100, and restores the original answer and draft
+PASS context coverage: long document shows mode=ranked_with_tail 6/16 tail=true with page 14 named; short document shows mode=complete 2/2; after a restart the same answer shows none; endpoint rejections=0, provider failures=0
+PASS XLSX import, Studio range creation, manual edit, reload, source cell navigation, revision history and downloaded data/evidence sheets
+PASS generated a two-source mind map, collapsed and zoomed nodes, opened its source, edited and reopened a node, downloaded PNG, drafted without sending, and retained only the quote after unlinking
+PASS answered three quiz types without premature feedback, scored 2/3 across restarts, followed the original citation, retook and regenerated independently, and kept the old grade and quote after unlinking
+[]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.selectOption: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: '学习概览', exact: true }).getByRole('region', { name: '章节活动' }).getByRole('combobox', { name: '加入已有思维导图' })[22m
+[2m    - locator resolved to <select aria-label="加入已有思维导图">…</select>[22m
+[2m  - attempting select option action[22m
+[2m    - waiting for element to be visible and enabled[22m
+[2m  - element was detached from the DOM, retrying[22m
+
+    at selectExisting (E:\electron\notebook\open-notebook-rust\tests\ui-learning-overviews.mjs:112:71)
+    at E:\electron\notebook\open-notebook-rust\tests\ui-learning-overviews.mjs:207:9 {
+  log: [
+    "  - waiting for getByRole('dialog', { name: '学习概览', exact: true }).getByRole('region', { name: '章节活动' }).getByRole('combobox', { name: '加入已有思维导图' })",
+    '    - locator resolved to <select aria-label="加入已有思维导图">…</select>',
+    '  - attempting select option action',
+    '    - waiting for element to be visible and enabled',
+    '  - element was detached from the DOM, retrying'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

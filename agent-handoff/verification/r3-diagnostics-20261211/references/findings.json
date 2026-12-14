@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "review": "R3",
+  "scope": "evaluation harness and upstream reference research",
+  "source_root": "review3/source/opennotelbookllm-main",
+  "findings": [
+    {
+      "id": "REF-F01",
+      "suggested_severity": "P1_validation",
+      "title": "真实模型基线的判分器可误拒正确引用并误收无依据回答",
+      "status": "reproduced_with_actual_grader_no_model",
+      "component": "tests/eval/run-model-baseline.mjs",
+      "anchors": [
+        {
+          "path": "tests/eval/run-model-baseline.mjs",
+          "lines": [
+            31,
+            37
+          ],
+          "symbol": "check",
+          "fact": "must_cite 直接查回答裸文本；refusal 分支不检查 must_not_contain；refusal_or_partial 未定义专用语义。"
+        },
+        {
+          "path": "tests/eval/run-model-baseline.mjs",
+          "lines": [
+            102,
+            112
+          ],
+          "fact": "create_source 未保留 fixture alias 与真实 ID 映射；chat 使用运行时 ID，但 grader 仍查 corpus alias。"
+        },
+        {
+          "path": "crates/notebook-core/src/store.rs",
+          "lines": [
+            974,
+            994
+          ],
+          "symbol": "insert_library_source",
+          "fact": "普通创建路径传 new_id=None，不能假定 src-dry 等 fixture ID 成为持久主键。"
+        }
+      ],
+      "reproduction": {
+        "command": "node review3/contributions/references/eval_grader_probe.mjs",
+        "evidence": "review3/contributions/references/eval_grader_probe.json",
+        "source_sha256": "462b834384d4af2226f882ff611d618bc607ddbb69a1fcdeb769a86ad5e5db27",
+        "cases": [
+          {
+            "input": "正确事实 + [1] 的正常渲染引用",
+            "actual": {
+              "conclusion": true,
+              "citation": false
+            },
+            "problem": "要求正文出现 synthetic alias 而不是检验实际引用。"
+          },
+          {
+            "input": "无法确定，但续航可能为 42 ms 或 12 小时。",
+            "actual": {
+              "conclusion": true,
+              "citation": true
+            },
+            "problem": "拒答词掩盖禁止事实。"
+          },
+          {
+            "input": "空输出，expected.outcome=refusal_or_partial",
+            "actual": {
+              "conclusion": true,
+              "citation": true
+            },
+            "problem": "空 must_contain 与缺少非空/结构约束使空答通过。"
+          }
+        ],
+        "note": "诊断脚本从受审 runner 提取实际 check 函数并在 VM 中执行，没有调用模型/外网；退出 0 表示这些缺陷被成功复现，不是产品验收通过。"
+      },
+      "impact": "当前回执中的 citation_accuracy/conclusion_accuracy 不可用于证明模型或产品质量；此发现不等于已证明生产产品一定生成相同错误。",
+      "fix": "建立 fixture alias→运行时 source/version/citation 的映射；基于持久 citation resolver 判引用；定义 answered/partial/refusal 空输出和 forbidden claim 规则；语义支持单独标注/复核。",
+      "acceptance": [
+        "正确 [1] + 匹配证据通过，而正文仅写 src-* 不构成有效引用。",
+        "拒答+禁止断言、空回答、错误版本引用均失败。",
+        "grader 实际代码 hash/version 与回执一致；至少一个本地受控 provider 成功正例真正跑过 runner。"
+      ]
+    },
+    {
+      "id": "REF-F02",
+      "suggested_severity": "P1_validation",
+      "title": "基线生命周期案例未执行其声称的状态变化，真实调用路径缺策略设置与可靠退出门禁",
+      "status": "static_confirmed_plus_fixture_probe",
+      "component": "tests/eval/run-model-baseline.mjs / review2-cases.jsonl",
+      "anchors": [
+        {
+          "path": "tests/eval/run-model-baseline.mjs",
+          "lines": [
+            90,
+            110
+          ],
+          "fact": "新临时 core → 配置 provider → 创建源 → 单次 chat；没有初始答复、来源更新/撤回或旧引用回查动作；无 egress policy 设置。"
+        },
+        {
+          "path": "tests/eval/review2-cases.jsonl",
+          "case_id": "R2Q-SOURCE-UPDATE-01",
+          "fact": "案例只导入 99 ms 当前来源却期望 42 ms 历史快照，runner 未建立历史。"
+        },
+        {
+          "path": "tests/fixtures.mjs",
+          "lines": [
+            191,
+            195
+          ],
+          "symbol": "startCore",
+          "fact": "未传数据目录时创建全新临时数据库。"
+        },
+        {
+          "path": "crates/notebook-core/src/egress.rs",
+          "lines": [
+            214,
+            222
+          ],
+          "symbol": "policy",
+          "fact": "没有显式 allow_remote 持久配置即默认 local_only；环境中给 URL/模型不等于设置应用外发策略。"
+        },
+        {
+          "path": "tests/eval/run-model-baseline.mjs",
+          "lines": [
+            119,
+            139
+          ],
+          "fact": "全局 denominator 排除请求失败，by_class.scored 却计入失败；failed receipt 不设置非零退出码；confidence_interval 只有待计算文本。"
+        }
+      ],
+      "reproduction": {
+        "evidence": "review3/contributions/references/eval_grader_probe.json",
+        "case": "source_update_scenario_not_instantiated",
+        "observation": "fixture 99 ms 与期望 42 ms 的反差直接从受审 corpus 读取；未执行真实模型。",
+        "environment": "远程服务默认被 local_only 拦截的结论来自静态调用链；本轮没有真实远程调用，不报告一个未执行的网络失败实测。"
+      },
+      "impact": "即便供应商可用，这个 runner 也不能证明历史引用或撤回行为；云模型会受正常本机策略拦截，且 CI 可能将 failed 回执视作进程成功。",
+      "fix": "版本化 actions DSL 完整建立历史再执行断言；显式外发授权经生产 policy API 生效；区分 selected/attempted/completed/scored/failed/not_run；失败设置非零退出；--limit 标 partial。",
+      "acceptance": [
+        "来源 42→99 更新后，新答案与旧快照分别检查；撤回案例必须实际解绑或撤销并回查。",
+        "本地 provider 成功/拒答/错误三种分支跑完整 runner，并验证 receipt 和 exit code。",
+        "默认无授权保持 not_run，显式远程授权走正常策略而不 bypass。",
+        "分组与全局计数一致，置信区间真正计算或保持 null + reason。"
+      ]
+    }
+  ],
+  "de_duplicate": "两个候选可由父审计合并为一个“评测器有效性”工作项，避免按每个症状重复计数。",
+  "non_claims": [
+    "未进行真实模型质量评分",
+    "未验证全部性能档位",
+    "未运行 DeepTutor 或 Open Notebook 全仓测试",
+    "未对全部依赖给出法律结论"
+  ]
+}

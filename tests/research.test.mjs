@@ -1,8 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { startCore } from './fixtures.mjs'
 
 // T11-B. A live run has to come from a real HTTP search, so the fixtures below
@@ -34,13 +37,13 @@ const pagesFor = () => [
   page(3, '工作电压', ''),
 ]
 
-async function searchFixture(bind) {
+async function searchFixture(bind, pages = pagesFor) {
   const hits = []
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://placeholder')
     hits.push({ path: url.pathname, query: url.searchParams.get('gsrsearch') })
     res.setHeader('content-type', 'application/json')
-    res.end(JSON.stringify({ batchcomplete: true, query: { pages: pagesFor() } }))
+    res.end(JSON.stringify({ batchcomplete: true, query: { pages: pages() } }))
   })
   server.listen(0, bind)
   await once(server, 'listening')
@@ -83,6 +86,94 @@ async function openRun(request, book, body) {
     query: '传感器响应时间', mode: 'fast', budget: 1, recording: recording(three), ...body,
   })
 }
+
+test('R3-T05: preserve the exact reviewed page, including across notebooks, repeats and restart', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  t.after(() => app.cleanup())
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: 'Reviewed snapshots' })
+  const other = await request('POST', '/api/notebooks', { name: 'Previous reference' })
+  const url = 'https://example.org/sensor'
+  const original = 'Delay 42 ms.'
+  const updated = 'Delay 900 ms.\n第二行是实际阅读的正文。'
+  const hash = text => createHash('sha256').update(text).digest('hex')
+  const read = async (notebook, query, address, text) => {
+    const run = await openRun(request, notebook, { query, recording: recording([hit(address, 'Sensor', text)]) })
+    const [item] = run.candidates
+    assert.equal(item.page_text, undefined)
+    const path = `/api/research-runs/${run.id}`
+    const detail = await request('POST', `${path}/candidates/${item.id}/read`)
+    const decide = (digest = hash(text)) => request('POST', `${path}/decide`, {
+      approved: [item.id], rejected: [], expected_body_hashes: { [item.id]: digest },
+    }).then(result => result.candidates[0])
+    return { path, snapshot: detail.candidates[0], decide }
+  }
+
+  const before = await read(other, 'first', url, original)
+  const previous = await before.decide()
+  const next = await read(book, 'new body', url, updated)
+  assert.equal(next.snapshot.page_text, updated)
+  assert.equal(next.snapshot.body_hash, hash(updated))
+  await assert.rejects(next.decide(hash(original)), { status: 409 })
+  assert.equal((await request('GET', `/api/notebooks/${book.id}/workspace`)).sources.length, 0)
+  const approved = await next.decide()
+  assert.equal(approved.state, 'imported')
+  assert.notEqual(approved.source_id, previous.source_id)
+  const content = async id => (await request('GET', `/api/sources/${id}`)).content
+  assert.equal(await content(previous.source_id), original)
+  assert.equal(await content(approved.source_id), updated)
+  assert.deepEqual(await next.decide(), approved)
+  await assert.rejects(next.decide(hash(original)), { status: 409 })
+  const again = await read(book, 'same body', url + '#other', updated)
+  assert.equal((await again.decide()).source_id, approved.source_id)
+  const alternate = await read(book, 'different address', url + '/other', updated)
+  assert.notEqual((await alternate.decide()).source_id, approved.source_id)
+
+  // Model a refresh between review and approval. The original snapshot key
+  // may still resolve, but linking today's different content must roll back.
+  const pending = await read(other, 'before refresh', url, updated)
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.prepare('UPDATE sources SET content=?, content_hash=? WHERE id=?')
+      .run('Refreshed after review.', 'e'.repeat(64), approved.source_id)
+  } finally { db.close() }
+  await assert.rejects(pending.decide(), { status: 409 })
+  assert.equal((await request('GET', pending.path)).candidates[0].state, 'read')
+  const workspace = await request('GET', `/api/notebooks/${other.id}/workspace`)
+  assert.deepEqual(workspace.sources.map(item => item.id), [previous.source_id])
+  assert.deepEqual(await next.decide(), approved, 'a retry returns the first read even after a refresh')
+
+  await app.core.stop()
+  const reopened = await startCore(app.dataDir)
+  try {
+    const stored = await reopened.core.request('GET', next.path)
+    assert.deepEqual(stored.candidates[0], approved)
+    assert.equal(stored.candidates[0].page_text, updated)
+    assert.equal(stored.candidates[0].body_hash, hash(updated))
+  } finally { await reopened.cleanup() }
+})
+
+test('R3-T05: a live result with the same URL but new text starts a new review', { timeout: 30_000 }, async t => {
+  const intro = 'The same introduction. '.repeat(30)
+  let body = intro + 'Delay 42 ms.'
+  const fixture = await searchFixture('127.0.0.1', () => [page(1, 'Sensor', body)])
+  t.after(() => fixture.close())
+  const app = await startCore()
+  t.after(() => app.cleanup())
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: 'Current web result' })
+  const search = () => request('POST', `/api/notebooks/${book.id}/research-runs`, {
+    query: 'delay', search_base_url: fixture.base_url,
+  })
+  const first = await search()
+  assert.equal((await search()).id, first.id)
+  body = intro + 'Delay 900 ms.'
+  const next = await search()
+  assert.notEqual(next.id, first.id)
+  assert.equal(next.candidates[0].excerpt, first.candidates[0].excerpt)
+  const detail = await request('POST', `/api/research-runs/${next.id}/candidates/${next.candidates[0].id}/read`)
+  assert.equal(detail.candidates[0].page_text, body)
+})
 
 test('T11-A: only the read and approved candidate is imported', { timeout: 20_000 }, async () => {
   const app = await startCore()

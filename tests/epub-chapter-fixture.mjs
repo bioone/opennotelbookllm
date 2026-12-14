@@ -9,7 +9,7 @@ export const chapterTexts = chapterFacts.map((fact, i) => leads[i] + ' ' + share
 
 // A small, stored ZIP is enough for EPUB. The required first uncompressed
 // mimetype member and all headers are deterministic on every platform.
-function storedArchive(parts) {
+export function storedArchive(parts) {
   const entries = [], directory = []
   let offset = 0
   for (const [name, text] of parts) {

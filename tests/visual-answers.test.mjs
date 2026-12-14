@@ -113,6 +113,10 @@ test('visual source keeps same-OCR images distinct, queries actual bytes and reo
   assert.match(b.answer, /blue bar/)
   assert.equal(c.outcome, 'insufficient')
   assert.equal(provider.calls.length, 3)
+  const usage = await request('GET', `/api/notebooks/${book.id}/usage`)
+  assert.deepEqual([usage.vision_requests, usage.request_count, usage.chat_requests], [3, 3, 0])
+  assert.deepEqual([usage.input_tokens, usage.output_tokens, usage.estimated], [300, 90, false])
+  assert.equal((await request('GET', `/api/notebooks/${other.id}/usage`)).request_count, 0)
   const reference = await request('GET', `${savedPath(book, b)}/evidence`)
   assert.equal(reference.open_current, true)
   assert.equal(reference.sha256, sha(B))
@@ -159,6 +163,24 @@ test('local-only policy refuses a configured remote vision connection before dis
   })
   await assert.rejects(request('POST', askPath(book, aa), { question, provider_id: remote.id }),
     error => error.code === 'egress_blocked')
+  assert.equal(provider.calls.length, 0)
+  assert.deepEqual(await request('GET', askPath(book, aa)), [])
+  assert.equal((await request('GET', `/api/notebooks/${book.id}/usage`)).request_count, 0)
+})
+
+test('T29 Studio rejects incompatible vision adapters and exhausted budgets before dispatch', async t => {
+  const { request, provider, book, aa } = await setup(t)
+  const path = `/api/notebooks/${book.id}/usage`
+  const unsupported = await request('POST', '/api/providers', {
+    name: 'Text adapter', kind: 'ollama', base_url: provider.base_url, chat_model: 'text', is_default: false,
+  })
+  await assert.rejects(request('POST', askPath(book, aa), { question, provider_id: unsupported.id }),
+    error => error.code === 'validation')
+  assert.equal((await request('GET', path)).request_count, 0)
+  await request('PATCH', path, { request_limit: 0 })
+  await assert.rejects(request('POST', askPath(book, aa), { question }),
+    error => error.code === 'usage_budget_exhausted')
+  assert.equal((await request('GET', path)).request_count, 0)
   assert.equal(provider.calls.length, 0)
   assert.deepEqual(await request('GET', askPath(book, aa)), [])
 })

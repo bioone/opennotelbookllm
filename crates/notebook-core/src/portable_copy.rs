@@ -14,7 +14,7 @@
 use crate::{ApiError, AppState, Result, retrieval, store};
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, Path, State},
     routing::{get, post},
 };
 use rusqlite::{Connection, OptionalExtension};
@@ -28,7 +28,7 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/notebooks/{notebook_id}/portable-manifest", get(manifest_preview))
         .route("/api/notebooks/{notebook_id}/portable-copy", post(portable_copy))
-        .route("/api/portable-copy/import", post(import_copy))
+        .route("/api/portable-copy/import", post(import_copy).layer(DefaultBodyLimit::max(256 * 1024 * 1024)))
 }
 
 fn item(kind: &str, id: &str, title: &str, value: &Value) -> Result<Value> {
@@ -226,7 +226,7 @@ async fn import_copy(State(state): State<AppState>, Json(body): Json<CopyBody>) 
         return Err(ApiError::validation("复制清单与包不一致：包内容与清单摘要不同，拒绝导入"));
     }
     let counts = manifest["counts"].clone();
-    let notebook = state.db(move |db| crate::transfer::import(db, &bundle)).await?;
+    let notebook = state.db(move |db| crate::transfer::import_copy(db, &bundle)).await?;
     Ok(Json(json!({
         "notebook": notebook,
         "receipt": {

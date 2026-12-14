@@ -70,6 +70,40 @@ test('T14-A: editing the unit keeps the value, citation and the other page, incl
   } finally { await app.cleanup() }
 })
 
+test('unit edits are independent of other decks and of edited or deleted notes', { timeout: 20_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const { book, sourceId } = await importedSheet(request, app.dataDir)
+    const other = await request('POST', '/api/notebooks', { name: '另一份报告' })
+    await request('POST', `/api/sources/${sourceId}/notebooks`, { notebook_ids: [other.id] })
+    const create = id => request('POST', `/api/notebooks/${id}/slides`, { source_id: sourceId })
+    const first = await create(book.id)
+    const second = await create(other.id)
+    const firstUrl = `/api/slides/${first.id}`
+    const secondUrl = `/api/slides/${second.id}`
+    const editUnit = text => request('PATCH', `${firstUrl}/objects/${objectBy(first, 1, 'unit').id}`, { text })
+
+    // Two default notes in the workspace. Editing the unit must affect neither.
+    const edited = await editUnit('mmol/L')
+    assert.equal(objectBy(edited, 1, 'unit').text, 'mmol/L')
+    assert.deepEqual(edited.pages[1], first.pages[1])
+    assert.deepEqual(await request('GET', secondUrl), second)
+
+    // No default notes left. A custom note or a one-page deck is equally valid.
+    const customized = await request('PATCH', `${firstUrl}/pages/${first.pages[1].id}`, { bullets: ['实验备注'] })
+    const remaining = await request('DELETE', `${secondUrl}/pages/${second.pages[1].id}`)
+    const updated = await editUnit('mM')
+    assert.deepEqual(updated.pages[1], customized.pages[1])
+    assert.equal(objectBy(updated, 1, 'unit').text, 'mM')
+    await request('DELETE', `${firstUrl}/pages/${first.pages[1].id}`)
+    const single = await editUnit('mmol/L')
+    assert.equal(single.pages.length, 1)
+    assert.equal(objectBy(await request('GET', firstUrl), 1, 'unit').text, 'mmol/L')
+    assert.deepEqual(await request('GET', secondUrl), remaining)
+  } finally { await app.cleanup() }
+})
+
 test('T14-C: the outline is stored, and editing or deleting one page leaves every other page untouched', { timeout: 20_000 }, async () => {
   const app = await startCore()
   try {

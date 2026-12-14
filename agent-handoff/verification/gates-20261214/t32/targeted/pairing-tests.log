@@ -1,0 +1,12 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.38s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 4 tests
+test pairing_policy::tests::a_revoked_pairing_delivers_nothing_after_reconnect ... ok
+test pairing_policy::tests::resending_the_same_client_request_never_queues_twice ... ok
+test pairing_policy::tests::offline_items_stay_queued_and_deliver_once_after_reconnect ... ok
+test pairing_policy::tests::wrong_target_is_refused_and_never_delivered ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 245 filtered out; finished in 0.00s
+

@@ -28,7 +28,7 @@ const provider = await mockProvider({
 let app
 try {
   const seed = await startCore(dataDir)
-  let notebook, podcastAudio, podcastFile
+  let notebook, podcastAudio, podcastFile, episodeId, voiceJobId
   try {
     const request = seed.core.request.bind(seed.core)
     await request('POST', '/api/providers', { name: '工作区测试模型', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture', embedding_model: 'fixture-embedding', is_default: true })
@@ -38,6 +38,8 @@ try {
     assert.equal((await waitForJob(request, speech)).status, 'completed')
     const voice = await request('POST', `/api/notebooks/${notebook.id}/podcasts/${podcast.id}/voice`, {})
     assert.equal((await waitForJob(request, voice)).status, 'completed')
+    episodeId = podcast.id
+    voiceJobId = voice.id
     const [voiced] = await request('GET', `/api/notebooks/${notebook.id}/podcasts`)
     assert.equal(voiced.audio_format, 'wav')
     podcastFile = path.join(dataDir, 'assets', 'podcasts', `${voiced.timeline_id}.wav`)
@@ -59,6 +61,38 @@ try {
   })
   let page = await app.firstWindow()
   await page.getByRole('heading', { name: notebook.name }).waitFor()
+  // R3-T21: a task and a filtered library entry open the same saved episode.
+  const beforeOpen = provider.calls.length
+  const library = page.getByRole('region', { name: '成果库', exact: true })
+  const entry = library.getByRole('button', { name: '打开播客 已生成播客', exact: true })
+  const podcastDialog = page.getByRole('dialog', { name: '播客提纲' })
+  const checkEpisode = async () => {
+    await podcastDialog.locator(`article[data-episode-id="${episodeId}"]`).waitFor()
+    assert.equal(await podcastDialog.locator('article').count(), 1)
+    await podcastDialog.getByRole('button', { name: '关闭窗口' }).click()
+    await podcastDialog.waitFor({ state: 'hidden' })
+  }
+  await entry.waitFor()
+  assert.equal(await entry.getAttribute('data-result-id'), episodeId)
+  const viewport = page.viewportSize() ?? { width: 1280, height: 900 }
+  await page.setViewportSize({ width: 820, height: 900 })
+  assert.ok(await entry.evaluate(button => button.scrollWidth <= button.clientWidth + 1), 'narrow result name fits')
+  await library.getByRole('button', { name: '学习', exact: true }).click()
+  await entry.waitFor({ state: 'detached' })
+  await library.getByRole('button', { name: '媒体', exact: true }).click()
+  await library.getByRole('searchbox').fill('找不到的节目')
+  await library.getByText('没有匹配的成果。').waitFor()
+  await library.getByRole('searchbox').fill('已生成')
+  await entry.press('Enter')
+  await checkEpisode()
+  assert.equal(await library.getByRole('searchbox').inputValue(), '已生成')
+  await page.setViewportSize(viewport)
+  await page.locator('.sidebar-action[aria-label="任务中心"]').click()
+  const tasks = page.getByRole('dialog', { name: '任务中心' })
+  await tasks.locator(`li[data-job-id="${voiceJobId}"] button`).click()
+  await tasks.getByRole('button', { name: '打开播客', exact: true }).click()
+  await checkEpisode()
+  assert.equal(provider.calls.length, beforeOpen, 'opening an existing result must not call a provider')
   await app.evaluate(({ dialog }, paths) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: paths.archive })
     dialog.showOpenDialog = async (_window, options) => ({
@@ -122,6 +156,7 @@ try {
   await reloaded
   page = await app.firstWindow()
   await page.getByRole('heading', { name: notebook.name }).waitFor()
+  await page.getByRole('region', { name: '成果库', exact: true }).locator(`button[data-result-id="${episodeId}"]`).waitFor()
   assert.equal(await page.evaluate(() => window.notebook.request('GET', '/api/notebooks').then(items => items.length)), 1)
   assert.deepEqual(await readFile(changedOffice), office)
   assert.deepEqual(await readFile(path.join(dataDir, 'assets', `${pdfSource.id}.pdf`)), pdf)

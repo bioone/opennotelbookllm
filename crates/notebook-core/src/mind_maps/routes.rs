@@ -4,7 +4,7 @@ use super::{
     store::{self, MAX_MAP_TITLE_CHARS, MapDetail, MapSummary},
     tree::MAX_NODE_TITLE_CHARS,
 };
-use crate::{ApiError, AppState, Result};
+use crate::{ApiError, AppState, Result, studio_jobs};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -61,6 +61,23 @@ async fn create(
     State(state): State<AppState>,
     Path(notebook_id): Path<String>,
     Json(body): Json<Value>,
+) -> Result<studio_jobs::Reply> {
+    studio_jobs::submit(
+        state,
+        notebook_id.clone(),
+        "mind_map",
+        None,
+        body,
+        move |state, payload, ticket| create_for_job(state, notebook_id, payload, ticket),
+    )
+    .await
+}
+
+async fn create_for_job(
+    state: AppState,
+    notebook_id: String,
+    body: Value,
+    ticket: studio_jobs::Ticket,
 ) -> Result<Json<MapDetail>> {
     let body: CreateBody = body_as(body)?;
     let title = body.title.trim().to_owned();
@@ -87,7 +104,7 @@ async fn create(
     .await?;
     Ok(Json(
         state
-            .db(move |db| store::publish(db, &notebook_id, title, generated))
+            .db(move |db| store::publish(db, &notebook_id, title, generated, &ticket))
             .await?,
     ))
 }

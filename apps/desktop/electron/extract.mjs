@@ -176,6 +176,9 @@ export async function extractFile(filename) {
         const content = !native || mixed
           ? mergeScanText(native, await ocr.text(await renderScan(page)))
           : native
+        // Only native text has boxes. Keep the OCR supplement visible as a
+        // separate quality signal, without assigning the scan a header's box.
+        if (geometry && mixed && content !== native) geometry.includes_ocr = true
         total += content.length
         if (total > MAX_CHARS) throw new Error('PDF 提取文本超过 500 万字符，请拆分后导入。')
         pages.push(geometry ? { page: number, text: content, geometry } : { page: number, text: content })

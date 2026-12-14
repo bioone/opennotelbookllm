@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mockProvider, startCore, waitForJob } from './fixtures.mjs'
 import { outboundBytes } from './budget-fixture.mjs'
+import './research/usage.mjs'
 
 const url = '/api/search/ask'
 const strategy = (...terms) => JSON.stringify({

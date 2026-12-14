@@ -1,0 +1,66 @@
+[
+ {
+  "path": "crates/notebook-core/src/anchors.rs",
+  "sha256": "b7c7f4b670b02bf955a2d64809064a78f1fa4d77105f5b57256222f9a351f56a"
+ },
+ {
+  "path": "crates/notebook-doc-import/src/epub.rs",
+  "sha256": "532f7a8e47ab7dbb536b9a0aadd5c6d9ae8f581bb4574d284e54d05debb8da8e"
+ },
+ {
+  "path": "apps/desktop/src/PdfViewer.tsx",
+  "sha256": "b0fb5d0922a40276432aff597d31c0c6cc1348be96f5a73ca109874c07bbaf1b"
+ },
+ {
+  "path": "crates/notebook-core/src/document_worker.rs",
+  "sha256": "46d51773ac5fb032e848faf5b2d14db0a42b238cd0d250c679b1dec2d2791b53"
+ },
+ {
+  "path": "tests/ui-doc-blocks.mjs",
+  "sha256": "d6a2498c50cb47e52d748d3d07140a82f3911d49de3a3ad72a7fd5bd585fcde7"
+ },
+ {
+  "path": "tests/ui-document-import.mjs",
+  "sha256": "8f1ff47ace5a385b4d5ddc420208d77465f6291d1eeaec242e78489216ff59d4"
+ },
+ {
+  "path": "tests/doc-blocks.test.mjs",
+  "sha256": "2503dcce55984197598078790c37949789b92e5d0c704ab60dac3b51a82193a1"
+ },
+ {
+  "path": "tests/epub-chapters.test.mjs",
+  "sha256": "7c9f5ceb84ece4ae68aebf7d9fe366c1c1edd87a71a9b583ebdba35184b52906"
+ },
+ {
+  "path": "tests/ocr.test.mjs",
+  "sha256": "0d2cb7f9d1fa4b15331f39e333a8d503a03f603de48a255ccfbc58866dbd9b9a"
+ },
+ {
+  "path": "crates/notebook-core/src/anchors/locations.rs",
+  "sha256": "795940cf54da290beb8c7f041a0197cc537dd1d47c17b1656c128b2e54097c42"
+ },
+ {
+  "path": "crates/notebook-core/src/anchors/roles.rs",
+  "sha256": "1b62183681538b36a02b944139e47d3ee4508f9957dba6f12d45f611a0c9598b"
+ },
+ {
+  "path": "crates/notebook-core/src/anchors/tables.rs",
+  "sha256": "85fd64bda01e76875f44215b4c8fee85b08aabd5665e1702f6daa4cfb0ae338d"
+ },
+ {
+  "path": "crates/notebook-core/src/anchors/tests.rs",
+  "sha256": "c152395e030b66c341a4576513c923aa06e0c679d6768211b7e034e1caa4b828"
+ },
+ {
+  "path": "crates/notebook-core/src/api.rs",
+  "sha256": "0bf141856bfccee91c3f7f61025c0dbe38865ad7889d2ee16332c610b6fd04cd"
+ },
+ {
+  "path": "agent-handoff/STATE.json",
+  "sha256": "158ec6b7725611285bdb3be31a20dd26536ac6ed4e3ef8dd137613bf7c172195"
+ },
+ {
+  "path": "agent-handoff/WORKLOG.md",
+  "sha256": "5ac8edbd1df7baf5bcff30f62a51db8f4f1b782d4a031c151935256458772b7d"
+ }
+]

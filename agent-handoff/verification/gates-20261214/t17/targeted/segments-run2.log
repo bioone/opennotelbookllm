@@ -1,0 +1,11 @@
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (503.9241ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (419.6047ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (483.9522ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1579.2595

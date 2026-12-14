@@ -1,0 +1,10 @@
+.task-usage, .task-usage-limit { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.task-usage { padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.task-usage-note { display: block; color: var(--muted); font-size: 11px; }
+.task-usage-entry { border-left: 2px solid var(--border); padding-left: 8px; margin: 6px 0; }
+.task-usage summary, .task-usage-limit summary { cursor: pointer; padding-block: 4px; }
+.task-usage-limit [role=alert], .task-usage [role=alert] { color: #b55037; }
+.task-usage-controls, .task-usage-controls label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.task-usage-controls { margin: 6px 0; }
+.task-usage-controls label input { width: 90px; min-width: 0; padding: 6px; font-size: 12px; }
+.task-usage-controls button { min-height: 28px; padding: 5px 10px; font-size: 12px; }

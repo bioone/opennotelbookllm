@@ -325,6 +325,7 @@ async fn film(
     .map_err(|_| ApiError::internal("无法准备电影式视频渲染"))??;
     let provider = providers::snapshot(state, speech_provider_id).await?;
     providers::check_speech_provider(&provider)?;
+    crate::usage_ledger::preflight_speech(state, ticket.slots.len()).await?;
     let mut speeches = Vec::new();
     for (index, slot) in ticket.slots.iter().enumerate() {
         egress::decide_at(
@@ -479,11 +480,8 @@ async fn run(
     speech_provider_id: Option<String>,
 ) -> Result<Value> {
     let ticket = Arc::new(state.db(move |db| store::reserve(db, request)).await?);
-    // Cancellation is represented by the durable receipt, including when the
-    // observer disconnects. No background recovery resends a provider request.
-    tokio::spawn(execute(state, ticket, work, speech_provider_id))
-        .await
-        .map_err(|_| ApiError::internal("电影式视频任务执行中断"))?
+    // Stay within the Studio worker so all provider calls share its usage ledger.
+    execute(state, ticket, work, speech_provider_id).await
 }
 
 pub(super) async fn generate(

@@ -1,0 +1,11 @@
+✔ Studio table appends verified ranges, edits atomically, and keeps previous cell evidence (434.4281ms)
+✔ portable notebook restores its workbook cells, edited table, and remapped citations (617.8818ms)
+✔ T12-A: an imported sheet keeps the measurement unit and the empty cell address (234.3132ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1143.7996

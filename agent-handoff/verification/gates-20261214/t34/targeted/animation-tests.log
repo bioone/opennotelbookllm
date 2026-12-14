@@ -1,0 +1,13 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.10s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 5 tests
+test animation_policy::tests::out_of_contract_inputs_are_refused ... ok
+test animation_policy::tests::a_missing_worker_degrades_without_failing_the_product ... ok
+test animation_policy::tests::the_same_scene_is_deterministic ... ok
+test animation_policy::tests::quadratic_and_sine_follow_the_registered_evaluator ... ok
+test animation_policy::tests::linear_samples_are_exact ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 249 filtered out; finished in 0.00s
+

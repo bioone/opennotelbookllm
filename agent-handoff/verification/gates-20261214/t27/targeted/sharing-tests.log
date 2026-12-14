@@ -1,0 +1,14 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 50.76s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 6 tests
+test sharing::tests::offline_conflicts_are_detected ... ok
+test sharing::tests::expiry_boundary_is_exclusive ... ok
+test sharing::tests::revocation_beats_grants_and_expiry ... ok
+test sharing::tests::unauthorized_users_are_refused ... ok
+test sharing::tests::snapshot_carries_only_the_selected_sources ... ok
+test video::render_files::tests::sharing_conflict_retries_only_the_move_and_leaves_permanent_failures_visible ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 233 filtered out; finished in 0.01s
+

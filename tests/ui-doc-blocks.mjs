@@ -94,7 +94,13 @@ try {
     if (receipt && ['completed', 'failed', 'cancelled'].includes(receipt.status)) break
     await delay(100)
   }
-  assert.equal(receipt?.status, 'completed', `${receipt?.error}\n${await importDialog.innerText()}`)
+  if (receipt?.status !== 'completed') {
+    // The wizard closes itself after a single successful import
+    // (SourceImports singleSuccess), so read the diagnostic best-effort
+    // instead of racing that auto-close on every run.
+    const detail = await importDialog.innerText().catch(() => '(dialog already closed)')
+    assert.fail(`${receipt?.error}\n${detail}`)
+  }
   const closeImport = importDialog.getByRole('button', { name: '关闭', exact: true })
   if (await closeImport.count()) await closeImport.click()
   const workspace = await request(page, 'GET', '/api/notebooks/' + (await request(page, 'GET', '/api/notebooks'))[0].id + '/workspace')
@@ -150,6 +156,10 @@ try {
   const active = reader.locator('[data-testid="pdf-block"][data-selected="true"]')
   await active.waitFor({ timeout: 20_000 })
   assert.equal(await active.getAttribute('data-block-id'), leftBlock.id)
+  const locator = await items.nth(1).getByTestId('pdf-block-location').innerText()
+  assert.ok(locator.includes(leftBlock.version_id.slice(0, 8)), 'the panel shows the selected parse')
+  const [start, end] = leftBlock.text_ranges[0]
+  assert.ok(locator.includes(`${start + 1}–${end}`), 'the first displayed range uses one-based character positions')
   const left = await measure(leftBlock.id)
   // The box has to be a fraction of the drawn page, on both axes: a tall page
   // used to be stretched by the scrolling stage, which compressed every

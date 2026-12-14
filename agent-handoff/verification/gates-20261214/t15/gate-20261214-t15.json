@@ -1,0 +1,257 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "T15",
+  "title": "跨论文结构比较与证据归属（入口 + 独立解包核对；人工盲评 Not Run）",
+  "status": "in_progress",
+  "reason": "复原审计驳回点：比较入口已实现，并新增“导出 xlsx → 独立解包 → 对照原文”断言；RED 历史保留（朴素实现误读数据表单位）。票保持 in_progress：人工盲评依赖 T14 gold。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22
+  },
+  "gate_summary": {
+    "batch": "agent-handoff/verification/gates-20261214/final2-audit-fix/",
+    "handoff": 0,
+    "selftest": 0,
+    "buildCore": 0,
+    "rust": {
+      "passed": 472,
+      "failed": 0,
+      "ignored": 2
+    },
+    "rebuild": 0,
+    "fresh": 0,
+    "typecheck": 0,
+    "buildWeb": 0,
+    "guards": {
+      "passed": 20,
+      "failed": 0
+    },
+    "integration": {
+      "passed": 494,
+      "failed": 0
+    },
+    "desktop": {
+      "passed": 27,
+      "failed": 0
+    },
+    "baseline": {
+      "passed": 11,
+      "failed": 0
+    },
+    "release": {
+      "passed": 18,
+      "skipped": 3
+    },
+    "ui": {
+      "scripts": 35,
+      "pass_lines": 95,
+      "artifact": "test-output/ui-validation.json"
+    }
+  },
+  "source_sha256": {
+    "crates/notebook-core/src/research_reports/comparison.rs": "66bac43e04de2cc0a15072549bdb4274de998956acd167e1cba4dd9801f79d82",
+    "tests/comparison.test.mjs": "1916ddf63e431997cebddb82deade5dfacbf04aa8131fb1c4c0b4afb73f5a217"
+  },
+  "criteria": [
+    {
+      "requirement": "A 换算路径+原值 / B 条件不可比 / C 冲突双留 / D 缺失 Unknown / E 撤源独占移除",
+      "verdict": "PASS",
+      "observed": "入口级规则 1-6 + 模块单测 13/13；负控可失败",
+      "evidence": "t15/audit-fix + t15/targeted"
+    },
+    {
+      "requirement": "独立解包导出表核对原文",
+      "verdict": "PASS",
+      "observed": "导出修订 xlsx → base64 解码 → 核心 --extract-document xlsx 解包：数据表 raw 007/42/missing 与证据表 C=42/D=mM/F=42 mM/G=mM/I/J=来源与版本可回查；人工修订后证据表保留旧 raw/unit",
+      "evidence": "t15/audit-fix/green-comparison.log（RED：red-naive-datasheet-unit.log 数据 sheet 无单位）"
+    },
+    {
+      "requirement": "入口选源/版本可回查、跨本拒绝",
+      "verdict": "PASS",
+      "observed": "linked+ready+精确解析版本，否则整批 404",
+      "evidence": "t15/targeted/final-comparison-test.log"
+    },
+    {
+      "requirement": "全量 8.2（最终修订）",
+      "verdict": "PASS",
+      "observed": "14 步 exit 0；rust 472/0/2；integration 494/494；ui 35 脚本/95 行 PASS",
+      "evidence": "final2-audit-fix/commands.jsonl"
+    }
+  ],
+  "commands": [
+    {
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/handoff.log"
+    },
+    {
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/selftest.log"
+    },
+    {
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/buildCore.log"
+    },
+    {
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "42c965ff423fec47c21bbeb8bf81a786752d7c4a89ece481477dc8e8688e1af5",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/rust.log"
+    },
+    {
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/rebuild.log"
+    },
+    {
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/fresh.log"
+    },
+    {
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/typecheck.log"
+    },
+    {
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/buildWeb.log"
+    },
+    {
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/guards.log"
+    },
+    {
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/integration.log"
+    },
+    {
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/desktop.log"
+    },
+    {
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/baseline.log"
+    },
+    {
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/release.log"
+    },
+    {
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/final2-audit-fix/ui.log"
+    }
+  ],
+  "not_run": [
+    "human blind review of fact accuracy (T14 gold)",
+    "source-level authorization endpoint（策略级验证）"
+  ]
+}

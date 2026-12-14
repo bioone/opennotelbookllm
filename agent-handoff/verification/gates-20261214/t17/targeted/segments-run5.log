@@ -1,0 +1,29 @@
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (273.5516ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (267.8248ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (349.1982ms)
+✖ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (355.4634ms)
+✔ R3-T17: a speech failure leaves the previous complete episode playable (351.6727ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1683.3701
+
+✖ failing tests:
+
+test at tests\podcast-segments.test.mjs:192:1
+✖ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (355.4634ms)
+  AssertionError [ERR_ASSERTION]: the unchanged C clip must be reused byte for byte
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/podcast-segments.test.mjs:250:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: -1,
+    expected: -1,
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }

@@ -229,6 +229,59 @@ test('T08: a label outside the sent evidence is still a hard error, not an outco
   assert.deepEqual(history.messages, [], 'an invalid label must not commit a partial turn')
 })
 
+// R3-T02. Keep both the false-positive and false-negative sides of attribution.
+test('R3-T02: a claim cannot borrow a neighbouring reference quantity', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const recordA = 'Record A measured an alarm delay of 42 ms.'
+  const recordB = 'Record B measured an alarm delay of 900 ms.'
+  let render
+  const provider = await mockProvider({ reply: body => {
+    const prompt = String(body.messages.at(-1).content)
+    const refOf = quote => {
+      const at = prompt.indexOf(quote)
+      assert.ok(at >= 0, 'both originals reached the model')
+      const labels = [...prompt.slice(0, at).matchAll(/^\s*\[(\d+)\]/gm)]
+      assert.ok(labels.length)
+      return Number(labels.at(-1)[1])
+    }
+    const a = refOf(recordA), b = refOf(recordB)
+    return JSON.stringify({
+      outcome: 'answered',
+      answer: render(a, b),
+      evidence: [{ ref: a, quote: '42 ms' }, { ref: b, quote: '900 ms' }],
+    })
+  } })
+  t.after(provider.close)
+  const request = app.core.request.bind(app.core)
+  await request('POST', '/api/providers', {
+    name: 'Borrow fixture', kind: 'openai', base_url: provider.base_url, chat_model: 'fixture-chat', is_default: true,
+  })
+  const book = await request('POST', '/api/notebooks', { name: '借用检查' })
+  const a = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: 'Record A', kind: 'text', content: recordA,
+  })
+  const b = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: 'Record B', kind: 'text', content: recordB,
+  })
+  const session = await request('POST', '/api/sessions', { notebook_id: book.id, title: '借用会话' })
+  const ask = answer => {
+    render = answer
+    return request('POST', '/api/chat', {
+      session_id: session.id, message: 'Compare the alarm delays of Record A and Record B.',
+      source_ids: [a.id, b.id], mode: 'context',
+    })
+  }
+  await assert.rejects(ask((x, y) => `Record A: 42 ms [${x}]. Record B: 42 ms [${y}].`), /数值或单位/)
+  await assert.rejects(ask((x, y) => `甲为 42 ms [${x}]，乙为 42 ms（满载条件下）[${y}]。`), /数值或单位/)
+  const history = await request('GET', `/api/sessions/${session.id}`)
+  assert.deepEqual(history.messages, [], 'a borrowed quantity must not commit a cited turn')
+  const valid = await ask((x, y) => `甲为 42 ms [${x}]，乙为 900 ms（满载条件下）[${y}]。`)
+  assert.equal(valid.outcome.kind, 'cited')
+  const postfix = await ask((x, y) => `A: .042 s. [${x}] B: 900 ms. [${y}]`)
+  assert.equal(postfix.outcome.kind, 'cited')
+})
+
 // Local SSE helpers: the streaming turn has to carry the same outcome object.
 async function response(core, method, path, body, signal) {
   return fetch(`http://127.0.0.1:${core.port}${path}`, {

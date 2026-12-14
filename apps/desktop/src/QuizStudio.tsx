@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, Save } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { useStudioTask } from './useStudioTask'
+import { ContextCoverage, type WithContextPlan } from './ContextCoverage'
 import { StudioSourceCitation } from './StudioSourceCitation'
 import { AttemptQuestions } from './quizzes/AttemptQuestions'
 import { QuizGeneration, type QuizGenerationInput } from './quizzes/QuizGeneration'
 import { QuizOverview } from './quizzes/QuizOverview'
 import type { StudioPreset } from './StudioGenerationInputs'
-import type { Provider, QuizAnswer, QuizAttempt, QuizAttemptSummary, QuizDetail, QuizFeedback, SavedCitationResolution, Source, SourceCitation } from './types'
+import type { Provider, QuizAnswer, QuizAttempt, QuizAttemptSummary, QuizDetail as Quiz, QuizFeedback, SavedCitationResolution, Source, SourceCitation } from './types'
 import './quizzes/studio.css'
+
+type QuizDetail = WithContextPlan<Quiz>
 
 function attemptSummary(attempt: QuizAttempt): QuizAttemptSummary {
   const { id, revision, version, status, answered, total, updated_at, correct } = attempt
@@ -21,6 +25,7 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
   renderSource: (citation: SourceCitation, resolution: SavedCitationResolution, onReturn: () => void) => ReactNode
 }) {
   const base = `/api/notebooks/${notebookId}/quizzes`
+  const task = useStudioTask(notebookId)
   const [quiz, setQuiz] = useState<QuizDetail | null>(null)
   const [attempt, setAttempt] = useState<QuizAttempt | null>(null)
   const [answers, setAnswers] = useState<QuizAnswer[]>([])
@@ -78,8 +83,8 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
     const { title, ...options } = input
     const regeneratingQuiz = regenerating && quiz
     void run(() => regeneratingQuiz
-      ? request<QuizDetail>('POST', `${path}/regenerate`, { ...options, base_revision: regeneratingQuiz.revision })
-      : request<QuizDetail>('POST', base, { ...options, title }), data => {
+      ? task.run<QuizDetail>(`${path}/regenerate`, { ...options, base_revision: regeneratingQuiz.revision })
+      : task.run<QuizDetail>(base, { ...options, title }), data => {
       setQuiz(data); setLastInput(input); setRegenerating(false); onChanged()
       if (!regeneratingQuiz) onCreated?.(data.id)
     })
@@ -129,6 +134,8 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
   }
   if (reading) return renderSource(reading.citation, reading.resolution, () => { returning.current = true; setReading(null) })
   return renderEditor(<div className="modal-body quiz-studio">
+    {task.controls}
+    {task.running && onCreated && !regenerating && <p className="quiz-notice">如先关闭活动，生成的测验可稍后从 Studio 添加到章节。</p>}
     {error && <div className="quiz-error" role="alert"><p>{error}</p>
       {attempt && <button className="text-button" type="button" disabled={busy} onClick={() => openAttempt(attempt.id)}>重新读取已保存进度</button>}
       {!attempt && quiz && <button className="text-button" type="button" disabled={busy} onClick={() => void run(() => request<QuizDetail>('GET', path), setQuiz)}>重新读取测验</button>}
@@ -138,10 +145,14 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
     {!quiz && initialQuizId && !error && <p role="status">正在读取测验…</p>}
     {((!initialQuizId && !quiz) || regenerating) &&
       <QuizGeneration sources={sources} providers={providers} busy={busy} initial={lastInput}
-        title={regenerating ? quiz?.title : undefined} preset={preset} onGenerate={generate}
+        title={regenerating ? quiz?.title : undefined} previousFocus={regenerating ? quiz?.context_plan?.focus : undefined}
+        preset={preset} onGenerate={generate}
         onCancel={regenerating ? () => { setRegenerating(false); setError('') } : undefined} />}
-    {quiz && !regenerating && !attempt && <QuizOverview quiz={quiz} busy={busy} onStart={start}
-      onRegenerate={() => { setRegenerating(true); setError(''); setNotice('') }} onOpen={openAttempt} />}
+    {quiz && !regenerating && !attempt && <>
+      <QuizOverview quiz={quiz} busy={busy} onStart={start}
+        onRegenerate={() => { setRegenerating(true); setError(''); setNotice('') }} onOpen={openAttempt} />
+      <ContextCoverage plan={quiz.context_plan} />
+    </>}
     {quiz && attempt && <><header className="quiz-attempt-head"><div><h3>{quiz.title}</h3>
       <p>第 {attempt.revision} 版 · {attempt.total} 题 · {answering ? '作答中' : '已交卷'}</p></div>
       {attempt.status === 'submitted' && attempt.result && <strong className="quiz-score">得分 {attempt.result.correct} / {attempt.result.total}</strong>}
@@ -157,5 +168,5 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
       {attempt.revision !== quiz.revision && <span>复测使用当前第 {quiz.revision} 版。</span>}
       <button type="button" className="button secondary" disabled={busy} onClick={start}>重新测验</button>
     </>}</footer></>}
-  </div>, busy || !!dirty)
+  </div>, (busy && !task.running) || !!dirty)
 }

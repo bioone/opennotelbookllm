@@ -1,1365 +1,16 @@
 {
-  "schema_version": "2.0",
-  "task_authority": "This review is read-only. These are proposed implementation tasks for the next coding turn authorized by the user.",
-  "first_code_task": "R2-T01",
-  "entry_cleanup_task": "R2-T22",
+  "schema_version": "3.0",
+  "review_only": true,
+  "source_zip_sha256": "66ef48d48c44127b765f653cc2b93b466d220cd77f9d569b0bb001e17048c0e0",
+  "task_authority": "Proposed implementation plan for the next coding agent; this review made no product source changes.",
+  "entry_cleanup_task": "R3-T01",
+  "first_code_task": "R3-T02",
   "tasks": [
     {
-      "task_id": "R2-T01",
-      "title": "统一主批量网页导入的 URL 身份",
+      "task_id": "R3-T01",
+      "title": "统一唯一交接入口与可验证台账",
       "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G03",
-        "G15",
-        "G23"
-      ],
-      "issue_ids": [
-        "R2-I01"
-      ],
-      "evaluation_ids": [
-        "R2-E01"
-      ],
-      "depends_on": [],
-      "goal": "统一主批量网页导入的 URL 身份",
-      "current_problem": [
-        "批量网页导入和单本 JSON 导入仍按正文去重，折叠不同 URL 的来源"
-      ],
-      "existing_files": [
-        "apps/desktop/src/SourceImports.tsx",
-        "crates/notebook-core/src/source_imports.rs",
-        "crates/notebook-core/src/source_library.rs",
-        "crates/notebook-core/src/store.rs",
-        "tests/source-imports.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "让fetch_web_item保留requested_url与final_url，在批量发布复用单条API的SourceIdentity::web_url规则。抽取小型WebSourceSnapshot DTO供刷新和交换使用，保持取消、stale ticket、事务发布门。按canonical requested URL确定实体身份，正文hash只标版本，不合并不同URL。 测试使用测试专用注入fetch/transport或已有公开受控fixture站点；生产loopback/私网/重定向地址校验保持。",
-      "contract_or_schema_change": "POST /api/source-imports保留兼容字段；返回每项source_id和URL provenance。通常不需新schema；若现有url/final_url可表达则复用。 测试transport不得进入默认生产构建或绕开生产URL/IP策略。",
-      "test_plan": [
-        "通过测试专用可注入fetch/transport或已有公开受控fixture，A/B不同URL同正文各有独立source/chunks与正确引用；生产SSRF拒绝loopback/私网仍通过",
-        "同URL重复导入遵守现有去重，重定向requested/final分别保存",
-        "取消/失败/过期票据不留下部分来源"
-      ],
-      "acceptance_criteria": [
-        "通过测试专用可注入fetch/transport或已有公开受控fixture，A/B不同URL同正文各有独立source/chunks与正确引用；生产SSRF拒绝loopback/私网仍通过",
-        "同URL重复导入遵守现有去重，重定向requested/final分别保存",
-        "取消/失败/过期票据不留下部分来源"
-      ],
-      "commands_after_change": [
-        "node --test tests/source-imports.test.mjs tests/source-library.test.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "URL规范化可能改变共享身份；禁止仅按最终重定向地址统一全部来源",
-      "rollback": "保留旧身份读取，回退新发布分支而不合并已创建来源",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题",
-        "为了本机HTTP夹具能抓取而放宽生产SSRF限制"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t01.json"
-    },
-    {
-      "task_id": "R2-T02",
-      "title": "修复网页 JSON 交换身份和快照去重",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G03",
-        "G15",
-        "G23"
-      ],
-      "issue_ids": [
-        "R2-I01"
-      ],
-      "evaluation_ids": [
-        "R2-E02"
-      ],
-      "depends_on": [
-        "R2-T01"
-      ],
-      "goal": "修复网页 JSON 交换身份和快照去重",
-      "current_problem": [
-        "批量网页导入和单本 JSON 导入仍按正文去重，折叠不同 URL 的来源"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/transfer.rs",
-        "crates/notebook-core/src/source_library.rs",
-        "tests/portable-copy.test.mjs",
-        "tests/source-library.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "导出记录URL实体身份与内容版本，导入使用与主入口一致的身份规则。仅身份和内容都匹配时复用；同URL不同正文不得无声覆盖目标工作区当前版本。旧bundle缺字段时按保守快照规则读入并标来源不完整。",
-      "contract_or_schema_change": "优先兼容bundle v21可用字段；确需新增字段时升版本并保留v1–v21读取器。数据库版本与bundle版本独立管理。",
-      "test_plan": [
-        "本包source_runtime_repro的R2S01-json反例变为2→2，两个URL与引用不串",
-        "同URL异正文保留两份可追溯快照，目标当前正文不变",
-        "老bundle成功导入，失败事务不创建半个笔记本"
-      ],
-      "acceptance_criteria": [
-        "本包source_runtime_repro的R2S01-json反例变为2→2，两个URL与引用不串",
-        "同URL异正文保留两份可追溯快照，目标当前正文不变",
-        "老bundle成功导入，失败事务不创建半个笔记本"
-      ],
-      "commands_after_change": [
-        "node --test tests/portable-copy.test.mjs tests/source-library.test.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "身份与snapshot去重混用可能覆盖当前资料",
-      "rollback": "新格式读取保留兼容分支；不要降级写回已迁移数据库",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t02.json"
-    },
-    {
-      "task_id": "R2-T03",
-      "title": "原子保存网页正文与媒体信息",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G15",
-        "G16",
-        "G24"
-      ],
-      "issue_ids": [
-        "R2-I02"
-      ],
-      "evaluation_ids": [
-        "R2-E03"
-      ],
-      "depends_on": [
-        "R2-T01",
-        "R2-T02"
-      ],
-      "goal": "原子保存网页正文与媒体信息",
-      "current_problem": [
-        "网页媒体信息未与正文同步：主导入/交换丢失，刷新可把旧字幕和时间点配给新正文"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/source_imports.rs",
-        "crates/notebook-core/src/jobs.rs",
-        "crates/notebook-core/src/source_library.rs",
-        "crates/notebook-core/src/api.rs",
-        "crates/notebook-core/src/transfer.rs",
-        "tests/source-imports.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "单条、批量、刷新、JSON四入口贯穿同一WebSourceSnapshot。正文、media_kind、media_cues、media_note与两类URL共同提交。新结果缺媒体信息时明确清空旧cues；相同正文但元数据变化也创建或标记一致的媒体快照。",
-      "contract_or_schema_change": "复用现有media字段，给cue校验坐标、时间顺序与对应文本；版本语义以正文+媒体快照为边界。",
-      "test_plan": [
-        "caption→新caption/description/普通页均同步，旧cues不会配新正文",
-        "JSON往返四媒体字段和时间点完整",
-        "故障和取消保留上一份完整快照，不能混代"
-      ],
-      "acceptance_criteria": [
-        "caption→新caption/description/普通页均同步，旧cues不会配新正文",
-        "JSON往返四媒体字段和时间点完整",
-        "故障和取消保留上一份完整快照，不能混代"
-      ],
-      "commands_after_change": [
-        "node --test tests/source-imports.test.mjs tests/source-library.test.mjs tests/portable-copy.test.mjs"
-      ],
-      "effort_estimate": "2–3人日",
-      "risk": "刷新正文未变也可能需要处理cue；勿漏快速返回分支",
-      "rollback": "保留旧快照并回退当前指针；不删除仍被引用的历史字幕",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t03.json"
-    },
-    {
-      "task_id": "R2-T04",
-      "title": "将 EPUB 原件纳入整库备份完整性核验",
-      "status": "verified",
-      "priority": "P2",
-      "feature_ids": [
-        "G06",
-        "G19"
-      ],
-      "issue_ids": [
-        "R2-I03"
-      ],
-      "evaluation_ids": [
-        "R2-E04"
-      ],
-      "depends_on": [],
-      "goal": "将 EPUB 原件纳入整库备份完整性核验",
-      "current_problem": [
-        "整库备份及恢复没有核验已验证 EPUB 原件的存在与字节摘要"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/workspace_backup.rs",
-        "crates/notebook-core/src/source_imports.rs",
-        "crates/notebook-core/tests/workspace_backup.rs"
-      ],
-      "new_files": [],
-      "implementation": "统一受管原件枚举，覆盖VerifiedPdf、VerifiedImage、VerifiedEpub。备份复制字节流同时计算digest，缺失或同长度替换立即失败；unpack同样核验。PortableEpub没有原件时只要求文本快照。",
-      "contract_or_schema_change": "不必新增schema；按已有epub-bytes-v1身份解释。核验失败不可替换现有备份/工作区。",
-      "test_plan": [
-        "正常真实EPUB+PDF+图片整库往返字节一致",
-        "缺EPUB与同长度翻转一个字节均失败并定位source",
-        "portable无原件快照仍可恢复；旧有效备份未被失败过程覆盖"
-      ],
-      "acceptance_criteria": [
-        "正常真实EPUB+PDF+图片整库往返字节一致",
-        "缺EPUB与同长度翻转一个字节均失败并定位source",
-        "portable无原件快照仍可恢复；旧有效备份未被失败过程覆盖"
-      ],
-      "commands_after_change": [
-        "cargo test --locked -p open-notebook-core --test workspace_backup"
-      ],
-      "effort_estimate": "1人日",
-      "risk": "把portable误判verified会拒绝旧备份",
-      "rollback": "回滚核验代码不改数据库；先保存有效备份",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t04.json"
-    },
-    {
-      "task_id": "R2-T05",
-      "title": "修复解绑 EPUB 历史引用的可移植往返",
-      "status": "verified",
-      "priority": "P2",
-      "feature_ids": [
-        "G03",
-        "G06",
-        "G19",
-        "G59"
-      ],
-      "issue_ids": [
-        "R2-I04"
-      ],
-      "evaluation_ids": [
-        "R2-E05"
-      ],
-      "depends_on": [
-        "R2-T02"
-      ],
-      "goal": "修复解绑 EPUB 历史引用的可移植往返",
-      "current_problem": [
-        "带历史旧式引用的已解绑 EPUB 导出后，被同版本导入器拒绝"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/transfer.rs",
-        "crates/notebook-core/src/evidence.rs",
-        "tests/portable-copy.test.mjs",
-        "tests/epub-chapters.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "把旧式chunk引文与anchored引文使用同一成员/版本导出规则。解绑来源只保留引用所需历史快照，不能自动关联。决定是否保留脱离关联的章节快照，并让本版导出与导入相容。",
-      "contract_or_schema_change": "linked=false的历史快照与可参与当前检索的source明确区分；若升级bundle须兼容v21。",
-      "test_plan": [
-        "真实EPUB导入→旧引用→unlink→export→import不再400",
-        "原文快照可查，目标笔记本不自动增加来源成员",
-        "legacy与anchor两种引文都测，已删除源与无章节源覆盖"
-      ],
-      "acceptance_criteria": [
-        "真实EPUB导入→旧引用→unlink→export→import不再400",
-        "原文快照可查，目标笔记本不自动增加来源成员",
-        "legacy与anchor两种引文都测，已删除源与无章节源覆盖"
-      ],
-      "commands_after_change": [
-        "node --test tests/portable-copy.test.mjs tests/epub-chapters.test.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "不能为了导入成功把已排除材料重新加入范围",
-      "rollback": "新增兼容解析分支可撤回，原bundle只读留存",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t05.json"
-    },
-    {
-      "task_id": "R2-T06",
-      "title": "新生成回答统一执行结构化依据验证",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G30",
-        "G31"
-      ],
-      "issue_ids": [
-        "R2-I05"
-      ],
-      "evaluation_ids": [
-        "R2-E06"
-      ],
-      "depends_on": [],
-      "goal": "新生成回答统一执行结构化依据验证",
-      "current_problem": [
-        "新回答的纯文本兼容分支可以绕过引文/数值验证"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/grounded_reply.rs",
-        "crates/notebook-core/src/notebook_chat.rs",
-        "crates/notebook-core/src/source_chat/answer.rs",
-        "apps/desktop/src/AnswerOutcomeNotice.tsx",
-        "tests/grounded-refusals.test.mjs",
-        "tests/streaming.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "区分新生成与legacy_import。新生成要求typed envelope，格式不合格可进行一次受原预算限制的格式修复，仍不合格不得标有据答案。旧文本继续可读并显式legacy_unverified。流式最终验证通过后才发布可保存正文。",
-      "contract_or_schema_change": "新增validation状态须进入消息、note origin与交换兼容读取；不删除历史消息。保留provider兼容但不降低依据契约。",
-      "test_plan": [
-        "42ms证据→900ms[1]在notebook/source buffered/streamed四入口都不发布cited",
-        "旧bundle文本仍可阅读并保留未验证状态",
-        "正确结构化答案、拒答与编号越界回归均保持"
-      ],
-      "acceptance_criteria": [
-        "42ms证据→900ms[1]在notebook/source buffered/streamed四入口都不发布cited",
-        "旧bundle文本仍可阅读并保留未验证状态",
-        "正确结构化答案、拒答与编号越界回归均保持"
-      ],
-      "commands_after_change": [
-        "cargo test --locked -p open-notebook-core --lib grounded_reply",
-        "node --test tests/grounded-refusals.test.mjs tests/streaming.test.mjs tests/source-chat.test.mjs"
-      ],
-      "effort_estimate": "2–3人日",
-      "risk": "供应商经常返回自由文本，需可诊断失败与预算内修复",
-      "rollback": "回退UI状态显示可以兼容；不要将新未验证答案重新标为grounded",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t06.json"
-    },
-    {
-      "task_id": "R2-T07",
-      "title": "让深入研究复用完整模型窗口预算",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G27",
-        "G36",
-        "G66"
-      ],
-      "issue_ids": [
-        "R2-I06"
-      ],
-      "evaluation_ids": [
-        "R2-E07"
-      ],
-      "depends_on": [],
-      "goal": "让深入研究复用完整模型窗口预算",
-      "current_problem": [
-        "深研固定请求 4096 输出 token，绕过 T06 的窗口预算"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/research_reports.rs",
-        "crates/notebook-core/src/context_plan.rs",
-        "crates/notebook-core/src/ask.rs",
-        "tests/research-reports.test.mjs",
-        "tests/budget-fixture.mjs"
-      ],
-      "new_files": [],
-      "implementation": "复用或提取Ask ModelStage预算逻辑。每轮统计实际序列化prompt、system、framing、工具证据与输出reserve；加入新证据后重新选择完整evidence项。记录发送引用与被排除项，容量不足显式结束。",
-      "contract_or_schema_change": "报告round新增budget/coverage记录；旧报告字段可缺省为unknown。固定4096输出改为受provider窗口约束的上限。",
-      "test_plan": [
-        "4K/8K/16K×中英×0/1/2轮接收端复算从不超窗",
-        "4K窗口不再发送4096输出另加输入",
-        "容量不足无假完成，未发送材料不出现在已读列表"
-      ],
-      "acceptance_criteria": [
-        "4K/8K/16K×中英×0/1/2轮接收端复算从不超窗",
-        "4K窗口不再发送4096输出另加输入",
-        "容量不足无假完成，未发送材料不出现在已读列表"
-      ],
-      "commands_after_change": [
-        "node --test tests/research-reports.test.mjs tests/ask-budget.test.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "估算器不等于供应商tokenizer；误差需保守reserve与实测",
-      "rollback": "兼容旧报告，只回退调度选择，不抹掉已存预算记录",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t07.json"
-    },
-    {
-      "task_id": "R2-T08",
-      "title": "修复深研证据类型和发布前范围复核",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G20",
-        "G25",
-        "G29",
-        "G30",
-        "G36",
-        "G44"
-      ],
-      "issue_ids": [
-        "R2-I07"
-      ],
-      "evaluation_ids": [
-        "R2-E08"
-      ],
-      "depends_on": [
-        "R2-T07"
-      ],
-      "goal": "修复深研证据类型和发布前范围复核",
-      "current_problem": [
-        "深研把不同来源类型压成 source_id，丢失可验证出处，发布时也不复核"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/research_reports.rs",
-        "crates/notebook-core/src/library_search.rs",
-        "crates/notebook-core/src/evidence.rs",
-        "crates/notebook-core/src/citation_resolve.rs",
-        "tests/research-reports.test.mjs"
-      ],
-      "new_files": [
-        "crates/notebook-core/src/research_reports/evidence.rs"
-      ],
-      "implementation": "以typed EvidenceSnapshot保存source/note/insight各自record_id、父source_id、version/revision、page/anchor、实际excerpt和excerpt_hash。去重按kind+record+span，修复title投影。保存发送时ScopeStamp并在publish事务前复核；变更返回stale，不发布current sufficient。",
-      "contract_or_schema_change": "报告evidence JSON增加schema_version与typed identity；旧报告读取为snapshot_only。对旧数据不能猜note_id与source_id的对应。",
-      "test_plan": [
-        "同一来源原文+两洞见+独立笔记四项保留正确类型与标题",
-        "模型暂停后unlink/edit/reparse，旧结果不能冒充当前依据发布",
-        "存储excerpt的hash可独立复算，当前与历史定位有明确状态"
-      ],
-      "acceptance_criteria": [
-        "同一来源原文+两洞见+独立笔记四项保留正确类型与标题",
-        "模型暂停后unlink/edit/reparse，旧结果不能冒充当前依据发布",
-        "存储excerpt的hash可独立复算，当前与历史定位有明确状态"
-      ],
-      "commands_after_change": [
-        "node --test tests/research-reports.test.mjs tests/note-evidence.test.mjs tests/citation-locator.test.mjs"
-      ],
-      "effort_estimate": "2–4人日",
-      "risk": "跨模块Evidence与旧JSON兼容必须小步提取",
-      "rollback": "保留旧JSON读路径和快照；遇未知版本降级展示而不误定位",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t08.json"
-    },
-    {
-      "task_id": "R2-T09",
-      "title": "Ask 原结果点击引用走服务器 resolver",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G29",
-        "G32"
-      ],
-      "issue_ids": [
-        "R2-I08"
-      ],
-      "evaluation_ids": [
-        "R2-E09"
-      ],
-      "depends_on": [],
-      "goal": "Ask 原结果点击引用走服务器 resolver",
-      "current_problem": [
-        "Ask 原结果的“打开资料”没有走版本/摘录核验"
-      ],
-      "existing_files": [
-        "apps/desktop/src/LibraryAsk.tsx",
-        "apps/desktop/src/App.tsx",
-        "crates/notebook-core/src/ask.rs",
-        "crates/notebook-core/src/citation_resolve.rs",
-        "apps/desktop/electron/policy.cjs",
-        "tests/ask.test.mjs"
-      ],
-      "new_files": [
-        "tests/ui-ask-citations.mjs"
-      ],
-      "implementation": "增加从已完成Ask job/ref读取committed citation的resolve接口，复用已有版本/成员/摘要核验。前端保留原摘录，再按snapshot_only/current_text_match/verified_original提供动作；不以当前实体ID直接替代历史证据。",
-      "contract_or_schema_change": "建议GET /api/search/ask/{id}/citations/{ref}/resolve，实际路由与policy白名单、route parity测试同时登记。",
-      "test_plan": [
-        "网页v1→v2后旧Ask引用显示v1快照且无声跳新文本被阻止",
-        "note/insight修改、unlink、chunk失效均显示正确状态",
-        "未变PDF正常定位，伪造job/ref拒绝"
-      ],
-      "acceptance_criteria": [
-        "网页v1→v2后旧Ask引用显示v1快照且无声跳新文本被阻止",
-        "note/insight修改、unlink、chunk失效均显示正确状态",
-        "未变PDF正常定位，伪造job/ref拒绝"
-      ],
-      "commands_after_change": [
-        "node --test tests/ask.test.mjs tests/citation-locator.test.mjs",
-        "node tests/ui-ask-citations.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "前端不得接受自报citation当证据；需服务端读取已提交记录",
-      "rollback": "新接口可关闭但保留snapshot展示；不能恢复无说明的错误跳转",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t09.json"
-    },
-    {
-      "task_id": "R2-T10",
-      "title": "单资料对话使用问句相关的长文检索",
-      "status": "verified",
-      "priority": "P2",
-      "feature_ids": [
-        "G27"
-      ],
-      "issue_ids": [
-        "R2-I09"
-      ],
-      "evaluation_ids": [
-        "R2-E10"
-      ],
-      "depends_on": [],
-      "goal": "单资料对话使用问句相关的长文检索",
-      "current_problem": [
-        "单资料对话仍固定截头，T06 长文改善没有覆盖该入口"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/source_chat/answer.rs",
-        "crates/notebook-core/src/context_plan.rs",
-        "crates/notebook-core/src/retrieval.rs",
-        "tests/source-chat.test.mjs",
-        "tests/context-acceptance.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "将question传入单资料evidence计划。先按source/chapter限定候选，再hybrid排名与parent补充，沿用预算和coverage。保留单资料隔离与原答引用快照；长文综述可逐章计划但不能简单声称全文已读。",
-      "contract_or_schema_change": "返回coverage说明已发送范围，旧客户端缺字段兼容；不新增检索数据库。",
-      "test_plan": [
-        "4K/8K中英文头中尾埋点，实际发出的证据含目标片段",
-        "另一资料同名关键词不得进入prompt",
-        "整章超窗明确说明或分阶段，不静默只读头部"
-      ],
-      "acceptance_criteria": [
-        "4K/8K中英文头中尾埋点，实际发出的证据含目标片段",
-        "另一资料同名关键词不得进入prompt",
-        "整章超窗明确说明或分阶段，不静默只读头部"
-      ],
-      "commands_after_change": [
-        "node --test tests/source-chat.test.mjs tests/context-acceptance.test.mjs"
-      ],
-      "effort_estimate": "2–3人日",
-      "risk": "排行改变引文ref与历史兼容需注意",
-      "rollback": "保留旧snapshot resolver；可回退检索策略但保留截断标识",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t10.json"
-    },
-    {
-      "task_id": "R2-T11",
-      "title": "允许 Ask 最终汇总撤回为证据不足",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G31",
-        "G32"
-      ],
-      "issue_ids": [
-        "R2-I10"
-      ],
-      "evaluation_ids": [
-        "R2-E11"
-      ],
-      "depends_on": [],
-      "goal": "允许 Ask 最终汇总撤回为证据不足",
-      "current_problem": [
-        "Ask 最终模型发现证据不适用时，不能保存一次干净的拒答"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/ask/grounding.rs",
-        "crates/notebook-core/src/ask.rs",
-        "tests/ask.test.mjs",
-        "tests/grounded-refusals.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "synthesis schema明确outcome，允许blocks/conflicts空而gaps合理的insufficient。最终状态按最终有效支持块计算，分项结论留审计，不自动当最终依据。过滤冲突后重算状态。",
-      "contract_or_schema_change": "保持现有completed/no_evidence可保存路径，新增显式partial映射如当前协议缺失。",
-      "test_plan": [
-        "非空individual→仅unsupported gap汇总，应completed/no_evidence可保存笔记",
-        "部分支持+gap为partial，空乱码仍failed",
-        "不能为过关恢复已被最终模型撤回的错误结论"
-      ],
-      "acceptance_criteria": [
-        "非空individual→仅unsupported gap汇总，应completed/no_evidence可保存笔记",
-        "部分支持+gap为partial，空乱码仍failed",
-        "不能为过关恢复已被最终模型撤回的错误结论"
-      ],
-      "commands_after_change": [
-        "node --test tests/ask.test.mjs tests/grounded-refusals.test.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "format_error与insufficient必须区分",
-      "rollback": "旧answered记录只读不重判；兼容新状态客户端",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t11.json"
-    },
-    {
-      "task_id": "R2-T12",
-      "title": "将数值校验绑定至具体 claim 和引用",
-      "status": "verified",
-      "priority": "P2",
-      "feature_ids": [
-        "G30",
-        "G31"
-      ],
-      "issue_ids": [
-        "R2-I11"
-      ],
-      "evaluation_ids": [
-        "R2-E12"
-      ],
-      "depends_on": [
-        "R2-T06"
-      ],
-      "goal": "将数值校验绑定至具体 claim 和引用",
-      "current_problem": [
-        "数值校验用第一条引用决定整篇格式，合法前置引用被误拒"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/grounded_reply/measurements.rs",
-        "crates/notebook-core/src/grounded_reply.rs",
-        "tests/grounded-refusals.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "优先用结构化claim block的refs校验数字和单位，再渲染Markdown。若暂保留自由Markdown，先归一为明确支持的放置方式；移除由首个引用决定全文leading/trailing的布尔推断。",
-      "contract_or_schema_change": "envelope可增加blocks并保留旧结构读取；数值检查仍是有限规则，不能宣称语义蕴含。",
-      "test_plan": [
-        "标题+前置引用、列表、表格、后置、多引用正例均通过",
-        "换数字/单位/条件的负例继续拒绝",
-        "80ms[1]与120ms[2]绑定不会互换"
-      ],
-      "acceptance_criteria": [
-        "标题+前置引用、列表、表格、后置、多引用正例均通过",
-        "换数字/单位/条件的负例继续拒绝",
-        "80ms[1]与120ms[2]绑定不会互换"
-      ],
-      "commands_after_change": [
-        "cargo test --locked -p open-notebook-core --lib grounded_reply",
-        "node --test tests/grounded-refusals.test.mjs"
-      ],
-      "effort_estimate": "2–3人日",
-      "risk": "过宽正则修复会放过真正错值",
-      "rollback": "保留原数据与envelope版本，不重写已保存消息",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t12.json"
-    },
-    {
-      "task_id": "R2-T13",
-      "title": "深入研究遍历未尝试缺口并记录停机原因",
-      "status": "verified",
-      "priority": "P2",
-      "feature_ids": [
-        "G36"
-      ],
-      "issue_ids": [
-        "R2-I12"
-      ],
-      "evaluation_ids": [
-        "R2-E13"
-      ],
-      "depends_on": [
-        "R2-T08"
-      ],
-      "goal": "深入研究遍历未尝试缺口并记录停机原因",
-      "current_problem": [
-        "深研重复第一个缺口就提前停止，未搜索的第二缺口被饿死"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/research_reports.rs",
-        "tests/research-reports.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "给gap稳定ID和attempt状态。选首个未尝试、可操作的gap，A重复仍可继续B；所有候选已尝试或无新证据时才结束。保留最多两轮产品边界，预算不扩张。",
-      "contract_or_schema_change": "round记录gap_id、search_count、stop_reason；旧报告未知字段兼容。",
-      "test_plan": [
-        "gaps=[A,B]、A搜索后仍在，剩余一次应查B",
-        "A不重复查，预算耗尽不发额外请求",
-        "区分all_gaps_attempted/no_hits/budget_exhausted"
-      ],
-      "acceptance_criteria": [
-        "gaps=[A,B]、A搜索后仍在，剩余一次应查B",
-        "A不重复查，预算耗尽不发额外请求",
-        "区分all_gaps_attempted/no_hits/budget_exhausted"
-      ],
-      "commands_after_change": [
-        "node --test tests/research-reports.test.mjs"
-      ],
-      "effort_estimate": "1人日",
-      "risk": "不能通过无限循环掩盖问题",
-      "rollback": "新gap状态只附加；旧报告仍可读",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t13.json"
-    },
-    {
-      "task_id": "R2-T14",
-      "title": "让研究报告可按笔记本找回和重开",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G32",
-        "G36",
-        "G37",
-        "G40",
-        "G44",
-        "G59",
-        "G61"
-      ],
-      "issue_ids": [
-        "R2-I13"
-      ],
-      "evaluation_ids": [
-        "R2-E14"
-      ],
-      "depends_on": [
-        "R2-T08"
-      ],
-      "goal": "让研究报告可按笔记本找回和重开",
-      "current_problem": [
-        "深研报告生成之后的找回与入库链没有接通"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/research_reports.rs",
-        "apps/desktop/src/LibraryAsk.tsx",
-        "apps/desktop/src/App.tsx",
-        "apps/desktop/electron/policy.cjs",
-        "tests/research-reports.test.mjs",
-        "tests/ui-deep-research.mjs"
-      ],
-      "new_files": [],
-      "implementation": "增加按notebook列报告和按ID重开，恢复同一报告的证据与round。将长POST包装成持久回执或job，用户离开后能看最终结果，进程中断明确uncertain/failed，不擅自重发模型。",
-      "contract_or_schema_change": "新增GET /api/notebooks/{id}/research-reports与状态查询；报告list只取当前本。保持旧按ID GET。",
-      "test_plan": [
-        "生成→关闭面板→重启→按本找回同id和同excerpt",
-        "中断可辨认且不自动重复收费请求",
-        "切换本不混入其他本报告；空列表有明确入口"
-      ],
-      "acceptance_criteria": [
-        "生成→关闭面板→重启→按本找回同id和同excerpt",
-        "中断可辨认且不自动重复收费请求",
-        "切换本不混入其他本报告；空列表有明确入口"
-      ],
-      "commands_after_change": [
-        "node --test tests/research-reports.test.mjs",
-        "npm run build:web",
-        "node tests/ui-deep-research.mjs"
-      ],
-      "effort_estimate": "2–3人日",
-      "risk": "jobs包装不可重复发布与扣费；数据库存在不等于可重开",
-      "rollback": "先上只读list/reopen，再持久任务；旧同步接口可保留兼容",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t14.json"
-    },
-    {
-      "task_id": "R2-T15",
-      "title": "把深研发现送入现有候选审阅和交换链",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G36",
-        "G37",
-        "G40",
-        "G44",
-        "G59",
-        "G61"
-      ],
-      "issue_ids": [
-        "R2-I13"
-      ],
-      "evaluation_ids": [
-        "R2-E15"
-      ],
-      "depends_on": [
-        "R2-T13",
-        "R2-T14"
-      ],
-      "goal": "把深研发现送入现有候选审阅和交换链",
-      "current_problem": [
-        "深研报告生成之后的找回与入库链没有接通"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/research_reports.rs",
-        "crates/notebook-core/src/research_candidates.rs",
-        "crates/notebook-core/src/transfer.rs",
-        "apps/desktop/src/LibraryAsk.tsx",
-        "tests/research-reports.test.mjs",
-        "tests/research.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "显式将报告中的stored web evidence转候选，带report_id/round_id/excerpt来源；幂等键用report+evidence。搜索摘要标为摘要，页面全文抓取沿现有候选read→approve流程。报告及来源快照接入单本交换，保留导出边界。",
-      "contract_or_schema_change": "新增report候选动作；候选provenance可加JSON字段或迁移，由集中schema登记分配版本。禁止创建时自动approve。",
-      "test_plan": [
-        "旧报告候选进入收件箱且回链原report/round，重复提交不重复",
-        "读取页面后人工批准才入库，搜索摘要不冒充全文",
-        "报告导出/导入保留引用快照和候选来源；失败不残留半条"
-      ],
-      "acceptance_criteria": [
-        "旧报告候选进入收件箱且回链原report/round，重复提交不重复",
-        "读取页面后人工批准才入库，搜索摘要不冒充全文",
-        "报告导出/导入保留引用快照和候选来源；失败不残留半条"
-      ],
-      "commands_after_change": [
-        "node --test tests/research-reports.test.mjs tests/research.test.mjs tests/portable-copy.test.mjs",
-        "node tests/ui-deep-research.mjs"
-      ],
-      "effort_estimate": "2–4人日",
-      "risk": "重抓网络内容不能冒充原搜索结果；交换需只读保留旧证据",
-      "rollback": "新动作可禁用，旧报告快照与候选不删除",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t15.json"
-    },
-    {
-      "task_id": "R2-T16",
-      "title": "修复历史作品恢复的当前版本 CAS",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G41",
-        "G42",
-        "G43",
-        "G44",
-        "G59"
-      ],
-      "issue_ids": [
-        "R2-I14"
-      ],
-      "evaluation_ids": [
-        "R2-E16"
-      ],
-      "depends_on": [],
-      "goal": "修复历史作品恢复的当前版本 CAS",
-      "current_problem": [
-        "历史作品恢复按钮必然提交过期基准"
-      ],
-      "existing_files": [
-        "apps/desktop/src/ArtifactEditor.tsx",
-        "tests/artifacts.test.mjs"
-      ],
-      "new_files": [
-        "tests/ui-artifact-history.mjs"
-      ],
-      "implementation": "分离currentHeadRevision与displayedRevision。恢复请求target为所见历史R1，base为当前头R2；409后刷新head并保留用户所见历史，不能伪造重试成功。",
-      "contract_or_schema_change": "复用既有restore API，无需schema；客户端状态命名区分head与view。",
-      "test_plan": [
-        "R2当前查看R1，真实UI点击恢复生成R3，内容等于R1",
-        "另一窗口已改成R3时恢复返回冲突且不覆盖",
-        "正常版本浏览和编辑保留"
-      ],
-      "acceptance_criteria": [
-        "R2当前查看R1，真实UI点击恢复生成R3，内容等于R1",
-        "另一窗口已改成R3时恢复返回冲突且不覆盖",
-        "正常版本浏览和编辑保留"
-      ],
-      "commands_after_change": [
-        "node --test tests/artifacts.test.mjs",
-        "npm run build:web",
-        "node tests/ui-artifact-history.mjs"
-      ],
-      "effort_estimate": "0.5–1人日",
-      "risk": "只改按钮传值仍需处理并发头变化",
-      "rollback": "纯UI可回滚，历史修订只追加不覆盖",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json"
-    },
-    {
-      "task_id": "R2-T17",
-      "title": "让作品导出固定所见修订",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G41",
-        "G42",
-        "G43",
-        "G44",
-        "G59"
-      ],
-      "issue_ids": [
-        "R2-I15"
-      ],
-      "evaluation_ids": [
-        "R2-E17"
-      ],
-      "depends_on": [
-        "R2-T16"
-      ],
-      "goal": "让作品导出固定所见修订",
-      "current_problem": [
-        "查看历史作品时导出静默使用最新版本"
-      ],
-      "existing_files": [
-        "apps/desktop/src/ArtifactEditor.tsx",
-        "crates/notebook-core/src/artifacts.rs",
-        "apps/desktop/electron/policy.cjs",
-        "tests/artifact-export.test.mjs",
-        "tests/ui-artifact-history.mjs"
-      ],
-      "new_files": [],
-      "implementation": "Markdown/HTML导出显式传revision_id，服务端验证revision属于artifact后按该版渲染正文与证据。保留无参数导出当前head的旧API。文件包含revision身份便于追溯。",
-      "contract_or_schema_change": "可加export查询参数或revision子资源，须同步preload路由白名单与route parity。",
-      "test_plan": [
-        "查看R1实际下载MD/HTML含OLD且不含R2 NEW",
-        "当前R2导出仍正确，越权revision拒绝",
-        "导出期间head前移不影响已指定R1"
-      ],
-      "acceptance_criteria": [
-        "查看R1实际下载MD/HTML含OLD且不含R2 NEW",
-        "当前R2导出仍正确，越权revision拒绝",
-        "导出期间head前移不影响已指定R1"
-      ],
-      "commands_after_change": [
-        "node --test tests/artifact-export.test.mjs",
-        "npm run build:web",
-        "node tests/ui-artifact-history.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "所有导出格式与证据来源需用同修订",
-      "rollback": "保留旧无参数路由，新参数读取可独立回退",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "created_by_dependency_files": [
-        "tests/ui-artifact-history.mjs"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json"
-    },
-    {
-      "task_id": "R2-T18",
-      "title": "给幻灯片与叙述视频增加列表和重开入口",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G52",
-        "G56",
-        "G57",
-        "G59",
-        "G61"
-      ],
-      "issue_ids": [
-        "R2-I16"
-      ],
-      "evaluation_ids": [
-        "R2-E18"
-      ],
-      "depends_on": [],
-      "goal": "给幻灯片与叙述视频增加列表和重开入口",
-      "current_problem": [
-        "幻灯片与其叙述视频落库后没有桌面重开路径"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/slides.rs",
-        "apps/desktop/src/SlideEditor.tsx",
-        "apps/desktop/src/App.tsx",
-        "apps/desktop/electron/policy.cjs",
-        "tests/slides.test.mjs",
-        "tests/ui-slide-outline.mjs"
-      ],
-      "new_files": [],
-      "implementation": "按notebook列已有deck，工作室展示卡片。SlideEditor接受deckId加载页面、outline、旁白与当前render；新建态与编辑态独立。专用短视频/电影式已有列表继续沿用，不合并破坏其协议。",
-      "contract_or_schema_change": "新增GET notebook slides列表与复用已有详情；不需新schema，必要索引先EXPLAIN。",
-      "test_plan": [
-        "已有两页deck关闭/重启后可从卡片打开原id并导出PPTX",
-        "同deck叙述音频与视频可继续查看",
-        "跨本列表隔离，新建不覆盖已有deck"
-      ],
-      "acceptance_criteria": [
-        "已有两页deck关闭/重启后可从卡片打开原id并导出PPTX",
-        "同deck叙述音频与视频可继续查看",
-        "跨本列表隔离，新建不覆盖已有deck"
-      ],
-      "commands_after_change": [
-        "node --test tests/slides.test.mjs tests/video.test.mjs",
-        "npm run build:web",
-        "node tests/ui-slide-outline.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "不要把打开新建弹窗当找回已有产物",
-      "rollback": "先补只读重开，旧新建入口保留",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t18.json"
-    },
-    {
-      "task_id": "R2-T19",
-      "title": "视频发出 TTS 前完成预检并清理临时文件",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G52",
-        "G66"
-      ],
-      "issue_ids": [
-        "R2-I17"
-      ],
-      "evaluation_ids": [
-        "R2-E19"
-      ],
-      "depends_on": [],
-      "goal": "视频发出 TTS 前完成预检并清理临时文件",
-      "current_problem": [
-        "叙述视频在核对幻灯片前先发TTS，失败路径遗留暂存音频"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/video.rs",
-        "tests/video.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "先校验deck存在、稳定page ID/hash、ready、旁白/引用、编码工具再第一次TTS。冻结输入快照，外部调用完成后发布前复核。用临时目录/RAII guard保证所有error/cancel清理本次文件，旧有效render保留。",
-      "contract_or_schema_change": "复用现有外发channel与凭据；无效输入返回4xx且外部请求计数0。",
-      "test_plan": [
-        "不存在deck/页数错误/needs_review/非法旁白均0次TTS",
-        "第二句TTS失败或取消后新增暂存文件0，旧render SHA不变",
-        "合成期间页改变不发布新render，清理本次暂存"
-      ],
-      "acceptance_criteria": [
-        "不存在deck/页数错误/needs_review/非法旁白均0次TTS",
-        "第二句TTS失败或取消后新增暂存文件0，旧render SHA不变",
-        "合成期间页改变不发布新render，清理本次暂存"
-      ],
-      "commands_after_change": [
-        "node --test tests/video.test.mjs",
-        "node tests/ui-explainer-video.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "数据库回滚不能撤回已发生供应商费用，必须先预检",
-      "rollback": "保留旧render和输入快照，改动只影响新任务",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-batch1.json"
-    },
-    {
-      "task_id": "R2-T20",
-      "title": "分场重建使用稳定页身份和同一证据版本",
-      "status": "verified",
-      "priority": "P1",
-      "feature_ids": [
-        "G52",
-        "G57",
-        "G59"
-      ],
-      "issue_ids": [
-        "R2-I18"
-      ],
-      "evaluation_ids": [
-        "R2-E20"
-      ],
-      "depends_on": [
-        "R2-T19"
-      ],
-      "goal": "分场重建使用稳定页身份和同一证据版本",
-      "current_problem": [
-        "单场重建保留旧页文本，却把审计依据重绑为当前页"
-      ],
-      "existing_files": [
-        "crates/notebook-core/src/video.rs",
-        "crates/notebook-core/src/slides.rs",
-        "apps/desktop/src/SlideEditor.tsx",
-        "tests/video.test.mjs",
-        "tests/ui-explainer-video.mjs"
-      ],
-      "new_files": [],
-      "implementation": "scene绑定稳定page_id与page_hash，目标场从同一页快照生成slide_text、segment参数与audit。非目标场保留旧audit，删除/重排导致身份不匹配应冲突或显式失效，不能按position重绑。",
-      "contract_or_schema_change": "必要时给video_scenes/explainer_scenes增加page_id和input_snapshot字段；先检查现有列并由迁移负责人分配下一schema号。旧场缺ID标legacy snapshot，不自动猜测。",
-      "test_plan": [
-        "42→99重建目标场时input与audit同代",
-        "未改B的片段/音频SHA与audit不变",
-        "删A导致B前移，旧A不能自动变成B",
-        "错误时旧render与旧audit一致保留"
-      ],
-      "acceptance_criteria": [
-        "42→99重建目标场时input与audit同代",
-        "未改B的片段/音频SHA与audit不变",
-        "删A导致B前移，旧A不能自动变成B",
-        "错误时旧render与旧audit一致保留"
-      ],
-      "commands_after_change": [
-        "node --test tests/video.test.mjs tests/slides.test.mjs",
-        "node tests/ui-explainer-video.mjs"
-      ],
-      "effort_estimate": "2–3人日",
-      "risk": "位置重排与旧场回填有数据风险；勿猜页映射",
-      "rollback": "只做向前兼容迁移，保留旧快照，回滚用备份恢复非降级SQL",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t20.json"
-    },
-    {
-      "task_id": "R2-T21",
-      "title": "结构化作品即时和预约显式选源",
-      "status": "verified",
-      "priority": "P2",
-      "feature_ids": [
-        "G42",
-        "G43",
-        "G44",
-        "G62"
-      ],
-      "issue_ids": [
-        "R2-I19"
-      ],
-      "evaluation_ids": [
-        "R2-E21"
-      ],
-      "depends_on": [
-        "R2-T17"
-      ],
-      "goal": "结构化作品即时和预约显式选源",
-      "current_problem": [
-        "结构化作品固定全本上下文，超限后UI无法按错误提示缩小范围"
-      ],
-      "existing_files": [
-        "apps/desktop/src/ArtifactEditor.tsx",
-        "apps/desktop/src/ArtifactSchedule.tsx",
-        "apps/desktop/src/App.tsx",
-        "crates/notebook-core/src/artifacts.rs",
-        "tests/artifacts.test.mjs",
-        "tests/job-notifications.test.mjs"
-      ],
-      "new_files": [],
-      "implementation": "复用StudioSourcePicker在生成与预约界面明确显示来源集合，传source_ids。规范化来源ID进入预约幂等键。空范围报错，过期来源拒绝；长文分层另做质量迭代。",
-      "contract_or_schema_change": "请求可选字段兼容旧客户端，但新UI总显式发送；用户看到的全本或选源范围需一致。",
-      "test_plan": [
-        "全本>50k而A200字，选A可生成且prompt不含B标记",
-        "即时/预约同范围同签名，换范围新签名",
-        "空选不能静默退回全本，已移除来源显式拒绝"
-      ],
-      "acceptance_criteria": [
-        "全本>50k而A200字，选A可生成且prompt不含B标记",
-        "即时/预约同范围同签名，换范围新签名",
-        "空选不能静默退回全本，已移除来源显式拒绝"
-      ],
-      "commands_after_change": [
-        "node --test tests/artifacts.test.mjs tests/job-notifications.test.mjs",
-        "node tests/ui-artifact-history.mjs"
-      ],
-      "effort_estimate": "1–2人日",
-      "risk": "主栏聊天选源不代表原先全部Studio授权；不要误写安全事故",
-      "rollback": "旧请求保留兼容但UI明确全本；预约旧记录不改写输入",
-      "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
-      ],
-      "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t21.json"
-    },
-    {
-      "task_id": "R2-T22",
-      "title": "统一新旧交接入口和机器台账",
-      "status": "verified",
+      "phase": "M0",
       "priority": "P2",
       "feature_ids": [
         "G01",
@@ -1367,378 +18,2340 @@
         "G61"
       ],
       "issue_ids": [
-        "R2-I20"
+        "R3-I11"
       ],
       "evaluation_ids": [
-        "R2-E22"
+        "R3-E01"
       ],
       "depends_on": [],
-      "goal": "统一新旧交接入口和机器台账",
-      "current_problem": [
-        "交接 CSV 结构损坏、任务 ID 重复和旧启动指令并存"
-      ],
+      "goal": "统一唯一交接入口与可验证台账",
       "existing_files": [
         "AGENT_START_HERE.md",
-        "AGENTS.md",
-        "CLAUDE.md",
         "agent-handoff/STATE.json",
-        "agent-handoff/review/feature_matrix.csv",
-        "docs/feature-parity.md"
+        "scripts/check-handoff-consistency.py",
+        "agent-handoff/review/development_backlog.json"
       ],
-      "new_files": [
-        "scripts/check-handoff-consistency.py"
-      ],
-      "implementation": "将本包review作为新版本依据，历史review保留日期并标只读参考。任务改用R2唯一命名；原重复T04-C按旧id+title+index关联，禁止覆盖。重写标准UTF-8 CSV并从单一JSON生成。更新当前schema/bundle版本与状态证据。",
-      "contract_or_schema_change": "新增台账schema_version；任务状态只能planned/in_progress/blocked/verified，verified必须附实际日志和源码hash。原源包清单不覆盖，新工作基线另建。",
-      "test_plan": [
-        "CSV恰67行、ID唯一、字段数一致",
-        "JSON全部互引存在、任务DAG无环",
-        "新Agent不会自动重跑旧T03-A；不会把缺陷复现退出0当修复"
-      ],
+      "new_files": [],
+      "implementation": "将 R3 计划接入受控工作树；旧 R1/R2 指令保留到 history 并明确日期。活动入口只包含一个 first_task 和 next_action，校验 JSON 引用、任务 DAG、源码版本和历史标识，不靠关键词存在性。",
       "acceptance_criteria": [
-        "CSV恰67行、ID唯一、字段数一致",
-        "JSON全部互引存在、任务DAG无环",
-        "新Agent不会自动重跑旧T03-A；不会把缺陷复现退出0当修复"
+        "新 agent 只读活动入口即可得出 R3-T02 为首个产品代码任务",
+        "当前票/next_action 不再指向 v48 或 T03-A",
+        "保留旧回执且不冒称其 SHA 对应当前 ZIP",
+        "校验器能拒绝注入的互相冲突当前队列"
       ],
+      "test_plan": [
+        "新 agent 只读活动入口即可得出 R3-T02 为首个产品代码任务",
+        "当前票/next_action 不再指向 v48 或 T03-A",
+        "保留旧回执且不冒称其 SHA 对应当前 ZIP",
+        "校验器能拒绝注入的互相冲突当前队列"
+      ],
+      "contract_or_schema_change": "只改交接资料与校验脚本；产品 schema 不变。",
+      "risk": "错误删除历史会丢失设计上下文。",
+      "rollback": "保留 history 原件与任务 alias；回退文档提交，不回写产品数据库。",
+      "effort_estimate": "0.5–1 人日",
       "commands_after_change": [
-        "python scripts/check-handoff-consistency.py"
+        "python scripts/check-handoff-consistency.py",
+        "python ../checks/verify_delivery.py --structure-only"
       ],
-      "effort_estimate": "0.5–1人日",
-      "risk": "改写旧记录丢追溯；需保留历史文件",
-      "rollback": "仅改文档和生成脚本，可独立回滚",
       "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
       ],
       "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t22.json"
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
     },
     {
-      "task_id": "R2-T23",
-      "title": "把许可验证扩展到实际安装物清单",
+      "task_id": "R3-T02",
+      "title": "将每条事实主张绑定至自己的引用",
       "status": "verified",
-      "priority": "P2",
+      "phase": "M1",
+      "priority": "P1",
       "feature_ids": [
-        "G65"
+        "G25",
+        "G26",
+        "G29",
+        "G30",
+        "G31",
+        "G32"
       ],
       "issue_ids": [
-        "R2-I21"
+        "R3-I01"
       ],
       "evaluation_ids": [
-        "R2-E23"
+        "R3-E02"
       ],
-      "depends_on": [],
-      "goal": "把许可验证扩展到实际安装物清单",
-      "current_problem": [
-        "第三方许可门禁仍只覆盖单一组件，不能证明完整安装物的声明与源码供给"
+      "depends_on": [
+        "R3-T01"
       ],
+      "goal": "将每条事实主张绑定至自己的引用",
       "existing_files": [
-        "scripts/builder-config.cjs",
-        "scripts/verify-bundled-licenses.mjs",
-        "tests/bundle-licenses.test.mjs",
-        "THIRD_PARTY_NOTICES.md",
-        "licenses/"
+        "crates/notebook-core/src/grounded_reply.rs",
+        "crates/notebook-core/src/grounded_reply/measurements.rs",
+        "crates/notebook-core/src/evidence.rs",
+        "crates/notebook-core/src/notebook_chat.rs",
+        "crates/notebook-core/src/source_chat/answer.rs"
       ],
       "new_files": [
-        "licenses/DISTRIBUTED_COMPONENTS.json",
-        "licenses/CORRESPONDING_SOURCE.md"
+        "crates/notebook-core/src/grounded_reply/claims.rs"
       ],
-      "implementation": "从锁版依赖、编译features、dist/asar/native/WASM/模型与实际安装物采集组件表。补项目与第三方声明、MPL源码访问方式；继续检查不意外打包本机FFmpeg。Windows实际解包物为当前范围，mac/Linux另标未验。",
-      "contract_or_schema_change": "SBOM记录component/version/license/source/files/hashes/notice/corresponding_source；About链接指向已打包文件。",
-      "test_plan": [
-        "实际安装物每个分发组件都有归属与版本来源",
-        "随机删除或改notice必使门禁失败",
-        "Tesseract以外至少音频MPL、OCR模型、Electron/Chromium和renderer依赖覆盖",
-        "无实际installer时返回Not Run，不能fixture重构当成品"
-      ],
+      "implementation": "按 contracts/CORE_CONTRACTS.md 引入版本化 claim/refs 块，先对每个 claim 的实际 refs 验证，再统一渲染。四个生成入口保持同一 outcome 语义。新自由文本可以保留 unverified 提示，但不能升级 cited；历史数据不追认为已核验。",
       "acceptance_criteria": [
-        "实际安装物每个分发组件都有归属与版本来源",
-        "随机删除或改notice必使门禁失败",
-        "Tesseract以外至少音频MPL、OCR模型、Electron/Chromium和renderer依赖覆盖",
-        "无实际installer时返回Not Run，不能fixture重构当成品"
+        "A=42[1]、B错误42[2]且B原文900不得 cited",
+        "前置/后置引用、段落、列表、表格正确输入可用",
+        "同值不同主体、单位换算、条件冲突分别覆盖",
+        "原四入口 legacy_unverified 风险修复保持",
+        "流式暂存与最终可保存结果明确区分"
       ],
+      "test_plan": [
+        "A=42[1]、B错误42[2]且B原文900不得 cited",
+        "前置/后置引用、段落、列表、表格正确输入可用",
+        "同值不同主体、单位换算、条件冲突分别覆盖",
+        "原四入口 legacy_unverified 风险修复保持",
+        "流式暂存与最终可保存结果明确区分"
+      ],
+      "contract_or_schema_change": "envelope schema_version 升级；SQLite 是否增字段由兼容存储评估决定，旧记录继续显示原验证状态。",
+      "risk": "格式修复可能多调模型；按原预算最多一次，失败降级并解释。",
+      "rollback": "保留旧只读渲染器；回退功能开关不能重新允许跨引用借值。",
+      "effort_estimate": "3–5 人日",
       "commands_after_change": [
-        "npm run test:release"
+        "node --test tests/grounded-refusals.test.mjs tests/claim-outcome.test.mjs",
+        "cargo test --locked -p open-notebook-core grounded_reply"
       ],
-      "effort_estimate": "2–3人日",
-      "risk": "许可证适用取决于实际交付物与修改；不要自动改依赖许可",
-      "rollback": "只附加声明和门禁；发布前保留上一个已验证安装包",
       "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
       ],
       "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t23.json"
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
     },
     {
-      "task_id": "R2-T24",
-      "title": "建立真实研究质量与性能基线",
+      "task_id": "R3-T03",
+      "title": "在同一资料快照内生成证据和范围戳",
       "status": "verified",
+      "phase": "M1",
+      "priority": "P1",
+      "feature_ids": [
+        "G20",
+        "G25",
+        "G29",
+        "G36",
+        "G44"
+      ],
+      "issue_ids": [
+        "R3-I05"
+      ],
+      "evaluation_ids": [
+        "R3-E03"
+      ],
+      "depends_on": [
+        "R3-T01"
+      ],
+      "goal": "在同一资料快照内生成证据和范围戳",
+      "existing_files": [
+        "crates/notebook-core/src/research_reports.rs",
+        "crates/notebook-core/src/evidence.rs",
+        "crates/notebook-core/src/store.rs",
+        "crates/notebook-core/src/lib.rs"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/research_reports/snapshot.rs"
+      ],
+      "implementation": "一次受控读事务或同一读取结果产生 evidence+expected_stamp，携带 kind、record ID、version/revision、摘录摘要、locator 和 ownership；发送前拒绝无效所属，发布时对实际送模快照复核。",
+      "acceptance_criteria": [
+        "确定性屏障下读取内容后解绑必须停止或重读",
+        "笔记编辑、同文重解析、source版本变更都不配错 locator",
+        "模型调用期间变化的已有回归保持",
+        "source/note/insight 类型与身份空间不混",
+        "导入历史报告显示 snapshot_only"
+      ],
+      "test_plan": [
+        "确定性屏障下读取内容后解绑必须停止或重读",
+        "笔记编辑、同文重解析、source版本变更都不配错 locator",
+        "模型调用期间变化的已有回归保持",
+        "source/note/insight 类型与身份空间不混",
+        "导入历史报告显示 snapshot_only"
+      ],
+      "contract_or_schema_change": "report/evidence JSON 版本化；旧 v50 报告未知版本字段不伪造；bundle22 输入保持只读兼容。",
+      "risk": "事务不能跨模型/网络等待；过度锁住写连接会卡界面。",
+      "rollback": "保留历史快照展示，暂时阻止不完整新发布；不复活跨 await 的隐式一致性。",
+      "effort_estimate": "2–3 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T04",
+      "title": "为每个研究缺口记录结果并继续调度",
+      "status": "verified",
+      "phase": "M1",
       "priority": "P2",
       "feature_ids": [
-        "G26",
-        "G27",
-        "G30",
         "G35",
         "G36",
-        "G45",
-        "G46",
-        "G47",
-        "G48",
-        "G49",
-        "G50",
-        "G51",
+        "G40"
+      ],
+      "issue_ids": [
+        "R3-I02"
+      ],
+      "evaluation_ids": [
+        "R3-E04"
+      ],
+      "depends_on": [
+        "R3-T01"
+      ],
+      "goal": "为每个研究缺口记录结果并继续调度",
+      "existing_files": [
+        "crates/notebook-core/src/research_reports.rs",
+        "apps/desktop/src/LibraryResearch.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/research_reports/gaps.rs"
+      ],
+      "implementation": "no_hits/unreadable/duplicate 是单个 gap 的结果。每轮从尚未尝试的 gap 取任务，全局只按预算、总轮数、全部耗尽、取消或明确错误策略停止；保留搜索和读取开销。",
+      "acceptance_criteria": [
+        "预算2时A无结果仍搜索B",
+        "A全不可读或重复URL后B仍可尝试",
+        "只有A时正常结束",
+        "预算/总轮数不超且无隐式无限重试",
+        "报告区分未研究和已研究但无证据"
+      ],
+      "test_plan": [
+        "预算2时A无结果仍搜索B",
+        "A全不可读或重复URL后B仍可尝试",
+        "只有A时正常结束",
+        "预算/总轮数不超且无隐式无限重试",
+        "报告区分未研究和已研究但无证据"
+      ],
+      "contract_or_schema_change": "report JSON 增可选 gap 状态；旧报告未记录即 unknown，不自动补跑。",
+      "risk": "更多合法搜索会使用剩余预算，必须提前明示。",
+      "rollback": "保留 round 历史；禁用继续研究时标明停止原因。",
+      "effort_estimate": "1–2 人日",
+      "commands_after_change": [
+        "node --test tests/research-reports.test.mjs"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T05",
+      "title": "批准研究候选时保存用户真正审阅的正文",
+      "status": "verified",
+      "phase": "M1",
+      "priority": "P1",
+      "feature_ids": [
+        "G15",
+        "G23",
+        "G36",
+        "G37",
+        "G59"
+      ],
+      "issue_ids": [
+        "R3-I03"
+      ],
+      "evaluation_ids": [
+        "R3-E05"
+      ],
+      "depends_on": [
+        "R3-T03"
+      ],
+      "goal": "批准研究候选时保存用户真正审阅的正文",
+      "existing_files": [
+        "crates/notebook-core/src/research_candidates.rs",
+        "crates/notebook-core/src/research_reports.rs",
+        "crates/notebook-core/src/source_library.rs",
+        "crates/notebook-core/src/store.rs",
+        "crates/notebook-core/src/transfer.rs",
+        "apps/desktop/src/ResearchInbox.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/research_candidates/publish.rs"
+      ],
+      "implementation": "共用网页快照发布器，比较 canonical URL 与 incoming digest；同正文复用，不同正文显式创建快照/审阅版本更新或返回冲突。候选记录 approved_version/hash，避免忽略 created 后静默把新正文挂到旧实体。",
+      "acceptance_criteria": [
+        "已存在42ms来源、读入900ms再批准后可回查900ms批准快照",
+        "同URL同正文幂等",
+        "不同URL同正文不合并",
+        "批准前并发刷新按CAS处理",
+        "重复批准和交换后重开不丢已审阅内容"
+      ],
+      "test_plan": [
+        "已存在42ms来源、读入900ms再批准后可回查900ms批准快照",
+        "同URL同正文幂等",
+        "不同URL同正文不合并",
+        "批准前并发刷新按CAS处理",
+        "重复批准和交换后重开不丢已审阅内容"
+      ],
+      "contract_or_schema_change": "新增可空批准版本/摘要字段，旧 imported 标 legacy_unknown；整库及 native 交换同迁移。",
+      "risk": "直接覆盖共享 source 可能改变其他 notebook。",
+      "rollback": "优先不可变快照；回滚新入口时保留已创建版本，不删除用户资料。",
+      "effort_estimate": "2–4 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T06",
+      "title": "让报告和候选的最终发布成为一次事务",
+      "status": "verified",
+      "phase": "M1",
+      "priority": "P1",
+      "feature_ids": [
+        "G36",
+        "G37",
+        "G40",
+        "G44"
+      ],
+      "issue_ids": [
+        "R3-I04"
+      ],
+      "evaluation_ids": [
+        "R3-E06"
+      ],
+      "depends_on": [
+        "R3-T03",
+        "R3-T05"
+      ],
+      "goal": "让报告和候选的最终发布成为一次事务",
+      "existing_files": [
+        "crates/notebook-core/src/research_reports.rs",
+        "crates/notebook-core/src/research_candidates.rs",
+        "crates/notebook-core/src/lib.rs"
+      ],
+      "new_files": [],
+      "implementation": "显式短事务覆盖发布范围复核、候选 INSERT、report completed UPDATE，全部成功后 commit。running/failed 状态保留单独生命周期；失败诊断不得留下本次半发布候选。",
+      "acceptance_criteria": [
+        "第二个候选INSERT失败回滚所有新候选",
+        "最终UPDATE失败不留下候选",
+        "成功发布幂等",
+        "失败报告可重开且不会自动再调模型",
+        "历史failed候选只审计不批量误删"
+      ],
+      "test_plan": [
+        "第二个候选INSERT失败回滚所有新候选",
+        "最终UPDATE失败不留下候选",
+        "成功发布幂等",
+        "失败报告可重开且不会自动再调模型",
+        "历史failed候选只审计不批量误删"
+      ],
+      "contract_or_schema_change": "通常无 schema 改动；复用同一 Connection 的事务，不把 mutex 当事务。",
+      "risk": "事务边界跨网络会阻塞并延长锁。",
+      "rollback": "保持失败可读；可暂停新发布，不能返回 autocommit 半成功。",
+      "effort_estimate": "1–2 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T07",
+      "title": "以稳定页身份贯通旁白草稿与场景操作",
+      "status": "verified",
+      "phase": "M1",
+      "priority": "P1",
+      "feature_ids": [
+        "G52",
+        "G56",
+        "G57",
+        "G59"
+      ],
+      "issue_ids": [
+        "R3-I06"
+      ],
+      "evaluation_ids": [
+        "R3-E07"
+      ],
+      "depends_on": [
+        "R3-T01"
+      ],
+      "goal": "以稳定页身份贯通旁白草稿与场景操作",
+      "existing_files": [
+        "apps/desktop/src/SlideEditor.tsx",
+        "crates/notebook-core/src/video.rs",
+        "crates/notebook-core/src/slides.rs"
+      ],
+      "new_files": [],
+      "implementation": "草稿以 page_id 为键；用 scene.page.id 查当前页，操作原 scene 的稳定身份，位置仅用于展示。删页后的历史场景单列已删除状态；重开不串页、不重新生成。",
+      "acceptance_criteria": [
+        "A/B生成后删A，B仍显示B旁白",
+        "B重建命中原scene2而非新position1",
+        "重排、关闭、重开、撤销保持绑定",
+        "删除页不重绑到其他页",
+        "实际Electron入口覆盖上述动作"
+      ],
+      "test_plan": [
+        "A/B生成后删A，B仍显示B旁白",
+        "B重建命中原scene2而非新position1",
+        "重排、关闭、重开、撤销保持绑定",
+        "删除页不重绑到其他页",
+        "实际Electron入口覆盖上述动作"
+      ],
+      "contract_or_schema_change": "若目前只有 position 路由，先保持已存 scene position 作为操作ID，后续可加 scene_id 兼容别名。",
+      "risk": "历史视频包含已删除页，不能自动裁掉历史成果。",
+      "rollback": "保留原成片与 scene映射；界面可只读历史但不串内容。",
+      "effort_estimate": "1–2 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T08",
+      "title": "将画面、旁白、字幕、音频组成同一场景修订",
+      "status": "verified",
+      "phase": "M1",
+      "priority": "P1",
+      "feature_ids": [
         "G52",
         "G53",
         "G54",
-        "G56",
-        "G58",
+        "G57",
+        "G59"
+      ],
+      "issue_ids": [
+        "R3-I07"
+      ],
+      "evaluation_ids": [
+        "R3-E08"
+      ],
+      "depends_on": [
+        "R3-T07"
+      ],
+      "goal": "将画面、旁白、字幕、音频组成同一场景修订",
+      "existing_files": [
+        "crates/notebook-core/src/video.rs",
+        "crates/notebook-core/src/slides.rs",
+        "apps/desktop/src/SlideEditor.tsx",
+        "tests/video.test.mjs"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/video/scene_revision.rs"
+      ],
+      "implementation": "SceneRevision 绑定 page_id/page_hash/evidence_hash/narration_hash/subtitle_hash/audio_hash/review状态。页面依据变更使旧旁白审核失效；数字单位确定性冲突不得发布为ready。新成片全部验证后切换头，旧成片继续可读。",
+      "acceptance_criteria": [
+        "42→99时旧42旁白、字幕或音频不能带新依据标ready",
+        "旁白哈希不变且页面/证据未变才复用音频",
+        "重建一场不重写其他场审计",
+        "中途失败保留完整旧成片",
+        "语义评测与确定性检查分别记分"
+      ],
+      "test_plan": [
+        "42→99时旧42旁白、字幕或音频不能带新依据标ready",
+        "旁白哈希不变且页面/证据未变才复用音频",
+        "重建一场不重写其他场审计",
+        "中途失败保留完整旧成片",
+        "语义评测与确定性检查分别记分"
+      ],
+      "contract_or_schema_change": "新增场景修订/摘要与审阅状态；旧无绑定场景标 legacy_review_required，不能逆推音频实际语义。",
+      "risk": "要求重审会增加操作；需清晰列出变更点。",
+      "rollback": "可停用新重建，保留旧成片与快照，禁止虚假已核对状态。",
+      "effort_estimate": "3–5 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T09",
+      "title": "在所有 TTS 前冻结并核验全部输入音频",
+      "status": "verified",
+      "phase": "M1",
+      "priority": "P1",
+      "feature_ids": [
+        "G50",
+        "G52",
         "G66"
       ],
       "issue_ids": [
-        "R2-I22"
+        "R3-I08"
       ],
       "evaluation_ids": [
-        "R2-E24"
+        "R3-E09"
       ],
       "depends_on": [
-        "R2-T03",
-        "R2-T06",
-        "R2-T08",
-        "R2-T09",
-        "R2-T10",
-        "R2-T11",
-        "R2-T12",
-        "R2-T15",
-        "R2-T17",
-        "R2-T20",
-        "R2-T26"
+        "R3-T01"
       ],
-      "goal": "建立真实研究质量与性能基线",
-      "current_problem": [
-        "现有 mock 与合成金标门禁没有提供真实研究质量、长期稳定性和跨产品实测结果"
-      ],
+      "goal": "在所有 TTS 前冻结并核验全部输入音频",
       "existing_files": [
-        "tests/eval/",
-        "crates/notebook-core/tests/retrieval_perf.rs",
-        "agent-handoff/verification/"
+        "crates/notebook-core/src/video.rs",
+        "tests/video.test.mjs"
       ],
-      "new_files": [
-        "tests/eval/review2-cases.jsonl",
-        "tests/eval/model-run-receipt.schema.json",
-        "tests/eval/compare-products.md"
-      ],
-      "implementation": "先冻结公开/自制金标语料与同题输入，再运行已授权本机模型；真实付费供应商由执行者按已有权限与费用设置接入。按第14章分别计provenance/claim/abstention/retrieval/latency/cost，人工盲审。Google和上游未部署则保留Not Run。",
-      "contract_or_schema_change": "回执必须保存source hash、model/provider版本、prompt策略、预算、实际输出、usage、评分器版本和人工标签；性能日志不含正文和key。",
-      "test_plan": [
-        "至少覆盖支持/无证据/单位/条件冲突/尾部/来源更新/撤回七类",
-        "正确引用与正确结论单独计；置信区间和分母明确",
-        "10k/50k/100k候选档记录Recall与P50/P95/RSS，阈值为提案非现成绩",
-        "真实失败、重试和费用记录均保留"
-      ],
+      "new_files": [],
+      "implementation": "对全部 SceneInput 规范化，预检 caller audio key、存在、大小、链接边界和可解码性；冻结受控字节/摘要后再发任何TTS。沿用 RAII 清理，区分用户原件与本次暂存。",
       "acceptance_criteria": [
-        "至少覆盖支持/无证据/单位/条件冲突/尾部/来源更新/撤回七类",
-        "正确引用与正确结论单独计；置信区间和分母明确",
-        "10k/50k/100k候选档记录Recall与P50/P95/RSS，阈值为提案非现成绩",
-        "真实失败、重试和费用记录均保留"
+        "第一场需TTS第二场音频缺失时speech调用0次",
+        "损坏、空文件、路径错误、混合输入均先失败",
+        "预检后替换文件不能静默使用新字节",
+        "成功失败取消都清本次暂存并保留上传原件"
       ],
+      "test_plan": [
+        "第一场需TTS第二场音频缺失时speech调用0次",
+        "损坏、空文件、路径错误、混合输入均先失败",
+        "预检后替换文件不能静默使用新字节",
+        "成功失败取消都清本次暂存并保留上传原件"
+      ],
+      "contract_or_schema_change": "无需业务表迁移；预检计划是本次运行临时数据。",
+      "risk": "预检解码本身有开销，应限大小与并发。",
+      "rollback": "回退时禁止混合不安全输入，保留全部用户音频。",
+      "effort_estimate": "1–2 人日",
       "commands_after_change": [
-        "node --test tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs"
+        "node --test tests/video.test.mjs"
       ],
-      "effort_estimate": "3–5人日建立首批，不含长期质量收敛",
-      "risk": "模型和云产品变化使对照失效；冻结时间/版本；不将mock答案纳入真实分数",
-      "rollback": "评测不修改用户库，保存固定原始输出可重评分",
       "definition_of_done": [
-        "所列反例在改动前确为RED或缺陷复现，改动后正确契约通过；不要只修改断言使旧行为绿灯",
-        "仅运行受影响测试和必要编译，记录准确命令、源码hash、平台、退出码与限制",
-        "兼容旧workspace与bundle，数据迁移保留恢复路径；未做事项标Not Run",
-        "UI问题必须从实际正常入口重放，API通过不能替代用户流程",
-        "更新本包handoff/STATE.json与WORKLOG，附证据后才改verified"
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
       ],
       "prohibited_shortcuts": [
-        "删除或弱化负例以通过门禁",
-        "通过直接SQLite改用户数据代替修复真实入口",
-        "把mock契约测试解释为真实模型质量",
-        "运行历史T03-A任务而忽略当前R2问题"
-      ],
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t24.json"
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
     },
     {
+      "task_id": "R3-T10",
+      "title": "修复质量评测器的身份、拒答和场景执行逻辑",
       "status": "verified",
-      "priority": "P2",
-      "prohibited_shortcuts": [
-        "把失败改SKIP后报告全部通过",
-        "使用force-click掩盖产品可操作性缺陷",
-        "只增固定sleep/timeout而不等业务就绪",
-        "把诊断探针退出0当修复验收通过"
-      ],
-      "definition_of_done": [
-        "保留原始失败记录与当前运行条件",
-        "新回归先复现已确认问题，再验证修复后的正确契约",
-        "记录实际Electron视口、headless/visible与平台",
-        "用户源码改动范围可审查，不损坏已通过流程",
-        "更新STATE/WORKLOG并附日志后才标verified"
-      ],
-      "task_id": "R2-T25",
-      "title": "修复窄窗侧栏导入按钮的可访问名称",
-      "task_type": "implementation",
+      "phase": "M1",
+      "priority": "P1",
       "feature_ids": [
-        "G03",
-        "G06",
-        "G19",
-        "G61",
-        "G64"
+        "G26",
+        "G27",
+        "G29",
+        "G30",
+        "G31",
+        "G36",
+        "G66"
       ],
       "issue_ids": [
-        "R2-I23"
+        "R3-I10"
       ],
       "evaluation_ids": [
-        "R2-E25"
+        "R3-E10"
       ],
-      "depends_on": [],
-      "goal": "在所有已支持宽度保留可识别的导入入口",
-      "current_problem": [
-        "1190px及以下侧栏导入按钮失去可访问名称"
+      "depends_on": [
+        "R3-T01"
       ],
+      "goal": "修复质量评测器的身份、拒答和场景执行逻辑",
       "existing_files": [
-        "apps/desktop/src/App.tsx",
-        "apps/desktop/src/styles.css",
-        "package.json",
-        "tests/ui-epub-chapters.mjs"
+        "tests/eval/run-model-baseline.mjs",
+        "tests/eval/model-baseline.test.mjs",
+        "tests/eval"
       ],
-      "new_files": [
-        "tests/ui-sidebar-accessibility.mjs"
-      ],
-      "implementation": "为现有button补稳定aria-label=导入笔记本，可同步title；保持原importNotebook处理器。不要只改测试使用CSS绕过无名按钮。将断点与空库/有库两种状态纳入回归。",
-      "contract_or_schema_change": "纯UI无数据库/API变化。新增测试纳入合适UI门禁并记录实际viewport。",
-      "test_plan": [
-        "Given宽度1000/1190/1191/1280且应用加载完成，When读取侧栏无障碍树，Then导入按钮始终有“导入笔记本”名称，角色定位唯一可用。",
-        "Given空库和已有一本笔记本两种状态，When键盘Tab聚焦并Enter激活侧栏导入按钮，Then调用原native file picker；取消选择不改变工作区。",
-        "Given空库，Then欢迎页“导入已有笔记本”仍可访问；已有EPUB便携导入原测试完成至末尾PASS。",
-        "不使用force click、隐藏文本选择器或单纯延长timeout作为缺名修复。"
-      ],
+      "new_files": [],
+      "implementation": "导入时保留fixtureID到真实source/version映射，读结构化引用解析；拒答也检查禁止事实；空答单独失败；source_update执行旧→新更新与重开；本地完整fixture跑通authorized分支后再接受真实模型成绩。remote需按既有egress授权，不吞PATCH错误。",
       "acceptance_criteria": [
-        "Given宽度1000/1190/1191/1280且应用加载完成，When读取侧栏无障碍树，Then导入按钮始终有“导入笔记本”名称，角色定位唯一可用。",
-        "Given空库和已有一本笔记本两种状态，When键盘Tab聚焦并Enter激活侧栏导入按钮，Then调用原native file picker；取消选择不改变工作区。",
-        "Given空库，Then欢迎页“导入已有笔记本”仍可访问；已有EPUB便携导入原测试完成至末尾PASS。",
-        "不使用force click、隐藏文本选择器或单纯延长timeout作为缺名修复。"
+        "正常[1]引用映射到真实source后不误判",
+        "无法回答但夹带42ms错误必须失败",
+        "空字符串不能通过withdrawal",
+        "source_update真实经历两版本且gold对应指定状态",
+        "local fixture完整执行到评分、receipt绑定输入模型和源码",
+        "未授权默认不发remote且正确标NotRun"
       ],
+      "test_plan": [
+        "正常[1]引用映射到真实source后不误判",
+        "无法回答但夹带42ms错误必须失败",
+        "空字符串不能通过withdrawal",
+        "source_update真实经历两版本且gold对应指定状态",
+        "local fixture完整执行到评分、receipt绑定输入模型和源码",
+        "未授权默认不发remote且正确标NotRun"
+      ],
+      "contract_or_schema_change": "评测结果schema版本化；旧成绩标评分器不适用，不篡改历史日志。",
+      "risk": "先修评分器再跑付费模型，避免对错误评分调prompt。",
+      "rollback": "保留原评测receipt；禁止复用旧错误分数作为产品质量结论。",
+      "effort_estimate": "2–3 人日",
       "commands_after_change": [
-        "npm run build:web",
-        "node tests/ui-sidebar-accessibility.mjs",
-        "node tests/ui-epub-chapters.mjs"
-      ],
-      "effort_estimate": "0.5人日",
-      "risk": "可访问名称须唯一，不能影响欢迎页入口和取消文件选择",
-      "rollback": "单一UI修订可独立回退，不修改工作区数据",
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t25.json"
-    },
-    {
-      "status": "verified",
-      "priority": "P2",
-      "prohibited_shortcuts": [
-        "把失败改SKIP后报告全部通过",
-        "使用force-click掩盖产品可操作性缺陷",
-        "只增固定sleep/timeout而不等业务就绪",
-        "把诊断探针退出0当修复验收通过"
+        "node --test tests/eval/model-baseline.test.mjs",
+        "运行本地mock authorized路径及评分器反例；不使用真实付费API"
       ],
       "definition_of_done": [
-        "保留原始失败记录与当前运行条件",
-        "新回归先复现已确认问题，再验证修复后的正确契约",
-        "记录实际Electron视口、headless/visible与平台",
-        "用户源码改动范围可审查，不损坏已通过流程",
-        "更新STATE/WORKLOG并附日志后才标verified"
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
       ],
-      "task_id": "R2-T26",
-      "title": "补齐 UI 就绪断言并隔离引用与导出可操作性故障",
-      "task_type": "investigation_and_test_reliability",
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T11",
+      "title": "用任务目标驱动 Studio 证据规划并展示覆盖",
+      "status": "verified",
+      "phase": "M2",
+      "priority": "P1",
+      "feature_ids": [
+        "G21",
+        "G27",
+        "G43",
+        "G46",
+        "G48",
+        "G49"
+      ],
+      "issue_ids": [
+        "R3-I09"
+      ],
+      "evaluation_ids": [
+        "R3-E11"
+      ],
+      "depends_on": [
+        "R3-T02",
+        "R3-T03"
+      ],
+      "goal": "用任务目标驱动 Studio 证据规划并展示覆盖",
+      "existing_files": [
+        "crates/notebook-core/src/context_plan.rs",
+        "crates/notebook-core/src/studio_evidence.rs",
+        "crates/notebook-core/src/quizzes.rs",
+        "crates/notebook-core/src/learning_overviews.rs",
+        "crates/notebook-core/src/mind_maps.rs"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/context_plan/studio.rs",
+        "apps/desktop/src/ContextCoverage.tsx"
+      ],
+      "implementation": "复用现有预算/证据验证，把固定前5块+末块采样改为任务类型驱动：问答相关召回、概览章节覆盖、比较角色覆盖。保存实际送模材料与coverage，不足时显示partial；保持quote唯一匹配与发布stamp。",
+      "acceptance_criteria": [
+        "20页中指定第10页的731kPa进入实际messages",
+        "多资料每份可获必要覆盖，超预算不隐式声称全读",
+        "4K/8K/128K均保留输出和系统预算",
+        "引用只能来自实际发送摘录",
+        "UI显示覆盖与漏读范围，重点变化重新规划"
+      ],
+      "test_plan": [
+        "20页中指定第10页的731kPa进入实际messages",
+        "多资料每份可获必要覆盖，超预算不隐式声称全读",
+        "4K/8K/128K均保留输出和系统预算",
+        "引用只能来自实际发送摘录",
+        "UI显示覆盖与漏读范围，重点变化重新规划"
+      ],
+      "contract_or_schema_change": "ContextPlan与CoverageReceipt版本化；缓存按source版本/parse版本/任务目标/模型窗口区分。",
+      "risk": "覆盖扩大会增成本；层次摘要也必须保留证据映射。",
+      "rollback": "保留旧规划策略作明确limited模式，不能隐藏范围限制。",
+      "effort_estimate": "4–7 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T12",
+      "title": "建立可重建的持久词法索引并测规模",
+      "status": "verified",
+      "phase": "M2",
+      "priority": "P2",
+      "feature_ids": [
+        "G02",
+        "G25",
+        "G26",
+        "G27",
+        "G35"
+      ],
+      "issue_ids": [
+        "R3-I13"
+      ],
+      "evaluation_ids": [
+        "R3-E12"
+      ],
+      "depends_on": [
+        "R3-T11"
+      ],
+      "goal": "建立可重建的持久词法索引并测规模",
+      "existing_files": [
+        "crates/notebook-core/src/retrieval.rs",
+        "crates/notebook-core/src/store.rs",
+        "crates/notebook-core/src/library_search.rs",
+        "crates/notebook-core/src/index_rebuild.rs",
+        "crates/notebook-core/tests/retrieval_scale.rs"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/retrieval/lexical_index.rs"
+      ],
+      "implementation": "优先用SQLite FTS5原型验证与现有中文tokenizer的可比性；索引按generation派生，先scope过滤再取候选并与现有dense/RRF融合。若FTS5无法满足中文/规模需求，再对照Tantivy，不新增第二业务数据库。",
+      "acceptance_criteria": [
+        "10k/50k/100k同硬件相同语料冷暖P50/P95/RSS可复现",
+        "至少100条标注查询与12条marker用例分开计分",
+        "source删除/解绑/编辑重解析不泄漏旧范围",
+        "索引损坏可从SQLite事实重建并原子切换",
+        "拟议P95≤250ms单独列为目标，未达到不得写通过"
+      ],
+      "test_plan": [
+        "10k/50k/100k同硬件相同语料冷暖P50/P95/RSS可复现",
+        "至少100条标注查询与12条marker用例分开计分",
+        "source删除/解绑/编辑重解析不泄漏旧范围",
+        "索引损坏可从SQLite事实重建并原子切换",
+        "拟议P95≤250ms单独列为目标，未达到不得写通过"
+      ],
+      "contract_or_schema_change": "新增派生索引与schema/generation标识；原sources/chunks/versions仍为事实源；升级失败可重建。",
+      "risk": "FTS默认分词不能假设适合中文；写放大与索引一致性需评估。",
+      "rollback": "开关回退原BM25；不能丢原chunk或覆盖历史引用。",
+      "effort_estimate": "5–8 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T13",
+      "title": "把研究与 Studio 接入现有持久任务和事件流",
+      "status": "verified",
+      "phase": "M2",
+      "priority": "P1",
+      "feature_ids": [
+        "G34",
+        "G36",
+        "G40",
+        "G62"
+      ],
+      "issue_ids": [
+        "R3-I19"
+      ],
+      "evaluation_ids": [
+        "R3-E13"
+      ],
+      "depends_on": [
+        "R3-T03",
+        "R3-T04",
+        "R3-T05",
+        "R3-T06",
+        "R3-T09"
+      ],
+      "goal": "把研究与 Studio 接入现有持久任务和事件流",
+      "existing_files": [
+        "crates/notebook-core/src/jobs.rs",
+        "crates/notebook-core/src/job_steps.rs",
+        "crates/notebook-core/src/research_reports.rs",
+        "crates/notebook-core/src/job_notifications.rs",
+        "apps/desktop/src/TaskCenter.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/capabilities.rs"
+      ],
+      "implementation": "以现有jobs/workflow_steps/job_events为底座，给研究/媒体注册CapabilitySpec。UI入口提交同一JobCommand；记录序号事件、result_ref、取消与retryability。可读取已完成结果，未知远端完成状态不得自动付费重播。",
+      "acceptance_criteria": [
+        "关窗重开能回到同一job与成果",
+        "订阅断线按cursor补事件且不重复执行",
+        "取消发生在publish前后有确定语义",
+        "进程中断区分安全重试和unknown_remote",
+        "不存在第二套主workflow数据库",
+        "预算耗尽保存部分成果和明确原因"
+      ],
+      "test_plan": [
+        "关窗重开能回到同一job与成果",
+        "订阅断线按cursor补事件且不重复执行",
+        "取消发生在publish前后有确定语义",
+        "进程中断区分安全重试和unknown_remote",
+        "不存在第二套主workflow数据库",
+        "预算耗尽保存部分成果和明确原因"
+      ],
+      "contract_or_schema_change": "增量扩展job kind与payload schema版本；旧DIGEST_JOB恢复路径保持，不伪装所有阶段都能断点恢复。",
+      "risk": "抽象范围过大会变成重写；每次接入一个完整纵向流程。",
+      "rollback": "按capability开关回退旧入口但保留jobs和结果只读。",
+      "effort_estimate": "5–8 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T14",
+      "title": "补齐复杂文档结构和解析质量评测",
+      "status": "in_progress",
+      "phase": "M2",
+      "priority": "P2",
       "feature_ids": [
         "G09",
-        "G19",
+        "G10",
+        "G11",
+        "G13",
+        "G18",
+        "G19"
+      ],
+      "issue_ids": [
+        "R3-I14"
+      ],
+      "evaluation_ids": [
+        "R3-E14"
+      ],
+      "depends_on": [
+        "R3-T03",
+        "R3-T11"
+      ],
+      "goal": "补齐复杂文档结构和解析质量评测",
+      "existing_files": [
+        "crates/notebook-doc-import",
+        "crates/notebook-core/src/document_worker.rs",
+        "crates/notebook-core/src/anchors.rs",
+        "apps/desktop/src/PdfViewer.tsx",
+        "apps/desktop/src/EpubReader.tsx"
+      ],
+      "new_files": [
+        "tests/eval/document-gold"
+      ],
+      "implementation": "保留原件bytes→parse版本→DocBlock→chunk→locator层次，增强标题/段落/表格/图注/公式角色与阅读顺序；先用真实合法样本定位错误，再决定可选解析worker，避免仅换解析库。",
+      "acceptance_criteria": [
+        "双栏论文、扫描、跨页表、图注、中文EPUB各有人工gold",
+        "页码/坐标/字符offset能回原件",
+        "重新解析产生新parse版本不重写历史locator",
+        "表格数值单位保留，提取不确定性可见",
+        "损坏大文件限资源且可取消"
+      ],
+      "test_plan": [
+        "双栏论文、扫描、跨页表、图注、中文EPUB各有人工gold",
+        "页码/坐标/字符offset能回原件",
+        "重新解析产生新parse版本不重写历史locator",
+        "表格数值单位保留，提取不确定性可见",
+        "损坏大文件限资源且可取消"
+      ],
+      "contract_or_schema_change": "结构增字段应optional和版本化；原件身份与历史版本不变。",
+      "risk": "真实复杂解析可能需可选模型/worker；必须基于质量增益与分发成本选型。",
+      "rollback": "保留原解析结果；新parse generation可删除重建，历史引用不迁移重定位。",
+      "effort_estimate": "6–10 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "controlled_samples_report_delivered; human_review=not_run"
+    },
+    {
+      "task_id": "R3-T15",
+      "title": "形成跨论文比较的结构化证据工作流",
+      "status": "in_progress",
+      "phase": "M3",
+      "priority": "P2",
+      "feature_ids": [
+        "G26",
+        "G30",
+        "G36",
+        "G44",
+        "G45"
+      ],
+      "issue_ids": [
+        "R3-I14"
+      ],
+      "evaluation_ids": [
+        "R3-E15"
+      ],
+      "depends_on": [
+        "R3-T02",
+        "R3-T11",
+        "R3-T14"
+      ],
+      "goal": "形成跨论文比较的结构化证据工作流",
+      "existing_files": [
+        "crates/notebook-core/src/ask.rs",
+        "crates/notebook-core/src/data_tables.rs",
+        "crates/notebook-core/src/research_reports.rs",
+        "apps/desktop/src/DataTableEditor.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/research_reports/comparison.rs"
+      ],
+      "implementation": "围绕用户问题列出条件/对象/方法/结果/局限字段，用可追溯数据表保存各论文的claim与定位；冲突不多数投票合并，缺失写unknown；再生成带条件的综合结论。",
+      "acceptance_criteria": [
+        "同名指标不同实验条件不直接比较",
+        "单位换算写转换规则，原值可回查",
+        "相互冲突证据同屏可见",
+        "表格单元格可回具体source/version",
+        "真实问题盲评事实准确和引用支持分别打分"
+      ],
+      "test_plan": [
+        "同名指标不同实验条件不直接比较",
+        "单位换算写转换规则，原值可回查",
+        "相互冲突证据同屏可见",
+        "表格单元格可回具体source/version",
+        "真实问题盲评事实准确和引用支持分别打分"
+      ],
+      "contract_or_schema_change": "比较schema作为现有Artifact/表格payload版本；不把模型填空当原始事实。",
+      "risk": "领域泛化需要多领域gold；先限定两三种比较模板。",
+      "rollback": "表格快照与报告历史保留，禁用自动综合不影响人工编辑。",
+      "effort_estimate": "4–6 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "Audit fix: production comparison entry + independent xlsx unpack assertion (2/2, RED history kept); full gate green. Human blind review not_run (T14 gold). Stays in_progress."
+    },
+    {
+      "task_id": "R3-T16",
+      "title": "扩展报告与幻灯片为可审阅内容计划",
+      "status": "in_progress",
+      "phase": "M3",
+      "priority": "P2",
+      "feature_ids": [
+        "G42",
+        "G43",
+        "G44",
+        "G56",
+        "G57",
+        "G58"
+      ],
+      "issue_ids": [
+        "R3-I16"
+      ],
+      "evaluation_ids": [
+        "R3-E16"
+      ],
+      "depends_on": [
+        "R3-T07",
+        "R3-T08",
+        "R3-T11",
+        "R3-T13"
+      ],
+      "goal": "扩展报告与幻灯片为可审阅内容计划",
+      "existing_files": [
+        "crates/notebook-core/src/artifacts.rs",
+        "crates/notebook-core/src/slides.rs",
+        "apps/desktop/src/ArtifactEditor.tsx",
+        "apps/desktop/src/SlideEditor.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/slides/content_plan.rs"
+      ],
+      "implementation": "从选定资料和用途生成带证据的大纲，审核后生成5–8页有限布局，复用page_id/objects/revision/export；FAQ/指南/报告按各自schema规划，不用一个prompt改标题冒充全部模式。",
+      "acceptance_criteria": [
+        "两页metric演示扩展为真实资料5–8页内容链",
+        "大纲修订保留来源范围和revision",
+        "删页重排不破坏旁白映射",
+        "每个事实对象有证据或明确创作标记",
+        "历史所见版本导出与局部编辑保持",
+        "真实内容与视觉人工评审另留receipt"
+      ],
+      "test_plan": [
+        "两页metric演示扩展为真实资料5–8页内容链",
+        "大纲修订保留来源范围和revision",
+        "删页重排不破坏旁白映射",
+        "每个事实对象有证据或明确创作标记",
+        "历史所见版本导出与局部编辑保持",
+        "真实内容与视觉人工评审另留receipt"
+      ],
+      "contract_or_schema_change": "新增deck plan版本和页类型，不改变旧两页deck可读性。",
+      "risk": "任意HTML布局会增加复杂度；首版有限模板。",
+      "rollback": "保留旧deck渲染与导出；新计划失败不覆盖旧成果。",
+      "effort_estimate": "5–8 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "Audit fix: SlideEditor plan editing/review/confirm desktop UI entry + tests/ui-slide-plans.mjs (PASS); full gate green. Real-model generation/human visual review not_run. Stays in_progress."
+    },
+    {
+      "task_id": "R3-T17",
+      "title": "把播客升级为基于资料的分段内容与音频流水线",
+      "status": "in_progress",
+      "phase": "M3",
+      "priority": "P2",
+      "feature_ids": [
+        "G50",
+        "G51",
+        "G59"
+      ],
+      "issue_ids": [
+        "R3-I16"
+      ],
+      "evaluation_ids": [
+        "R3-E17"
+      ],
+      "depends_on": [
+        "R3-T09",
+        "R3-T11",
+        "R3-T13"
+      ],
+      "goal": "把播客升级为基于资料的分段内容与音频流水线",
+      "existing_files": [
+        "crates/notebook-core/src/podcast.rs",
+        "crates/notebook-core/src/podcast_playback.rs",
+        "apps/desktop/src/PodcastStudio.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/podcast/segments.rs"
+      ],
+      "implementation": "冻结资料范围→分段大纲→角色台词/证据→用户审核→分段TTS→拼接；script/source/voice hash决定复用，现有短简报模式保留。插问回到当前片段相关证据，不丢原播放进度。",
+      "acceptance_criteria": [
+        "脚本实际收到目标资料而非仅briefing",
+        "一段改动只重做该段TTS",
+        "源版本变化标需要复核",
+        "多段时长/字幕/音频可解码且引用可回查",
+        "失败保留旧完整节目",
+        "真实声音、插话延迟与事实密度单独评测"
+      ],
+      "test_plan": [
+        "脚本实际收到目标资料而非仅briefing",
+        "一段改动只重做该段TTS",
+        "源版本变化标需要复核",
+        "多段时长/字幕/音频可解码且引用可回查",
+        "失败保留旧完整节目",
+        "真实声音、插话延迟与事实密度单独评测"
+      ],
+      "contract_or_schema_change": "podcast segment及revision版本化；旧六句脚本仍可播放与导出。",
+      "risk": "音频成本和等待增长；先提供可预览文字再合成。",
+      "rollback": "保留旧短模式和成片；按segment禁用重生成，不删除旧音频。",
+      "effort_estimate": "6–9 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "Audit fix: PodcastStudio per-line verify/edit/review UI + tests/ui-podcast-lines.mjs (7 PASS); full gate green. Human listening review not_run. Stays in_progress."
+    },
+    {
+      "task_id": "R3-T18",
+      "title": "在现有测验与学习概览上增加学习目标证据",
+      "status": "in_progress",
+      "phase": "M3",
+      "priority": "P2",
+      "feature_ids": [
+        "G43",
+        "G47",
+        "G48",
+        "G49"
+      ],
+      "issue_ids": [
+        "R3-I17"
+      ],
+      "evaluation_ids": [
+        "R3-E18"
+      ],
+      "depends_on": [
+        "R3-T10",
+        "R3-T11"
+      ],
+      "goal": "在现有测验与学习概览上增加学习目标证据",
+      "existing_files": [
+        "crates/notebook-core/src/quizzes.rs",
+        "crates/notebook-core/src/learning.rs",
+        "crates/notebook-core/src/learning_overviews.rs",
+        "apps/desktop/src/QuizStudio.tsx",
+        "apps/desktop/src/LearningOverviewStudio.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/learning/objectives.rs",
+        "apps/desktop/src/LearningGoals.tsx"
+      ],
+      "implementation": "新增learning_objectives/objective_evidence，引用既有attempt_id+quiz_revision+question_id；记录independent/assisted/unknown，分开阅读完成、自评、评估。复用概览已有活动容器与历史成绩。",
+      "acceptance_criteria": [
+        "旧测验记录提示使用不明时为unknown",
+        "看答案/有提示不算独立掌握",
+        "目标改版不重写旧attempt",
+        "未提交API不泄漏答案键",
+        "一个概览可连接已有测验与目标且跨本拒绝",
+        "同一attempt幂等关联"
+      ],
+      "test_plan": [
+        "旧测验记录提示使用不明时为unknown",
+        "看答案/有提示不算独立掌握",
+        "目标改版不重写旧attempt",
+        "未提交API不泄漏答案键",
+        "一个概览可连接已有测验与目标且跨本拒绝",
+        "同一attempt幂等关联"
+      ],
+      "contract_or_schema_change": "新增领域表与bundle字段，迁移号在集成时分配；旧进度维持reading/self_report含义。",
+      "risk": "不要把规则分数写成已校准掌握概率。",
+      "rollback": "关闭目标评估仍保留原测验/概览/卡片可用及所有原始作答。",
+      "effort_estimate": "4–7 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "Audit fix: LearningGoals UI entry with DOM/accessibility checks incl. legacy unknown and source-removal staleness + tests/ui-learning-objectives.mjs (3 PASS); full gate green. Human scoring review not_run. Stays in_progress."
+    },
+    {
+      "task_id": "R3-T19",
+      "title": "为评估证据建立可解释的复习策略",
+      "status": "in_progress",
+      "phase": "M3",
+      "priority": "P2",
+      "feature_ids": [
+        "G47",
+        "G48",
+        "G49",
+        "G62"
+      ],
+      "issue_ids": [
+        "R3-I17"
+      ],
+      "evaluation_ids": [
+        "R3-E19"
+      ],
+      "depends_on": [
+        "R3-T18"
+      ],
+      "goal": "为评估证据建立可解释的复习策略",
+      "existing_files": [
+        "crates/notebook-core/src/learning.rs",
+        "crates/notebook-core/src/job_notifications.rs",
+        "apps/desktop/src/StudySession.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/learning/policy.rs",
+        "crates/notebook-core/src/learning/review_queue.rs"
+      ],
+      "implementation": "LearningPolicy从不可变attempt evidence计算assessed状态与next action，单列learner_override；规则版本化，确定性生成due_at review_tasks。先实现简单可解释策略，再考虑更复杂调度算法。",
+      "acceptance_criteria": [
+        "自评会了与独立测验通过分别显示",
+        "旧unknown不自动转为independent",
+        "重启和时区变化不重复到期事件",
+        "跳过复习不算完成",
+        "提示作答与独立作答产生不同状态",
+        "政策升级可重算但保留原始记录"
+      ],
+      "test_plan": [
+        "自评会了与独立测验通过分别显示",
+        "旧unknown不自动转为independent",
+        "重启和时区变化不重复到期事件",
+        "跳过复习不算完成",
+        "提示作答与独立作答产生不同状态",
+        "政策升级可重算但保留原始记录"
+      ],
+      "contract_or_schema_change": "objective_assessments/review_tasks增量表，策略版本与basis_event_id持久化。",
+      "risk": "阈值是产品政策非学习效果科学结论；需真实教学评估。",
+      "rollback": "恢复前一policy版本重新计算投影；原作答和自评不改。",
+      "effort_estimate": "3–5 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "Audit fix: review-queue explanation UI test (state/action/due/reason/policy version, 24h boundary, restart uniqueness, append-only skip/defer) + tests/ui-review-queue.mjs (8 PASS); full gate green. Human policy-soundness judgement not_run. Stays in_progress."
+    },
+    {
+      "task_id": "R3-T20",
+      "title": "补自动出卡、翻面练习与到期复习入口",
+      "status": "in_progress",
+      "phase": "M3",
+      "priority": "P2",
+      "feature_ids": [
+        "G47",
+        "G49"
+      ],
+      "issue_ids": [
+        "R3-I16",
+        "R3-I17"
+      ],
+      "evaluation_ids": [
+        "R3-E20"
+      ],
+      "depends_on": [
+        "R3-T11",
+        "R3-T18",
+        "R3-T19"
+      ],
+      "goal": "补自动出卡、翻面练习与到期复习入口",
+      "existing_files": [
+        "crates/notebook-core/src/learning.rs",
+        "apps/desktop/src/StudySession.tsx"
+      ],
+      "new_files": [
+        "apps/desktop/src/FlashcardStudio.tsx"
+      ],
+      "implementation": "基于ContextPlan生成可审核卡片，关联证据与目标；前后面互斥展示，作答/揭示/评分事件进入复习策略。手填三卡与人工known继续可用。",
+      "acceptance_criteria": [
+        "从指定章节生成卡片且引用正确",
+        "翻面前答案不在可见或无障碍树泄露",
+        "人工known只标自评",
+        "重复提交复习事件幂等",
+        "旧卡修订与新卡隔离",
+        "到期队列可中断续接"
+      ],
+      "test_plan": [
+        "从指定章节生成卡片且引用正确",
+        "翻面前答案不在可见或无障碍树泄露",
+        "人工known只标自评",
+        "重复提交复习事件幂等",
+        "旧卡修订与新卡隔离",
+        "到期队列可中断续接"
+      ],
+      "contract_or_schema_change": "复用卡片修订和新增review_event，不把旧manual状态视作测验成绩。",
+      "risk": "低质量卡片会损害学习；必须有编辑审核。",
+      "rollback": "关掉自动生成保留手填与原复习记录。",
+      "effort_estimate": "3–5 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "chapter-scoped generation, verbatim slice check, flip practice a11y, review events with revision binding and idempotent retries delivered; real model quality and auto-gen UI not_run"
+    },
+    {
+      "task_id": "R3-T21",
+      "title": "统一成果入口与任务返回体验",
+      "status": "verified",
+      "phase": "M2",
+      "priority": "P2",
+      "feature_ids": [
+        "G41",
+        "G44",
+        "G46",
+        "G49",
+        "G56",
+        "G59",
+        "G61",
+        "G62"
+      ],
+      "issue_ids": [
+        "R3-I19"
+      ],
+      "evaluation_ids": [
+        "R3-E21"
+      ],
+      "depends_on": [
+        "R3-T07",
+        "R3-T13"
+      ],
+      "goal": "统一成果入口与任务返回体验",
+      "existing_files": [
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/TaskCenter.tsx",
+        "crates/notebook-core/src/api.rs"
+      ],
+      "new_files": [
+        "apps/desktop/src/ArtifactLibrary.tsx",
+        "crates/notebook-core/src/artifact_catalog.rs"
+      ],
+      "implementation": "只读ArtifactSummary聚合既有成果表，提供研究/学习/媒体筛选和统一title/status/source-summary/result_ref；编辑器继续使用原ID/API。任务完成、历史、搜索、关闭重开返回同一成果。",
+      "acceptance_criteria": [
+        "跨本隔离",
+        "无模型请求的重开",
+        "历史版标题和导出一致",
+        "键盘可到所有操作且窄窗名称不丢",
+        "source已变与旧快照提示可理解",
+        "任务结果与成果列表同一ID"
+      ],
+      "test_plan": [
+        "跨本隔离",
+        "无模型请求的重开",
+        "历史版标题和导出一致",
+        "键盘可到所有操作且窄窗名称不丢",
+        "source已变与旧快照提示可理解",
+        "任务结果与成果列表同一ID"
+      ],
+      "contract_or_schema_change": "先增加只读投影API，避免第一步统一迁移所有artifact表。",
+      "risk": "过度聚合造成N+1或错误状态合并。",
+      "rollback": "保留原列表入口，聚合页可关闭；不迁移或删原成果。",
+      "effort_estimate": "3–5 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T22",
+      "title": "对真实安装物做发布、升级恢复和许可验收",
+      "status": "in_progress",
+      "phase": "M4",
+      "priority": "P1",
+      "feature_ids": [
+        "G06",
+        "G59",
+        "G65"
+      ],
+      "issue_ids": [
+        "R3-I12"
+      ],
+      "evaluation_ids": [
+        "R3-E22"
+      ],
+      "depends_on": [
+        "R3-T01",
+        "R3-T02",
+        "R3-T03",
+        "R3-T05",
+        "R3-T06",
+        "R3-T08",
+        "R3-T09",
+        "R3-T30"
+      ],
+      "goal": "对真实安装物做发布、升级恢复和许可验收",
+      "existing_files": [
+        "apps/desktop/package.json",
+        "apps/desktop/electron/main.cjs",
+        "scripts",
+        "tests/install-verification.test.mjs",
+        "licenses/DISTRIBUTED_COMPONENTS.json",
+        "THIRD_PARTY_NOTICES.md"
+      ],
+      "new_files": [],
+      "implementation": "在Windows目标机产出与源码SHA绑定的安装物，枚举实际asar/resources/sidecar/worker/OCR数据及transitive依赖，生成组件版本/许可/源码供给；验证安装启动导入升级备份回滚卸载。再分别做macOS/Linux结果，不能用Linux fixture代替Windows验收。",
+      "acceptance_criteria": [
+        "签名/未签名策略、哈希、build env明确",
+        "实际Chromium版本来自打包Electron运行时而非Electron版本号",
+        "删任一实际组件声明或源码供给后门禁失败",
+        "旧工作区升级失败不损坏可恢复副本",
+        "无Python必需依赖",
+        "各平台未做项明确NotRun"
+      ],
+      "test_plan": [
+        "签名/未签名策略、哈希、build env明确",
+        "实际Chromium版本来自打包Electron运行时而非Electron版本号",
+        "删任一实际组件声明或源码供给后门禁失败",
+        "旧工作区升级失败不损坏可恢复副本",
+        "无Python必需依赖",
+        "各平台未做项明确NotRun"
+      ],
+      "contract_or_schema_change": "不为发行改业务schema；已新增字段必须具备前向读取与受控回滚方案。",
+      "risk": "真实平台、签名证书和分发基础设施是外部前置条件。",
+      "rollback": "保留上一安装器与备份；自动更新失败不切活动版本。",
+      "effort_estimate": "4–7 人日/首平台",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "local release scripts + negative license/SBOM cases verified (18 pass / 3 skip by reason); installers, Chromium runtime report and lifecycle not_run"
+    },
+    {
+      "task_id": "R3-T23",
+      "title": "完成同资料同问题的真实模型质量基线",
+      "status": "in_progress",
+      "phase": "M4",
+      "priority": "P1",
+      "feature_ids": [
+        "G09",
+        "G10",
+        "G18",
+        "G26",
+        "G27",
+        "G29",
+        "G30",
+        "G31",
+        "G36",
+        "G45",
+        "G48",
+        "G50",
+        "G52",
+        "G66",
+        "G03",
+        "G12",
+        "G16",
+        "G17",
+        "G22",
+        "G24",
+        "G28"
+      ],
+      "issue_ids": [
+        "R3-I14"
+      ],
+      "evaluation_ids": [
+        "R3-E23"
+      ],
+      "depends_on": [
+        "R3-T02",
+        "R3-T10",
+        "R3-T11",
+        "R3-T14"
+      ],
+      "goal": "完成同资料同问题的真实模型质量基线",
+      "existing_files": [
+        "tests/eval",
+        "tests/eval/model-baseline.test.mjs",
+        "docs/validation.md"
+      ],
+      "new_files": [
+        "tests/eval/gold-v2"
+      ],
+      "implementation": "评分器修复后，以合法可分享资料和私有本地gold分别做源提取、召回、证据支持、回答、教学、媒体多层评价；固定模型版本/temperature/窗口/预算/成本，至少两次运行记录波动；外发需沿现有用户授权和预算。",
+      "acceptance_criteria": [
+        "无真实调用时只能NotRun",
+        "gold与source ID/version精确映射",
+        "引用有效性、主张支持率、拒答率、覆盖率、延迟成本分列",
+        "跨产品使用同输入并保存产品条件与日期",
+        "盲评有评分规程与分歧处理",
+        "不因模型分数低修改事实gold"
+      ],
+      "test_plan": [
+        "无真实调用时只能NotRun",
+        "gold与source ID/version精确映射",
+        "引用有效性、主张支持率、拒答率、覆盖率、延迟成本分列",
+        "跨产品使用同输入并保存产品条件与日期",
+        "盲评有评分规程与分歧处理",
+        "不因模型分数低修改事实gold"
+      ],
+      "contract_or_schema_change": "结果receipt独立于产品数据库；schema版本对应评分器版本。",
+      "risk": "目前没有真实模型质量证据；供应商版本漂移影响比较。",
+      "rollback": "保留每轮原输出与评判记录，可撤回错误分数但不重写历史。",
+      "effort_estimate": "4–8 人日+模型预算",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "local fixture/orchestration verified (7/7, exit 0; runner exit 2=not_run); real quality measurement not_run with locked-condition checklist"
+    },
+    {
+      "task_id": "R3-T24",
+      "title": "加入受限分析与代码执行能力",
+      "status": "in_progress",
+      "phase": "M5",
+      "priority": "P2",
+      "feature_ids": [
+        "G38"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E24"
+      ],
+      "depends_on": [
+        "R3-T13",
+        "R3-T22"
+      ],
+      "goal": "加入受限分析与代码执行能力",
+      "existing_files": [
+        "crates/notebook-core/src/connected_apps.rs",
+        "crates/notebook-core/src/egress.rs",
+        "apps/desktop/src/TaskCenter.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/analysis_runtime.rs",
+        "apps/desktop/src/AnalysisStudio.tsx"
+      ],
+      "implementation": "先交付注册数据操作的可审计分析（筛选、分组、统计、绘图）及输入/输出证据；任意代码作为独立后续模式，需真实OS级隔离资源/文件/网络/时间配额。复用CapabilitySpec与Job，不给生成代码Node/preload权限。",
+      "acceptance_criteria": [
+        "注册操作可复现、原数据不变",
+        "输出表/图保留输入版本和步骤",
+        "任意代码模式未具备隔离时明确不可用",
+        "超时取消限资源",
+        "公式/脚本注入负例",
+        "不把utility_process或child_process本身称安全沙箱"
+      ],
+      "test_plan": [
+        "注册操作可复现、原数据不变",
+        "输出表/图保留输入版本和步骤",
+        "任意代码模式未具备隔离时明确不可用",
+        "超时取消限资源",
+        "公式/脚本注入负例",
+        "不把utility_process或child_process本身称安全沙箱"
+      ],
+      "contract_or_schema_change": "新增AnalysisArtifact/operation schema与capability，旧成果不变。",
+      "risk": "任意代码跨平台隔离成本高，需按首平台实现。",
+      "rollback": "可禁用执行worker，保留已生成静态成果及运行记录。",
+      "effort_estimate": "6–12 人日/受限首版",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "registered filter/group/aggregate/chart with saved steps + input digest, deterministic replay, formula-as-data and closed code entry verified; T22-gated acceptance and cancellation not_run"
+    },
+    {
+      "task_id": "R3-T25",
+      "title": "生成可隔离预览和导出的交互成果",
+      "status": "in_progress",
+      "phase": "M5",
+      "priority": "P2",
+      "feature_ids": [
+        "G60"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E25"
+      ],
+      "depends_on": [
+        "R3-T13",
+        "R3-T21",
+        "R3-T22"
+      ],
+      "goal": "生成可隔离预览和导出的交互成果",
+      "existing_files": [
+        "apps/desktop/electron/main.cjs",
+        "apps/desktop/electron/policy.cjs",
+        "crates/notebook-core/src/artifacts.rs"
+      ],
+      "new_files": [
+        "apps/desktop/src/InteractiveArtifact.tsx",
+        "crates/notebook-core/src/interactive_artifacts.rs"
+      ],
+      "implementation": "先支持数据驱动的受限交互模板，生成schema→受控renderer；需要任意HTML/JS时在无preload/凭据的隔离webContents，固定CSP与导航下载策略；外网发布为独立显式动作。",
+      "acceptance_criteria": [
+        "生成内容不能调用业务IPC或读取主workspace",
+        "预览默认不访问网络",
+        "页面关闭销毁运行资源",
+        "离线导出能重放并保留证据索引",
+        "重新打开不重新生成",
+        "发布需有可审阅成品和目标"
+      ],
+      "test_plan": [
+        "生成内容不能调用业务IPC或读取主workspace",
+        "预览默认不访问网络",
+        "页面关闭销毁运行资源",
+        "离线导出能重放并保留证据索引",
+        "重新打开不重新生成",
+        "发布需有可审阅成品和目标"
+      ],
+      "contract_or_schema_change": "Artifact payload schema版本化；preview资源只读，导出带manifest。",
+      "risk": "HTML净化与Electron隔离不能仅靠字符串替换。",
+      "rollback": "关闭交互执行仍可查看静态导出，保留生成源码快照。",
+      "effort_estimate": "5–9 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "scriptless CSP artifact + byte-identical offline export + restart zero-generation + no publish route verified; desktop preview UI and publishing not_run"
+    },
+    {
+      "task_id": "R3-T26",
+      "title": "增加由用户控制的外部工具调用方向",
+      "status": "in_progress",
+      "phase": "M5",
+      "priority": "P3",
+      "feature_ids": [
+        "G39"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E26"
+      ],
+      "depends_on": [
+        "R3-T13",
+        "R3-T22"
+      ],
+      "goal": "增加由用户控制的外部工具调用方向",
+      "existing_files": [
+        "crates/notebook-core/src/connected_apps.rs",
+        "crates/notebook-core/src/mcp.rs",
+        "crates/notebook-core/src/egress.rs",
+        "apps/desktop/src/ConnectorsDialog.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/tool_clients.rs"
+      ],
+      "implementation": "保留现有只读MCP服务端；新增出站client capability独立权限范围，工具发现不等于调用授权。读/写动作分类、workspace绑定、凭据仅Rust/Electron可信侧、审计与撤销。",
+      "acceptance_criteria": [
+        "只读MCP不被误当已支持出站Apps",
+        "工具schema变化需重新验证",
+        "撤销后下一次调用失败且无数据外发",
+        "写动作能展示对象与payload供审阅",
+        "注入文档不能改权限",
+        "未知远端结果不自动重试写入"
+      ],
+      "test_plan": [
+        "只读MCP不被误当已支持出站Apps",
+        "工具schema变化需重新验证",
+        "撤销后下一次调用失败且无数据外发",
+        "写动作能展示对象与payload供审阅",
+        "注入文档不能改权限",
+        "未知远端结果不自动重试写入"
+      ],
+      "contract_or_schema_change": "connector/client/grant区分方向并版本化；老grant不自动提升。",
+      "risk": "第三方工具可产生外部副作用，权限模型需先验收。",
+      "rollback": "禁用出站client不影响现有只读服务与用户数据。",
+      "effort_estimate": "5–8 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "per-notebook/tool/action grants, preview-without-execution, revoke zero-call proof, content-cannot-grant, unknown-write no retry and audit counts verified with the mock executor; real transport and UI not_run"
+    },
+    {
+      "task_id": "R3-T27",
+      "title": "补齐协作与公开笔记本的独立产品方案",
+      "status": "in_progress",
+      "phase": "M5",
+      "priority": "P3",
+      "feature_ids": [
+        "G04",
+        "G05"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E27"
+      ],
+      "depends_on": [
+        "R3-T22"
+      ],
+      "goal": "补齐协作与公开笔记本的独立产品方案",
+      "existing_files": [
+        "crates/notebook-core/src/store.rs",
+        "crates/notebook-core/src/mcp.rs"
+      ],
+      "new_files": [
+        "docs/design/collaboration.md"
+      ],
+      "implementation": "先完成账号/空间/成员/角色/邀请/撤销/分享快照的协议与部署模型，明确本机数据与服务端副本；实现一个双用户只读共享纵向流程后再开放编辑协作。完整目标保留，优先级晚于本地可信闭环。",
+      "acceptance_criteria": [
+        "两个用户越权/撤销/分享过期场景有验收",
+        "公开快照不会隐含发布整个工作区",
+        "来源授权和个人凭据不进入分享包",
+        "离线修改冲突可解释",
+        "公开目录与私有协作分别验收"
+      ],
+      "test_plan": [
+        "两个用户越权/撤销/分享过期场景有验收",
+        "公开快照不会隐含发布整个工作区",
+        "来源授权和个人凭据不进入分享包",
+        "离线修改冲突可解释",
+        "公开目录与私有协作分别验收"
+      ],
+      "contract_or_schema_change": "会增加同步/服务端信任边界，不在v50中预埋无用账号字段；独立ADR通过后实施。",
+      "risk": "涉及部署、账户与持续服务成本，不能从本地隔离推定已完成。",
+      "rollback": "关闭共享不删本地笔记；远端副本按明确撤销策略处理。",
+      "effort_estimate": "设计3–5 人日，实施另估",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "ADR-0001 delivered (identity/roles/authorization/deployment, rejected options, failure/migration boundaries); test-only policy validates unauthorized/revoked/expiry/offline-conflict and snapshot composition; no route/table/network; product decision pending"
+    },
+    {
+      "task_id": "R3-T28",
+      "title": "规划 Drive 和跨应用同步的版本冲突契约",
+      "status": "in_progress",
+      "phase": "M5",
+      "priority": "P3",
+      "feature_ids": [
+        "G07",
+        "G14"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E28"
+      ],
+      "depends_on": [
+        "R3-T03",
+        "R3-T05",
+        "R3-T22",
+        "R3-T26"
+      ],
+      "goal": "规划 Drive 和跨应用同步的版本冲突契约",
+      "existing_files": [
+        "crates/notebook-core/src/source_library.rs",
+        "crates/notebook-core/src/egress.rs",
+        "apps/desktop/src/SourceImports.tsx"
+      ],
+      "new_files": [
+        "docs/design/sync-connectors.md"
+      ],
+      "implementation": "先单向Drive导入+手工刷新，保存远端fileID/revision/权限状态与本地source version；再增订阅同步、断网队列和冲突处理。资料同步、聊天历史同步与Studio同步分开，不能用JSON交换等价。",
+      "acceptance_criteria": [
+        "OAuth token只存可信凭据侧",
+        "撤权停止刷新且旧快照标状态",
+        "同远端文件修订不制造身份碰撞",
+        "本地笔记与远端来源冲突不覆盖",
+        "同步范围明确且可关闭"
+      ],
+      "test_plan": [
+        "OAuth token只存可信凭据侧",
+        "撤权停止刷新且旧快照标状态",
+        "同远端文件修订不制造身份碰撞",
+        "本地笔记与远端来源冲突不覆盖",
+        "同步范围明确且可关闭"
+      ],
+      "contract_or_schema_change": "source provenance新可选字段与独立sync_cursor；不改变既有文件身份。",
+      "risk": "服务可用性、配额与地区条件需实施时再次核实。",
+      "rollback": "停用连接保留已导入快照与凭据撤销入口。",
+      "effort_estimate": "设计2–3 人日，首连接器6–10 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "ADR-0002 delivered (one-way import, binding model, conflict/revoke/disable/identity rules, per-scope recording); test-only policy validates 6 semantics; no route/table/network; real remote API pending product decision"
+    },
+    {
+      "task_id": "R3-T29",
+      "title": "统一模型能力、费用预算与实际用量记录",
+      "status": "verified",
+      "phase": "M2",
+      "priority": "P2",
+      "feature_ids": [
+        "G08",
+        "G33",
+        "G40",
+        "G66"
+      ],
+      "issue_ids": [
+        "R3-I20"
+      ],
+      "evaluation_ids": [
+        "R3-E29"
+      ],
+      "depends_on": [
+        "R3-T09",
+        "R3-T10",
+        "R3-T13"
+      ],
+      "goal": "统一模型能力、费用预算与实际用量记录",
+      "existing_files": [
+        "crates/notebook-core/src/providers.rs",
+        "crates/notebook-core/src/context_plan.rs",
+        "crates/notebook-core/src/egress.rs",
+        "apps/desktop/src/ChatPreferences.tsx",
+        "apps/desktop/src/TaskCenter.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/usage_ledger.rs"
+      ],
+      "implementation": "借鉴ProviderSpec，区分文本/视觉/embedding/TTS等capability、窗口来源和token估算；Job记录请求次数、预算、实际provider usage与estimated标记，展示本次/按本统计。价格随模型配置版本，不硬编码永远有效价格。",
+      "acceptance_criteria": [
+        "不支持视觉/语音模型被预检拦截",
+        "provider没返usage时显示估算",
+        "失败/取消/unknown_remote不写成0成本",
+        "并发任务共享预算不超发",
+        "本地模型可运行且联网搜索/TTS的外发条件清楚"
+      ],
+      "test_plan": [
+        "不支持视觉/语音模型被预检拦截",
+        "provider没返usage时显示估算",
+        "失败/取消/unknown_remote不写成0成本",
+        "并发任务共享预算不超发",
+        "本地模型可运行且联网搜索/TTS的外发条件清楚"
+      ],
+      "contract_or_schema_change": "usage ledger为追加记录；credential不写日志；旧任务unknown不能反推。",
+      "risk": "tokenizer/价格模型不一致会产生估算误差。",
+      "rollback": "统计失败不影响本地阅读，预算保护仍生效。",
+      "effort_estimate": "3–5 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T30",
+      "title": "闭合本轮 UI 门禁失败并保留可解释回执",
+      "status": "in_progress",
+      "phase": "M1",
+      "priority": "P1",
+      "feature_ids": [
+        "G09",
+        "G18",
         "G21",
         "G29",
-        "G31",
         "G46",
         "G61",
         "G64"
       ],
       "issue_ids": [
-        "R2-I22"
+        "R3-I15"
       ],
       "evaluation_ids": [
-        "R2-E26"
+        "R3-E30"
       ],
       "depends_on": [
-        "R2-T09",
-        "R2-T25"
+        "R3-T01"
       ],
-      "goal": "使六个失败脚本与smoke超时得到可重放归因和可信门禁",
-      "current_problem": [
-        "PDF块/画布与SourceGuide读取合法中间态",
-        "引用按钮DOM脱离/不稳定和思维导图PNG指针遮挡尚未隔离归因",
-        "smoke外层超时不能证明完成或产品崩溃"
-      ],
+      "goal": "闭合本轮 UI 门禁失败并保留可解释回执",
       "existing_files": [
         "tests/ui-smoke.mjs",
+        "tests/ui-render-stability.mjs",
         "tests/ui-document-import.mjs",
-        "tests/ui-doc-blocks.mjs",
-        "tests/ui-mind-maps.mjs",
-        "tests/ui-grounded-refusals.mjs",
-        "tests/ui-source-guide.mjs",
         "tests/electron-harness.cjs",
-        "apps/desktop/src/RichMarkdown.tsx",
         "apps/desktop/src/PdfViewer.tsx",
-        "apps/desktop/src/useJobNotifications.ts",
-        "apps/desktop/src/App.tsx"
+        "apps/desktop/src/RichMarkdown.tsx",
+        "tests/ui-podcast-voice.mjs"
+      ],
+      "new_files": [],
+      "implementation": "按 evidence/ui 与 studio/ui_gate_triage 分别复现：隐藏窗口rAF阈值与绘制就绪条件等；对照可见正常桌面和受控headless。普通鼠标点击、定位、遮挡与DOM identity必须实际执行；不能仅放宽性能阈值或force click。 播客首次引用失败要记录实际point.ms/timeline/host内容；seek3.1s后点击耗时可能跨台词边界，不能直接断言归属错误。",
+      "acceptance_criteria": [
+        "记录ui-smoke超时准确阶段，不声称后续步骤通过",
+        "PDF等待真正render完成后验证图像像素与原件身份",
+        "rAF与DOM/点击各自独立断言，前置失败不会被当作后项通过",
+        "1000/1190/1191/1280与键盘路径",
+        "本轮其他UI失败逐项有根因与修复或平台限制",
+        "播客引用按实际暂停时间和timeline验收，完整执行恢复/第二次插问/失败恢复/重启后路径。"
+      ],
+      "test_plan": [
+        "记录ui-smoke超时准确阶段，不声称后续步骤通过",
+        "PDF等待真正render完成后验证图像像素与原件身份",
+        "rAF与DOM/点击各自独立断言，前置失败不会被当作后项通过",
+        "1000/1190/1191/1280与键盘路径",
+        "本轮其他UI失败逐项有根因与修复或平台限制",
+        "播客引用按实际暂停时间和timeline验收，完整执行恢复/第二次插问/失败恢复/重启后路径。"
+      ],
+      "contract_or_schema_change": "只在确认根因后改产品/夹具；测试器环境参数显式记录，不降低生产sandbox。",
+      "risk": "隐藏窗口计时与本机桌面不同；未做对照不能归因性能退化。",
+      "rollback": "保留原始失败日志与新对照；回退新测试时不得宣称全面绿灯。",
+      "effort_estimate": "2–4 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "windows_six_scripts_and_full_ui_chain_passed; linux_not_run"
+    },
+    {
+      "task_id": "R3-T31",
+      "title": "完善大量笔记本组织与桌面可访问操作",
+      "status": "in_progress",
+      "phase": "M4",
+      "priority": "P2",
+      "feature_ids": [
+        "G02",
+        "G61",
+        "G64"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E31"
+      ],
+      "depends_on": [
+        "R3-T21",
+        "R3-T30"
+      ],
+      "goal": "完善大量笔记本组织与桌面可访问操作",
+      "existing_files": [
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/NotebookSearch.tsx",
+        "apps/desktop/src/SourceLibrary.tsx"
       ],
       "new_files": [
-        "tests/ui-render-stability.mjs"
+        "apps/desktop/src/NotebookHome.tsx"
       ],
-      "implementation": "对PDF等待render完成和blocksLoading结束/条目稳定，SourceGuide等待输入值等于目标问题。另用短场景采集document.hidden、rAF间隔、按钮DOM身份、通知轮询与rect/elementFromPoint，做单因素可见性或节流对照。确认组件重挂根因后再稳定组件类型与回调，确认遮挡后才改布局。保持真实点击、键盘焦点和CodeBlock本地状态检查。",
-      "contract_or_schema_change": "无schema；需要可观测就绪状态时给组件添加实际状态标志，不用测试专用伪成功状态。未证实根因前不全局关闭安全边界或动画。",
-      "test_plan": [
-        "PDF颜色取样在render结束后，块列表在加载完成后；保留error/empty诊断",
-        "SourceGuide首问与换问值都等正确状态，不能只等面板可见",
-        "引用与Mermaid源码状态跨三个通知轮询保持可操作；定位点击无force",
-        "PNG导出按钮在1000/1190/1280视口中心命中自身且实际下载正确",
-        "27脚本独立记录status，smoke完成前不能计完整通过"
-      ],
+      "implementation": "增加首页筛选/最近使用/归档与键盘路径；来源阅读返回保留位置与草稿。多窗口若纳入，先定义每窗口选源和job订阅、单workspace写入边界，复用Rust状态。",
       "acceptance_criteria": [
-        "已确认等待缺陷采用状态条件，原断言意义保留",
-        "未闭合问题必须留下根因对照与日志；若环境阻断则Not Run，不能写fixed",
-        "UI正常点击/键盘行为经过真实Electron重放",
-        "受影响用例与原已通过链没有回退"
+        "100本和1000来源下可查找归档",
+        "窄窗图标有可访问名称",
+        "焦点返回原操作控件",
+        "多窗口不会互改未发送草稿或越本范围",
+        "正常窗口和headless分别记录体验与性能"
       ],
+      "test_plan": [
+        "100本和1000来源下可查找归档",
+        "窄窗图标有可访问名称",
+        "焦点返回原操作控件",
+        "多窗口不会互改未发送草稿或越本范围",
+        "正常窗口和headless分别记录体验与性能"
+      ],
+      "contract_or_schema_change": "首页组织字段可选迁移，归档不删数据。",
+      "risk": "前端状态过度共享导致范围串用。",
+      "rollback": "可关闭新首页保留旧列表；归档状态可逆。",
+      "effort_estimate": "3–5 人日",
       "commands_after_change": [
-        "npm run build:web",
-        "node tests/ui-render-stability.mjs",
-        "node tests/ui-document-import.mjs",
-        "node tests/ui-doc-blocks.mjs",
-        "node tests/ui-source-guide.mjs",
-        "node tests/ui-grounded-refusals.mjs",
-        "node tests/ui-mind-maps.mjs",
-        "node tests/ui-smoke.mjs"
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
       ],
-      "effort_estimate": "2–3人日，根因未明时重新估算",
-      "risk": "同时修改harness与产品容易掩盖真实布局问题，须单因素对照",
-      "rollback": "测试与产品修复分开提交，保留原始日志和反向用例",
-      "evidence": "agent-handoff/verification/gates-20261211/gate-20261211-r2-t26.json"
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "100/1000 workspace scoping, archive/restore, shared source and latency recorded; Electron focus/scroll at scale and multi-window not_run"
+    },
+    {
+      "task_id": "R3-T32",
+      "title": "保留移动采集和实时语音为完整目标",
+      "status": "in_progress",
+      "phase": "M5",
+      "priority": "P3",
+      "feature_ids": [
+        "G63",
+        "G67"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E32"
+      ],
+      "depends_on": [
+        "R3-T22",
+        "R3-T28"
+      ],
+      "goal": "保留移动采集和实时语音为完整目标",
+      "existing_files": [
+        "docs"
+      ],
+      "new_files": [
+        "docs/design/mobile-capture.md"
+      ],
+      "implementation": "先定义手机分享文件/URL到本地workspace的同步队列和授权、重复处理、离线冲突；语音问答区分音频上传与实时双向流。独立客户端和传输服务需另行实现，桌面Electron麦克风不算移动端完成。",
+      "acceptance_criteria": [
+        "采集时明确目标本和实际上传范围",
+        "断网重试幂等",
+        "撤销配对阻止新上传",
+        "语音转写与回答证据可回查",
+        "移动端实机和网络切换有回执"
+      ],
+      "test_plan": [
+        "采集时明确目标本和实际上传范围",
+        "断网重试幂等",
+        "撤销配对阻止新上传",
+        "语音转写与回答证据可回查",
+        "移动端实机和网络切换有回执"
+      ],
+      "contract_or_schema_change": "仅完成协议ADR后再定客户端schema，原桌面表保持兼容。",
+      "risk": "多端运维和连接服务成本需预算。",
+      "rollback": "断开配对保留已成功导入资料，不自动公开本机端口。",
+      "effort_estimate": "设计3–5 人日，实施另估",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "ADR-0003 + pairing policy (dedup/wrong target/offline-once/revoked-nothing) + real source-imports send dedup/isolation/cancel verified; real devices, network switching and realtime voice not_run"
+    },
+    {
+      "task_id": "R3-T33",
+      "title": "让来源导览使用实际覆盖范围",
+      "status": "verified",
+      "phase": "M2",
+      "priority": "P2",
+      "feature_ids": [
+        "G21",
+        "G27"
+      ],
+      "issue_ids": [
+        "R3-I09"
+      ],
+      "evaluation_ids": [
+        "R3-E33"
+      ],
+      "depends_on": [
+        "R3-T11"
+      ],
+      "goal": "让来源导览使用实际覆盖范围",
+      "existing_files": [
+        "crates/notebook-core/src/source_guide.rs",
+        "apps/desktop/src/App.tsx"
+      ],
+      "new_files": [],
+      "implementation": "替换固定正文前6000字符生成的导览策略，先用章节结构生成分层概要；Scope展示明确区分文档总规模与实际送模范围。建议问题绑定原文覆盖，不凭总chunk数暗示已分析全文。",
+      "acceptance_criteria": [
+        "中部与末部关键主题进入概要规划",
+        "预算不足显示部分覆盖",
+        "用户点击建议问题仍走当前source相关检索",
+        "source更新使guide缓存失效",
+        "历史guide标其source版本"
+      ],
+      "test_plan": [
+        "中部与末部关键主题进入概要规划",
+        "预算不足显示部分覆盖",
+        "用户点击建议问题仍走当前source相关检索",
+        "source更新使guide缓存失效",
+        "历史guide标其source版本"
+      ],
+      "contract_or_schema_change": "guide receipt新增coverage/plan version可选字段；旧guide未知覆盖。",
+      "risk": "分层总结会积累误差，需要原文可回查。",
+      "rollback": "保留旧guide但标limited，禁用新生成不影响阅读。",
+      "effort_estimate": "2–3 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ]
+    },
+    {
+      "task_id": "R3-T34",
+      "title": "评估可选科研动画 worker 的价值与边界",
+      "status": "in_progress",
+      "phase": "M5",
+      "priority": "P3",
+      "feature_ids": [
+        "G55"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E34"
+      ],
+      "depends_on": [
+        "R3-T22",
+        "R3-T24"
+      ],
+      "goal": "评估可选科研动画 worker 的价值与边界",
+      "existing_files": [
+        "crates/notebook-core/src/video.rs",
+        "crates/notebook-core/src/document_worker.rs"
+      ],
+      "new_files": [
+        "docs/design/scientific-animation-worker.md"
+      ],
+      "implementation": "以一个函数图像或物理演示为试点，定义结构化SceneSpec→受控renderer→音视频manifest；若选择Manim/Python，只作为按需可选worker，并分别核实运行时、FFmpeg、字体和公式工具许可与资源约束。",
+      "acceptance_criteria": [
+        "主产品无Python仍能安装运行",
+        "worker缺失时功能清晰不可用",
+        "输入不允许任意宿主shell",
+        "输出bytes/时长/帧率/公式渲染可测",
+        "复杂学术动画的正确性人工验收"
+      ],
+      "test_plan": [
+        "主产品无Python仍能安装运行",
+        "worker缺失时功能清晰不可用",
+        "输入不允许任意宿主shell",
+        "输出bytes/时长/帧率/公式渲染可测",
+        "复杂学术动画的正确性人工验收"
+      ],
+      "contract_or_schema_change": "新增worker manifest/capability版本；不迁移主业务数据。",
+      "risk": "生成代码不等于安全执行；OS隔离与分发成本需实证。",
+      "rollback": "删除可选worker不影响普通研究/学习/视频已有成果。",
+      "effort_estimate": "验证3–5 人日，产品化另估",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "ADR-0004 + animation policy (registered function forms, caps, worker-missing degradation, mutation RED->GREEN) verified locally; real worker/rendering and human math review not_run"
+    },
+    {
+      "task_id": "R3-T35",
+      "title": "将漫画能力作为新增扩展单独评估",
+      "status": "in_progress",
+      "phase": "M5",
+      "priority": "P3",
+      "feature_ids": [
+        "G68"
+      ],
+      "issue_ids": [
+        "R3-I18"
+      ],
+      "evaluation_ids": [
+        "R3-E35"
+      ],
+      "depends_on": [
+        "R3-T11",
+        "R3-T16",
+        "R3-T22"
+      ],
+      "goal": "将漫画能力作为新增扩展单独评估",
+      "existing_files": [
+        "crates/notebook-core/src/infographics.rs",
+        "crates/notebook-core/src/artifacts.rs"
+      ],
+      "new_files": [
+        "docs/design/comic-artifact.md"
+      ],
+      "implementation": "沿用证据→内容计划→分镜→图像→排版→审阅的链条，先一页科普漫画；来源事实、叙事创作与图像说明分开标记，不挤入原67项统计。",
+      "acceptance_criteria": [
+        "事实对白能回来源",
+        "多格角色一致性和文字可读性有评审",
+        "局部重画不重置全部内容",
+        "引用与导出在独立证据页保留",
+        "未实施时矩阵明确L0"
+      ],
+      "test_plan": [
+        "事实对白能回来源",
+        "多格角色一致性和文字可读性有评审",
+        "局部重画不重置全部内容",
+        "引用与导出在独立证据页保留",
+        "未实施时矩阵明确L0"
+      ],
+      "contract_or_schema_change": "新增comic artifact kind，不影响旧67项定义。",
+      "risk": "图像成本与一致性质量未知，优先级晚于事实闭环。",
+      "rollback": "保留内容计划与静态导出，随时停用图像生成。",
+      "effort_estimate": "设计2–3 人日，试点4–6 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "ADR-0005 + comic policy (verbatim evidence, dialogue separation, panel-scoped redraw, export with evidence page, G68 separate, mutation RED->GREEN) verified locally; real rendering, human readability/consistency and exports not_run"
     }
   ]
 }

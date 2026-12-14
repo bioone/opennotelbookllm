@@ -927,7 +927,14 @@ async fn run(
             for notebook in notebooks {
                 store::attach_source(db, &notebook, source_id)?;
             }
-            if !geometry.is_empty() {
+            // Deduplication links an existing original, it does not reparse
+            // it. A different extraction must not relocate saved text. Only
+            // fill a previously absent grid for the very same parse.
+            if same_body && !geometry.is_empty() && (created || !db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM source_page_geometry WHERE source_id=?1)",
+                [source_id],
+                |row| row.get::<_, bool>(0),
+            )?) {
                 let pairs = geometry.iter().map(|(page, value)| (*page, value.clone())).collect::<Vec<_>>();
                 store::replace_page_geometry(db, source_id, &pairs)?;
             }
@@ -971,7 +978,9 @@ async fn run(
             if let Some(asset) = asset { asset.forget(&directory); }
             Ok(())
         })
-        .await
+        .await?;
+    crate::retrieval::lexical_index::after_import(state);
+    Ok(())
 }
 
 fn one_page(text: String) -> Vec<store::Page> {

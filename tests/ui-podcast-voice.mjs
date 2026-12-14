@@ -120,11 +120,20 @@ try {
     // the exact frequency in the received PCM; elapsed time alone never passes.
     await delay(700)
     await button('结束录音并提问').click()
-    return { ms: checkpoint.position_ms, starts }
+    return { ms: checkpoint.position_ms, starts, timeline: checkpoint.timeline_id, segments: checkpoint.segments }
   }
-  async function inspectAnswer(index, point) {
+  async function inspectAnswer(expectedIndex, point) {
+    // Check the actual pause timestamp against the stored timeline before
+    // attributing any failure to the response or rendering.
+    const segment = point.segments.find(item => item.start_ms <= point.ms && point.ms < item.end_ms)
+    const index = segment?.position
+    const trace = { pause_ms: point.ms, timeline_id: point.timeline, segment, expectedIndex }
+    console.log('Podcast checkpoint', JSON.stringify(trace))
+    assert.equal(index, expectedIndex, 'the test must pause inside its intended line: ' + JSON.stringify(trace))
     const section = studio().getByRole('region', { name: '语音插问回答' })
     await section.getByText(question, { exact: true }).waitFor()
+    const call = provider.hosts.at(-1)
+    assert.equal(call?.evidence_excerpt, lines[index].quote, JSON.stringify({ ...trace, host: call }))
     await section.getByText(lines[index].quote, { exact: true }).waitFor()
     await section.getByText(chunkIds[index], { exact: true }).waitFor()
     await section.getByRole('heading', { name: (index === 0 ? '主持人' : '研究员') + '的语音回答' }).waitFor()
@@ -138,8 +147,6 @@ try {
     const main = await program().evaluate(audio => ({ paused: audio.paused, ms: Math.round(audio.currentTime * 1000) }))
     assert.ok(main.paused)
     assert.ok(Math.abs(main.ms - point.ms) <= 60)
-    const call = provider.hosts.at(-1)
-    assert.equal(call.evidence_excerpt, lines[index].quote)
     const answerSpeech = provider.speech.at(-1)
     assert.equal(answerSpeech.text, call.answer)
     assert.equal(answerSpeech.voice, provider.speech[index].voice, 'use the speaker from the audible line')

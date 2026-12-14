@@ -1,30 +1,28 @@
-# 06　进程与存储选型
+# 架构评审：保留主栈，修正责任边界
 
-**主方案保留 Electron Main 管理的 Rust sidecar、已鉴权的 loopback HTTP、SSE，以及受限 preload IPC。** sidecar 是进程边界，HTTP/gRPC/stdio/管道是传输选择，Electron IPC 是 renderer 与 main 的另一段。几者可以组合。当前已实现健康握手、生命周期管道、随机端口、逐次令牌、分离流通道和桌面打包，切换整栈的收益尚未由延迟数据证明。
+## 为什么当前主栈适合继续
 
-|方式|序列化、流与大文件|并发、边界与故障|调试、三端分发及本项目代价|
+Rust负责本地数据、原件、证据验证、预算和长任务，React负责复杂编辑/状态，Electron负责桌面分发与受控系统访问，能承接当前目标。现有代码已围绕这些边界积累功能与测试，整体迁移会同时改变持久化、解析、权限和前端桥，当前没有收益证据支持这项成本。
+
+Rust不会自动让检索快：现在的BM25仍按请求全量分词建DF排序。Electron也不会自动带来不安全：当前contextIsolation/sandbox/受限preload等约束已存在，但新的可执行内容和远端工具必须继续遵守。语言选择不能替代正确事务和证据设计。
+
+## 需要加强的四层
+
+| 层 | 已有 | 应加强 | 保持边界 |
 |---|---|---|---|
-|现行 Rust sidecar + HTTP/SSE|JSON 对小命令够用。SSE 可传阶段与增量。当前原 PDF 单独 IPC 读成字节，读大页需减复制|进程故障可隔离；Main 关 stdin 触发退出；本机端口需令牌，业务服务必须只绑定环回|已有 Axum、模拟 HTTP 模型、集成测试与 builder。最少改动。优先测 DB/模型/UI，避免先改协议|
-|N-API/napi-rs|可用原生缓冲区降低复制；流背压和 Abort 语义要自建|加载在主进程会扩大原生崩溃影响；计算要放线程池或独立 utility|多平台预构建/签名和 Electron 原生依赖测试；适合经剖析证明的窄编解码器|
-|gRPC + sidecar|二进制、双向流、schema 明确。不能自动消除将整 PDF 载入的成本|可复用进程隔离，需解决取消、流控与版本|引入 protobuf、客户端与开发工具；多个外部客户端有刚需时再做|
-|stdio 多路复用|无监听端口。需自建 request id、帧上限、stderr 隔离、背压和大文件旁路|并发工作可在 Rust 内实现；阻塞 stdout 会影响其他请求|三端都有；已有提取 worker 与 MCP 在用，仅将其局部复用|
-|Named Pipe / Unix Domain Socket|仍可承载 HTTP/二进制；大文件仍应走专用 reader|OS 权限模型各异，重启清理、命名、并发客户端需实测|替换传输层但复用领域接口；Windows ACL、Unix 文件路径、已有 harness 需专项验证|
-|Electron IPC 直接暴露底层服务|结构化克隆可送字节。通用文件系统/任意命令会让前端权限过大|保留可信窗口/主 frame 校验、显式 verb 与订阅清理|继续让 Main 持有令牌与系统凭据。只增资源句柄、明确路由与相应契约测试|
+| Domain | 来源/版本、问答、Quiz、成果 | Claim绑定、SceneRevision、ObjectiveEvidence | 不把UI位置当ID |
+| Orchestration | jobs/steps/events、research running | Capability接入、事件回放、预算、结果返回 | 不自动重试unknown_remote |
+| Data | SQLite事实+文件原件 | 同snapshot读、短事务发布、派生索引 | 原件与历史不可变 |
+| Presentation | 三栏与专用编辑器 | 统一成果摘要、覆盖说明、真实进度 | React不持API key或任意执行权限 |
 
-实证入口在 `apps/desktop/electron/core-process.cjs::CoreProcess`、`preload.cjs`、`policy.cjs::validateRequest/validateStream`、`crates/notebook-core/src/main.rs::run_server` 和 `live_chat.rs::stream_chat`。大文件应按 asset id 使用只读、限类型、范围读取的 app 协议，按页/瓦片定位；不得向 renderer 提供任意路径。协议授权要绑定工作区与来源，处理恢复后句柄失效；一次加载小文件继续兼容旧接口。
+## SQLite 与索引
 
-## 数据层的选择
+继续用SQLite事务存结构化事实。读池已经存在；需要修的是报告最后发布没有transaction、初始证据与guard不是同一次snapshot。事务不得包含模型请求或音视频渲染。
 
-|技术|适合的工作|成本与引入条件|决定|
-|---|---|---|---|
-|SQLite + 本地文件系统|笔记本、权限、消息、引用、元数据、任务、草稿、设置。不可变原件与媒体放受管理目录|单写连接和长事务会争锁；数据库事务不能自动覆盖文件操作，必须有暂存提交和启动对账|沿用 WAL、事务、现有 VACUUM INTO 备份；引入版本表、索引代际、哈希与垃圾回收|
-|SQLite FTS5|本地持久化 lexical 索引、词项过滤和 BM25|默认 unicode61 对混合中文、基因名、带连字符标识的行为需金标题验证。优先 tokenize 后建索引，保留原文偏移。验证 bundled SQLite 的实际编译选项|首选 A/B 原型，先 SQL 范围下推，比较 P95 和 Recall|
-|Tantivy|更灵活的分析器、字段、增量倒排与大集合检索|新索引文件、备份重建、删除一致性与原生打包|FTS5 难以达成中文/结构化检索目标时再并测|
-|LanceDB|本机列式向量检索、大语料候选|新依赖体积，向量过滤、版本切换、删档泄漏与重建成本需检验|只作为可重建派生索引，先和 SQLite 精确扫描同库对照|
-|Qdrant|多客户端共享的专用向量服务|常驻服务、端口、升级、备份和普通桌面部署复杂度|作为未来显式远程插件；单机首发省去额外服务|
-|DuckDB|宽表分组、统计、离线查询 Parquet/CSV|嵌入式分析引擎；若开放 SQL，必须限制文件、扩展、网络、时间和输出|数据表任务引入只读快照分析器，初期用允许的聚合计划|
-|SurrealDB|统一图/文档查询；也可嵌入 Rust|已有业务和迁移是 SQLite，换库要重做引用与备份；上游使用 SurrealDB server 不代表嵌入不可行|保留数据交换适配；暂不更换本地事务底座|
+FTS5/Tantivy均可评估为派生候选索引，先同硬件测中文质量与规模，不能因为Rust就默认换向量数据库。现有dense/RRF可保留；索引坏了应能从原文重建，历史引用不依赖索引当前状态。
 
-**恢复协议。** 元数据是真值，原件内容寻址。写临时文件、校验大小与哈希，原子安装后事务发布引用；异常残留由启动扫描对账，先标记，再在无引用且超过保留期后清理。构建新索引 generation，与来源版本/模型 fingerprint 对齐，事务切换 active 指针；错误时旧代继续查询。老备份没有原件时明确保持 `snapshot_only`。自动备份以空闲/配额策略调度现有一致性快照，恢复必须覆盖附件、旧引用、静默掉电等场景。
+## Worker 和 Python
 
-技术资料核实于 2026-12-07。[Electron 安全边界](https://www.electronjs.org/docs/latest/tutorial/security) · [SQLite FTS5](https://www.sqlite.org/fts5.html) · [SQLite 快照](https://www.sqlite.org/backup.html) · [Tantivy](https://docs.rs/tantivy/latest/tantivy/) · [DuckDB](https://duckdb.org/docs/stable/) · [LanceDB](https://github.com/lancedb/lancedb) · [Qdrant](https://qdrant.tech/documentation/quickstart/) · [SurrealDB 嵌入式](https://surrealdb.com/docs/reference/rust/embedding)。
+解析/媒体等重工作可以受控worker执行，但进程独立不等于OS安全沙箱。现在主产品应打包原生Rust core；用户无需安装Python、Node或Rust编译器。
+
+如果未来Manim等专用能力有明确价值，评估按需worker/runtime包，其版本、资源和许可独立验证。DeepTutor的Python运行包可以参考分发协议，不需要复制它的整套后端。具体采用证据在第20章。

@@ -1,0 +1,10 @@
+T31 metrics {"import_ms":5219,"list_ms":7,"workspace_ms":10,"search_ms":5,"notebooks":100,"sources":1000}
+✔ R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorable (5781.6507ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5994.9159

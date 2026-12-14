@@ -1,0 +1,97 @@
+{
+  "task": "goal-reconcile",
+  "scope": "R3 startup reconciliation (handoff guide 1.1/1.2/9.2)",
+  "head": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+  "status": "passed",
+  "checks": [
+    {
+      "name": "check-handoff-consistency.py",
+      "exit_code": 0,
+      "result": "PASS 交接台账一致"
+    },
+    {
+      "name": "check-handoff-consistency.py --self-test",
+      "exit_code": 0,
+      "result": "8 类注入冲突全部被拒绝，干净副本通过"
+    },
+    {
+      "name": "state projection (guide 1.2)",
+      "exit_code": 0,
+      "result": "16 verified / 2 in_progress / 17 planned；依赖图与 STATE 投影一致"
+    },
+    {
+      "name": "historical M2-studio receipt (guide 9.2)",
+      "exit_code": 0,
+      "result": "144 source entries / 14 commands / 20 artifacts; 0 drift, 0 missing"
+    },
+    {
+      "name": "git state",
+      "exit_code": 0,
+      "result": "HEAD bf56431; staged renames to history/; 137 modified + many untracked (expected per guide)"
+    },
+    {
+      "name": "toolchain",
+      "exit_code": 0,
+      "result": "node v26.13.1 / npm 11.20.0 / rustc+cargo 1.100.1 / ffmpeg+ffprobe 9.1 present"
+    }
+  ],
+  "checkpoint": {
+    "ticket": "R3-T14",
+    "next_ticket": "R3-T14",
+    "next_command": "cargo build --locked -p open-notebook-core && node --test tests/doc-blocks.test.mjs tests/epub-chapters.test.mjs tests/ocr.test.mjs"
+  },
+  "next_action": "R3-T14 用有权使用的真实双栏、扫描、跨页表和中文 EPUB 复核原件、字符位置与不确定性。T12 保留真实语料和高频词时延跟踪。T30 保留 Linux 对照。",
+  "artifacts": [
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/changed-files-sha256.json",
+      "sha256": "669f14a202aa64f006e12d8012c8cda3e7b6f692553ba7334d03e0518ae1e719",
+      "bytes": 54877
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/git-state.log",
+      "sha256": "91139851dea4ffb2ead5469babff5dce72b11e03df456c5692ab2891bc9755c0",
+      "bytes": 33239
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/handoff.log",
+      "sha256": "d9c609b52f8511455268462fe2472a24c70ea5165eb316ebd3bdf122746ac8a3",
+      "bytes": 129
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/historical-receipt-check.log",
+      "sha256": "faca9088dae9aa0010695cdcfc858a35e8756e9507a159ffb0a9fec90a9c92b7",
+      "bytes": 74
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/key-source-sha256.json",
+      "sha256": "2490c3d60e56c700b1201f89e1f423109c25afe486c04b9e819765549a0929ef",
+      "bytes": 2183
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/selftest.log",
+      "sha256": "20d81affdf3028145d4698427e41a785e09e2ee9cf7809470f804573c68bc0d0",
+      "bytes": 1143
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/state-projection.log",
+      "sha256": "99bf1cccaa075dcb23ebfe9411534ff2a21df09adaf3e8859ad9e02464eeb659",
+      "bytes": 6888
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/state-projection.py",
+      "sha256": "0e54b3df5cd92ccce2d7cf515921f4d9c9ee60804d3d6231256454f088eaf633",
+      "bytes": 1554
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/toolchain.log",
+      "sha256": "99e8032871b5d2fcfd67a0d0c7700ce218cc72559b5a71b31bee3f25240be5dd",
+      "bytes": 485
+    },
+    {
+      "path": "agent-handoff/verification/gates-20261214/reconcile/worklog-tail.txt",
+      "sha256": "f82409a56439b99a5f9ab1d4735129c54b8dd83b0c332485ec075c320caca8f3",
+      "bytes": 5712
+    }
+  ],
+  "note": "test-output/pi/reconcile/20261214-122610 holds the working copies; this directory holds the archived evidence."
+}

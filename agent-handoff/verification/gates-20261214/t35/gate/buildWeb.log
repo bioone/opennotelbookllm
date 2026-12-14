@@ -1,0 +1,27 @@
+
+> open-notebook-rs@0.1.0 build:web
+> npm run build --workspace apps/desktop
+
+
+> open-notebook-desktop@0.1.0 build
+> tsc --noEmit && vite build
+
+[36mvite v8.4.1 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2600 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                          0.47 kB │ gzip:   0.32 kB
+dist/assets/LibraryAsk-5BXq91YO.css      2.08 kB │ gzip:   0.80 kB
+dist/assets/index-Cj2pBppE.css         103.63 kB │ gzip:  21.10 kB
+dist/assets/LibraryAsk-B9imVciU.js      13.33 kB │ gzip:   5.16 kB
+dist/assets/pdf-DQoqbecX.js            500.13 kB │ gzip: 152.64 kB
+dist/assets/index-CDxmQAdP.js          865.34 kB │ gzip: 260.33 kB
+dist/assets/pdf.worker--oe3jG5F.js   1,243.20 kB │ gzip: 392.39 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 666ms[39m

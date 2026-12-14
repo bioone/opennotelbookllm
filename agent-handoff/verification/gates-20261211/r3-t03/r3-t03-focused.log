@@ -1,0 +1,46 @@
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (1567.7522ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (798.4924ms)
+✔ T21-A: a copy without a manifest is refused (291.6831ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (527.8543ms)
+✔ T11-E: two supplementary rounds close the gaps and the report says why it stopped (1548.0908ms)
+✔ T11-E: a spent budget stops the rounds and the open gap is reported, not hidden (272.3524ms)
+✔ T11-E: a round that finds nothing readable stops instead of pretending to continue (281.7104ms)
+✔ T11-E: a citation outside the evidence refuses the report and publishes nothing (266.2797ms)
+✔ T11-E: a recording that is not a recording is refused before any work (261.0297ms)
+▶ R2-T07: the report synthesis stays inside the configured window in every size, language and round count
+  ✔ 4096 · zh · 0 round(s) (242.7619ms)
+  ✔ 4096 · zh · 1 round(s) (261.3546ms)
+  ✔ 4096 · zh · 2 round(s) (256.5876ms)
+  ✔ 4096 · en · 0 round(s) (235.7464ms)
+  ✔ 4096 · en · 1 round(s) (239.565ms)
+  ✔ 4096 · en · 2 round(s) (245.4064ms)
+  ✔ 8192 · zh · 0 round(s) (237.4777ms)
+  ✔ 8192 · zh · 1 round(s) (242.2263ms)
+  ✔ 8192 · zh · 2 round(s) (336.4619ms)
+  ✔ 8192 · en · 0 round(s) (249.8254ms)
+  ✔ 8192 · en · 1 round(s) (238.1016ms)
+  ✔ 8192 · en · 2 round(s) (258.7251ms)
+  ✔ 16384 · zh · 0 round(s) (258.7477ms)
+  ✔ 16384 · zh · 1 round(s) (269.6852ms)
+  ✔ 16384 · zh · 2 round(s) (265.3055ms)
+  ✔ 16384 · en · 0 round(s) (240.575ms)
+  ✔ 16384 · en · 1 round(s) (253.2075ms)
+  ✔ 16384 · en · 2 round(s) (252.3075ms)
+✔ R2-T07: the report synthesis stays inside the configured window in every size, language and round count (4802.7496ms)
+✔ R2-T07: evidence that does not fit is excluded from the read list and never sent (320.4795ms)
+✔ R2-T07: a window in which nothing fits ends explicitly instead of fabricating a report (270.3329ms)
+✔ R2-T08: a source excerpt, two insights and a note keep their kind, id and title (282.6367ms)
+✔ R2-T08: a unlink during generation stops the report from publishing (284.4608ms)
+✔ R2-T08: a edit-note during generation stops the report from publishing (293.2252ms)
+✔ R2-T08: a reparse-source during generation stops the report from publishing (285.7245ms)
+✔ R2-T13: a repeated gap does not starve the next one, and every stop reason says why (1111.9581ms)
+✔ R2-T14: reports are found per notebook after a restart and an interrupted run is not replayed (505.2583ms)
+✔ R2-T15: report pages enter the inbox linked to their report and round, and only a read page can be approved (309.8198ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 37
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11294.6902

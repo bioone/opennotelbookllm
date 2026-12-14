@@ -7,6 +7,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
+mod identity;
+mod reports;
+pub(crate) use identity::ChildIds;
+use identity::ImportMode;
+
 pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
     let notebook = store::notebook(db, notebook_id)?;
     let linked = store::list_sources(db, notebook_id)?
@@ -174,6 +179,10 @@ pub fn export(db: &Connection, notebook_id: &str) -> Result<Value> {
     }
     let mut notes = store::list_notes(db, notebook_id)?;
     for note in &mut notes {
+        // Optimistic edit tokens name a revision in this workspace only.
+        if let Some(fields) = note.as_object_mut() {
+            fields.remove("current_revision_id");
+        }
         // Only notes saved from a committed answer carry provenance. Hand-written
         // notes keep their plain text and never gain an invented origin.
         if let Some(mut origin) = store::note_origin(db, note["id"].as_str().unwrap_or_default())? {
@@ -342,6 +351,14 @@ fn array<'a>(v: &'a Value, key: &str, max: usize) -> Result<&'a Vec<Value>> {
 /// Import is one transaction. New IDs avoid collisions; exact source duplicates are safely relinked.
 /// Source citations match a real chunk. Note and insight snapshots can outlive their targets.
 pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
+    import_notebook(db, bundle, ImportMode::Restore)
+}
+
+pub(crate) fn import_copy(db: &mut Connection, bundle: &Value) -> Result<Value> {
+    import_notebook(db, bundle, ImportMode::Independent)
+}
+
+fn import_notebook(db: &mut Connection, bundle: &Value, mode: ImportMode) -> Result<Value> {
     let version = bundle["version"].as_u64().unwrap_or(0);
     if bundle["format"] != "open-notebook-rs" || !(1..=22).contains(&version) {
         return Err(ApiError::validation(
@@ -372,7 +389,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     )?;
     let mut chunk_map = HashMap::<String, crate::retrieval::Chunk>::new();
     let mut old_sources = HashSet::new();
-    let mut old_insights = HashMap::new();
+    let mut child_ids = ChildIds::new(mode);
     let mut linked_source_map = HashMap::new();
     let mut linked_new = HashSet::new();
     let mut unlinked_new = HashSet::new();
@@ -440,41 +457,9 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 crate::epub_chapters::decode(value, &content)?
             }
         };
-        let identity = if kind == "pdf" {
-            store::SourceIdentity::portable_pdf()
-        } else if !chapters.is_empty() {
-            store::SourceIdentity::portable_epub()
-        } else if image_snapshot {
-            store::SourceIdentity::portable_image()
-        } else if kind == "web" {
-            match url.as_deref() {
-                // The same rule the live entry points use: the requested address
-                // is the identity. A body that differs from the workspace's
-                // current text for that address is restored as its own portable
-                // snapshot instead of being dropped against the existing one or
-                // silently replacing what the workspace has now.
-                Some(address) => {
-                    let url_digest = store::web_url_digest(address)?;
-                    let canonical_key = format!("{}{url_digest}", store::WEB_URL_PREFIX);
-                    let current: Option<String> = tx
-                        .query_row(
-                            "SELECT content_hash FROM sources WHERE identity_key=?1",
-                            [&canonical_key],
-                            |row| row.get(0),
-                        )
-                        .optional()?;
-                    let incoming = store::content_version_hash(&kind, &pages)?;
-                    if current.as_deref().is_none_or(|hash| hash == incoming) {
-                        store::SourceIdentity::web_url(address)?
-                    } else {
-                        store::SourceIdentity::portable_web(url_digest)?
-                    }
-                }
-                None => store::SourceIdentity::LegacyContent,
-            }
-        } else {
-            store::SourceIdentity::LegacyContent
-        };
+        let identity = mode.source_identity(
+            &tx, &kind, &pages, url.as_deref(), !chapters.is_empty(), image_snapshot,
+        )?;
         let (inserted, fresh) = if chapters.is_empty() {
             store::insert_library_source_with_id(
                 &tx,
@@ -566,10 +551,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 ));
             }
             for entry in array(item, "insights", insights::MAX_PER_SOURCE)? {
-                let entry_id = insights::restore(&tx, &old_id, &new_source_id, entry)?;
-                if old_insights.insert(entry_id, old_id.clone()).is_some() {
-                    return Err(ApiError::validation("导入文件包含重复洞见 ID"));
-                }
+                insights::restore(&tx, &old_id, &new_source_id, entry, &mut child_ids)?;
             }
         }
         if let Some(chats) = item.get("chat_sessions") {
@@ -627,9 +609,11 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             original,
             chats,
             version,
+            &mut child_ids,
         )?;
     }
     let mut note_map = HashMap::new();
+    let mut copied_histories = Vec::new();
     // Origins are restored after messages, once all target IDs can be remapped.
     let mut pending_origins = Vec::new();
     for note in notes {
@@ -640,6 +624,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             return Err(ApiError::validation("导入笔记类型无效"));
         }
         let created = store::create_note(&tx, notebook_id, &title, &content, &kind)?;
+        let request_id = id();
         if let Some(revisions) = note.get("revisions") {
             if version < 19 {
                 return Err(ApiError::validation("笔记版本历史需要 v19 或更新备份"));
@@ -647,11 +632,16 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             let rows = revisions
                 .as_array()
                 .ok_or_else(|| ApiError::validation("导入的笔记版本无效"))?;
-            if rows.len() > crate::note_revisions::MAX_BUNDLE_REVISIONS {
-                return Err(ApiError::validation("导入的笔记版本数量超出本版上限"));
-            }
+            // A valid export carries every revision. The request byte limit
+            // and each revision's field limits also apply during import.
             let new_id = required(&created, "id", 100)?;
-            crate::note_revisions::import_from_bundle(&tx, &new_id, rows)?;
+            if child_ids.independent() {
+                copied_histories.push(identity::CopiedHistory {
+                    note: new_id, request_id: request_id.clone(), rows,
+                });
+            } else {
+                crate::note_revisions::import_from_bundle(&tx, &new_id, rows, |_| Ok(()))?;
+            }
         }
         if version >= 2 {
             let old_id = required(note, "id", 100)?;
@@ -673,6 +663,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 let saved_body_hash = optional_text(origin, "saved_body_hash", 64)?;
                 pending_origins.push((
                     new_id,
+                    request_id,
                     old_message,
                     original_answer,
                     snapshots,
@@ -680,6 +671,9 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 ));
             }
         }
+    }
+    for history in copied_histories {
+        history.restore(&tx, &linked_source_map, &chunk_map, &note_map, &child_ids)?;
     }
     let mut message_map = HashMap::new();
     for item in sessions {
@@ -719,7 +713,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                         citation,
                         label,
                         &linked_source_map,
-                        &old_insights,
+                        &child_ids,
                     )?;
                     if version >= 16 && let Some(anchor) = citation.get("excerpt_anchor") {
                         let quote_chars = restored["content"].as_str().unwrap_or_default().chars().count();
@@ -825,7 +819,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
     // Provenance is inserted only after every note and message ID exists, so a
     // snapshot can be remapped or, when its target was not part of this bundle,
     // kept as a read-only record rather than pointing at a foreign ID.
-    for (new_note, old_message, original_answer, mut snapshots, saved_body_hash) in
+    for (new_note, request_id, old_message, original_answer, mut snapshots, saved_body_hash) in
         pending_origins
     {
         let message_id = old_message.as_ref().and_then(|old| message_map.get(old));
@@ -836,7 +830,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                 &linked_source_map,
                 &chunk_map,
                 &note_map,
-                &old_insights,
+                &child_ids,
             )?;
         }
         // A request ID only deduplicates a save in its original workspace.
@@ -846,7 +840,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
             message_id.map(String::as_str),
             &original_answer,
             &snapshots,
-            &id(),
+            &request_id,
             saved_body_hash.as_deref(),
         )?;
     }
@@ -945,13 +939,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
         }
         for item in rows {
             let question = required(item, "question", 500)?;
-            let report_json = item["report_json"].as_str().unwrap_or("{}");
-            let parsed: Value = serde_json::from_str(report_json)
-                .map_err(|_| ApiError::validation("导入文件含无效的报告正文"))?;
-            let status = item["status"].as_str().unwrap_or("completed");
-            if !matches!(status, "completed" | "failed" | "interrupted" | "running") {
-                return Err(ApiError::validation("导入文件含未知的报告状态"));
-            }
+            let (parsed, status, error) = reports::snapshot(item)?;
             let report_id = id();
             tx.execute(
                 "INSERT INTO research_reports(id, notebook_id, question, budget, searches_used, rounds, stop_reason, report_json, status, error, created_at, updated_at)
@@ -966,7 +954,7 @@ pub fn import(db: &mut Connection, bundle: &Value) -> Result<Value> {
                     item["stop_reason"].as_str().unwrap_or_default(),
                     parsed.to_string(),
                     status,
-                    item["error"].as_str(),
+                    error,
                     item["created_at"].as_str().unwrap_or_default(),
                     item["updated_at"].as_str().unwrap_or_default(),
                 ],
@@ -1281,17 +1269,16 @@ fn remap_origin_citation(
     sources: &HashMap<String, String>,
     chunks: &HashMap<String, retrieval::Chunk>,
     notes: &HashMap<String, String>,
-    insights: &HashMap<String, String>,
+    ids: &ChildIds,
 ) -> Result<()> {
     let old_source = citation["source_id"].as_str();
     let source_id = old_source.and_then(|old| sources.get(old).map(String::as_str));
     let mut note_id = citation["note_id"]
         .as_str()
         .and_then(|old| notes.get(old).map(String::as_str));
-    // Restored insights keep their IDs, so verify the owner restored with them.
-    let mut insight_id = citation["insight_id"].as_str().filter(|old| {
-        source_id.is_some() && insights.get(*old).map(String::as_str) == old_source
-    });
+    let mut insight_id = citation["insight_id"].as_str()
+        .filter(|_| source_id.is_some())
+        .and_then(|old| ids.insight(old, old_source?));
     let chunk_id = citation["chunk_id"]
         .as_str()
         .and_then(|old| chunks.get(old))
@@ -1398,7 +1385,7 @@ fn restore_insight_citation(
     citation: &Value,
     label: u64,
     sources: &HashMap<String, String>,
-    insights: &HashMap<String, String>,
+    ids: &ChildIds,
 ) -> Result<Value> {
     let source_title = required(citation, "source_title", 500)?;
     let insight_title = required(citation, "insight_title", 200)?;
@@ -1416,7 +1403,8 @@ fn restore_insight_citation(
     let old_source = optional_text(citation, "source_id", 100)?;
     let source_id = old_source.as_ref().and_then(|id| sources.get(id));
     let insight_id = optional_text(citation, "insight_id", 100)?
-        .filter(|id| source_id.is_some() && insights.get(id) == old_source.as_ref());
+        .filter(|_| source_id.is_some())
+        .and_then(|old| ids.insight(&old, old_source.as_deref()?));
     Ok(
         json!({"label":label,"kind":"insight","source_id":source_id,"source_title":source_title,
         "insight_id":insight_id,"insight_title":insight_title,"page":null,"content":text,"content_hash":digest}),

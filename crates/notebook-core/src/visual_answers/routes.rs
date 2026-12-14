@@ -60,10 +60,20 @@ async fn ask(
     State(state): State<AppState>,
     Path((notebook, source)): Path<(String, String)>,
     Json(value): Json<Value>,
-) -> Result<Json<Detail>> {
-    let body: Question = serde_json::from_value(value)
-        .map_err(|_| ApiError::validation("图像问答的请求字段无效"))?;
-    Ok(Json(service::ask(state, notebook, source, body).await?))
+) -> Result<crate::studio_jobs::Reply> {
+    crate::studio_jobs::submit(
+        state,
+        notebook.clone(),
+        "visual_answer",
+        Some(source.clone()),
+        value,
+        move |state, payload, ticket| async move {
+            let body: Question = serde_json::from_value(payload)
+                .map_err(|_| ApiError::validation("图像问答的请求字段无效"))?;
+            Ok(Json(service::ask(state, notebook, source, body, ticket).await?))
+        },
+    )
+    .await
 }
 
 async fn original(

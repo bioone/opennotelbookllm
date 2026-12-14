@@ -1,0 +1,373 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "R3-T19",
+  "title": "为评估证据建立可解释的复习策略",
+  "status": "in_progress",
+  "reason": "本机可验证范围完成（纯策略输入表、24h 边界、确定性、队列唯一与重启、跳过/延期、解释字段）；复习队列 UI 与真实策略版本迁移保留 Not Run。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "source_sha256": {
+    "crates/notebook-core/src/learning/policy.rs": "2d1b6f225851eff3ee43a425c862985e58a9fb5f5aa4f26170a62db359f0023d",
+    "crates/notebook-core/src/learning/review_queue.rs": "0269753a5bb40440d541d658604d1e4278974cabdd172ac063ada3908765c156",
+    "crates/notebook-core/src/learning/objectives.rs": "cc4acc1ce5bec7a8f16eccd827fef64049e78d49740949b2107b21aa972cdcab",
+    "tests/review-queue.test.mjs": "d622c7cdcd1f021c44014f24df25660849b9e3c050acbc744a4fbf4d0ae8ecb4",
+    "apps/desktop/electron/policy.cjs": "651b9ae4e64de6cd6326216222d2176a6e472147944ef47cd813e93fe1f384cc",
+    "package.json": "906e3a8121ffdb21e429dba69d617181beee2431e8e2eb53a370493dbe0af659",
+    "docs/contract.md": "c6d0e1bd4a71e93a99ec80c1f430150da9d54c0e06b1563be4edfbab77206cb8"
+  },
+  "criteria": [
+    {
+      "requirement": "输入序列表逐项判定（阅读/自评、aided、错误、1 次独立、2 次独立）",
+      "verdict": "PASS",
+      "observed": "6 项纯函数测试覆盖：阅读/自评→not_assessed；assisted/unknown→not_assessed(1d)；最新错误→needs_practice(1d)；1 次独立→developing(3d)；2 次不同题/不同 attempt/≥24h→demonstrated(7d)",
+      "evidence": "gate/rust.log"
+    },
+    {
+      "requirement": "t₀+23:59:59 与 t₀+24:00:00 边界",
+      "verdict": "PASS",
+      "observed": "23:59:59 → developing；24:00:00 → demonstrated；同题重交与同 attempt 两题均不凑成两次",
+      "evidence": "gate/rust.log"
+    },
+    {
+      "requirement": "换时区/退出重启/重复消费后到期项仍唯一",
+      "verdict": "PASS",
+      "observed": "事件与 due 均以 epoch 毫秒计算（与本地时区无关）；重启后队列同一项、due_at 不变；重复 GET items 深度相等且不新增决策行（仅在决策变化时追加）",
+      "evidence": "targeted/review-queue-run4.log"
+    },
+    {
+      "requirement": "跳过和延期不记完成",
+      "verdict": "PASS",
+      "observed": "skip 后 state 仍 needs_practice；defer 后 state 不变且 due_at ≥ until",
+      "evidence": "targeted/review-queue-run4.log"
+    },
+    {
+      "requirement": "更换策略后从原事件重算并保留先前版本与原因",
+      "verdict": "PASS",
+      "observed": "决策总是从 objective_evidence 重算；review_decisions 追加式保留 policy_version/state/next_action/due_at/reason 历史",
+      "evidence": "targeted/review-queue-run4.log"
+    },
+    {
+      "requirement": "同证据、策略、时钟重复计算完全一致",
+      "verdict": "PASS",
+      "observed": "纯函数重复调用 deepEqual；due 锚定证据时间而非读取时间，重复 GET 无漂移",
+      "evidence": "gate/rust.log, targeted/review-queue-run4.log"
+    },
+    {
+      "requirement": "复习队列 UI 的解释展示",
+      "verdict": "NOT RUN",
+      "reason": "本切片只提供 API reason/policy_version 字段；未新增复习队列 UI 面板",
+      "evidence": "gate/ui.log"
+    },
+    {
+      "requirement": "真实策略版本升级迁移",
+      "verdict": "NOT RUN",
+      "reason": "版本化机制与追加历史已实现，但未执行一次真实的 POLICY_VERSION 提升迁移（无发布策略变更）",
+      "evidence": "gate/rust.log"
+    },
+    {
+      "requirement": "阅读/自评事件进入队列",
+      "verdict": "NOT RUN",
+      "reason": "纯策略支持 ReadingDone/SelfRated 事件，队列目前只从目标证据派生（阅读/自评与目标的关联未建模）",
+      "evidence": "gate/rust.log"
+    },
+    {
+      "requirement": "回归基座无新增失败",
+      "verdict": "PASS",
+      "observed": "learning/quizzes/job-notifications 10/10；integration-final 485/485；desktop 27/27；baseline 11/11；release 18/3 跳过有因；guards 20/20；rust 435 通过/0 失败/2 忽略；ui 链 76 行 PASS",
+      "evidence": "gate/commands.jsonl, gate/ui.log"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "R3-T19",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:30:33Z",
+      "ended_utc": "2026-12-14T08:30:34Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/handoff.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:30:34Z",
+      "ended_utc": "2026-12-14T08:30:39Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/selftest.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:30:40Z",
+      "ended_utc": "2026-12-14T08:30:41Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/buildCore.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:30:42Z",
+      "ended_utc": "2026-12-14T08:38:08Z",
+      "exit_code": 0,
+      "core_after_sha256": "e0fa9886730cb75b5d391678f3add08960223218d87dda9948af8abc388e319c",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/rust.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:38:24Z",
+      "ended_utc": "2026-12-14T08:38:25Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/rebuild.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:38:26Z",
+      "ended_utc": "2026-12-14T08:38:27Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/fresh.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:38:28Z",
+      "ended_utc": "2026-12-14T08:38:31Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/typecheck.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:38:32Z",
+      "ended_utc": "2026-12-14T08:38:36Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/buildWeb.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:38:37Z",
+      "ended_utc": "2026-12-14T08:38:39Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/guards.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:38:40Z",
+      "ended_utc": "2026-12-14T08:39:57Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/integration.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:39:58Z",
+      "ended_utc": "2026-12-14T08:40:02Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/desktop.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:40:03Z",
+      "ended_utc": "2026-12-14T08:41:09Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/baseline.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:41:10Z",
+      "ended_utc": "2026-12-14T08:41:18Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/release.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T08:41:23Z",
+      "ended_utc": "2026-12-14T08:45:19Z",
+      "exit_code": 0,
+      "core_after_sha256": "686e8df7632c0bdb002462ca444aad2eca38273ab8b9b389d28d39f1e73c4a34",
+      "evidence": "agent-handoff/verification/gates-20261214/t19/gate/ui.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "baseline",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t19/targeted/baseline.log",
+      "sha256": "91510deeb96d92bc106ef6bceaf1b5731f547f3bebc32988fc1df59c8d4d90cb",
+      "note": null
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "review-queue-run1",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/gates-20261214/t19/targeted/review-queue-run1.log",
+      "sha256": "8f126888c1609b412fcdd8af58b98661db885b82259915cf92ff4f6763fea100",
+      "note": "adapter bring-up failure kept as history"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "review-queue-run2",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/gates-20261214/t19/targeted/review-queue-run2.log",
+      "sha256": "44995367482949948d7d8e382ccd528866939a5463f2d770476e2a59a80a0714",
+      "note": "adapter bring-up failure kept as history"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "review-queue-run3",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t19/targeted/review-queue-run3.log",
+      "sha256": "f5170b320a7ba89b49251a684f5f41c77e7fa8196e8fe7435a6b43d9e4f81f4f",
+      "note": null
+    },
+    {
+      "ticket": "R3-T19",
+      "batch_step": "review-queue-run4",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t19/targeted/review-queue-run4.log",
+      "sha256": "47765f87c8da80b9bff11f563922c46200b7456461c7b712f27a342042daed9e",
+      "note": null
+    }
+  ],
+  "not_run": [
+    "review-queue UI panel and its explanation rendering",
+    "a real POLICY_VERSION migration run (mechanism and append-only history only)",
+    "reading/self-rating events linked to objectives in the derived queue",
+    "real pedagogical human review of the thresholds"
+  ],
+  "notes": [
+    "Bring-up failures kept: the first run compared the post-restart due_at to a pre-binding read (evidence anchor legitimately moved) and left an open SQLite handle during cleanup; the second exposed the stale-core freshness check. Both fixed in the test harness; production logic unchanged by that fix.",
+    "due_at is anchored to the evidence time, so repeated reads are byte-identical; defer only pushes it later.",
+    "No schema number change: review_decisions/review_actions are installed idempotently in the startup seed phase."
+  ]
+}

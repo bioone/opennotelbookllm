@@ -4,7 +4,7 @@ use super::{
     model::{Answer, Kind},
     store::{self, AttemptDetail, MAX_QUIZ_TITLE_CHARS, QuizDetail, QuizSummary, SaveMode},
 };
-use crate::{ApiError, AppState, Result};
+use crate::{ApiError, AppState, Result, studio_jobs};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -28,9 +28,44 @@ pub(crate) fn routes() -> Router<AppState> {
             post(submit),
         )
         .route(
+            "/api/notebooks/{notebook_id}/quizzes/{quiz_id}/attempts/{attempt_id}/help",
+            post(record_help),
+        )
+        .route(
             "/api/notebooks/{notebook_id}/quizzes/{quiz_id}/attempts/{attempt_id}/questions/{question_id}/citations/{label}/resolve",
             get(resolve_citation),
         )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HelpBody {
+    question_id: String,
+    kind: String,
+}
+
+/// Record that a hint or the answer was revealed for one question of one
+/// attempt. Evidence binding later trusts only these server-side records, never
+/// client state.
+async fn record_help(
+    State(state): State<AppState>,
+    Path((notebook_id, quiz_id, attempt_id)): Path<(String, String, String)>,
+    Json(body): Json<HelpBody>,
+) -> Result<Json<Value>> {
+    Ok(Json(
+        state
+            .db(move |db| {
+                store::record_help(
+                    db,
+                    &notebook_id,
+                    &quiz_id,
+                    &attempt_id,
+                    &body.question_id,
+                    &body.kind,
+                )
+            })
+            .await?,
+    ))
 }
 
 fn body_as<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {
@@ -52,6 +87,7 @@ async fn list(
 #[serde(deny_unknown_fields)]
 struct CreateBody {
     title: String,
+    focus: Option<String>,
     source_ids: Vec<String>,
     provider_id: Option<String>,
     kinds: Vec<Kind>,
@@ -62,6 +98,7 @@ struct CreateBody {
 #[serde(deny_unknown_fields)]
 struct RegenerateBody {
     base_revision: i64,
+    focus: Option<String>,
     source_ids: Vec<String>,
     provider_id: Option<String>,
     kinds: Vec<Kind>,
@@ -86,6 +123,23 @@ async fn create(
     State(state): State<AppState>,
     Path(notebook_id): Path<String>,
     Json(body): Json<Value>,
+) -> Result<studio_jobs::Reply> {
+    studio_jobs::submit(
+        state,
+        notebook_id.clone(),
+        "quiz",
+        None,
+        body,
+        move |state, payload, ticket| create_for_job(state, notebook_id, payload, ticket),
+    )
+    .await
+}
+
+async fn create_for_job(
+    state: AppState,
+    notebook_id: String,
+    body: Value,
+    ticket: studio_jobs::Ticket,
 ) -> Result<Json<QuizDetail>> {
     let body: CreateBody = body_as(body)?;
     let title = body.title.trim().to_owned();
@@ -100,7 +154,7 @@ async fn create(
     let generated = generation::prepare(
         &state,
         &notebook_id,
-        &title,
+        (&title, body.focus.as_deref()),
         &body.source_ids,
         body.provider_id,
         body.kinds,
@@ -109,7 +163,7 @@ async fn create(
     .await?;
     Ok(Json(
         state
-            .db(move |db| store::create(db, &notebook_id, &title, generated))
+            .db(move |db| store::create(db, &notebook_id, &title, generated, &ticket))
             .await?,
     ))
 }
@@ -129,6 +183,26 @@ async fn regenerate(
     State(state): State<AppState>,
     Path((notebook_id, quiz_id)): Path<(String, String)>,
     Json(body): Json<Value>,
+) -> Result<studio_jobs::Reply> {
+    studio_jobs::submit(
+        state,
+        notebook_id.clone(),
+        "quiz",
+        Some(quiz_id.clone()),
+        body,
+        move |state, payload, ticket| {
+            regenerate_for_job(state, notebook_id, quiz_id, payload, ticket)
+        },
+    )
+    .await
+}
+
+async fn regenerate_for_job(
+    state: AppState,
+    notebook_id: String,
+    quiz_id: String,
+    body: Value,
+    ticket: studio_jobs::Ticket,
 ) -> Result<Json<QuizDetail>> {
     let body: RegenerateBody = body_as(body)?;
     if body.base_revision < 1 {
@@ -142,7 +216,7 @@ async fn regenerate(
     let generated = generation::prepare(
         &state,
         &notebook_id,
-        &title,
+        (&title, body.focus.as_deref()),
         &body.source_ids,
         body.provider_id,
         body.kinds,
@@ -151,7 +225,7 @@ async fn regenerate(
     .await?;
     Ok(Json(
         state
-            .db(move |db| store::regenerate(db, &notebook_id, &quiz_id, base, generated))
+            .db(move |db| store::regenerate(db, &notebook_id, &quiz_id, base, generated, &ticket))
             .await?,
     ))
 }

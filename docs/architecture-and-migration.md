@@ -32,6 +32,30 @@ flowchart TD
 
 生产运行不启动 Python、PyO3、SurrealDB、Next.js 或 Docker。使用 PDF.js 是明确的文档适配器选择；Rust 核心仍独占业务状态和模型编排。
 
+### 维护入口与模块边界
+
+下表中的 Rust 路径相对 `crates/notebook-core/src/`，React 路径相对 `apps/desktop/src/`。
+
+| 变更类型 | 维护位置 | 应保留的行为 |
+|---|---|---|
+| 笔记与历史 | `api/notes.rs`、`note_revisions.rs`、`NoteDialog.tsx` | 新建、编辑和版本写入同事务。编辑器保留打开时的基准版本，刷新失败不能触发重复新建。 |
+| 同库副本与恢复 | `transfer/identity.rs`、`transfer/reports.rs` | 独立副本重新映射身份及来源。普通备份按原合并规则恢复，历史报告显示快照。 |
+| 问答与引用 | `grounded_reply/claims.rs`、`grounded_reply/measurements.rs`、`MessageRow.tsx` | 数量归属与单位换算分开验证。消息回调的生命周期跟随该消息。 |
+| 深研 | `research_reports.rs`、`research_reports/`、`DeepResearch.tsx` | 入口管理路由与运行状态。检索、快照、补证调度、模型输出校验、发布、读取及候选操作由独立子模块承接。网络请求期间不持写事务。 |
+| 网页批准 | `research_candidates/publish.rs` | 两个研究入口共享正文摘要与版本检查。已审阅正文不能被相同 URL 的旧记录替代。 |
+| 幻灯片与视频 | `slides.rs` 与 `slides/content_plan.rs`、`slides/sceneBindings.ts`、`slides/SceneNarration.tsx`、`video/` | 内容计划（目标/来源范围/逐页证据/修订/审核）与渲染分开；页面身份独立于位置。音频预检、场景版本、文件准备与发布分别维护，数据库提交错误时恢复上一版文件。 |
+| 模型评测 | `tests/eval/baseline/` | 运行器只负责编排。场景、换版、评分和回执分别验证，模拟场景不计入真实模型分数。 |
+| Studio 与来源指南 | `context_plan/studio.rs`、`studio_evidence/coverage.rs`、`source_guide/plan.rs`、`ContextCoverage.tsx` | 先确定任务和可用窗口，再选原文。按实际送出片段生成覆盖记录，旧版缺记录时显示未知。 |
+| 全库词法检索 | `retrieval/lexical_index/`、`retrieval/lexical_index.rs`、`library_search/lexical.rs` | 事实表变更只标记待刷新记录。每批上限 128 条，重新检查检索范围，未就绪则回退到原扫描。 |
+| 任务与用量 | `research_reports/runtime.rs`、`research_reports/steps.rs`、`usage_ledger/`、`TaskUsage.tsx` | 复用现有 jobs 和有序事件。按请求预留累计额度，远端状态未知的操作保留记录且不自动补发。 |
+| 成果浏览 | `artifact_catalog.rs`、`artifact-library/catalog.ts`、`ArtifactLibrary.tsx` | 列表读取当前笔记本内的轻量摘要，打开时复用各类型已有编辑器。 |
+| PDF 结构 | `anchors/roles.rs`、`PdfViewer.tsx` | 识别疑似图表标题、对齐的数值行、跨页续表和公式。保留页码、原文、单位和坐标。 |
+| 数据升级 | `store/schema_v51.rs`、`store/schema_v52.rs`、`tests/migrations/` | 覆盖、索引、账本共用外层事务，迁移失败保留原版数据库。 |
+| Studio 后台任务 | `studio_jobs/admission.rs`、`ticket.rs`、`lifecycle.rs`、`useStudioTask.tsx` | 受理时只保存命令摘要与公开字段，领域模块在最终提交事务里写入任务结果。独立于已存在的文档和播客任务实现。 |
+| 作品与播客 | `artifacts/submission.rs`、`artifacts/schedule.rs`、`podcast/outline.rs`、`jobs/speech.rs` | 即时文档与预约文档共用调度与版本检查。播客提纲、台词与多段配音分别记账。 |
+| 请求额度 | `usage_ledger/studio.rs`、`speech.rs`、`meter.rs`、`views.rs` | 任务共享笔记本的累计请求上限。整批预留和实际调用分开记录，终态仅释放未用余额。 |
+| 首次索引 | `retrieval/lexical_index/background.rs`、`postings.rs`、`schema.rs` | 每个工作区同时仅有一个后台建索引任务。第 2 版派生格式用整数文档编号合并重复词项，与工作区表结构版本分别维护。 |
+
 ## 2. 启动、通信与桌面边界
 
 Electron 启动 Rust 二进制，传入数据目录，并为这一运行实例生成随机 `ON_SESSION_TOKEN`。Rust 在 `127.0.0.1:0` 绑定系统分配端口，输出一个包含就绪端口的 JSON 消息。Electron 确认健康状态后开放类型化桥接。
@@ -79,7 +103,7 @@ Electron 启动 Rust 二进制，传入数据目录，并为这一运行实例�
 
 “移出资料”只删除当前笔记本的关联；删除笔记本也不会删除资料实体。在全局资料库中可筛选未关联资料并逐份确认删除。Rust 在同一事务中记录文件回收意图、解除全部关系并删除资料，然后只按该资料 ID 回收 `assets/` 内的应用副本；遇到不可访问的文件时保留待办，启动重试。此流程不清除原始输入路径，也不是安全擦除。
 
-SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 schema 为 **v48**。工作区启动时按顺序执行 `v1–v47` 需要的迁移，入口为 [`store::initialize`](../crates/notebook-core/src/store.rs)。升级保留原有资料、链接、片段和任务的 ID。遇到较新的数据库版本时，应用会提示使用相应的版本打开。
+SQLite 开启外键、WAL 和完整同步。关键写入使用事务。当前 schema 为 **v52**。工作区启动时按顺序执行 `v1–v51` 需要的迁移（v49 研究报告状态与错误、v50 报告候选随包与页文本，v51 选材覆盖、检索派生表和研究用量，v52 扩展 Studio 任务用量与配音预留），入口为 [`store::initialize`](../crates/notebook-core/src/store.rs)。升级保留原有资料、链接、片段和任务的 ID。遇到较新的数据库版本时，应用会提示使用相应的版本打开。当前 bundle 为 v22。
 
 | 版本 | 迁移 | 归属 |
 | --- | --- | --- |
@@ -267,7 +291,7 @@ Rust Anything **5.1.1** 对固定上游进行了分析；当前完成的差分�
 | 研究候选审阅 | `/api/notebooks/:id/research-runs` 及其候选、决定路由 | 一次联网运行会真的发起 HTTP 检索（默认 MediaWiki 动作 API `zh.wikipedia.org`，端点可配置并在首次成功后记住），请求在构造之前先过外发策略；只有用户读过并批准的地址才会经现有网页资料身份入库，其余保持未导入。带 `recording` 的回放路径完整保留并标为 `origin=replay`，联网运行标 `origin=live` | 通用网页索引或 Deep Research。端点是百科语料、只取导言正文、每次运行只发一次检索、不记录 CC BY-SA 署名；相关性与排序质量未经评估 |
 | 表格单元格 | `/api/sources/:id/cells` | 保留 sheet、坐标、原值、单位，并区分空单元格与缺失 | 通用电子表格计算或公式引擎 |
 | 播客逐句台词 | 播客提纲路由下的台词阶段 | 每句台词绑定一条证据摘录；台词不合格时进入需修正状态且 TTS 请求数为 0 | 已完成的播客生产流水线 |
-| 幻灯片 | `/api/notebooks/:id/slides`、`/api/slides/:id`、对象编辑、`/api/slides/:id/pptx` | 数值、单位、引文是分开的对象；改单位不会改数值或另一页；导出 PPTX 的逐对象结构可被重新读回 | 通用演示文稿编辑器 |
+| 幻灯片 | `/api/notebooks/:id/slides`、`/api/notebooks/:id/slide-plans`、`/api/slides/:id`、计划编辑/审核/生成、页面重排、对象编辑、`/api/slides/:id/pptx` | 数值、单位、引文是分开的对象；改单位不会改数值或另一页；5–8 页计划先审核后生成，事实带来源解析版本与引句（创作页显式标记）；每次生成留下修订快照，`pptx?revision=N` 可在当前头之外导出历史修订；重排只改位置，页面身份与内容哈希不变 | 通用演示文稿编辑器；计划编辑 UI |
 | 分场视频 | `/api/slides/:id/video`、`/api/videos/:id`、`/api/videos/:id/package`、`/api/videos/:id/scenes/:position` | 每场独立保存，替换一场只重建该场与最终封装；已重建/未改动可从片段哈希判断 | 可播放的视频。见下方说明 |
 | 学习卡片 | `/api/notebooks/:id/learning-decks`、`/api/learning-decks/:id`、卡片编辑、`/api/learning-cards/:id/revisions/:revision` | 熟练度与卡定义分开保存，改答案会产生新版本且旧版本仍可查 | 间隔重复算法或学习曲线 |
 | 播客播放插话 | `/api/notebooks/:id/podcasts/:episode_id/playback`、文字插话、语音暂停、提交和续听 | 新 WAV 以真实帧定位台词，审核主持人回答的引用后才合成语音，续听使用同一时间线与原断点。旧节目仍可文字插话，并可按原审阅台词升级 | 语音转写、回答与合成使用配置的 OpenAI 兼容连接 |

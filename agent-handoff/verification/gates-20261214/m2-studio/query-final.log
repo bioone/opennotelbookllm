@@ -1,0 +1,25 @@
+✔ full rebuild indexes every eligible kind; semantic results use current scope and invalidation (2424.107ms)
+✔ records edited during rebuild are skipped and retries keep the admitted model and pending records (517.4531ms)
+✔ termination leaves the committed index usable and does not replay paid rebuild requests (677.5042ms)
+✔ retry rejects a changed vector dimension without replacing a valid index (520.1634ms)
+✔ cancelling a rebuild keeps completed records and discards its late reply (597.7488ms)
+✔ v9 workspaces retain source vectors and note/insight data through the v10 migration (1141.5453ms)
+✔ large lexical searches answer from the live scope while background work is pending (2314.2571ms)
+✔ large imports and reopen prebuild the lexical index without a query (1840.5209ms)
+✔ lexical refresh commits short batches and falls back after a later batch fails (455.4884ms)
+✔ lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure (740.6159ms)
+✔ persisted lexical candidates read only matching bodies in scope and repair stale postings (904.5501ms)
+✔ library search scopes parent records before relevance ranking and exact pagination (784.1328ms)
+✔ vector pages use only current in-scope indexed sources and send only the query (559.985ms)
+✔ equal scores have stable identities across pages past legacy candidate limits and after reopening (867.5442ms)
+✔ staged and failed batch imports cannot enter search before atomic publication (505.3628ms)
+✔ v52: preserve the existing research ledger, cap and index on a failed and a successful upgrade (2781.2502ms)
+✔ v51 migration rolls back every new table and column on failure, then preserves v50 edits and scope (2643.028ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9435.6241

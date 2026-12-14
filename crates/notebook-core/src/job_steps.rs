@@ -6,7 +6,7 @@ use crate::{
 };
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     routing::{get, post},
 };
@@ -23,7 +23,6 @@ pub(crate) const DIGEST_JOB: &str = "notebook_digest";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StepKind {
     LocalDeterministic,
-    #[allow(dead_code)]
     RemoteIdempotent,
     RemoteUnknown,
 }
@@ -1015,17 +1014,38 @@ async fn job_steps_detail(
     Ok(Json(result))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EventCursor {
+    #[serde(default)]
+    after_seq: i64,
+}
+
 async fn job_events_detail(
     State(state): State<AppState>,
     Path(job_id): Path<String>,
+    Query(cursor): Query<EventCursor>,
 ) -> Result<Json<Value>> {
+    if cursor.after_seq < 0 {
+        return Err(ApiError::validation("事件游标必须是非负整数"));
+    }
     let result = state
         .db_read(move |db| {
-            let _ = store::job(db, &job_id)?;
-            let events = list_events(db, &job_id, 0)?;
-            let last_evt = last_event_id(db, &job_id)?;
+            let tx = db.unchecked_transaction()?;
+            let job = store::job(&tx, &job_id)?;
+            let events = list_events(&tx, &job_id, cursor.after_seq)?;
+            let last_evt = last_event_id(&tx, &job_id)?;
+            tx.commit()?;
+            // last_event_id is the high water mark, not a safe resume point
+            // for a 200-row page. Advance only past rows actually delivered.
+            let next = events.last().and_then(|e| e["seq"].as_i64()).unwrap_or(cursor.after_seq);
             Ok(json!({
                 "job_id": job_id,
+                "status": job["status"],
+                "phase": job["phase"],
+                "progress": job["progress"],
+                "next_after_seq": next,
+                "has_more": next < last_evt,
                 "events": events,
                 "last_event_id": last_evt,
             }))

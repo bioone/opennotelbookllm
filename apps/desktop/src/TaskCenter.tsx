@@ -3,29 +3,25 @@ import { AlertCircle, CheckCircle2, Clock, Loader2, PauseCircle, RotateCw, X } f
 import { request, errorMessage } from './api'
 import { EgressBlockedNotice } from './egress-policy'
 import { isPendingJob, jobName, jobStatus } from './job-status'
-import type { Job, JobEvent, JobStep, TaskCenterResponse } from './types'
+import type { Job, TaskCenterResponse } from './types'
+import { taskLink, type TaskLink } from './artifact-library/catalog'
+import { isStudioKind } from './artifact-library/task-results'
+import { TaskResultButton } from './artifact-library/TaskResultButton'
+import { TaskHistory } from './artifact-library/TaskHistory'
+import { TaskUsage } from './TaskUsage'
 
-const stepStateLabel: Record<string, string> = {
-  pending: '等待', running: '执行中', completed: '已完成', failed: '失败',
-  cancelled: '已取消', unknown_remote: '远程状态未知',
-}
-const stepKindLabel: Record<string, string> = {
-  local_deterministic: '本地确定性步骤', remote_idempotent: '可幂等重放的远程步骤', remote_unknown: '状态未知的远程步骤',
-}
 const remoteStateLabel: Record<string, string> = {
-  none: '无远程副作用', unknown: '存在状态未知的远程操作',
+  none: '没有待核对的远程操作', unknown: '部分远程操作的结果未知，请先核对服务商记录。',
 }
 
-type TaskDetail = { jobId: string; steps: JobStep[]; events: JobEvent[]; error: string }
-
-export function TaskCenter({ onClose, onChanged, initialJobId }: {
+export function TaskCenter({ onClose, onChanged, initialJobId, onOpenResult }: {
   onClose: () => void
   onChanged: () => void
   initialJobId?: string
+  onOpenResult: (link: TaskLink) => void
 }) {
   const [jobs, setJobs] = useState<Job[]>([])
   const [selected, setSelected] = useState<string | null>(initialJobId ?? null)
-  const [detail, setDetail] = useState<TaskDetail | null>(null)
   const [listError, setListError] = useState('')
   const [actionError, setActionError] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -79,20 +75,8 @@ export function TaskCenter({ onClose, onChanged, initialJobId }: {
   }, [refresh])
 
   const current = jobs.find(job => job.id === selected)
-  const jobId = current?.id
-  const updatedAt = current?.updated_at
-  const lastEventId = current?.last_event_id
-  useEffect(() => {
-    if (!jobId) return
-    let cancelled = false
-    void request<{ steps: JobStep[]; events: JobEvent[] }>('GET', `/api/jobs/${jobId}/steps`)
-      .then(value => { if (!cancelled) setDetail({ ...value, jobId, error: '' }) })
-      .catch(cause => { if (!cancelled) setDetail({ jobId, steps: [], events: [], error: errorMessage(cause) }) })
-    return () => { cancelled = true }
-  }, [jobId, updatedAt, lastEventId])
-
-  const visibleDetail = detail?.jobId === jobId ? detail : null
-  const error = actionError || visibleDetail?.error || listError
+  const resultLink = current && taskLink(current)
+  const error = actionError || listError
   const canResume = current?.kind === 'notebook_digest' && current.status === 'failed' && current.resumable
 
   async function runAction(action: () => Promise<void>) {
@@ -136,16 +120,22 @@ export function TaskCenter({ onClose, onChanged, initialJobId }: {
           <button className={`task-center-item ${job.id === selected ? 'active' : ''}`} aria-pressed={job.id === selected}
             onClick={() => { setSelected(job.id); setActionError('') }}>
             {isPendingJob(job) ? <Loader2 size={13} className="spin" /> : job.status === 'completed' ? <CheckCircle2 size={13} /> : job.remote_state === 'unknown' ? <PauseCircle size={13} /> : <AlertCircle size={13} />}
-            <span><strong>{jobName(job)}</strong><small>{jobStatus(job)}{job.not_before ? ` · 计划于 ${new Date(job.not_before).toLocaleString('zh-CN')}` : ''}</small></span>
+            <span><strong>{jobName(job)}</strong><small>{jobStatus(job)}{job.not_before ? ` · 计划于 ${new Date(job.not_before).toLocaleString('zh-CN')}` : ''}</small>
+              {!job.not_before && <small>{new Date(job.created_at).toLocaleString('zh-CN')} · {job.id.slice(0, 8)}</small>}
+            </span>
           </button>
         </li>)}
       </ul>
-      {current && <div className="task-center-detail" role="region" aria-label="任务详情" data-job-id={current.id}>
+      {current && <div key={current.id} className="task-center-detail" role="region" aria-label="任务详情" data-job-id={current.id}>
         <p><strong>{jobName(current)}</strong> · {jobStatus(current)}{current.progress.total > 0 && ` · ${current.progress.done}/${current.progress.total}`}</p>
         <p className="small-text">{remoteStateLabel[current.remote_state] ?? current.remote_state}{current.not_before && <> · <Clock size={11} /> {new Date(current.not_before).toLocaleString('zh-CN')}</>}</p>
         {current.error && <p className="task-center-error">{current.error}</p>}
         <EgressBlockedNotice error={current.error} />
         <div className="task-center-actions">
+          {isStudioKind(current.kind) && current.status === 'completed' && current.result?.result_ref &&
+            <TaskResultButton key={current.id} job={current} onOpen={onOpenResult} />}
+          {resultLink && <button type="button" className="button primary" disabled={busy}
+            onClick={() => onOpenResult(resultLink)}>{resultLink.label}</button>}
           {canResume && current.remote_state !== 'unknown' &&
             <button className="button secondary" disabled={busy} onClick={() => resume(false)}><RotateCw size={13} />恢复执行（复用已完成步骤）</button>}
           {canResume && current.remote_state === 'unknown' &&
@@ -153,21 +143,9 @@ export function TaskCenter({ onClose, onChanged, initialJobId }: {
           {isPendingJob(current) && <button className="button secondary" disabled={busy}
             onClick={() => void runAction(async () => { await request('POST', `/api/jobs/${current.id}/cancel`, {}) })}>取消任务</button>}
         </div>
-        <h4>步骤回执</h4>
-        <ul className="task-step-list">
-          {!visibleDetail ? <li className="muted small-text">正在读取回执…</li>
-            : visibleDetail.steps.length === 0 && !visibleDetail.error && <li className="muted small-text">该任务没有逐步回执。</li>}
-          {visibleDetail?.steps.map(step => <li key={step.id} className={`task-step ${step.state}`}>
-            <strong>{step.step_key}</strong>
-            <small>{stepKindLabel[step.kind] ?? step.kind} · 第 {step.attempt} 次 · {stepStateLabel[step.state] ?? step.state}</small>
-            {step.error && <p>{step.error}</p>}
-            {step.external_request_key && <small>外部请求键：{step.external_request_key}</small>}
-          </li>)}
-        </ul>
-        <h4>事件记录</h4>
-        <ul className="task-event-list">
-          {visibleDetail?.events.map(event => <li key={event.seq}><small>#{event.seq} {event.kind}{event.step_key ? ` · ${event.step_key}` : ''}</small></li>)}
-        </ul>
+        {current.notebook_id && (isStudioKind(current.kind) || ['research_report', 'artifact_generate', 'podcast_speech'].includes(current.kind)) &&
+          <TaskUsage job={current} />}
+        <TaskHistory job={current} />
       </div>}
     </div>
   </div>

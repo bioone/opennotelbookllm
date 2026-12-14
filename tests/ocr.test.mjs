@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { extractFile } from '../apps/desktop/electron/extract.mjs'
 import { scanFixtures } from './ocr-fixture.mjs'
+import './eval/document-gold/cancellation.mjs'
 
 test('extracts scanned PDF pages and images with local OCR and preserves native PDF text', { timeout: 60_000 }, async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'on-ocr-'))

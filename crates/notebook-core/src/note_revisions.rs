@@ -28,7 +28,7 @@ use axum::{
     extract::{Path, State},
     routing::{get, post},
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde_json::{Value, json};
 
 pub(crate) const ORIGIN_USER: &str = "user";
@@ -40,8 +40,6 @@ const ORIGIN_KINDS: [&str; 4] = [ORIGIN_USER, ORIGIN_ANSWER, ORIGIN_INSIGHT, ORI
 /// Newest-first history is bounded so one much-edited note cannot grow an
 /// unbounded response. `truncated` says when older revisions were left out.
 const MAX_LISTED: usize = 200;
-/// A bundle cannot carry more revisions per note than this.
-pub(crate) const MAX_BUNDLE_REVISIONS: usize = 500;
 const MAX_TITLE: usize = 500;
 const MAX_CONTENT: usize = 2_000_000;
 /// `<!-- note:source … -->` markers carry the same key="value" shape as the
@@ -349,10 +347,23 @@ pub(crate) fn export_for_bundle(db: &Connection, note_id: &str) -> Result<Vec<Va
 /// Restores the revision history a bundle carried. The imported note is brand
 /// new and nothing has read it, so the baseline `create_note` recorded is
 /// replaced by the bundle's own rows, in their original order and numbering.
-pub(crate) fn import_from_bundle(db: &Connection, note_id: &str, rows: &[Value]) -> Result<()> {
-    // Own the row values first: `NewRevision` borrows its strings, so they have
-    // to live until the insert loop below.
-    let mut prepared = Vec::with_capacity(rows.len());
+pub(crate) fn import_from_bundle(
+    tx: &Transaction<'_>,
+    note_id: &str,
+    rows: &[Value],
+    mut remap_origin: impl FnMut(&mut Value) -> Result<()>,
+) -> Result<()> {
+    let Some(last) = rows.last() else {
+        return Ok(());
+    };
+    let note = store::note(tx, note_id)?;
+    if note["title"] != last["title"] || note["content"] != last["content"] {
+        return Err(ApiError::validation("导入的笔记版本与笔记正文不一致"));
+    }
+    // The caller rolls the whole import back on any invalid row. Validate and
+    // insert one revision at a time to avoid a second copy of a long history.
+    tx.execute("DELETE FROM note_revisions WHERE note_id=?1", [note_id])?;
+    tx.execute("UPDATE notes SET current_revision=NULL WHERE id=?1", [note_id])?;
     let mut previous = 0i64;
     for row in rows {
         let revision = row["revision"]
@@ -365,26 +376,16 @@ pub(crate) fn import_from_bundle(db: &Connection, note_id: &str, rows: &[Value])
         valid_origin_kind(&origin_kind)?;
         let origin_json = match row.get("origin") {
             None | Some(Value::Null) => None,
-            Some(value) if value.is_object() => Some(value.to_string()),
+            Some(value) if value.is_object() => {
+                let mut origin = value.clone();
+                remap_origin(&mut origin)?;
+                Some(origin.to_string())
+            }
             Some(_) => return Err(ApiError::validation("导入的笔记版本来源无效")),
         };
         let created_at = required(row, "created_at", 40)?;
         previous = revision;
-        prepared.push((revision, title, content, origin_kind, origin_json, created_at));
-    }
-    let Some(last) = prepared.last() else {
-        return Ok(());
-    };
-    // A bundle whose last revision is not the note's own body would make
-    // `current_revision` disagree with the note row the importer just wrote.
-    let note = store::note(db, note_id)?;
-    if note["title"].as_str() != Some(last.1.as_str()) || note["content"].as_str() != Some(last.2.as_str()) {
-        return Err(ApiError::validation("导入的笔记版本与笔记正文不一致"));
-    }
-    db.execute("DELETE FROM note_revisions WHERE note_id=?1", [note_id])?;
-    db.execute("UPDATE notes SET current_revision=NULL WHERE id=?1", [note_id])?;
-    for (revision, title, content, origin_kind, origin_json, created_at) in prepared {
-        insert(db, &NewRevision {
+        insert(tx, &NewRevision {
             note_id,
             revision,
             title: &title,

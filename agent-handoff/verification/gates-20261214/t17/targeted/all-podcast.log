@@ -1,0 +1,23 @@
+✔ T18-A: interrupting at a fixed millisecond answers with the active line evidence and resumes the same position (749.7022ms)
+✔ finish flushes the final PCM16 samples before reporting completion (7.0084ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (253.5702ms)
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (488.7395ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (401.7109ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (492.0481ms)
+✔ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (617.551ms)
+✔ R3-T17: a speech failure leaves the previous complete episode playable (574.714ms)
+✔ R3-T17: a final write failure keeps the previous complete episode (626.883ms)
+✔ R3-T17: an exhausted budget sends no first line and keeps the script unvoiced (461.8128ms)
+✔ voice interruption uses measured playback time, returns audible grounded speech and resumes the saved position (739.6033ms)
+✔ the voice workflow stops after resume or unsupported evidence, and rejects a detached source (594.6849ms)
+✔ legacy audio stays usable until reviewed lines publish a verifiable voice timeline (656.7847ms)
+✔ podcast synthesis uses durable receipts, handles cancellation and retry, and preserves unrelated audio (7241.051ms)
+✔ T13-A: an invalid script is held for correction and never calls speech synthesis (461.965ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8011.8549

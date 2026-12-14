@@ -1,0 +1,179 @@
+{
+  "complete": true,
+  "status": "passed",
+  "platform": "win32",
+  "architecture": "x64",
+  "headless": false,
+  "provider": "local deterministic HTTP fixture",
+  "stubs": [
+    "OS single-instance lock",
+    "native file picker"
+  ],
+  "steps": 41,
+  "tests": [
+    {
+      "name": "Electron starts the actual Rust core and loads the sandboxed React application",
+      "status": "passed"
+    },
+    {
+      "name": "Opens template management from the icon-only sidebar in a narrow window",
+      "status": "passed"
+    },
+    {
+      "name": "Creates a notebook through the desktop UI",
+      "status": "passed"
+    },
+    {
+      "name": "Reopens a podcast and plays its local audio without another model request",
+      "status": "passed"
+    },
+    {
+      "name": "Saves the default import embedding mode from the compact sidebar",
+      "status": "passed"
+    },
+    {
+      "name": "Manages templates and previews pasted text through the desktop bridge without saving",
+      "status": "passed"
+    },
+    {
+      "name": "Imports a text source and scopes the chat to selected evidence",
+      "status": "passed"
+    },
+    {
+      "name": "Native file picker routes a real Markdown file through extraction and Rust persistence",
+      "status": "passed"
+    },
+    {
+      "name": "Electron utility process imports a real PDF and preserves the second page",
+      "status": "passed"
+    },
+    {
+      "name": "Retries a failed semantic index even if workspace refresh is unavailable",
+      "status": "passed"
+    },
+    {
+      "name": "Answers via a configured provider, displays citations and opens their source text",
+      "status": "passed"
+    },
+    {
+      "name": "Saves an answer as an editable, persisted research note",
+      "status": "passed"
+    },
+    {
+      "name": "T08-A: the saved answer keeps its original answer and snapshots across a restart",
+      "status": "passed"
+    },
+    {
+      "name": "T08-B: opening the current original is gated on the server-side check",
+      "status": "passed"
+    },
+    {
+      "name": "T08-A: the saved note is reachable from the search entry",
+      "status": "passed"
+    },
+    {
+      "name": "T05-A/T05-B: the reader names the media kind, explains a failed track, and only a caption offers jumps",
+      "status": "passed"
+    },
+    {
+      "name": "Searches actual notebook content and returns a source fragment",
+      "status": "passed"
+    },
+    {
+      "name": "Finds a note, opts it into chat, and opens its unchanged citation snapshot after editing",
+      "status": "passed"
+    },
+    {
+      "name": "Copies an insight once even if the workspace refresh fails",
+      "status": "passed"
+    },
+    {
+      "name": "Tracks an accepted insight across reopening and cancels it despite workspace refresh failure",
+      "status": "passed"
+    },
+    {
+      "name": "Opts into insight text search and opens the exact original under its owning source",
+      "status": "passed"
+    },
+    {
+      "name": "Controls per-source and bulk context and opens a persistent insight citation",
+      "status": "passed"
+    },
+    {
+      "name": "Does not silently send an excluded source again when the same source is relinked",
+      "status": "passed"
+    },
+    {
+      "name": "Manages independent source chats and reopens their truncated evidence snapshot",
+      "status": "passed"
+    },
+    {
+      "name": "Applies preselected and additional templates to each imported file as source-only insights",
+      "status": "passed"
+    },
+    {
+      "name": "Manages library-only and shared sources through the real desktop bridge",
+      "status": "passed"
+    },
+    {
+      "name": "Keeps two same-text PDF originals separate, then reclaims one on global deletion without losing the citation or user files",
+      "status": "passed"
+    },
+    {
+      "name": "Reopens and retries a failed web refresh receipt while the saved copy stays readable",
+      "status": "passed"
+    },
+    {
+      "name": "Publishes only successful files, reopens receipts, and retries the failed file into two selected notebooks",
+      "status": "passed"
+    },
+    {
+      "name": "Parses multiple link lines and shows a separate failure receipt for each",
+      "status": "passed"
+    },
+    {
+      "name": "Keeps research candidates and imports with their selected notebook despite late responses",
+      "status": "passed"
+    },
+    {
+      "name": "Searches the library in compact Electron and opens exact cross-notebook records",
+      "status": "passed"
+    },
+    {
+      "name": "A delayed search result cannot overwrite a newer notebook draft",
+      "status": "passed"
+    },
+    {
+      "name": "Keeps vector and hybrid pages consistent across fallback, recovery and ranking changes",
+      "status": "passed"
+    },
+    {
+      "name": "Rebuilds the index in compact Electron, reopens progress and follows a semantic note hit",
+      "status": "passed"
+    },
+    {
+      "name": "Saves Ask in two notebooks, then reopens original answers, scoped citations and parsed passages after reload and edits",
+      "status": "passed"
+    },
+    {
+      "name": "Streams real model fragments in notebook and source chats, stops, reloads and cancels Ask",
+      "status": "passed"
+    },
+    {
+      "name": "T20-A: a citation opened from a long conversation returns to the same answer and keeps the unsent draft",
+      "status": "passed"
+    },
+    {
+      "name": "T02-C: the egress policy control reads, writes and explains the policy, and a refusal offers the way out",
+      "status": "passed"
+    },
+    {
+      "name": "T09/T10: edits one report section, keeps the other, and shows the job in the task center",
+      "status": "passed"
+    },
+    {
+      "name": "Renders the workspace without runtime errors or horizontal overflow",
+      "status": "passed"
+    }
+  ]
+}

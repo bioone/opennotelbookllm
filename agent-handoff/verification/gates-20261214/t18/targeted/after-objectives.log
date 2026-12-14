@@ -1,0 +1,18 @@
+✔ R3-T13/T29: a learning overview has one durable task and one dispatch (1808.2772ms)
+✔ R3-T11: focus reaches the middle of a long source and reports only sent excerpts (551.2496ms)
+✔ Studio learning overview resumes a cited chapter and keeps completion and activity links notebook-scoped (594.6054ms)
+✔ v13 copies the overview, selected activities, original card revisions and study progress (746.6519ms)
+✔ learning overviews reject unsupported excerpts and a source detached and relinked mid-generation (411.47ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (1865.6841ms)
+✔ R3-T13/T29: quiz tasks publish and meter only the revision they generated (1912.1299ms)
+✔ Studio quizzes grade three formats against the attempted revision and retain scoped source feedback (918.3193ms)
+✔ quiz generation rejects an invalid key and an unsupported quotation before publication (380.8744ms)
+✔ quiz publication rechecks the selected associations after generation (348.8914ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4302.4653

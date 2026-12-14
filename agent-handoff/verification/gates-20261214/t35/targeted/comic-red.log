@@ -1,0 +1,28 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.53s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 5 tests
+test comic_policy::tests::g68_is_counted_separately_from_the_original_67 ... ok
+test comic_policy::tests::a_redraw_changes_only_the_target_panel ... ok
+test comic_policy::tests::export_always_carries_the_evidence_page_and_can_refuse ... ok
+test comic_policy::tests::invented_dialogue_is_kept_apart_from_facts ... ok
+test comic_policy::tests::a_fact_must_be_a_verbatim_quote_of_its_source ... FAILED
+
+failures:
+
+---- comic_policy::tests::a_fact_must_be_a_verbatim_quote_of_its_source stdout ----
+
+thread 'comic_policy::tests::a_fact_must_be_a_verbatim_quote_of_its_source' (39268) panicked at crates\notebook-core\src\comic_policy.rs:176:9:
+assertion `left == right` failed
+  left: Ok(Comic { revision: 1, panels: [Panel { id: "p1", art_hash: "art-p1", caption: Some("字幕"), dialogue: [Dialogue { speaker: "老师", text: "看这个数字" }], fact_ids: ["fact-1"] }], facts: [Fact { id: "fact-1", text: "凭空写作的事实" }], evidence: [EvidenceEntry { fact_id: "fact-1", source_id: "src-a", location: "p.7", quote: "凭空写作的事实" }] })
+ right: Err(MissingEvidence("事实无法回查来源"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    comic_policy::tests::a_fact_must_be_a_verbatim_quote_of_its_source
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 254 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p open-notebook-core --lib`

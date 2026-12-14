@@ -1,0 +1,404 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "R3-T20",
+  "title": "补自动出卡、翻面练习与到期复习入口",
+  "status": "in_progress",
+  "reason": "本机可验证范围完成（章节范围生成、逐字校验收据、翻面 a11y/键盘、复习事件修订绑定与幂等、恢复下一张、旧三卡流程回归）；真实模型质量与自动出卡 UI 入口保留 Not Run。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "source_sha256": {
+    "crates/notebook-core/src/learning.rs": "24cbbe884e3b7bd412c862e26f3300bff006fd15ae41d87f42f42479bda30950",
+    "crates/notebook-core/src/learning/review_events.rs": "91801c46d66448d9136cc8fe9cb4ad34da393180bb6f4b0f74f26564537b299f",
+    "crates/notebook-core/src/store.rs": "8ef1474c301f15b109058332edef2bfd7e8f90ec7170f6a27288f54b5207128c",
+    "apps/desktop/src/StudySession.tsx": "d55413e2b741f0d223bc987ab111f5f130bec8cfd1f09e4ead1ae61a6cc28d98",
+    "tests/learning-flashcards.test.mjs": "1aabee94524f90277f7e9fb43622ac2b42898b413bf94bb2eaf74d7255135990",
+    "tests/ui-learning-overviews.mjs": "1c96ec19ace333a9f96b816113bdbf94ed117d9370dc65a9919e787fb196517a",
+    "apps/desktop/electron/policy.cjs": "36f2ad59ccbec1357df8865f1962b515d7e759d8745302cc8f86b203eadee2c2",
+    "package.json": "d179454eec25d4e98adb45e81faaf3076a080918c6990d55f2431eaf3fd54a4d",
+    "docs/contract.md": "2caf9ef48a1b8442edb8d14c952c7b1b2d308ed84fdb6b65a959afd8dd0ab8c3"
+  },
+  "criteria": [
+    {
+      "requirement": "指定章节生成，模型只收到该范围",
+      "verdict": "PASS",
+      "observed": "request contains MIDDLE-MARKER inside the slice and neither START-OUTSIDE nor END-OUTSIDE",
+      "evidence": "targeted/flashcards-run1.log"
+    },
+    {
+      "requirement": "无原文内容不得标成有据卡",
+      "verdict": "PASS",
+      "observed": "citation outside the slice → 400 不在所选章节, no deck written",
+      "evidence": "targeted/flashcards-run1.log"
+    },
+    {
+      "requirement": "揭示前答案不可从视觉/DOM/辅助名称/快捷键读出",
+      "verdict": "PASS",
+      "observed": "practice hides the editor; answer text count 0 before reveal; flip button aria-expanded=false; reveal via keyboard Enter; aria-controls=flashcard-answer",
+      "evidence": "targeted/ui-learning-overviews-run2.log"
+    },
+    {
+      "requirement": "揭示后只展示当前面，答题与自评分开",
+      "verdict": "PASS",
+      "observed": "answer region shows the answer once; no 当前答案 textbox in practice; separate 还没记住/记住了 buttons",
+      "evidence": "targeted/ui-learning-overviews-run2.log"
+    },
+    {
+      "requirement": "一张卡改版后旧复习事件指向旧修订",
+      "verdict": "PASS",
+      "observed": "edit to revision 2; GET events keeps both events at card_revision 1 while current_revision=2",
+      "evidence": "targeted/flashcards-run1.log"
+    },
+    {
+      "requirement": "双击/重试/断网恢复不重复计分",
+      "verdict": "PASS",
+      "observed": "same request_id returns the same event (idempotent=true) and one event; UI disables while grading",
+      "evidence": "targeted/flashcards-run1.log"
+    },
+    {
+      "requirement": "中断后恢复到正确下一张",
+      "verdict": "PASS",
+      "observed": "grading advances position to 2; restart resumes position 2 with events intact",
+      "evidence": "targeted/flashcards-run1.log"
+    },
+    {
+      "requirement": "旧手工三卡流程与旧状态继续可用",
+      "verdict": "PASS",
+      "observed": "learning.test.mjs manual three-card flow, revisions and mastery unchanged; editor view is still the default",
+      "evidence": "gate/integration.log"
+    },
+    {
+      "requirement": "tests/learning、learning-overviews、ui-learning-overviews 实际检查翻面/键盘/无障碍树",
+      "verdict": "PASS",
+      "observed": "ui-learning-overviews now asserts flip aria-expanded/aria-controls, absence of the answer before reveal, keyboard reveal and one-face display",
+      "evidence": "targeted/ui-learning-overviews-run2.log"
+    },
+    {
+      "requirement": "回归基座无新增失败",
+      "verdict": "PASS",
+      "observed": "integration-final 487/487；desktop 27/27；baseline 11/11；release 18/3 跳过有因；guards 20/20；rust 435 通过/0 失败/2 忽略；ui-2 链 76 行 PASS",
+      "evidence": "gate/commands.jsonl, gate/ui-2.log"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "R3-T20",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:08:32Z",
+      "ended_utc": "2026-12-14T09:08:32Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/handoff.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:08:33Z",
+      "ended_utc": "2026-12-14T09:08:38Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/selftest.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:08:39Z",
+      "ended_utc": "2026-12-14T09:08:40Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/buildCore.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:08:41Z",
+      "ended_utc": "2026-12-14T09:16:44Z",
+      "exit_code": 0,
+      "core_after_sha256": "e5baf8b6fccbb02dbb4858be100f0796ac8c061555ac609d2304a3607eea4c3b",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/rust.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:16:50Z",
+      "ended_utc": "2026-12-14T09:16:51Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/rebuild.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:16:52Z",
+      "ended_utc": "2026-12-14T09:16:52Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/fresh.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:16:53Z",
+      "ended_utc": "2026-12-14T09:16:57Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/typecheck.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:16:57Z",
+      "ended_utc": "2026-12-14T09:17:02Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/buildWeb.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:17:03Z",
+      "ended_utc": "2026-12-14T09:17:05Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/guards.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:17:06Z",
+      "ended_utc": "2026-12-14T09:18:21Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/integration.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:18:22Z",
+      "ended_utc": "2026-12-14T09:18:27Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/desktop.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:18:28Z",
+      "ended_utc": "2026-12-14T09:19:16Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/baseline.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:19:16Z",
+      "ended_utc": "2026-12-14T09:19:21Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/release.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:19:26Z",
+      "ended_utc": "2026-12-14T09:21:33Z",
+      "exit_code": 1,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/ui.log",
+      "note": "first ui chain stopped on a detached combobox in ui-learning-overviews; rerun ui-2 passed and the failure log is kept"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "ui-2",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T09:21:49Z",
+      "ended_utc": "2026-12-14T09:25:40Z",
+      "exit_code": 0,
+      "core_after_sha256": "12b410211d652afcda2800719088acd9356d3a5865a6698955721d0a9f6ca083",
+      "evidence": "agent-handoff/verification/gates-20261214/t20/gate/ui-2.log",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "baseline",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t20/targeted/baseline.log",
+      "sha256": "e5325eaee1ee766905441f629c4197db727a8f151cb1907b5ead7dd436446d42",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "ui-baseline",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t20/targeted/ui-baseline.log",
+      "sha256": "3c2bc7cd9350774518d58eac5f10da497be58dc79de5ec0990068d0f3595fd8c",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "flashcards-run1",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t20/targeted/flashcards-run1.log",
+      "sha256": "79e2acde70467857511891850137f2697c9b256a770c25ae3c01bac5a6718cbf",
+      "note": null
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "ui-learning-overviews-run1",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/gates-20261214/t20/targeted/ui-learning-overviews-run1.log",
+      "sha256": "79c0649f502e551c27ad488ccc3305cba7915d648d5f21648a4996c934fd9f59",
+      "note": "first standalone UI run timed out on 收起学习活动 because gradeCard did not resync the draft; fixed in StudySession"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch_step": "ui-learning-overviews-run2",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/t20/targeted/ui-learning-overviews-run2.log",
+      "sha256": "3c2bc7cd9350774518d58eac5f10da497be58dc79de5ec0990068d0f3595fd8c",
+      "note": null
+    }
+  ],
+  "not_run": [
+    "real model quality and human review of generated cards",
+    "desktop UI entry for chapter-scoped auto generation (API-only; the manual editor UI is unchanged)",
+    "studio job/approval/usage integration for flashcard generation (direct provider call in this slice)"
+  ],
+  "notes": [
+    "Bring-up failure kept: the first standalone UI run timed out because gradeCard advanced the deck without resyncing the draft, locking 收起学习活动; fixed by syncing draft to the shown card. The full chain first stop (detached combobox) is a flake — ui-2 passed 76 PASS with the failure log kept.",
+    "learning_review_events is installed idempotently in the startup seed phase; schema number stays 52 and UNIQUE(card_id, request_id) is the double-score guard.",
+    "Generated cards go through the same bound_card verbatim check as manual cards, after the slice-level check."
+  ]
+}

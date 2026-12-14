@@ -1,0 +1,16 @@
+{"probe":"CORE-REPORT-NONATOMIC-PUBLISH","report":{"id":"0ae9d5d4-e897-4374-8ab1-35050cdbe75c","status":"failed","report_json":"{}"},"candidates_left":1}
+✖ R3 diagnostic: report final-write failure leaves committed inbox candidates (290.5548ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 387.9816
+
+✖ failing tests:
+
+test at ..\.tmp\review3\notebook-review3-agent-package\evidence\contributions\core\production_core_probes.mjs:95:1
+✖ R3 diagnostic: report final-write failure leaves committed inbox candidates (290.5548ms)
+  [Error: EBUSY: resource busy or locked, unlink 'C:\Users\Megarobo\AppData\Local\Temp\on-native-test-VJbCPl\notebook.sqlite3'] { errno: -4082, code: 'EBUSY', syscall: 'unlink', path: 'C:\\Users\\Megarobo\\AppData\\Local\\Temp\\on-native-test-VJbCPl\\notebook.sqlite3' }

@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-12-11",
+  "recorded_utc": "2026-12-11T07:58:48.472316+00:00",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "source_zip_sha256": "66ef48d48c44127b765f653cc2b93b466d220cd77f9d569b0bb001e17048c0e0",
+  "binary_path": "/workspace/scratch/6573f7c2286d/review3/work/project/target/debug/open-notebook-core",
+  "binary_sha256": "f7cf6d0529970bdd762f030e2014563276f257ded63d1aca506d8244c3e08a80",
+  "project_root": "/workspace/scratch/6573f7c2286d/review3/work/project",
+  "script_sha256": "ab46d84e33bf7348ca946d035afd2dd321cf470bbaf4bff0a6e921d98dae8c8f",
+  "log_sha256": "c3016af682610b41eb3dd0acdbcf76e9beadc7cd477851e4062003d51f0b043c",
+  "command": "ON_PROJECT_ROOT=/workspace/scratch/6573f7c2286d/review3/work/project ON_CORE_BIN=/workspace/scratch/6573f7c2286d/review3/work/project/target/debug/open-notebook-core node --test --test-concurrency=1 /workspace/scratch/6573f7c2286d/review3/contributions/core/production_core_probes.mjs",
+  "exit_code": 0,
+  "tests": 4,
+  "diagnostic_counterexamples_observed": 4,
+  "meaning_of_pass": "Expected defect observed, not repair acceptance PASS",
+  "api_execution": "Freshly compiled reviewed core binary, real HTTP routes, temporary SQLite per test",
+  "model": "Local fixed-output mock provider; no external paid model call",
+  "network": "Local fixture server and replay research recording only",
+  "source_changes": "None",
+  "fault_injection": "Temporary diagnostic workspace SQLite trigger; original user database never touched",
+  "observations": [
+    {
+      "probe": "CORE-NUMERIC-REF-UNION",
+      "observed": "cited",
+      "answer": "Record A: 42 ms [1]. Record B: 42 ms [2]."
+    },
+    {
+      "probe": "CORE-GAP-NO-HITS",
+      "searched": [
+        "gap A"
+      ],
+      "budget": 2,
+      "stop": "no_hits"
+    },
+    {
+      "probe": "CORE-CANDIDATE-SAME-URL-NEW-BODY",
+      "state": "imported",
+      "source_content": "OLD_SENSOR_PAGE: sensor latency is 42 ms.",
+      "approved_body": "NEW_SENSOR_PAGE: sensor latency is 900 ms."
+    },
+    {
+      "probe": "CORE-REPORT-NONATOMIC-PUBLISH",
+      "report": {
+        "id": "6f77dd05-50a6-4825-91e6-c1e10f45828a",
+        "status": "failed",
+        "report_json": "{}"
+      },
+      "candidates_left": 1
+    }
+  ],
+  "limits": [
+    "No real model quality or performance claim",
+    "No desktop UI claim",
+    "CORE-REPORT-READ-STAMP-RACE remains static/SQL projection, not a complete API race reproduction"
+  ]
+}

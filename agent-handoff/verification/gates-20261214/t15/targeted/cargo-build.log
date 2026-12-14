@@ -1,0 +1,52 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+error[E0603]: function `compare_items` is private
+   --> crates\notebook-core\src\research_reports.rs:38:18
+    |
+ 38 | use comparison::{compare_items, comparison_info};
+    |                  ^^^^^^^^^^^^^ private function
+    |
+note: the function `compare_items` is defined here
+   --> crates\notebook-core\src\research_reports\comparison.rs:201:1
+    |
+201 | / async fn compare_items(
+202 | |     State(state): State<AppState>,
+203 | |     Path(notebook_id): Path<String>,
+204 | |     Json(body): Json<ComparisonBody>,
+...   |
+233 | |     Ok(Json(json!({"comparisons": comparisons})))
+234 | | }
+    | |_^
+
+error[E0603]: function `comparison_info` is private
+   --> crates\notebook-core\src\research_reports.rs:38:33
+    |
+ 38 | use comparison::{compare_items, comparison_info};
+    |                                 ^^^^^^^^^^^^^^^ private function
+    |
+note: the function `comparison_info` is defined here
+   --> crates\notebook-core\src\research_reports\comparison.rs:238:1
+    |
+238 | / async fn comparison_info(
+239 | |     State(state): State<AppState>,
+240 | |     Path(notebook_id): Path<String>,
+241 | | ) -> Result<Json<Value>> {
+...   |
+262 | |     })))
+263 | | }
+    | |_^
+
+warning: unused imports: `Router` and `routing::get`
+  --> crates\notebook-core\src\research_reports\comparison.rs:14:11
+   |
+14 |     Json, Router,
+   |           ^^^^^^
+15 |     extract::{Path, State},
+16 |     routing::get,
+   |     ^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+For more information about this error, try `rustc --explain E0603`.
+warning: `open-notebook-core` (lib) generated 1 warning
+error: could not compile `open-notebook-core` (lib) due to 2 previous errors; 1 warning emitted
+EXIT=101

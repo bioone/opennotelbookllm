@@ -27,3 +27,14 @@
 .ask-final h4{margin:8px 0 3px}
 .ask-gaps ul{margin:4px 0;padding-inline-start:20px}
 .ask-conflicts>div{margin:8px 0;padding-inline-start:10px;border-inline-start:2px solid var(--border)}
+
+.report-page-preview { margin: .4rem 0; min-width: 0; width: 100%; }
+.report-page-preview summary { cursor: pointer; font-weight: 500; }
+.report-page-preview > div {
+  max-height: 14rem;
+  margin-top: .4rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}

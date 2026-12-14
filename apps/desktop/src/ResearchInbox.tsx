@@ -3,7 +3,10 @@ import { errorMessage, request } from './api'
 import { EgressBlockedNotice, isEgressRefusal } from './egress-policy'
 import type { Notebook } from './types'
 
-type Candidate = { id: string; url: string; title: string; excerpt: string; state: string; source_id: string | null }
+type Candidate = {
+  id: string; url: string; title: string; excerpt: string; state: string; source_id: string | null
+  page_text?: string; body_hash?: string
+}
 type Run = {
   id: string; notebook_id: string; status: string; query: string; mode: string
   origin: string; provider: string
@@ -32,6 +35,9 @@ export function ResearchInbox({ notebooks, onImported }: { notebooks: Notebook[]
   const [result, setRun] = useState<Run | null>(null)
   const run = result?.notebook_id === notebookId ? result : null
   const [approved, setApproved] = useState('')
+  const reviewedHash = run?.candidates.find(item =>
+    item.id === approved && item.state === 'read' && item.page_text,
+  )?.body_hash
   const [busy, setBusy] = useState(false)
   const operation = useRef(0)
   // The raw error, not its text: the typed `egress_blocked` code survives the
@@ -84,11 +90,12 @@ export function ResearchInbox({ notebooks, onImported }: { notebooks: Notebook[]
   }
 
   function decide() {
-    if (!run || !approved || busy) return
+    if (!run || !reviewedHash || busy) return
     return updateRun(async () => {
       const next = await request<Run>('POST', `/api/research-runs/${run.id}/decide`, {
         approved: [approved],
         rejected: run.candidates.filter(item => item.id !== approved).map(item => item.id),
+        expected_body_hashes: { [approved]: reviewedHash },
       })
       // An import that the user confirmed still changes the library after a switch.
       onImported()
@@ -121,12 +128,19 @@ export function ResearchInbox({ notebooks, onImported }: { notebooks: Notebook[]
         {run.candidates.map(candidate => <li key={candidate.id} className="task-step">
           <label><input type="radio" name="approved-candidate" checked={approved === candidate.id} disabled={candidate.state === 'unreadable' || run.status === 'decided'} onChange={() => setApproved(candidate.id)} /> <strong>{candidate.title}</strong></label>
           <small>{stateLabel[candidate.state] ?? candidate.state} · {candidate.url}</small>
-          {candidate.excerpt && <p>{candidate.excerpt}</p>}
+          {candidate.page_text
+            ? <details open={candidate.state === 'read'}>
+              <summary>本次审阅的正文</summary>
+              <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '16rem', overflowY: 'auto' }}>
+                {candidate.page_text}
+              </p>
+            </details>
+            : candidate.excerpt && <p>{candidate.excerpt}</p>}
           {candidate.state === 'unreadable' && <small>检索源没有为这条结果返回可读正文，因此不能导入。</small>}
           {candidate.state === 'discovered' && <button className="button secondary" type="button" disabled={busy} onClick={() => void read(candidate)}>标为已读</button>}
         </li>)}
       </ul>
-      {run.status !== 'decided' && <button className="button primary" type="button" disabled={busy || !approved} onClick={() => void decide()}>导入勾选的一条，拒绝其余</button>}
+      {run.status !== 'decided' && <button className="button primary" type="button" disabled={busy || !reviewedHash} onClick={() => void decide()}>导入勾选的一条，拒绝其余</button>}
     </>}
   </section>
 }

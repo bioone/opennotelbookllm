@@ -38,6 +38,85 @@ async function manualNote(request) {
   return { book, note }
 }
 
+// Fail a statement *after* the note row has changed. Use a separate observer
+// so an error response alone cannot disguise a partially committed edit.
+for (const [method, failure] of [
+  ['POST', 'BEFORE INSERT ON note_revisions'],
+  ['PATCH', 'BEFORE INSERT ON note_revisions'],
+  ['DELETE', 'BEFORE UPDATE OF updated_at ON notebooks'],
+]) {
+  test(`note transaction: ${method} rolls back the note, history and notebook timestamp`, async () => {
+    const app = await startCore()
+    const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+    try {
+      const request = app.core.request.bind(app.core)
+      const { book, note } = await manualNote(request)
+      const snapshot = () => ({
+        notes: db.prepare('SELECT * FROM notes ORDER BY id').all(),
+        revisions: db.prepare('SELECT * FROM note_revisions ORDER BY id').all(),
+        notebook: db.prepare('SELECT updated_at FROM notebooks WHERE id=?').get(book.id),
+      })
+      const before = snapshot()
+      db.exec(`CREATE TRIGGER fail_note_write ${failure} BEGIN SELECT RAISE(ABORT,'injected failure'); END`)
+      const url = method === 'POST' ? '/api/notes' : `/api/notes/${note.id}`
+      const body = method === 'DELETE' ? undefined : { notebook_id: book.id, title: '新标题', content: '不应保存的正文' }
+      await assert.rejects(request(method, url, body), error => error.status === 500)
+      assert.deepEqual(snapshot(), before)
+      db.exec('DROP TRIGGER fail_note_write')
+      await request(method, url, body)
+      assert.notDeepEqual(snapshot().notes, before.notes)
+    } finally {
+      db.close()
+      await app.cleanup()
+    }
+  })
+}
+
+test('note transaction: stale edits and deletes fail after an update or history restore', async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const { book, note } = await manualNote(request)
+    const url = `/api/notes/${note.id}`
+    const first = (await history(request, note.id)).current_revision_id
+    const list = async () => (await request('GET', `/api/notebooks/${book.id}/workspace`)).notes
+    const conflict = error => error.status === 409 && /已有新版本/.test(error.message)
+    const saved = await request('PATCH', url, { base_revision_id: first, content: '新正文' })
+    await assert.rejects(request('PATCH', url, { base_revision_id: first, content: '旧窗口' }), conflict)
+    await assert.rejects(request('DELETE', url, { base_revision_id: first }), conflict)
+    assert.equal(note.current_revision_id, first)
+    assert.notEqual(saved.current_revision_id, first)
+    assert.equal((await list())[0].current_revision_id, saved.current_revision_id)
+    assert.equal((await request('GET', url)).current_revision_id, saved.current_revision_id)
+    const restored = await restore(request, note.id, { revision_id: first, base_revision_id: saved.current_revision_id })
+    await assert.rejects(request('PATCH', url, { base_revision_id: saved.current_revision_id, title: '错误覆盖' }), conflict)
+    assert.deepEqual(await history(request, note.id), restored)
+    assert.equal((await list())[0].content, note.content)
+    await request('DELETE', url, { base_revision_id: restored.current_revision_id })
+    assert.deepEqual(await list(), [])
+  } finally { await app.cleanup() }
+})
+
+test('note transaction: an explicit null base only matches an unversioned note', async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const { book } = await manualNote(request)
+    const note = await request('POST', '/api/notes', { notebook_id: book.id, title: '空白笔记' })
+    const url = `/api/notes/${note.id}`
+    const saved = await request('PATCH', url, { base_revision_id: null, content: '第一次保存' })
+    await assert.rejects(request('PATCH', url, { base_revision_id: null, content: '过期窗口' }), error => error.status === 409)
+    await assert.rejects(request('DELETE', url, { base_revision_id: null }), error => error.status === 409)
+    for (const invalid of ['', 1, {}]) {
+      await assert.rejects(request('PATCH', url, { base_revision_id: invalid, content: '格式错误' }), error => error.status === 400)
+      await assert.rejects(request('DELETE', url, { base_revision_id: invalid }), error => error.status === 400)
+    }
+    assert.equal(note.current_revision_id, null)
+    assert.equal(typeof saved.current_revision_id, 'string')
+    assert.deepEqual(await request('GET', url), saved)
+  } finally { await app.cleanup() }
+})
+
 test('T09-B: every save appends a revision and no later save rewrites an earlier one', async () => {
   const app = await startCore()
   try {
@@ -393,7 +472,7 @@ test('T09-B: a workspace from before v42 gets one baseline revision per note', a
   try {
     const version = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
     try {
-      assert.equal(version.prepare('SELECT version FROM schema_meta').get().version, 50)
+      assert.equal(version.prepare('SELECT version FROM schema_meta').get().version, 52)
     } finally { version.close() }
     const reopened = (method, url, body) => upgraded.core.request(method, url, body)
     const list = await history(reopened, note.id)

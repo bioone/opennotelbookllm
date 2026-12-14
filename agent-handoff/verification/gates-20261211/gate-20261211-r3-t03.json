@@ -1,0 +1,55 @@
+{
+ "ticket": "R3-T03",
+ "feature": "在同一资料快照内生成证据与范围戳：检索、证据摘录和 expected stamp 在一次 state.db 短事务内取得；获取阶段拒绝不存在/已解绑记录；source stamp 含解析指针 version_id；导入报告标 access=snapshot_only。",
+ "platform": "win32-x64 node v26.13.1, cargo 1.100.1, Electron 45.6.1",
+ "recorded_at": "2026-12-12",
+ "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+ "changes_uncommitted": true,
+ "source_hashes": {
+  "crates/notebook-core/src/research_reports.rs": "2f05fd8749095ec631dc2549a1dbeb0283d0cbf0b09f7cbfc48299fe82f1daf8",
+  "crates/notebook-core/src/research_reports/snapshot.rs": "2e81beb431266593922ea0bbdd370f40f96c6dc727bdc93526aba0aecd80ca64",
+  "crates/notebook-core/src/transfer.rs": "b39835185292f7ce460631505ad6e46de20e9b2ddee40688deb0c49bb0a1e831",
+  "tests/portable-copy.test.mjs": "f4db5bab76a189b1ceedebd0beeb766da4f64bccb3ae2256274515908c6337e7"
+ },
+ "schema": 50,
+ "portable_bundle": 22,
+ "steps": [
+  {
+   "step": "red-projection",
+   "command": "offline_projections.py CORE-REPORT-READ-STAMP-RACE（评审包回执）",
+   "exit_code": 0,
+   "assertion": "RED：两次独立读之间的解绑被记录为 expected；复核相等允许发布。"
+  },
+  {
+   "step": "fix",
+   "command": "新增 research_reports/snapshot.rs；start_report 改单事务；scope_stamp 结构化并加 version_id；transfer 导入标 snapshot_only",
+   "exit_code": 0,
+   "assertion": "无。"
+  },
+  {
+   "step": "unit-green",
+   "command": "cargo test -p open-notebook-core --lib research_reports",
+   "exit_code": 0,
+   "assertion": "9/9。"
+  },
+  {
+   "step": "e2e-green",
+   "command": "node --test tests/research-reports.test.mjs tests/portable-copy.test.mjs",
+   "exit_code": 0,
+   "assertion": "37/37。"
+  },
+  {
+   "step": "full-gates",
+   "command": "cargo test --locked --workspace -j1（重试）&& npm run test:integration && npm run typecheck && test:desktop/test:baseline/test:release/test:guards && test:ui",
+   "exit_code": 0,
+   "assertion": "405/0/2、376/376、23/23、11/11、18/0/3skip、20/20、UI 75 PASS。"
+  }
+ ],
+ "red_evidence": "agent-handoff/verification/gates-20261211/r3-t03/red-transcript.md, r3-diagnostics-20261211/core/offline_projection_receipt.json",
+ "not_run": [
+  "生产 API 层的完整读-戳竞争探针（旧交错在单事务后不可构造；以单元确定性测试与投影记录）",
+  "真实付费模型质量评分（未授权）",
+  "真实安装包与 macOS/Linux 验收（本轮边界外）"
+ ],
+ "notes": "acceptance 映射：①解绑/编辑/重解析窗口——单事务获取 + validate_stamp 单元测试（旧交错结构上不可构造，如实记录）；②同文重解析/解析指针——stamp 增加 version_id 且单测移动；③模型调用期间变化——既有 409 回归保持；④类型/身份不混——同 ID 在 source/note 两种 kind 的单测；⑤导入报告 snapshot_only——portable-copy 断言。gates 期间机器多次出现 STATUS_DLL_INIT_FAILED（rustc/测试进程无法启动），按目标逐次重试后全绿；这属于环境资源问题，不是编译或测试失败。"
+}

@@ -1,0 +1,22 @@
+{
+  "platform": "win32",
+  "headless": false,
+  "checks": {
+    "citation_rendered": true,
+    "hidden": false,
+    "raf_p95_ms": 6,
+    "activity_polls_observed": 3,
+    "citation_connected_after_polls": true,
+    "citation_is_button": true,
+    "reader_opened": true,
+    "center_hit": {
+      "1000": true,
+      "1190": true,
+      "1191": true,
+      "1280": true
+    },
+    "keyboard_opened": true
+  },
+  "not_checked": [],
+  "status": "passed"
+}

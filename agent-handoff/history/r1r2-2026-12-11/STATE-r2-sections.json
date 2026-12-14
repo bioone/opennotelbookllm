@@ -1,0 +1,836 @@
+{
+  "program": {
+    "name": "剩余 13 项功能补齐（2026-12-09 主事人批准）",
+    "decisions": [
+      "先补功能：把 48 项目标里剩下的 13 项接通后再谈验收。",
+      "范围限定 Windows x64 + 本机 mock 模型：本轮不跑真实付费模型、不做 macOS/Linux 验收、不做人工盲评。",
+      "因此本轮不新建 E 级回执、不改 agent-handoff/review/evaluation_plan.json 的 result，也不声称任何父任务已关闭；台账见 docs/validation.md 的「E 级回执台账」一节。"
+    ],
+    "status_column": "agent-handoff/review/feature_matrix.csv 的 scope_20261209/status_20261209 记录 2026-12-09 的分级；status_20261210 列记录 2026-12-10 regrade 六轮：G15/G22、G41/G57、G16/G21/G59、G36/G52、G03、G39，结果 46 接通 / 0 部分 / 2 未实现（G38、G60，均待决策检查点）。范围未变，沿用 scope_20261209。旧的 level 列保持不动以便对照。",
+    "queue_in_order": [
+      {
+        "ticket": "T11-D",
+        "feature": "G15 网页 URL",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T05-B",
+        "feature": "G16 YouTube 字幕",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T20-B",
+        "feature": "G21 Source Guide",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T20-C",
+        "feature": "G22 来源标签及自动分类",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T11-E",
+        "feature": "G36 深入外部研究",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T09-B",
+        "feature": "G41 可编辑笔记和导出",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T14-C",
+        "feature": "G57 大纲审核及单页修改",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T09-C",
+        "feature": "G59 多格式文件/版本",
+        "priority": "P1"
+      },
+      {
+        "ticket": "T15-E",
+        "feature": "G52 讲解型视频",
+        "priority": "P2"
+      },
+      {
+        "ticket": "T21-A",
+        "feature": "G03 复制笔记本",
+        "priority": "P3",
+        "design": "agent-handoff/design/T21-A-portable-copy.md（暂缓已撤销，按该方案落地首切片）"
+      },
+      {
+        "ticket": "T22-B",
+        "feature": "G39 连接应用与权限",
+        "priority": "P3"
+      },
+      {
+        "ticket": "T22-A",
+        "feature": "G38 代码执行与数据分析",
+        "priority": "P3（最后阶段，先过决策检查点）",
+        "design": "agent-handoff/design/T22-A-restricted-analysis.md"
+      },
+      {
+        "ticket": "T22-C",
+        "feature": "G60 交互站点",
+        "priority": "P3（最后阶段，先过决策检查点）"
+      }
+    ],
+    "per_ticket_rule": "先写会红的用例并加进 package.json 的 suite；改 Rust 生产源码后先 cargo build --locked -p open-notebook-core 再跑 Node 测试；新迁移接链尾并同步 store.rs 的 2..=N 与历史夹具；桌面可见行为必须有 ui-*.mjs 断言；收尾跑完整门禁并把命令、退出码、断言原文写进 runs。",
+    "parallel_decision": {
+      "decided_at": "2026-12-10",
+      "rule": "剩余 12 项按批推进：每批 3 张，各自独立 git worktree + 分支；单票只跑相关套件（自己的测试文件 + cargo 单测），合并后由集成者跑一次全量八步门禁。理由：串行 + 每票全量门禁是实测的瓶颈（一次 cargo build/test 25–50 秒，全量集成 46 文件 + UI 19 场景十几分钟）。仓库「每票全量」的规矩来自漏白名单事故，分批门禁不丢这个保护。",
+      "batches": [
+        {
+          "batch": 1,
+          "tickets": [
+            "T20-C",
+            "T09-B",
+            "T14-C"
+          ],
+          "migrations": {
+            "T20-C": "v41 source_tags",
+            "T09-B": "v42 note_revisions",
+            "T14-C": "v43 slide_pages.content_hash/review_state"
+          },
+          "note": "三张都各自动 store.rs 的迁移链与 App.tsx，迁移号预先分配；App.tsx 的改动保持局部，由集成者解决冲突。",
+          "status": "merged",
+          "merged_at": "2026-12-10",
+          "commits": [
+            "d6ab548",
+            "a5cf553",
+            "f5121ac"
+          ],
+          "integration_fixes": [
+            "schema 版本锚例统一改到 v43（bundle v19）",
+            "notes 的三条新路由进 desktop 白名单，两个新测试文件接入 test:integration",
+            "删除 T09-B 带入的 3 个仅测试使用的 markdown 解析函数"
+          ],
+          "gate": "../test-output/gate-20261210-batch1/summary.json"
+        },
+        {
+          "batch": 2,
+          "tickets": [
+            "T20-B",
+            "T09-C",
+            "T05-B"
+          ],
+          "migrations": {
+            "T20-B": "v44 source_guides",
+            "T09-C": "无",
+            "T05-B": "v45 sources.media_note"
+          },
+          "note": "T20-B 与 T09-C 同时改单本 bundle（transfer.rs），集成时依次合入并把 bundle 版本抬一次。",
+          "status": "merged",
+          "merged_at": "2026-12-10",
+          "commits": [
+            "f5391a3",
+            "d048d20",
+            "930725b"
+          ],
+          "gate": "../test-output/gate-20261210-batch2/summary.json",
+          "integration_fixes": [
+            "store.rs 迁移链合成 v43→v44→v45 并统一验收范围到 2..=45",
+            "12 个硬编码版本锚例统一到 45",
+            "package.json 的 test:integration 合并两边的接线（source-guide + artifact-export）",
+            "合并后需重建渲染层 dist 再跑 UI（第一轮失败的原因）"
+          ]
+        },
+        {
+          "batch": 3,
+          "tickets": [
+            "T11-E",
+            "T15-E",
+            "T21-A"
+          ],
+          "migrations": {
+            "T11-E": "v46 research_reports",
+            "T15-E": "v47 explainer_videos",
+            "T21-A": "无"
+          },
+          "note": "T15-E 依赖 T14-C 的 outline 结构，故排在第三批；T21-A 按 agent-handoff/design/T21-A-portable-copy.md 落地首切片。",
+          "status": "merged",
+          "merged_at": "2026-12-10",
+          "commits": [
+            "4786ac1",
+            "1039273",
+            "8fab645"
+          ],
+          "gate": "../test-output/gate-20261210-batch3b/summary.json",
+          "remaining": "",
+          "integration_fixes": [
+            "store.rs 迁移链合成 v45→v46→v47，验收范围 2..=47",
+            "硬编码版本锚例统一到 47（12 个文件 + 门禁找出的 4 个源内/集成锚例）",
+            "回退夹具链同时删除 research_reports 与 explainer 两表",
+            "package.json 合并两边的测试接线（research-reports、ui-deep-research、ui-explainer-video）",
+            "note-evidence 与 source-chat 的包版本断言从 v17 更新到 v21（引文携带解析哈希）",
+            "T21-A 无迁移，未触碰 v47 链"
+          ]
+        },
+        {
+          "batch": 4,
+          "tickets": [
+            "T22-B"
+          ],
+          "migrations": {
+            "T22-B": "v48 connected_apps/connector_audit"
+          },
+          "note": "G38/T22-A 与 G60/T22-C 留最后，启动前需主事人确认「只读注册操作」这一长期取舍。",
+          "status": "merged",
+          "merged_at": "2026-12-10",
+          "commits": [
+            "be38c39"
+          ],
+          "gate": "../test-output/gate-20261210-batch4/summary.json",
+          "remaining": "",
+          "integration_fixes": [
+            "无冲突合并；版本锚例在分支内统一到 48，回退链新增 removeV48Connectors"
+          ]
+        }
+      ]
+    }
+  },
+  "checkpoint": {
+    "regrade_2026_12_10": {
+      "verification": "../test-output/regrade/regrade-20261210.md",
+      "schema": 43,
+      "portable_bundle": 19,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 46,
+        "partial": 0,
+        "unimplemented": 2,
+        "changed": {
+          "G15": "partial→connected（T11-D）",
+          "G22": "partial→connected（T20-C + tests/ui-source-tags.mjs）",
+          "G41": "partial→connected（T09-D：NoteDialog 历史/恢复/导出）",
+          "G57": "partial→connected（T14-D：SlideEditor 大纲/逐页哈希/核对/采纳）",
+          "G16": "partial→connected（T05-B：媒体回落说明）",
+          "G21": "partial→connected（T20-B：来源指南 + ui-source-guide）",
+          "G59": "partial→connected（T09-C：两格式导出 + 生成清单）",
+          "G36": "partial→connected（T11-E：两轮补证报告）",
+          "G52": "partial→connected（T15-E：语音旁白、时长检查与可下载成片）",
+          "G03": "partial→connected（T21-A：可复制清单、v21 往返与诚实解析）",
+          "G39": "partial→connected（T22-B：注册、最小授权、撤销与审计）"
+        }
+      },
+      "workflow": "按 12-08→12-09 的方法重做一轮：对 12-09 之后落地的 T11-D 与批次一（T20-C/T09-B/T14-C）逐项对照矩阵 acceptance 与「用户能从正常入口走完主流程」的接通定义。G15 的「HTML 与 PDF URL 都生成正确类型或给明确原因」已满足（T11-D 已验证）。G22 的「用户能确认、撤销自动标签，来源筛选显示依据」由新写的真实 Electron 场景证明（分类→确认→撤销→筛选→重载）。G41/G57 的验收在后端成立且测试在跑，但桌面没有历史/导出或大纲/页级指令的入口，因此按接通定义保持 partial。 第二轮：为 G41/G57 各落一张桌面入口小票（T09-D/T14-D），各配一个真实 Electron 场景；两张票都通过相关回归后合并到 main。G57 的重核对场景在会话内直接改库触发来源变化，证明「刷新核对→旧值→新值→显式采纳」的用户路径。 第三轮（批次二）：T20-B 的 G21、T05-B 的 G16、T09-C 的 G59 各自有桌面入口或导出证据，合并后全量门禁通过，三项接通。 第四轮（批次三前两票）：T11-E 的 G36 与 T15-E 的 G52 各有桌面入口（深入外部研究对话框、讲解视频成片区）与断言，合并后十步门禁通过，两项接通。 第五轮（T21-A）：G03 的桌面入口（复制清单对话框、逐条核对引用）与断言齐备，合并后十步门禁通过，接通。 第六轮（批次四）：G39 的连接应用对话框、真实 stdio MCP 会话与审计断言齐备，合并后十步门禁通过，接通。",
+      "follow_up": "仅剩 2 项未实现：G38 代码执行与 G60 交互站点，启动前需主事人确认只读注册/隔离执行的长期取舍。",
+      "next": "批次二：T20-B（G21 Source Guide v44）、T09-C（G59）与 T05-B（G16 v45）。",
+      "gate": "../test-output/gate-20261210-batch4/summary.json"
+    },
+    "batch1_2026_12_10": {
+      "verification": "../test-output/gate-20261210-batch1/summary.json",
+      "head_after_merge": "f5121ac",
+      "schema": 43,
+      "portable_bundle": 19,
+      "workflow": "批次一把三张票合并进 main：来源标签（模型提议、人工确认/撤销、按标签筛选，判定经所选对话连接且受外发策略约束）、笔记修订历史与独立 Markdown 导出（保存追加版本、恢复追加新版本、bundle v19）、幻灯片大纲与单页修改（逐页内容哈希、来源变化标记 needs_review、显式采纳才重写）。迁移链 v41→v42→v43。桌面白名单与测试接线在集成时补齐，三个缺口都由 test:guards 抓到。",
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 35,
+        "partial": 11,
+        "unimplemented": 2,
+        "note": "计数沿用 2026-12-09 的分级记录；本批是 G22 / G41 / G57 的切片，三项在 feature_matrix 的 status_20261209 中仍为 partial（G22 缺改名与调换分类、G41 缺 Docs 导出、G57 缺重排与桌面接入），等到下一次 regrade 再改。"
+      },
+      "follow_up": "真实付费模型、当前提交的安装包、macOS 与 Linux 未验收；标签/笔记/幻灯片三块新路由已放行白名单但界面尚未接入，无 ui-*.mjs 场景。",
+      "next": "批次二：T20-B（G21 Source Guide）、T09-C（G59 多格式文件/版本）、T05-B（G16 YouTube 字幕），迁移号 v44/v45 已预分配，bundle 依次合入后抬版本。"
+    },
+    "job_notifications_2026_12_09": {
+      "verification": "../test-output/gate-20261209-job-notifications/summary.json",
+      "core_sha256": "16ff8a1ac9c99771ee2fd7df5712a5008f85309bc5ebb99831aa0869947a62ee",
+      "schema": 39,
+      "portable_bundle": 17,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 34,
+        "partial": 12,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54",
+          "G18",
+          "G31",
+          "G33",
+          "G62"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "报告、学习指南和 FAQ 使用原有 Studio 生成流程，可预约到期时间。领取前可停机，到期重开且已装载凭据后才执行。同一请求返回既有回执。失败、取消和完成均有持久通知，生成成功可打开发布时的精确修订。",
+      "follow_up": "播客脚本接入终态通知。其他作品类型的预约、真实模型、系统实际弹窗和本次工作树安装包仍待扩展或验收。",
+      "next": "G19 电子书与授权教材。沿用 EPUB 读取顺序并保存章节，桌面目录、原文和引用要能定位到章节。检查重开与单本恢复，并按授权来源分别跟踪教材访问。G38 与 G60 留最后。"
+    },
+    "chat_settings_2026_12_09": {
+      "verification": "../test-output/gate-20261209-chat-settings/summary.json",
+      "core_sha256": "0ce6436467457aa0dc94b6fa2d79c88d3daae5dabf178e0578fb252a911dc5b3",
+      "schema": 38,
+      "portable_bundle": 17,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 33,
+        "partial": 13,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54",
+          "G18",
+          "G31",
+          "G33"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "普通聊天独立选择默认、学习指南、自定义角色及简短、标准、详细。笔记本保存默认值，每轮回复持久保存实际使用值。经真实桌面验证切换模型、资料及检索方式时设置各自生效。4K 窗口捕获输出预留 512/1024/1365，验证旧会话缺省、v16 读入及 v17 往返。",
+      "follow_up": "本机模拟模型验证实发请求与流程。真实模型对风格和长度的遵从程度及本次工作树的安装包仍待验收。",
+      "next": "G62 完成通知与稍后生成。复用报告、学习指南与 FAQ 的生成流程及任务步骤回执。离开生成页后仍可查看完成、失败与取消，完成通知打开对应作品修订。检查到期前退出、到期后重开、重复提交和未知远程结果。G38 与 G60 留最后。"
+    },
+    "grounded_refusals_2026_12_09": {
+      "verification": "../test-output/gate-20261209-grounded-refusals/summary.json",
+      "first_regression": "../test-output/gate-20261209-grounded-refusals/summary-first.json",
+      "core_sha256": "b5a412d7f6b4dde8d3d9b85b1b4cc3522d8da8d900fb8bef60e0dddaae69e98f",
+      "schema": 37,
+      "portable_bundle": 16,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 32,
+        "partial": 14,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54",
+          "G18",
+          "G31"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "普通聊天、单资料对话与全库 Ask 分别处理有据回答、依据不足、部分有据和资料冲突。结构化对话只接收本轮逐字证据，明确数值和单位须能由引用核实。拒答保留正式说明，可在重启及 v16 单本恢复后复查。Ask 保存时同时记录原问题和检索范围，可分别保留同条件分歧双方的引文或不同条件的独立结论。",
+      "follow_up": "真实 Electron 配合本机模拟模型验证行为。真实模型的语义支持和拒答准确率、当前工作树安装包尚待验收。",
+      "next": "G33 聊天配置。让用户分别选择默认、学习或自定义风格及回答长度。请求、已提交回合与重启后的历史须保留生效配置。沿用当前选源、预算和有据回答校验。G38 与 G60 留最后。"
+    },
+    "visual_answers_2026_12_09": {
+      "verification": "../test-output/gate-20261209-visual-answers/summary.json",
+      "core_sha256": "9d3f8f3b6bd3deffcabe46c010372e4eae6a1fc8b4bccadbad0451539843bfec",
+      "schema": 36,
+      "portable_bundle": 15,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 31,
+        "partial": 15,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54",
+          "G18"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "图片原件以格式和 SHA-256 标识，独立无字图可保存零文字片段。视觉问题只发送当前选中的受管 PNG/JPEG 或经过确认的 PDF.js 页面/裁区 PNG，复核原件、坐标及笔记本关联。SQLite 保存去重的像素证据，重开和解绑后可查看已存快照。原件和像素通过完整工作区归档恢复，单本 v15 保留图片逻辑记录。",
+      "follow_up": "实际视觉供应商的识别准确率和新版安装包仍待真实验收。先前若图片按 OCR 合并且只有一份原件，缺失的独立图需重新导入。",
+      "next": "G31 有证据的拒答。以普通聊天、单资料对话及 Ask 的真实路径验证有据回答、无答案、部分回答、同条件冲突。让依据不足成为可保存和重开的结果，保留范围、分歧与引文。区分超预算、提供方失败和来源变更，增加误拒回归。G38 与 G60 留最后。",
+      "first_regression": "../test-output/gate-20261209-visual-answers/summary-before-ui-recheck.json"
+    },
+    "cinematic_videos_2026_12_09": {
+      "verification": "../test-output/gate-20261209-cinematic-videos/summary.json",
+      "first_regression": "../test-output/gate-20261209-cinematic-videos/summary-before-ui-recheck.json",
+      "core_sha256": "8d252b0dc3ffc67214ce9c4990b8da41c0b76c68446c4f7ef389a04c3cfaa8cb",
+      "schema": 35,
+      "portable_bundle": 14,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 30,
+        "partial": 16,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58",
+          "G54"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "建立有据分镜，独立选择本地动态 MP4 或由配置模型生成镜头。参考图需显式发送，单次请求目标 6 秒、720p。运动解码后逐幕审核，合成使用实际旁白时间并保留字幕、画面出处与时间点回查。取消或重启状态可追踪，旧的已验证成片可读。",
+      "follow_up": "实际供应商镜头质量、跨镜头一致性与实付账单待真实账号验收，当前适配以受限的内联 MP4 为主。新版安装候选待验。首轮全套 Electron 的旧测试 Windows 清理错误有留档；同一核心独立复验通过。",
+      "next": "G18 独立图片与图表问答。先用原件字节身份分开 OCR 文本相同但像素不同的资料，允许无字图片正常进入笔记本。随后接稳定的图像选择、视觉请求及可回查的原图或 PDF 图表证据。用红蓝柱互换的同标签图和无字形状图实测，包含范围限制、远程拒绝零请求、重启和解除关联后的快照。G38 和 G60 继续留到最后。"
+    },
+    "infographics_2026_12_09": {
+      "verification": "../test-output/gate-20261209-infographics/summary.json",
+      "sample": "../test-output/gate-20261209-infographics/sample.png",
+      "core_sha256": "6694a890eed5b13df72ae58d8bafc73726c21b33637d48bef2bf2a063217efa9",
+      "schema": 34,
+      "portable_bundle": 14,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 29,
+        "partial": 16,
+        "unimplemented": 3,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53",
+          "G58"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "根据所选资料生成有逐字支持的卡片和数据，保存原值与手工展示值，CAS 写入新修订；同单位比较图随展示值重算，源格可核对，模板按中英文设定显示，统一版式供缩放预览和 SVG／PNG 导出。备份保留全修订并核对重连。",
+      "follow_up": "本轮验证使用本机模拟模型。真实模型、更多语言的固定模板文案及新版安装包继续单独验收。",
+      "next": "G54 电影式视频。基于所选资料保存可审阅的多镜头方案，让用户审阅并选择合法本地视觉素材或自己配置的视觉生成连接。验收使用真正逐镜头解码的画面、真实旁白、出处和下载；验证回看、失败、取消和可用费用信息。代码与数据分析 G38、交互站点 G60 继续放在最后。"
+    },
+    "short_videos_2026_12_09": {
+      "verification": "../test-output/gate-20261209-short-videos/summary.json",
+      "core_sha256": "f38bcebb3c252508946be08c088bdf7912cd9caf67c29834544ef0d83a2cfcd3",
+      "schema": 33,
+      "portable_bundle": 13,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 28,
+        "partial": 16,
+        "unimplemented": 4,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51",
+          "G53"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "从资料或选定幻灯片页生成可审核故事板，编辑顺序和听写，保持事实及引用，真实旁白在45–75秒时产出横版或竖版帧动画与 MP4。合成和编码在 SQLite 写锁外，发布前复核修改版本及来源，完整工作区恢复媒体归属与摘要。",
+      "follow_up": "实际外部模型的分镜及配音质量与新版安装包还待验。单本 JSON 继续 v13，短视频媒体通过完整工作区备份恢复。",
+      "next": "G58 信息图。先接通选源、可核对的图文与数字、方向和详略、画布预览与缩放；验证编辑数值时仍能核对原始表格与引文，并由真实 Electron 下载和解码位图及矢量文件。"
+    },
+    "podcast_voice_2026_12_09": {
+      "verification": "../test-output/gate-20261209-podcast-voice/summary.json",
+      "first_regression": "../test-output/gate-20261209-podcast-voice/summary-before-ui-recheck.json",
+      "core_sha256": "524ae177b76d3dbfc28cbbccfce46f3958f8aec3d64a9757d1b044a3c426c476",
+      "schema": 32,
+      "portable_bundle": 13,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 27,
+        "partial": 16,
+        "unimplemented": 5,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49",
+          "G51"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "以真实 WAV 采样帧定位台词，用户操作后取得一次性音频权限并保存暂停点。转写、主持人逐字引用校验、语音合成、播放与续听分别负责自己的阶段。保存断点和操作状态，工作区归档根据音频归属、摘要与实际帧数恢复。",
+      "follow_up": "真实模型的转写与主持人回答质量、真实硬件及新版安装候选仍待分别验收。旧批量导入首轮超时日志已保留，同构建独立 Electron 全套复验通过。",
+      "next": "G53 专用短视频。复用现有分场渲染和可播放 MP4 出口，从已审核的来源和幻灯片选场，接入真实旁白、短片版式、画幅、字幕和下载。以独立解码核对约一分钟时长，以及删节后数字、单位和出处。保持既有逐页长版流程可用，编码在数据库写锁外完成，发布时复核场景版本。"
+    },
+    "studio_learning_overview_2026_12_09": {
+      "verification": "../test-output/gate-20261209-learning-overviews/summary.json",
+      "first_regression": "../test-output/gate-20261209-learning-overviews/summary-before-schema-assertions.json",
+      "core_sha256": "eaa403aca7ba6fad80d15792dbc438d37f87f71962dc22c5ab89debb69f87a89",
+      "schema": 31,
+      "portable_bundle": 13,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 26,
+        "partial": 16,
+        "unimplemented": 6,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48",
+          "G49"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "按选源生成 2–6 个有引用的章节。活动独立存储，章节可选加入导图、学习卡片与测验。恢复时重映射三类作品并保留章节及作答进度。嵌入编辑保护未保存的答案与节点标题。",
+      "follow_up": "真实模型生成质量和当前工作树的安装候选待验收。",
+      "next": "G51 播客互动。当前文字插话依赖固定两秒的台词分段，且桌面目前拒绝麦克风请求。先让原节目用真实编码时长关联有据台词，再接入用户明确触发的语音提问、主持人有据的语音回答和原位置续听。沿用出网策略并在真实 Electron 核对退出、断点和失败恢复。"
+    },
+    "studio_quiz_2026_12_09": {
+      "verification": "../test-output/gate-20261209-studio-quiz/summary.json",
+      "schema": 30,
+      "portable_bundle": 12,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 25,
+        "partial": 16,
+        "unimplemented": 7,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46",
+          "G48"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "workflow": "从选定资料生成单选、多选和填空。出题、判分、答卷、原文回查与前端分层。每份答卷固定试卷版本，单本导入核对恢复后的判分和引文。",
+      "follow_up": "补齐真实服务的出题质量验收、简答评阅、题目编辑和反馈追问。当前工作树待生成新的安装候选。",
+      "next": "G49 交互学习概览。实现带原文出处的分章学习路线，接入已有导图、学习卡片和测验。路线定义、章节进度和界面分别落地，验证完成章节、重启续学和引用回查。"
+    },
+    "studio_mind_map_2026_12_09": {
+      "verification": "../test-output/gate-20261209-studio-mind-map/summary.json",
+      "schema": 29,
+      "portable_bundle": 11,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 24,
+        "partial": 16,
+        "unimplemented": 8,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45",
+          "G46"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ]
+      },
+      "workflow": "按已选资料生成、树结构校验、逐字引文、版本化标题编辑、原段/历史摘录、PNG 导出和节点追问。",
+      "next": "G48 单选、多选、填空与有出处反馈，复用资料证据能力并保持测验判分与学习卡片各自归属。"
+    },
+    "studio_data_table_2026_12_09": {
+      "verification": "../test-output/gate-20261209-studio-data-table/summary.json",
+      "schema": 28,
+      "portable_bundle": 10,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 23,
+        "partial": 16,
+        "unimplemented": 9,
+        "verified_changes": [
+          "G29",
+          "G32",
+          "G45"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ],
+        "rating_details": "../OPEN-NOTEBOOK-PROJECT-REVIEW-2026-12-09.md"
+      },
+      "modules": [
+        "data_tables/routes.rs",
+        "data_tables/cells.rs",
+        "data_tables/sources.rs",
+        "data_tables/revisions.rs",
+        "data_tables/backup.rs",
+        "data_tables/xlsx.rs"
+      ],
+      "remaining_acceptance": "自动抽表、复杂单位归一与完整 E12 继续跟踪。发布级测试仍单独记录。"
+    },
+    "web_and_inline_citations_2026_12_09": {
+      "verification": "../test-output/gate-20261209-web-citations/summary.json",
+      "refresh": "复用经过校验的网页历史解析片段。旧 ID 已失效时，原版本内原文与页码都唯一匹配才读回段落。",
+      "direct_citation": "消息引用直接核对同本、提交结果、片段和页内位置。几何与原文逐字对应时可定位重复短语。资料移除时保留摘录。",
+      "research": "目标切换隔离检索、已读和导入回执。已确认的导入仍记在确认时选定的笔记本。",
+      "next": "T12 从已有 XLSX 单元格做出工作室端到端表格。编辑后区分人工值与来源值，导出保留证据。"
+    },
+    "ask_note_origin_2026_12_09": {
+      "schema": 27,
+      "verification": "../test-output/gate-20261209-ask-notes/summary.json",
+      "saved_note": "原始答案、首次正文摘要和最终实际引用分开保存。引用目标取决于目的笔记本的关联和精确文本验证。",
+      "portability": "单本 JSON 保留引用快照。新工作区重映射可验证的链接，历史版本 ID 属于整库工作区。",
+      "next": "验证真实网页刷新回到旧正文时的历史依据，再接普通聊天正文的定位。"
+    },
+    "ask_and_library_search_2026_12_09": {
+      "verification": "../test-output/gate-20261209-ask-search/summary.json",
+      "ask_budget": "三阶段分别从实际模型连接读取窗口。按 UTF-8 估算算入序列化、系统消息与消息开销，只在允许的证据中编号。",
+      "next_acceptance": "保存到 A/B 两本，打开原答逐条核对实际摘录。只在目的本当前可访问且版本已核验时打开原件。覆盖编辑、撤销关联、重启和单本导出恢复。",
+      "pending": "真实模型质量、远端 CI、当前工作树的安装包验收。"
+    },
+    "2026-12-09": {
+      "base_commit": "5987712cb43b1d3bb407fe55ae705e1e282a4cac",
+      "scope": {
+        "desktop_features": 48,
+        "excluded": [
+          "G04",
+          "G05",
+          "G07",
+          "G08",
+          "G14",
+          "G63",
+          "G67"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ]
+      },
+      "verified_subtasks": [
+        "T01-C",
+        "T03-D",
+        "T10-B",
+        "T07-D",
+        "T06-C"
+      ],
+      "gate_logs": "../test-output/gate-20261209-desktop-foundations",
+      "pending": "Ask 各阶段预算、带出处的保存与历史版本入口，远端 Windows CI 和同版本安装包验收。"
+    },
+    "product_files_changed": [
+      "crates/notebook-core/src/store.rs",
+      "crates/notebook-core/src/source_imports.rs",
+      "crates/notebook-core/src/source_imports/assets.rs",
+      "crates/notebook-core/src/source_library.rs",
+      "crates/notebook-core/src/transfer.rs",
+      "crates/notebook-core/src/lib.rs",
+      "crates/notebook-core/src/retrieval.rs",
+      "crates/notebook-core/src/notebook_chat.rs",
+      "crates/notebook-core/src/context_plan.rs",
+      "crates/notebook-core/src/note_origins.rs",
+      "crates/notebook-core/src/api.rs",
+      "apps/desktop/electron/policy.cjs",
+      "apps/desktop/src/App.tsx",
+      "apps/desktop/src/types.ts",
+      "apps/desktop/src/PdfViewer.tsx",
+      "crates/notebook-core/src/citation_resolve.rs",
+      "crates/notebook-core/src/evidence.rs",
+      "crates/notebook-core/src/source_library.rs",
+      "crates/notebook-core/src/jobs.rs",
+      "crates/notebook-core/src/citation_resolve.rs",
+      "crates/notebook-core/src/egress.rs",
+      "crates/notebook-core/src/providers.rs",
+      "apps/desktop/src/App.tsx",
+      "apps/desktop/src/types.ts",
+      "crates/notebook-core/src/anchors.rs",
+      "apps/desktop/src/PdfViewer.tsx",
+      "apps/desktop/src/styles.css",
+      "apps/desktop/electron/file-imports.cjs",
+      "apps/desktop/electron/extract.mjs"
+    ],
+    "test_files_changed": [
+      "crates/notebook-core/tests/source_identity.rs",
+      "crates/notebook-core/tests/core.rs",
+      "crates/notebook-core/tests/insight_lifecycle.rs",
+      "tests/fixtures.mjs",
+      "tests/source-imports.test.mjs",
+      "tests/source-library.test.mjs",
+      "tests/library-index.test.mjs",
+      "tests/jobs.test.mjs",
+      "tests/core-integration.test.mjs",
+      "tests/ui-smoke.mjs",
+      "tests/streaming.test.mjs",
+      "tests/note-evidence.test.mjs",
+      "tests/source-insights.test.mjs",
+      "tests/desktop.test.mjs",
+      "tests/ui-document-import.mjs",
+      "crates/notebook-core/src/source_library/tests.rs",
+      "crates/notebook-core/src/anchors.rs"
+    ],
+    "last_product_assertion": "T18-A: 2500 毫秒处插话后证据摘录可核对，关进程再开仍能回到同一位置继续",
+    "what_changed": [
+      "sources 表 v10→v11：RENAME content_hash→identity_key（UNIQUE 随列迁移），新增公开 content_hash 列与 idx_sources_content_hash_v11，新增可续跑的 source_identity_backfill 核对清单。",
+      "新增类型化身份入参 SourceIdentity（LegacyContent / VerifiedPdf{digest} / PortablePdf{snapshot_key}）；查重改用 identity_key，content_hash 保留“类型＋解析页快照”的公开语义。",
+      "PDF 导入改为先在事务外把暂存字节流式复制成排他私有快照并同时计算 raw SHA-256，再以 pdf-bytes-v1:<digest> 作为身份；仅 created 时从该快照发布原件，去重命中时只丢弃本次 staging，不覆盖已提交原件。",
+      "旧 v10 PDF 在启动时按有界批次读 assets/<id>.pdf 核验：可读则采用 pdf-bytes-v1:<digest>，缺失记 missing 并保留旧键与摘录，字节相同的多个旧 ID 保留全部行与原件、选定 canonical 并把其余记为 alias；临时 I/O 失败保持 pending 下次重试。",
+      "apply_web_text 的查重改查 identity_key，并在更新正文时同步两列，保留网页三种基线。",
+      "单本 JSON 对 PDF 使用 portable-pdf-v1:<uuid>，每个旧 source ID 独立快照；含 PDF 的导出标记 original=snapshot-only 并把版本抬到 max(7)，导入接受 v1–v7。",
+      "reconcile 额外清理中断遗留的 import-staging/*.snapshot。"
+    ],
+    "t06a_what_changed": [
+      "新增 crates/notebook-core/src/context_plan.rs：纯规划函数，按配置窗口（2048–1048576，未配置时 Ollama 4096、其他 8192）预留 min(window/4, 8192) 输出 token，并按 UTF-8 字节保守估算加逐消息框架开销；输出 ContextPlan 摘要（编码策略、窗口、输出余量、已选 chunk IDs 与顺序、纳入/省略历史对数与原因），不写入文献正文。",
+      "notebook_chat.rs 改为先取 provider snapshot 并在排序与任何外发之前诊断超长问题；证据优先于历史，历史按整对从新到旧丢弃；全文模式装不下时返回可操作错误而非静默截断；检索模式只取整块。",
+      "缓冲与流式都传入同一个 output_reserve（缓冲改用 providers::source_chat），两者请求体一致。",
+      "引用只从实际发送的证据子集生成，evidence::citations 收到的是 sent 而非全部候选。",
+      "retrieval.rs 抽出 render_item，使渲染与规划使用同一段文本，避免标签指向未发送的条目。"
+    ],
+    "t06c_what_changed": [
+      "T06 关闭轮（E06）。桌面端第一次消费 context_plan：useNotebookTurn.ts 的流式终态里本来就带 context_plan，此前被丢掉；现在经 Hooks 新增的 onPlan 交给 App.tsx，按答案消息 id 缓存在内存里（未持久化），回答下方渲染 .context-coverage 条：模式、覆盖节数/总节数、读过哪些页/段、为读到来源结尾换出了几条、以及“按字节估算”的输入预算/本轮估算/余量。答案重开或重启后不显示，UI 断言专门钉住这条边界。",
+      "tests/budget-fixture.mjs：会在收到请求时按规划器同一口径（UTF-8 字节 + 逐消息框架 vs window − min(window/4, 8192)）复算并拒收超预算体的假端点；“没有超预算请求”因此由收到请求的一端证明，而不是测试事后断言。它还有 budgetOverride，用于反向验证——把它调小后必须真的拒收一次，否则前面的零拒收不算数。",
+      "tests/context-fixture.mjs：矩阵与 Electron 读数断言共用的夹具（答案只在末页的长文、答案在首页的长文、装得下的短文）。",
+      "tests/context-acceptance.test.mjs：E06 协议矩阵（4K/8K/16K × 中英 × 末页、首页、六轮长历史、整篇装得下、超长提问、假端点反向验证），并把实测数字写成 matrix.json。",
+      "tests/ui-context-coverage.mjs：真实 Electron 断言当轮显示覆盖（长文 ranked_with_tail 5/16 且点名第 14 页；短文 complete 2/2；重启后不显示；UI 文案不含“保证”）。",
+      "scripts/e06-compare-last-page.mjs + scripts/e06-acceptance.mjs：同夹具在 6be06bc 前（dd3312a 另建二进制）后各跑一次并留对比；后者一次生成 agent-handoff/verification/e06/receipt.json（schema 2、五契约字段、11 项 PASS/FAIL、NOT_COVERED）。",
+      "package.json：test:integration 加入 context-acceptance.test.mjs，test:ui 加入 ui-context-coverage.mjs。",
+      "契约与迁移：本切片不新增路由、不改 schema，因此不需要迁移说明；docs/validation.md、docs/feature-parity.md、agent-handoff/QUEUE.md、evaluation_plan.json 的 E06 条目与 STATE.json 同步了结果与边界。"
+    ],
+    "t06c_not_proved": "E06 回执没有证明、并在 NOT_COVERED 逐条写明的：预算数是 UTF-8 字节估算（最紧的通过用例只剩约 16 字节估算余量），不是任何供应商 tokenizer 的精确 token 数；全部用例走假端点（real_provider.used 由探针实测为 false，32 次连接全为回环），没有真实模型、真实限额漂移或回答质量的结论；注入探针只看得见 Node 侧套接字，Rust 核心自己的出网连接不在其视野内；覆盖章节未随回答落库，重开会话或重启应用后不显示；对比用的旧二进制是另建的；T06 的 depends_on T01 仍未关闭；全部命令只在 Windows x64 上跑过。",
+    "remaining": "**T06 已按 DoD 关闭（先例：E 级验收真的跑完并留下回执）**，其余 23 个父任务仍未关闭，evaluation_plan 的 E01–E24 里只有 E06 不再是 not_run_as_release_gate（值为 passed_mock_only_not_a_release_gate）。T06 自己写明的边界：预算按 UTF-8 字节估算而非 tokenizer；全部走假端点；**覆盖章节未随回答落库，重开会话或重启后不显示**（需要给 messages 加列，属未做）；对比用旧二进制另建；T01 未关闭，只记录 T01-B 收据契约已落地。T03 仍缺「源间共享物理 blob 及其回收策略」——跨来源共享同一份物理原件（content-addressed 存储 + 引用计数 + 回收）未做，需另设 schema、备份与回滚测试。T21-A 与 T22-A 经主事人决定暂缓，只交方案文档（agent-handoff/design/）。已明确的其余开口：T15 的画面只有纯色底加一行居中字幕（无版式、无溢出检查），且改一场仍整片重编（S2 在做）；T11 的端点是百科语料、只取导言、每次运行只发一次检索，相关性未评估；T04 的几何只覆盖 PDF 文本层，OCR 与 Office 没有也不可能有页内框；模型发现、连接测试与抓取公网网页三处出网点尚未纳入外发策略（在做）；reclaim_versions 的三条存活检查是在 JSON 文本里做子串匹配，写入方改变 JSON 形状会静默失配且偏向删除。",
+    "resume_command": "node agent-handoff/checks/source-identity.mjs",
+    "setup": "AGENT_START_HERE.md",
+    "environment_notes": [
+      "本机 shell 预设 ELECTRON_RUN_AS_NODE=1；运行 npm run test:ui 前必须 env -u ELECTRON_RUN_AS_NODE，否则 Electron 以纯 Node 启动并失败。",
+      "Windows 核心二进制后缀为 .exe，调试构建位于 target/debug/open-notebook-core.exe。"
+    ],
+    "t08a_what_changed": [
+      "SQLite v11→v12 新增 note_origins(note_id PK/FK notes CASCADE, origin_message_id 无外键、original_answer、original_answer_hash、snapshots、save_request_id UNIQUE)。删除原会话只把 origin_message_id 置空，笔记与快照全部保留。",
+      "POST /api/notebooks/{nid}/messages/{mid}/save-as-note：服务端经 messages→sessions 查回已提交 assistant 消息与其笔记本，拒绝 user/跨本/未知消息；调用端不可自带或覆盖原始证据（仅接受 title/content/request_id）；同 request_id 且输入相同则重放，不同则冲突；快照逐条校验 label 唯一、content_hash 与内容匹配、页码与长度上限；失败不留空笔记。",
+      "store::note_origin 暴露 original_answer_hash 与 body_matches_original（当前正文是否仍等于原答）；笔记详情返回 provenance，工作区列表只带 has_origin。create_note/update_note 统一返回详情形状。",
+      "transfer 导出对有来源的笔记附 origin 并抬到 bundle v8，导入接受 v1–v8；来源在所有 note/message/source/insight ID 映射完成后同事务插入，source_id/note_id 重映射、无法映射则置空，insight_id 仅在洞见确实随已映射资料导入时保留。",
+      "policy.cjs 白名单只新增该确切 POST 路由；桌面 answerToNote 改走结构化路由，NoteDialog 以每次保存一个 request_id 提交，不再把引用压成文本附录。"
+    ],
+    "fixed_bugs": [
+      "PdfViewer 在 pdf.js 6 下对文档代理调用 destroy()，而 destroy() 只存在于加载任务上；该调用位于 effect cleanup，抛错后 React 卸载整棵树，打开 PDF 原件再关闭即让应用白屏。改为持有并销毁加载任务。ui-document-import.mjs 现在收集 pageerror 并断言应用外壳仍在，防止回归。",
+      "context_plan 对空证据选择返回预算错误，误导用户去调窗口；恢复为“没有可用证据。请勾选资料或笔记…”。"
+    ],
+    "t08b_what_changed": [
+      "新增 GET /api/notebooks/{nid}/notes/{noteId}/citations/{label}/resolve：先核对笔记属于该本且确实从回答保存，再按 citation kind 分派。",
+      "四种结论：unavailable（材料已移除或不可见）、snapshot_only（当前文本与回答时不同或片段/洞见已不存在）、current_text_match（当前文本逐字一致）、verified_original（另需 identity_key 为 pdf-bytes-v1 且受管文件摘要仍一致）。",
+      "generation_proven 取自原会话的 evidence_scope；原会话已删除时为 false，此时绝不声明原件，界面明确标为“另开的当前视图”。",
+      "locator 只给页码并标记 exact=false；页内精确几何属 T04，本卡不声明。",
+      "桌面新增 NoteOriginDialog（展示原答与引用快照）与 SavedCitationDialog（快照立即可读，每次打开都重放核验，异步响应回到其他引用时丢弃，只有 open_current 为真才渲染按钮）。",
+      "policy.cjs 只新增该确切 GET。"
+    ],
+    "t03b_what_changed": [
+      "新增 SourceIdentity::WebUrl：网页资料按归一化地址的摘要作为 identity_key，不再按解析文本去重。",
+      "store::normalize_web_url 只折叠 scheme/host 大小写、默认端口（http 80 / https 443）与 fragment；路径、查询与尾斜杠保持原样，因为它们会改变抓取结果。",
+      "SQLite v12→v13 新增 sources.final_url：url 保留用户请求的地址（刷新重放与身份判定都基于它），final_url 记录抓取实际落点，仅供出处审阅。",
+      "apply_web_text 不再因「与另一份资料正文重复」而冲突；刷新只移动 content_hash，identity_key 不变，因此同一出处刷新保留来源 ID。",
+      "刷新任务的 fetch adapter 现在返回 (正文, 最终 URL)；抓取失败时不发布，旧正文、旧片段与请求地址全部保持可读。"
+    ],
+    "t03c_what_changed": [
+      "SQLite v13→v14 新增不可变表 source_versions(id, source_id, kind, content_hash, pages, chunks, created_at)，并给 sources 加 version_id 指向当前版本。chunks 仍是当前版本的快路径，历史 chunk 集以不可变快照存于版本内，因此热读路径不变、旧版本自包含。",
+      "插入与网页刷新都会 record_version；同一来源同一内容重复记录复用同一行，不会让历史无限增长。",
+      "引用新增 version_id，指向本次回答所依据的解析；resolve 在当前原文不再匹配时仍可按 version_id 精确读回旧版本（open_version / version_chunk，含原页码与原片段）。",
+      "新增 GET /api/source-versions/{id} 与对应白名单。",
+      "reclaim_versions 只删除既非当前、也未被任何引用点名的版本（当时检查 messages/note_origins/source_chat_turns；其后 T16-A 加入 learning_cards 与 learning_card_revisions，提交 7cc7b04 再补上 artifact_evidence）；引用即使指向已回收版本也仍保留自己的摘录，因此回收不会丢失可读证据。",
+      "单本 JSON 导出时剥离 version_id：版本 ID 属于本工作区，bundle 在别处读取无意义，引用保留摘录。"
+    ],
+    "review_fixes": [
+      "citation_resolve::generation_proven 现比较记录版本与当前版本，而非仅判断是否出现在作用域中。",
+      "resolve 校验 version_id 属于引用所指的资料，篡改快照无法借用别的来源的解析。",
+      "verified_original 加 50 MiB 上限，超过受管原件上限的文件不会被哈希、也不会被声明为已核验。",
+      "reclaim_versions 接入启动后的有界批次，版本历史不再无限增长（此前是死代码）。",
+      "normalize_web_url 拒绝带用户名或密码的地址，身份与存储的出处都不会含凭据。",
+      "spawn_identity_backfill 加单实例保护，重复打开工作区不再堆积争抢连接的线程。"
+    ],
+    "t02a_what_changed": [
+      "新增 egress 模块：audio_egress_policy 设置（local_only 默认 / allow_remote），is_local_destination 只把回环地址与 localhost 视为本机——局域网地址仍会离开设备，因此按远程处理。",
+      "providers::transcribe_audio 在构造任何请求之前先做检查；local_only 下的远程目的地返回类型化错误且零请求。",
+      "新增 GET/PATCH /api/egress-policy 与白名单条目。"
+    ],
+    "tooling_lesson": "本次曾因用 Python 文本模式改写 providers.rs 与 tests/source-imports.test.mjs 而把纯 LF 行尾翻转为 CRLF，diff 从 152 行膨胀到 1833 行，并导致后续基于精确文本的补丁失配、误删守卫代码。已恢复并改用 newline=\"\" 读写；提交前应检查 git diff --stat 是否与实际改动量相符。 本次又发现三个文件出现混合行尾（cat >> 追加用了 LF）。已按 HEAD 约定归一化：App.tsx 与 ui-smoke.mjs 在 HEAD 中全为 CRLF，故整体归一；source-library.test.mjs 在 HEAD 中本就混合，只归一我追加的块，不改动未触碰的行以免制造无关 diff。 本次曾因 open(p,\"wb\") 先于替换计算执行而把 policy.cjs 截断为 0 字节——Python 先求值 open() 清空文件，随后参数里的 .replace 才抛错。已从 git 恢复并重写。规则：必须先完整算出新内容，再打开文件写入。",
+    "t05a_what_changed": [
+      "YouTube 提取改为纯函数 youtube_content(player, caption_bytes)，产出 MediaKind::{Caption,Description} 与字幕时间点；choose_caption_track 抽出为可单测的选择规则（中文优先，其次英文，再其次第一条）。",
+      "SQLite v14→v15 新增 sources.media_kind 与 sources.media_cues，详情一并暴露。",
+      "阅读器显示「视频字幕」/「视频简介」；只有存在真实时间点时才渲染逐句跳转，简介明确说明不能跳转。",
+      "空字幕轨回退为 description，不谎报有跳转——否则会承诺不存在的时间点。"
+    ],
+    "t04a_what_changed": [
+      "新增 anchors 模块：按 occurrence 在整页文本中定位短语，按页面 /Rotate 把用户空间坐标换算到「可见页面」空间，并归一化为 0..1，因此与缩放和设备像素比无关。",
+      "extract.mjs 从 PDF.js getTextContent 额外输出每页 glyph 框、MediaBox 尺寸与 rotate；交接载荷以页号为键单独携带几何，不改动既有解析文本结构。",
+      "SQLite v15→v16 新增 source_page_geometry，发布时写入。",
+      "新增 GET /api/sources/{id}/anchors?page=&phrase=&occurrence=；桌面策略为该路由加了受限查询白名单（仅 page/phrase/occurrence），其余带查询的请求仍被拒绝。",
+      "阅读器新增「页内定位短语 + 第几次出现」入口，高亮框以百分比定位在页面框内，缩放后仍落在同一相对位置；定位失败时不留框并显示原因。"
+    ],
+    "t07a_what_changed": [
+      "store::scoped_chunks 把选源过滤下推到 SQL：原先读出整本笔记本的全部 chunks 再在 Rust 里丢弃，现在按选源数量生成 AND s.id IN (?…) 并绑定参数。",
+      "新增 pub scoped_chunks_sql(selected) 以便断言过滤确实在语句里，而不是事后过滤。",
+      "ORDER BY s.created_at,c.ordinal 在所有分支保持一致，因此结果 ID 与顺序不变。",
+      "空选择生成 AND 1=0，不再读任何行；跨本来源校验与拒绝行为不变。"
+    ],
+    "epub_chapters_2026_12_09": {
+      "verification": "../test-output/gate-20261209-full/summary.json",
+      "schema": 40,
+      "portable_bundle": 18,
+      "scope_progress": {
+        "total": 48,
+        "main_flow": 35,
+        "partial": 11,
+        "unimplemented": 2,
+        "verified_changes": [
+          "G19"
+        ],
+        "last": [
+          "G38",
+          "G60"
+        ]
+      },
+      "workflow": "导入 EPUB 时由独立解析进程按书内目录（EPUB3 nav 或 NCX）给出章节区间，按 Unicode 字符位置完整覆盖正文；核心把章节与解析版本一起保存，并按章节分块建立索引。阅读器可切换章节、就本章提问，回答只来自该章。引用解析返回所在章节、章节版本和原句在全文中的位置，桌面据此打开章节并高亮。单本备份 v18 保存章节，位置不一致时拒绝导入。正文被加密的 EPUB 报告为受保护，仅字体混淆的可以导入。",
+      "follow_up": "真实付费模型、当前提交的安装包、macOS 与 Linux 尚未验收。第三方订阅教材目录没有接入。Rust 工作区仍有一个与本票无关的未使用函数警告（providers.rs 的 parse）。",
+      "next": "G15 网页 URL（P1）。"
+    }
+  },
+  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞；父任务完整 DoD 以 backlog 为准。每张票收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收——T09-A 到 T18-A 十张票正是这样漏掉了一处桌面白名单缺失（artifacts 恢复路由不可达），直到 T18-A 之后重跑全量门禁才暴露。批次一补充三条：①单票收尾也要跑 npm run test:guards（新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则合并时才红）；②所有硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号，别留给下一位；③本机 cargo 构建需要把 TMP/TEMP 指到可写目录（本次用 E:\\electron\\notebook\\.tmp），否则 MSVC lib.exe 在 %TEMP% 创建 lnk*.tmp 失败（LNK1104），属本机环境问题，不进入仓库。 批次二补充：①合并后必须 npm run build:web 再跑 UI，否则第一轮 UI 会因旧 dist 失败；②worktree 的 node_modules 用 cmd mklink /J 建 junction（MSYS 的 ln -s 在 Windows 会物化成目录副本，且 Electron 从主仓库树以外的路径启动会静默退出）。 批次三补充：版本锚例清扫必须包含 crates/notebook-core/src/*.rs 里的源内单测（job_notifications、source_tags）与全部集成测试文件；票级收尾若只跑过滤后的 --lib 会漏，全量 workspace 门禁是最后一道网。 批次三收口：bundle v21 引入 source_version_hash 重绑后，任何断言包版本 v17 的测试都要跟着走（note-evidence、source-chat 已被全量门禁抓出）；写 policy.cjs 时不要在 bash 双引号里拼模板字符串——反引号会被 shell 当命令替换，用编辑工具或脚本文件。 批次四收口：MCP 从匿名只读改为必须注册（--connector + ON_CONNECTOR_TOKEN），会话审计是唯一的服务端写入；全量门禁未再出现锚例等集成问题（分支内已统一到 48）。",
+  "queue": "agent-handoff/QUEUE.md",
+  "backlog": "agent-handoff/review/development_backlog.json"
+}

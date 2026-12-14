@@ -3,6 +3,7 @@ mod encode;
 mod generation;
 mod model;
 mod routes;
+mod tasks;
 mod service;
 mod store;
 

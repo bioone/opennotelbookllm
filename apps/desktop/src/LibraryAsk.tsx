@@ -4,6 +4,7 @@ import { EgressBlockedNotice } from './egress-policy'
 import type { Note, Notebook, Provider } from './types'
 import type { SearchNoteTarget, SearchTarget } from './LibrarySearch'
 import { askPending as pending, useAskObservation } from './useAskObservation'
+import { DeepResearch } from './DeepResearch'
 import './library-ask.css'
 
 const base = '/api/search/ask'
@@ -195,7 +196,7 @@ export function LibraryAsk({ notebooks, providers, action, onSaved, onOpenNote, 
     </div>
     {deepOpen && receipt && <DeepResearch notebooks={notebooks} question={receipt.request.question}
       notebookIds={receipt.request.notebook_ids} providerId={receipt.request.final_provider_id ?? undefined}
-      open onClose={() => setDeepOpen(false)} />}
+      open onClose={() => { setDeepOpen(false); onSaved() }} />}
   </section>
 }
 
@@ -243,183 +244,6 @@ function Blocks({ blocks, evidence, askId, onOpenNote, onOpenSource }: Targets &
       </details>
     })}
   </div>)}</>
-}
-
-type ReportEvidence = {
-  ref: number; kind: 'source' | 'note' | 'insight' | 'library' | 'web'
-  title?: string; source_title?: string; source_id?: string
-  url?: string; excerpt: string; hash: string
-}
-const evidenceLabels: Record<string, string> = { source: '资料', library: '资料', insight: '洞见', note: '笔记', web: '网页' }
-type ReportRound = { round: number; query: string; gap: string; origin: string; provider: string; read: number; found: { title: string; url: string; readable: boolean }[] }
-type DeepResearchReport = {
-  id: string; question: string; budget: number; searches_used: number; rounds: ReportRound[]
-  blocks: Block[]; evidence: ReportEvidence[]; unresolved: { kind: string; text: string }[]
-  stop_reason: string; model: { connection_id?: string; chat_model?: string }
-  candidates?: ReportCandidate[]
-}
-type ReportSummary = {
-  id: string; question: string; status: string; budget: number; searches_used: number
-  rounds: number; stop_reason: string; error?: string | null
-}
-type ReportCandidate = {
-  id: string; round?: number | null; url: string; title: string; excerpt: string
-  state: string; source_id?: string | null; full_text: boolean
-}
-const candidateStateLabels: Record<string, string> = {
-  discovered: '未阅读', read: '已读全文', imported: '已入库', rejected: '已拒绝', unreadable: '无法阅读',
-}
-const reportStatusLabels: Record<string, string> = {
-  completed: '已完成', running: '研究中…', interrupted: '已中断（未自动重试）', failed: '生成失败',
-}
-const stopLabels: Record<string, string> = {
-  library_sufficient: '资料已足够回答，没有发起外网补证',
-  gaps_resolved: '两轮补证后证据已补全',
-  budget_exhausted: '检索预算用尽，仍有未解问题',
-  rounds_exhausted: '两轮补证已用完，仍有未解问题',
-  all_gaps_attempted: '所有未解方面都已检索过，仍未找到可支持的材料',
-  no_hits: '补证没有找到新的可读材料，已停止',
-  no_new_evidence: '补证没有找到新的可读材料，已停止',
-  no_evidence: '没有找到可支持回答的材料',
-}
-
-/** G36: turn an Ask result's gaps into a bounded, evidence-numbered report. */
-function DeepResearch({ notebooks, question, notebookIds, providerId, open, onClose }: {
-  notebooks: Notebook[]; question: string; notebookIds: string[]; providerId?: string
-  open: boolean; onClose: () => void
-}) {
-  const [notebookId, setNotebookId] = useState(notebookIds[0] ?? notebooks[0]?.id ?? '')
-  // R2-T14/T26: the dialog may mount before the notebook list arrives (a fresh
-  // launch), and then the list fetch never had a notebook to read. Repair the
-  // selection whenever it is empty or points at a notebook that is gone.
-  useEffect(() => {
-    if (!notebooks.length) return
-    if (notebookId && notebooks.some(book => book.id === notebookId)) return
-    setNotebookId(notebookIds[0] ?? notebooks[0]?.id ?? '')
-  }, [notebookId, notebooks, notebookIds])
-  const [budget, setBudget] = useState(2)
-  const [busy, setBusy] = useState(false)
-  const [report, setReport] = useState<DeepResearchReport | null>(null)
-  const [reports, setReports] = useState<ReportSummary[]>([])
-  const [listBusy, setListBusy] = useState(false)
-  const [listError, setListError] = useState('')
-  const [error, setError] = useState('')
-  async function refresh() {
-    if (!notebookId) return
-    try {
-      const data = await request<{ reports: ReportSummary[] }>('GET', `/api/notebooks/${notebookId}/research-reports`)
-      setReports(data.reports)
-    } catch { /* the list is secondary to the report flow */ }
-  }
-  useEffect(() => {
-    if (!open || report || !notebookId) return
-    let cancelled = false
-    setReports([]); setListBusy(true); setListError('')
-    request<{ reports: ReportSummary[] }>('GET', `/api/notebooks/${notebookId}/research-reports`)
-      .then(data => { if (!cancelled) setReports(data.reports) })
-      .catch(error => { if (!cancelled) { setListError(errorMessage(error)); setReports([]) } })
-      .finally(() => { if (!cancelled) setListBusy(false) })
-    return () => { cancelled = true }
-  }, [open, notebookId, report])
-  async function openReport(id: string) {
-    setError('')
-    try { setReport(await request<DeepResearchReport>('GET', `/api/research-reports/${id}`)) }
-    catch (error) { setError(errorMessage(error)) }
-  }
-  async function act(run: (id: string) => Promise<DeepResearchReport>) {
-    if (!report) return
-    setError('')
-    try { setReport(await run(report.id)) }
-    catch (error) { setError(errorMessage(error)) }
-  }
-  async function run() {
-    if (busy || !notebookId) return
-    setBusy(true); setError('')
-    try {
-      setReport(await request<DeepResearchReport>('POST', `/api/notebooks/${notebookId}/research-reports`, {
-        question, budget, ...(providerId ? { provider_id: providerId } : {}),
-      }))
-      void refresh()
-    } catch (error) { setError(errorMessage(error)) }
-    finally { setBusy(false) }
-  }
-  return <>
-    {open && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="deep-research-heading">
-        <header className="modal-heading"><div><h2 id="deep-research-heading">深入研究报告</h2><p>{question}</p></div>
-          <button className="icon-button" aria-label="关闭研究报告" onClick={onClose}>×</button></header>
-        <div className="modal-body">
-          {!report && <>
-            <label>归档笔记本<select value={notebookId} onChange={event => setNotebookId(event.target.value)}>
-              {notebooks.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}
-            </select></label>
-            <label>检索预算<select value={budget} onChange={event => setBudget(Number(event.target.value))}>
-              <option value={1}>1 次检索</option><option value={2}>2 次检索</option><option value={3}>3 次检索</option>
-            </select></label>
-            <p className="form-hint">先用所选笔记本的资料汇总；每轮把一个未解问题当作下一次检索，最多两轮。检索得到的内容只在报告里留档，不会自动入库。</p>
-            <button type="button" className="button primary" disabled={busy || !notebookId} onClick={() => void run()}>{busy ? '正在补证…' : '生成报告'}</button>
-            {error && <p className="error-box" role="alert">{error}</p>}
-            <section aria-label="历史报告">
-              <h3>这本笔记本的报告</h3>
-              {listBusy && <p>正在读取…</p>}
-              {listError && <p className="error-box" role="alert">{listError}</p>}
-              {!listBusy && !listError && reports.length === 0 && <p data-testid="report-empty">这本笔记本还没有研究报告。选好检索预算，生成第一份。</p>}
-              {reports.length > 0 && <ul className="report-list">{reports.map(item => <li key={item.id} data-testid="report-entry" data-status={item.status}>
-                <span>{item.question}</span>
-                <small data-testid="report-status">{reportStatusLabels[item.status] ?? item.status}</small>
-                {item.status === 'completed'
-                  ? <button type="button" className="text-button" onClick={() => void openReport(item.id)}>打开报告</button>
-                  : item.error ? <small className="form-hint"> {item.error}</small> : null}
-              </li>)}</ul>}
-            </section>
-          </>}
-          {report && <>
-            <p><button type="button" className="text-button" onClick={() => setReport(null)}>返回报告列表</button></p>
-            <p data-testid="report-stop" data-report-id={report.id}><strong>{stopLabels[report.stop_reason] ?? report.stop_reason}</strong>
-              {` · 检索 ${report.searches_used}/${report.budget} 次`}{report.model.chat_model ? ` · ${report.model.chat_model}` : ''}</p>
-            <section aria-label="补证轮次"><h3>补证轮次</h3>
-              {report.rounds.length === 0 && <p>没有发起外网检索。</p>}
-              {report.rounds.map(round => <div className="report-round" key={round.round}>
-                <p><strong>第 {round.round} 轮</strong> {round.query}</p>
-                <ul>{round.found.map(item => <li key={item.url}>{item.title}{item.readable ? '' : '（无法阅读）'}</li>)}</ul>
-              </div>)}
-            </section>
-            <section aria-label="报告要点"><h3>报告要点</h3>
-              {report.blocks.map((block, index) => <div className="report-block" key={index}>
-                <p>{block.text}</p><p className="report-citations">{block.citations.map(reference => `[${reference}]`).join(' ')}</p>
-              </div>)}
-            </section>
-            <section aria-label="报告证据"><h3>报告证据</h3>
-              <ol>{report.evidence.map(item => <li className="report-evidence" key={item.ref} data-kind={item.kind}>
-                <span>[{item.ref}]</span> {evidenceLabels[item.kind] ?? '资料'}：{item.title || item.source_title || '资料'}
-                {item.kind === 'web' && item.url && <span className="form-hint"> {item.url}</span>}
-                <blockquote>{item.excerpt}</blockquote>
-              </li>)}</ol>
-            </section>
-            {!!report.unresolved.length && <section aria-label="未解问题"><h3>未解问题</h3>
-              <ul>{report.unresolved.map((gap, index) => <li key={index}><strong>{gap.kind === 'excluded' ? '范围之外' : '资料不足'}</strong> {gap.text}</li>)}</ul>
-            </section>}
-            <section aria-label="收件箱候选"><h3>研究收件箱候选</h3>
-              <p className="form-hint">报告读到的网页已作为候选进入收件箱。候选里存的是报告摘录，不是网页全文；点“阅读页面”抓取全文后，批准才会把页面正文存成资料。</p>
-              <p><button type="button" className="text-button" onClick={() => void act(id => request<DeepResearchReport>('POST', `/api/research-reports/${id}/candidates`))}>把网页候选送入收件箱</button></p>
-              {!report.candidates?.length && <p data-testid="report-no-candidates">这份报告没有可入库的网页候选。</p>}
-              {!!report.candidates?.length && <ul className="report-candidates">
-                {report.candidates.map(candidate => <li key={candidate.id} data-testid="report-candidate" data-state={candidate.state}>
-                  <span>{candidate.title}</span>
-                  <small data-testid="candidate-state">{candidateStateLabels[candidate.state] ?? candidate.state}{candidate.round ? ` · 第 ${candidate.round} 轮` : ''}</small>
-                  {candidate.state === 'discovered' && <button type="button" className="text-button" aria-label={`阅读页面：${candidate.title}`} onClick={() => void act(id => request<DeepResearchReport>('POST', `/api/research-reports/${id}/candidates/${candidate.id}/read`))}>阅读页面</button>}
-                  {candidate.state === 'read' && <button type="button" className="text-button" aria-label={`批准入库：${candidate.title}`} onClick={() => void act(id => request<DeepResearchReport>('POST', `/api/research-reports/${id}/candidates/${candidate.id}/approve`))}>批准入库</button>}
-                  {['discovered', 'read'].includes(candidate.state) && <button type="button" className="text-button" aria-label={`拒绝：${candidate.title}`} onClick={() => void act(id => request<DeepResearchReport>('POST', `/api/research-reports/${id}/candidates/${candidate.id}/reject`))}>拒绝</button>}
-                  {candidate.state === 'imported' && candidate.source_id && <small className="form-hint"> 已保存为资料</small>}
-                </li>)}
-              </ul>}
-            </section>
-            <p className="form-hint">这一份报告已经保存在本机；报告里的网页候选只有在你阅读并批准后才会成为资料。</p>
-          </>}
-        </div>
-      </div>
-    </div>}
-  </>
 }
 
 function SaveAnswer({ id, notebooks, refusal, onSaved, onOpenNote }: { id: string; notebooks: Notebook[]; refusal: boolean; onSaved: () => void; onOpenNote: Targets['onOpenNote'] }) {

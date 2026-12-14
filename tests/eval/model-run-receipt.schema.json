@@ -1,20 +1,30 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://opennotebook.local/eval/model-run-receipt.schema.json",
-  "title": "R2-T24 real-model run receipt",
+  "title": "R3-T10 published-answer evaluation receipt v2",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "schema", "ticket", "status", "recorded_at", "platform", "corpus",
+    "schema", "ticket", "mode", "status", "source_sha256", "core_sha256", "recorded_at", "platform", "corpus",
     "model", "prompt_strategy", "budget", "grader", "cases", "summary",
     "performance", "cost", "not_run"
   ],
   "properties": {
-    "schema": { "const": 1 },
-    "ticket": { "const": "R2-T24" },
-    "status": { "enum": ["passed", "failed", "not_run"] },
+    "schema": { "const": 2 },
+    "ticket": { "const": "R3-T10" },
+    "mode": { "enum": ["model", "fixture", "not_run"] },
+    "source_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "core_sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+    "status": { "enum": ["passed", "failed", "not_run", "partial"] },
     "recorded_at": { "type": "string", "minLength": 10 },
-    "platform": { "type": "object", "required": ["os", "arch", "node"], "additionalProperties": true },
+    "platform": {
+      "type": "object", "required": ["os", "arch", "node"],
+      "properties": {
+        "os": { "type": "string" },
+        "arch": { "type": "string" },
+        "node": { "type": "string" }
+      }
+    },
     "corpus": {
       "type": "object",
       "additionalProperties": false,
@@ -64,7 +74,7 @@
           },
           "status": { "enum": ["passed", "failed", "not_run"] },
           "question_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-          "output": { "type": ["string", "null"], "description": "the model's actual answer; null only when status is not_run" },
+          "output": { "type": ["string", "null"], "description": "Published core reply, null when no reply was obtained" },
           "usage": {
             "type": ["object", "null"],
             "additionalProperties": true,
@@ -99,13 +109,23 @@
     "summary": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["by_class", "citation_accuracy", "conclusion_accuracy", "denominator", "confidence_interval"],
+      "required": ["by_class", "citation_accuracy", "conclusion_accuracy", "denominator", "scored", "errors", "confidence_interval"],
       "properties": {
         "by_class": { "type": "object", "additionalProperties": true },
         "citation_accuracy": { "type": ["number", "null"] },
         "conclusion_accuracy": { "type": ["number", "null"] },
         "denominator": { "type": "integer", "minimum": 0 },
-        "confidence_interval": { "type": ["string", "null"] }
+        "scored": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "confidence_interval": {
+          "type": ["object", "null"],
+          "required": ["method", "citation", "conclusion"],
+          "properties": {
+            "method": { "const": "Wilson 95%" },
+            "citation": { "$ref": "#/$defs/interval" },
+            "conclusion": { "$ref": "#/$defs/interval" }
+          }
+        }
       }
     },
     "performance": {
@@ -147,5 +167,11 @@
       }
     },
     "not_run": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "interval": {
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": { "type": "number", "minimum": 0, "maximum": 1 }
+    }
   }
 }

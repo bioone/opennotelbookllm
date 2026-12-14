@@ -1,0 +1,4 @@
+PASS same-text PDFs open to their own originals; bars are 64 and 224 PDF points wide
+PASS rotated page anchors occurrence 1 and the box stays put through zoom (138px -> 186px)
+PASS a staged PDF from an address is extracted on the desktop signal and published by byte identity
+PASS 14 document extensions, 3 failed items, restart, backup/restore, and original lifecycle

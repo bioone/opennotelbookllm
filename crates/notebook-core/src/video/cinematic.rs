@@ -3,6 +3,7 @@ mod encode;
 mod model;
 mod provider;
 mod routes;
+mod tasks;
 mod service;
 mod store;
 mod storyboard;

@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "baseline_feature_count": 67,
+  "baseline_ids": "G01–G67",
+  "baseline_definition_unchanged": true,
+  "checked_on": "2026-12-11",
+  "new_observations": [
+    {
+      "feature_id": "G68",
+      "name": "漫画 Comic",
+      "product_scope": "standalone_gemini_notebook",
+      "included_in_legacy_denominator": false,
+      "priority": "backlog_after_core_quality",
+      "local_status": "No dedicated workflow found in reviewed scope; do not deduct from historical 67-item coverage",
+      "sources": [
+        "GOOG-COMICS",
+        "GOOG-COMICS-HELP"
+      ]
+    },
+    {
+      "feature_id": "GX01",
+      "name": "Gemini Apps Study notebooks",
+      "product_scope": "adjacent_product",
+      "included_in_legacy_denominator": false,
+      "priority": "reference_for_learning_design",
+      "sources": [
+        "GOOG-GEMINI-STUDY"
+      ]
+    }
+  ],
+  "updates": [
+    {
+      "feature_ids": [
+        "G07"
+      ],
+      "change": "不能继续一概写“聊天不同步”；当前官方说明有可选择加入的Gemini历史上下文，并有共享/History条件。",
+      "sources": [
+        "GOOG-GEMINI-SYNC",
+        "GOOG-GEMINI-STUDY"
+      ]
+    },
+    {
+      "feature_ids": [
+        "G57"
+      ],
+      "change": "保持我们的源证据版本验证目标，但标为本地增强；Google文档明确修订阶段不考虑来源。",
+      "sources": [
+        "GOOG-SLIDES"
+      ]
+    },
+    {
+      "feature_ids": [
+        "G34",
+        "G40"
+      ],
+      "change": "断线或关闭界面后继续完成已提交工作，是应重点验收的用户结果；后台完成不等于全阶段检查点恢复。",
+      "sources": [
+        "GOOG-QUALITY"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "GOOG-SOURCES",
+      "url": "https://support.google.com/gemininotebook/answer/16215270?hl=en",
+      "ref": "turn271959446view0",
+      "kind": "official_help",
+      "features": [
+        "G09",
+        "G11",
+        "G12",
+        "G13",
+        "G14",
+        "G15",
+        "G16",
+        "G17",
+        "G18",
+        "G19",
+        "G21",
+        "G22",
+        "G23",
+        "G25",
+        "G35",
+        "G36",
+        "G37"
+      ],
+      "summary": "来源选择、Drive同步与权限失效、URL/字幕/音频入口、Fast/Deep Research及审阅导入；历史Studio产物不随来源更新自动变化。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-CHAT",
+      "url": "https://support.google.com/gemininotebook/answer/16179559?hl=en",
+      "ref": "turn271959446view1",
+      "kind": "official_help",
+      "features": [
+        "G25",
+        "G26",
+        "G28",
+        "G29",
+        "G32",
+        "G33",
+        "G34",
+        "G38",
+        "G59",
+        "G63"
+      ],
+      "summary": "引用悬停/定位、回答保存笔记、聊天设置、移动语音及实验性的联网/代码/文件生成。功能是否可用受平台和条件限制。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-CREATE",
+      "url": "https://support.google.com/gemininotebook/answer/16206563?co=GENIE.Platform%3DDesktop&hl=en",
+      "ref": "turn690159970search2",
+      "kind": "official_help",
+      "features": [
+        "G01",
+        "G41",
+        "G42",
+        "G43",
+        "G44",
+        "G45",
+        "G46",
+        "G50",
+        "G56",
+        "G58",
+        "G61"
+      ],
+      "summary": "独立Notebook与Studio入口；数据表按行列意图生成，导出内容与引用分表；导出后编辑不回写。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-REPORTS",
+      "url": "https://support.google.com/gemininotebook/answer/18323649",
+      "ref": "turn690159970search1",
+      "kind": "official_help",
+      "features": [
+        "G42",
+        "G43",
+        "G44",
+        "G49"
+      ],
+      "summary": "文档报告与交互学习概览并存；概览建议的Studio产物由用户选择Add后嵌入，不能把建议卡等同于已生成成果。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-SLIDES",
+      "url": "https://support.google.com/gemininotebook/answer/16757456?hl=en",
+      "ref": "turn847361448view0",
+      "kind": "official_help",
+      "features": [
+        "G56",
+        "G57"
+      ],
+      "summary": "生成前选源/语言/长度/提纲审核；单页修订、删页、排序、重开及PDF下载。页面明确修订时不考虑sources。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-VIDEO",
+      "url": "https://support.google.com/gemininotebook/answer/16454555?hl=en",
+      "ref": "turn847361448view1",
+      "kind": "official_help",
+      "features": [
+        "G52",
+        "G53",
+        "G54",
+        "G57"
+      ],
+      "summary": "分别定义Explainer/Short/Cinematic及producer notes；Cinematic仅英语且18+，不能用同一生成链改标签宣称全部对齐。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-CONNECTED",
+      "url": "https://support.google.com/gemininotebook/answer/18784282?hl=en",
+      "ref": "turn847361448view2",
+      "kind": "official_help",
+      "features": [
+        "G39"
+      ],
+      "summary": "Web端Chat可调用连接应用的支持动作，按Notebook启用；关闭Web阻止研究但不阻止使用手工加入的网页来源。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-COMICS",
+      "url": "https://blog.google/innovation-and-ai/products/gemini-notebook/comic/",
+      "ref": "turn165734142search0",
+      "kind": "official_blog",
+      "published": "2026-12-08",
+      "features": [
+        "G68"
+      ],
+      "summary": "Studio新增Comic；可指定视觉风格、语言、格式、长度并修订。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-COMICS-HELP",
+      "url": "https://support.google.com/gemininotebook/answer/19048732?hl=en-PH",
+      "ref": "turn165734142search2",
+      "kind": "official_help",
+      "features": [
+        "G68"
+      ],
+      "summary": "基于Notebook来源生成漫画，支持立即或稍后生成；生成质量仍须检查。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-SITES",
+      "url": "https://blog.google/innovation-and-ai/products/gemini-notebook/interactive-sites/",
+      "ref": "turn165734142search5",
+      "kind": "official_blog",
+      "published": "2026-11-16",
+      "features": [
+        "G60"
+      ],
+      "summary": "可从资料生成互动站点，在新标签页使用或分享；文章说明Web面向18+推广，移动端为后续。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-QUALITY",
+      "url": "https://blog.google/innovation-and-ai/products/gemini-notebook/better-quality-speed-gemini-notebook/",
+      "ref": "turn690159970search0",
+      "kind": "official_blog_vendor_report",
+      "features": [
+        "G26",
+        "G27",
+        "G28",
+        "G29",
+        "G34",
+        "G38",
+        "G40"
+      ],
+      "summary": "厂商宣布跨文档推理/引用/计算和断线后台完成改进、Web搜索开关；质量和速度数字为Google自己的评估，不能当本项目验收或同题独立成绩；路由API被描述为未来数周。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-GEMINI-SYNC",
+      "url": "https://support.google.com/gemininotebook/answer/17003757?hl=en",
+      "ref": "turn165734142search6",
+      "kind": "official_help",
+      "features": [
+        "G07"
+      ],
+      "summary": "跨应用同步资料/名称/指令，Gemini历史可选择作为上下文；Studio不随之出现在Gemini。共享边界的同页表述需谨慎，不能笼统承诺全部会话共享。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-GEMINI-STUDY",
+      "url": "https://support.google.com/gemini/answer/16972047?hl=en",
+      "ref": "turn165734142search7",
+      "kind": "adjacent_product_official_help",
+      "features": [
+        "GX01"
+      ],
+      "summary": "Gemini Apps 的Study notebooks提供诊断测验、个性化短课及进度；需要History，平台可用性有条件。属于相邻产品，不混算独立Notebook的67项。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    },
+    {
+      "id": "GOOG-RENAME",
+      "url": "https://blog.google/innovation-and-ai/products/gemini-notebook/notebooklm-gemini-notebook/?hl=ca",
+      "ref": "turn165734142search8",
+      "kind": "official_blog",
+      "published": "2026-07-16",
+      "features": [],
+      "summary": "NotebookLM更名为Gemini Notebook，仍是独立研究产品。",
+      "checked_on": "2026-12-11",
+      "test_status": "public_documentation_only"
+    }
+  ],
+  "limits": [
+    "未登录Google账户做功能实测或质量对照。",
+    "未把Google未公开的内部模型路由/索引/证据算法当事实。",
+    "本轮选择性重核14份主要公开来源；67项中其他基线证据保留原核实日期，不能把所有行写成本轮重新实测。",
+    "未将第三方宣传、Star或功能菜单数量转为完成度分数。"
+  ]
+}

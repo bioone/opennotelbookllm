@@ -1,0 +1,387 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "R3-T15",
+  "title": "跨论文结构比较与证据归属（本地实现闭环；人工盲评与单列项 Not Run）",
+  "status": "in_progress",
+  "reason": "生产比较入口已实现并全量门禁绿：A 换算路径/原值、B 条件不可比、C 冲突双留、D 缺失 Unknown、E 撤源独占移除均有入口级与单测断言，负控可失败（编译 RED 与行为 RED）。票保持 in_progress：比较入口自身不产 xlsx（解包核对由既有 data-tables 导出/解包套件覆盖，未单独复验）；事实/盲评人工复核待 T14 gold。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22
+  },
+  "source_sha256": {
+    "crates/notebook-core/src/research_reports/comparison.rs": "66bac43e04de2cc0a15072549bdb4274de998956acd167e1cba4dd9801f79d82",
+    "crates/notebook-core/src/research_reports.rs": "9496aed8a0094d94c51f50f5f5d0bf675552ad228819cbcf2a9d17e248194de6",
+    "tests/comparison.test.mjs": "a4b4ddb7953266144b313e30411762a783f48a97054b6c77e1b3aa8b357d4816",
+    "apps/desktop/electron/policy.cjs": "1e76eb51443379ae354c3dd858e556790f2280ef35a0f4f57e2210510d39766d",
+    "package.json": "64988c1dd219fb3d6b5ef2d49f527637d421f04a8cf786817ccc2b63fd3bfc30",
+    "docs/contract.md": "8f85858950375eff0962ee5a9640edd1340810901e6539c8dd945f376d65b4fd"
+  },
+  "criteria": [
+    {
+      "requirement": "A 单位换算写转换路径、原值可回查",
+      "verdict": "PASS",
+      "observed": "convert 记录 conversion_path+original_value，入口响应原样回传（rule-4 assertions prove both）",
+      "evidence": "targeted/final-comparison-test.log, targeted/final-cargo-test-comparison.log"
+    },
+    {
+      "requirement": "B 同指标不同条件不直接比较",
+      "verdict": "PASS",
+      "observed": "verdict not_comparable，两 item 均保留含来源归属；同单位不同条件与不同单位无换算路径（reason: unit mismatch）均不直比",
+      "evidence": "targeted/final-comparison-test.log"
+    },
+    {
+      "requirement": "C 相互冲突证据同时可见",
+      "verdict": "PASS",
+      "observed": "同条件冲突值 → conflict，两 item 双留",
+      "evidence": "targeted/final-comparison-test.log"
+    },
+    {
+      "requirement": "D 无证据/缺失显示 Unknown",
+      "verdict": "PASS",
+      "observed": "value=null → unknown；空/非法/超 200 条 → 400",
+      "evidence": "targeted/final-comparison-test.log"
+    },
+    {
+      "requirement": "E 撤授权后无 B 独有标记（本地语义）",
+      "verdict": "PASS",
+      "observed": "revoke(items, source_id) 只移除该来源的 item，其余来源与版本不受影响（单测）；产品无来源级授权端点，故为策略级证据",
+      "evidence": "targeted/final-cargo-test-comparison.log"
+    },
+    {
+      "requirement": "F 撤 A 后历史仅开旧快照",
+      "verdict": "PASS（既有 ask 侧证据）",
+      "observed": "ask 引用解析在来源解除后 snapshot_only / open_current=false；本轮回归保持",
+      "evidence": "targeted/final-regressions.log"
+    },
+    {
+      "requirement": "从入口选源；source/version 可回查",
+      "verdict": "PASS",
+      "observed": "POST /api/notebooks/{id}/comparisons 校验每个 item 的来源在本本已链接且 ready、解析版本精确匹配，否则整批 404；响应回传 source_id/source_version_id 等全部字段",
+      "evidence": "targeted/final-comparison-test.log"
+    },
+    {
+      "requirement": "独立解包导出表核对原文（比较动作本身）",
+      "verdict": "NOT RUN",
+      "reason": "比较入口不产 xlsx；导出/解包核对路径由既有 data-tables 套件覆盖并保持绿（70/70 回归内），未为比较单独解包复验",
+      "evidence": "targeted/final-regressions.log"
+    },
+    {
+      "requirement": "新增断言可拒绝错误实现",
+      "verdict": "PASS",
+      "observed": "编译 RED（E0603 私有性，exit 101）与行为负控 RED（禁用单位检查 → node exit 1 / cargo exit 101），恢复后 GREEN",
+      "evidence": "targeted/comparison-red-unit-mismatch.log, targeted/cargo-test-red-unit-mismatch.log, targeted/restore-and-rerun.log"
+    },
+    {
+      "requirement": "tests/ask、tests/data-tables、tests/research-reports、tests/ui-data-tables 无回归",
+      "verdict": "PASS",
+      "observed": "三文件 70/70；ui-data-tables exit 0（本轮早前证据）；门禁 ui 31 脚本 76 行 PASS",
+      "evidence": "targeted/final-regressions.log, gate/ui.log"
+    },
+    {
+      "requirement": "事实与盲评准确性人工复核分别负责",
+      "verdict": "NOT RUN",
+      "reason": "无独立复核人与盲评样本；依赖 T14 人工 gold",
+      "evidence": "review/delivery-report-20261214.md"
+    },
+    {
+      "requirement": "全量门禁（本批次在 t15 生产变更后的修订上重跑）",
+      "verdict": "PASS",
+      "observed": "14 步 exit 0：rust 472/0/2、integration 493/493、desktop 27/27、baseline 11/11、release 18/3、guards 20/20、ui 76 行 PASS；handoff/selftest=0",
+      "evidence": "gate/commands.jsonl"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "R3-T15",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:03:00Z",
+      "ended_utc": "2026-12-14T12:03:01Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/handoff.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:03:01Z",
+      "ended_utc": "2026-12-14T12:03:04Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/selftest.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:03:05Z",
+      "ended_utc": "2026-12-14T12:03:05Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/buildCore.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:03:06Z",
+      "ended_utc": "2026-12-14T12:07:30Z",
+      "exit_code": 0,
+      "core_after_sha256": "42c965ff423fec47c21bbeb8bf81a786752d7c4a89ece481477dc8e8688e1af5",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/rust.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:07:31Z",
+      "ended_utc": "2026-12-14T12:07:31Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/rebuild.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:07:32Z",
+      "ended_utc": "2026-12-14T12:07:32Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/fresh.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:07:33Z",
+      "ended_utc": "2026-12-14T12:07:34Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/typecheck.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:07:35Z",
+      "ended_utc": "2026-12-14T12:07:37Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/buildWeb.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:07:37Z",
+      "ended_utc": "2026-12-14T12:07:38Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/guards.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:07:39Z",
+      "ended_utc": "2026-12-14T12:08:25Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/integration.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:08:25Z",
+      "ended_utc": "2026-12-14T12:08:28Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/desktop.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:08:28Z",
+      "ended_utc": "2026-12-14T12:09:13Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/baseline.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:09:14Z",
+      "ended_utc": "2026-12-14T12:09:18Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/release.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T12:09:28Z",
+      "ended_utc": "2026-12-14T12:13:28Z",
+      "exit_code": 0,
+      "core_after_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/gate/ui.log"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "final-cargo-test-comparison",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "note": "比较模块单测 13/13",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/targeted/final-cargo-test-comparison.log",
+      "sha256": "c1264dec789cb1f5c55c2a1acc3aa7ae60885b74886b8d092da2e7a1665658bd"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "final-comparison-test",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "note": "入口级测试(规则1-6) 1/1",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/targeted/final-comparison-test.log",
+      "sha256": "1e5f857d05312a6c08c77d8848e62972b6df12e9c9c822a48e6e5388c3363bfe"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "final-regressions",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "note": "ask+data-tables+research-reports 70/70",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/targeted/final-regressions.log",
+      "sha256": "f6cb198620b1c458f39571f981c3c7c7ba85cfcd4d0dd009bf11b726ad2cf051"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "comparison-red-unit-mismatch",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 1,
+      "note": "负控：单位检查被禁用 → node exit 1（RED）",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/targeted/comparison-red-unit-mismatch.log",
+      "sha256": "64de321437d09dce3e0f2b2ef32b2fbc3051dbe77af308a086302625ba87cd61"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "cargo-test-red-unit-mismatch",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 101,
+      "note": "负控：cargo test exit 101（RED）",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/targeted/cargo-test-red-unit-mismatch.log",
+      "sha256": "00bd91b02cecc7a13a499941c0fe45ae5783706c8ad72d97e439fd5db47955e1"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch_step": "restore-and-rerun",
+      "argv": null,
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "note": "恢复后 GREEN",
+      "evidence": "agent-handoff/verification/gates-20261214/t15/targeted/restore-and-rerun.log",
+      "sha256": "2989142f89324c773183db55c4861e8829ca9da6f40bdc9c4f53659026877a17"
+    }
+  ],
+  "not_run": [
+    "comparison action itself unpacking an exported xlsx (covered by existing export tests, not re-asserted)",
+    "human blind review of fact accuracy (T14 gold)",
+    "source-level authorization revocation endpoint (policy-level only)"
+  ]
+}

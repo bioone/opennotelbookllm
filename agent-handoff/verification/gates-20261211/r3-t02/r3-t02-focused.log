@@ -1,0 +1,18 @@
+✔ T08: a turn distinguishes unverified plain text, model omissions and insufficient evidence, and verifies a structured answer (1656.1068ms)
+✔ a paraphrased zero-hit question can still cite exact proof from the actual fallback (252.696ms)
+✔ T08: a streaming turn reports the same outcome as the buffered one (327.9106ms)
+✔ T08: full-text mode never claims the system found no evidence (253.8543ms)
+✔ T08: a label outside the sent evidence is still a hard error, not an outcome (250.5175ms)
+✔ R2-T06: a plain-text reply is unverified, never cited, in all four entrances (1876.5068ms)
+✔ notebook chat distinguishes evidence, insufficiency, partial answers and conflict across save/reopen (514.6565ms)
+✔ single-source refusal remains saveable, idempotent and survives v16 portable restore (568.8193ms)
+✔ a long legacy source excerpt saves and round-trips as the exact note snapshot (523.0377ms)
+✔ R2-T12: a prefix label after a heading is checked at its own claim, and swapped numbers still fail (321.1952ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4005.2152

@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
 import { mockProvider, startCore } from './fixtures.mjs'
 import { wav } from './audio-fixtures.mjs'
+import { runVideoJob } from './video-jobs.mjs'
 
 const first = 'The original log records a 42 mm rise near the bridge.'
 const second = 'The downstream gauge records a 17 mm rise.'
@@ -63,6 +64,30 @@ async function setup(t) {
   const inputs = { title: 'A river after rain', source_ids: [selected.id], prompt: 'Follow the same rain gauge.' }
   return { app, speech, request, book, other, selected, foreign, inputs }
 }
+
+test('R3-T13 cinematic storyboard and clip jobs preserve project identity and revision', { timeout: 45_000, skip }, async t => {
+  const { app, speech, request, book, inputs } = await setup(t)
+  const { ref } = await runVideoJob(request, 'cinematic_video', list(book), inputs)
+  const base = list(book) + '/' + ref.id
+  const draft = await request('GET', base)
+  assert.equal(ref.revision_id, String(draft.revision))
+  assert.equal(speech.calls.filter(item => item.path.endsWith('/chat/completions')).length, 1)
+  const video = await fixture(app.dataDir, 'job.mp4')
+  const omni = await movieProvider(t, app, async () => video)
+  const clip = await runVideoJob(request, 'cinematic_video', base + '/scenes/' + draft.scenes[0].id + '/generate',
+    { revision: draft.revision, provider_id: omni.provider.id, seconds: 6 })
+  assert.equal(omni.requests.length, 1)
+  assert.equal(clip.ref.id, ref.id)
+  assert.equal(clip.ref.revision_id, String(draft.revision + 1))
+  const usage = await request('GET', '/api/jobs/' + clip.jobId + '/usage')
+  assert.equal(usage.video_requests, 1)
+  assert.equal(usage.speech_requests, 0)
+  const uploaded = await runVideoJob(request, 'cinematic_video', base + '/scenes/' + draft.scenes[1].id + '/upload',
+    { revision: draft.revision + 1, video_base64: video })
+  assert.equal(uploaded.ref.id, ref.id)
+  assert.equal(uploaded.ref.revision_id, String(draft.revision + 2))
+  assert.equal((await request('GET', '/api/jobs/' + uploaded.jobId + '/usage')).request_count, 0)
+})
 
 async function movieProvider(t, app, reply) {
   const requests = []
@@ -130,7 +155,18 @@ test('Cinematic video uses approved real motion clips, keeps cited timing, and r
     film = await request('POST', `${scene(item)}/approve`, { revision: film.revision, clip_id: item.clip.id })
   }
   assert(film.scenes.every(item => item.clip.approved))
+  const limitPath = `/api/notebooks/${book.id}/usage`
+  await request('PATCH', limitPath, { request_limit: 3 }) // One storyboard and one generated clip.
+  await assert.rejects(request('POST', base + '/render', { revision: film.revision }), e => e.code === 'usage_budget_exhausted')
+  assert.equal(speechCalls(speech), 0)
+  await request('PATCH', limitPath, { request_limit: null })
   const completed = await request('POST', `${base}/render`, { revision: film.revision })
+  const { ref } = await runVideoJob(request, 'cinematic_video', base + '/render', { revision: film.revision })
+  assert.equal(ref.id, film.id)
+  assert.equal(ref.revision_id, String(film.revision))
+  const usage = await request('GET', `/api/notebooks/${book.id}/usage`)
+  assert.equal(usage.video_requests, 1)
+  assert.equal(usage.speech_requests, 2)
   assert.equal(speechCalls(speech), 2)
   assert.equal(completed.render.timeline.length, 2)
   assert.equal(completed.render.timeline[0].start_ms, 0)
@@ -158,29 +194,36 @@ test('Cinematic video uses approved real motion clips, keeps cited timing, and r
   } finally { await reopened.cleanup() }
 })
 
-test('cancelling after a visual request prevents late media publication', { timeout: 45_000, skip }, async t => {
-  const { app, request, book, inputs } = await setup(t)
-  const created = await request('POST', list(book), inputs)
-  const video = await fixture(app.dataDir, 'late-clip.mp4')
-  const arrived = Promise.withResolvers()
-  const reply = Promise.withResolvers()
-  const omni = await movieProvider(t, app, async () => {
-    arrived.resolve()
-    await reply.promise
-    return video
+for (const viaTaskCenter of [false, true]) {
+  test(`cancelling after a visual request prevents late media publication (${viaTaskCenter ? 'Task Center' : 'editor'})`, { timeout: 45_000, skip }, async t => {
+    const { app, request, book, inputs } = await setup(t)
+    const created = await request('POST', list(book), inputs)
+    const video = await fixture(app.dataDir, 'late-clip.mp4')
+    const arrived = Promise.withResolvers()
+    const reply = Promise.withResolvers()
+    const omni = await movieProvider(t, app, async () => {
+      arrived.resolve()
+      await reply.promise
+      return video
+    })
+    const base = filmPath(book, created)
+    const one = `${base}/scenes/${created.scenes[0].id}`
+    const pending = request('POST', `${one}/generate`, { revision: created.revision, provider_id: omni.provider.id, seconds: 6 })
+      .then(result => ({ result }), error => ({ error }))
+    try {
+      await Promise.race([arrived.promise, delay(7000, undefined, { ref: false }).then(() => assert.fail('the provider never received the request'))])
+      const active = (await request('GET', base)).active
+      assert.equal((await request('GET', '/api/jobs/' + active.id)).status, 'running')
+      if (viaTaskCenter) await request('POST', '/api/jobs/' + active.id + '/cancel', {})
+      else await request('POST', `${base}/cancel`, { revision: created.revision })
+      assert.equal((await request('GET', base)).active.status, 'cancelled')
+      assert.equal((await request('GET', '/api/jobs/' + active.id)).status, 'cancelled')
+    } finally { reply.resolve() }
+    await pending
+    assert(!(await request('GET', base)).scenes[0].clip)
+    assert.equal(omni.requests.length, 1)
   })
-  const base = filmPath(book, created)
-  const one = `${base}/scenes/${created.scenes[0].id}`
-  const pending = request('POST', `${one}/generate`, { revision: created.revision, provider_id: omni.provider.id, seconds: 6 })
-    .then(result => ({ result }), error => ({ error }))
-  try {
-    await Promise.race([arrived.promise, delay(7000, undefined, { ref: false }).then(() => assert.fail('the provider never received the request'))])
-    await request('POST', `${base}/cancel`, { revision: created.revision })
-  } finally { reply.resolve() }
-  await pending
-  assert(!(await request('GET', base)).scenes[0].clip)
-  assert.equal(omni.requests.length, 1)
-})
+}
 
 test('a static uploaded MP4 cannot pass as a cinematic motion clip', { timeout: 35_000, skip }, async t => {
   const { app, request, book, inputs } = await setup(t)

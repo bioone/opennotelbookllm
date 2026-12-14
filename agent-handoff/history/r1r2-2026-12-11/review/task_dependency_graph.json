@@ -1,0 +1,219 @@
+{
+  "schema_version": "2.0",
+  "nodes": [
+    "R2-T01",
+    "R2-T02",
+    "R2-T03",
+    "R2-T04",
+    "R2-T05",
+    "R2-T06",
+    "R2-T07",
+    "R2-T08",
+    "R2-T09",
+    "R2-T10",
+    "R2-T11",
+    "R2-T12",
+    "R2-T13",
+    "R2-T14",
+    "R2-T15",
+    "R2-T16",
+    "R2-T17",
+    "R2-T18",
+    "R2-T19",
+    "R2-T20",
+    "R2-T21",
+    "R2-T22",
+    "R2-T23",
+    "R2-T24",
+    "R2-T25",
+    "R2-T26"
+  ],
+  "edges": [
+    {
+      "from": "R2-T01",
+      "to": "R2-T02",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T01",
+      "to": "R2-T03",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T02",
+      "to": "R2-T03",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T02",
+      "to": "R2-T05",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T07",
+      "to": "R2-T08",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T06",
+      "to": "R2-T12",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T08",
+      "to": "R2-T13",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T08",
+      "to": "R2-T14",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T13",
+      "to": "R2-T15",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T14",
+      "to": "R2-T15",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T16",
+      "to": "R2-T17",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T19",
+      "to": "R2-T20",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T17",
+      "to": "R2-T21",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T03",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T06",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T08",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T09",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T10",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T11",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T12",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T15",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T17",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T20",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T26",
+      "to": "R2-T24",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T09",
+      "to": "R2-T26",
+      "type": "must_finish_first"
+    },
+    {
+      "from": "R2-T25",
+      "to": "R2-T26",
+      "type": "must_finish_first"
+    }
+  ],
+  "parallel_lanes": {
+    "source": [
+      "R2-T01",
+      "R2-T02",
+      "R2-T03",
+      "R2-T05"
+    ],
+    "backup": [
+      "R2-T04"
+    ],
+    "chat": [
+      "R2-T06",
+      "R2-T12",
+      "R2-T10"
+    ],
+    "ask": [
+      "R2-T09",
+      "R2-T11"
+    ],
+    "research": [
+      "R2-T07",
+      "R2-T08",
+      "R2-T13",
+      "R2-T14",
+      "R2-T15"
+    ],
+    "artifact_ui": [
+      "R2-T16",
+      "R2-T17",
+      "R2-T21"
+    ],
+    "slides_media": [
+      "R2-T18",
+      "R2-T19",
+      "R2-T20"
+    ],
+    "handoff_release": [
+      "R2-T22",
+      "R2-T23"
+    ],
+    "evaluation": [
+      "R2-T24"
+    ],
+    "ui_reliability": [
+      "R2-T25",
+      "R2-T26"
+    ]
+  },
+  "shared_file_constraints": [
+    "research_reports.rs 同时只由一个工作分支修改，按T07→T08→T13/14→T15集成",
+    "transfer.rs 的T02/T03/T05/T15串行集成",
+    "ArtifactEditor.tsx 的T16→T17→T21按顺序合并",
+    "video.rs 的T19→T20串行",
+    "迁移编号由集成者统一分配；不得并行各占v49",
+    "App.tsx 的T09/T18/T21/T25协调集成，T26行为调查先以短场景执行"
+  ]
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Download, History, Loader2, RotateCcw, Upload } from 'lucide-react'
 import { request, errorMessage } from './api'
+import { useStudioTask } from './useStudioTask'
 import { ArtifactSchedule, artifactNames as kindLabel, artifactRequest } from './ArtifactSchedule'
 import { StudioSourcePicker, useStudioGenerationInputs } from './StudioGenerationInputs'
 import type { ArtifactDetail, ArtifactKind, ArtifactSectionView, Provider, Source } from './types'
@@ -29,6 +30,7 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
   onClose: () => void
   onChanged: () => void
 }) {
+  const task = useStudioTask(notebookId)
   const [detail, setDetail] = useState<ArtifactDetail | null>(null)
   const inputs = useStudioGenerationInputs(sources, providers, presetSourceIds?.length ? { source_ids: presetSourceIds } : undefined)
   const selectedIds = inputs.selected.map(source => source.id)
@@ -80,7 +82,7 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
   async function generate() {
     setBusy(true); setError(''); setNotice('')
     try {
-      const created = await request<ArtifactDetail>('POST', `/api/notebooks/${notebookId}/artifacts`, artifactRequest(kind, providerId, selectedIds))
+      const created = await task.run<ArtifactDetail>(`/api/notebooks/${notebookId}/artifacts`, artifactRequest(kind, providerId, selectedIds))
       setDetail(created)
       setNotice(`已生成第 ${created.revision.revision_number} 版，共 ${created.sections.length} 节。`)
       onChanged()
@@ -207,6 +209,7 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
   }, [initialArtifactId, initialRevisionId, openArtifact, readAttempt])
 
   return <div className="artifact-editor">
+    {task.controls}
     {!detail && !initialArtifactId && <div className="artifact-create">
       <label>作品类型<select aria-label="作品类型" value={kind} onChange={e => setKind(e.target.value as ArtifactKind)} disabled={busy}>
         <option value="report">研究报告</option>

@@ -5,7 +5,7 @@
 //     click;
 //   - the window must be visible (not throttled) and animation frames must keep
 //     a normal cadence while the polls run;
-//   - the button's own center must be what a click hits at 1000/1190/1280.
+//   - the button's own center must be what a click hits at 1000/1190/1191/1280.
 // It writes test-output/ui-render-stability.json with the measurements; a real
 // defect fails the run, an environment block is recorded as not_run.
 import assert from 'node:assert/strict'
@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron as electron } from 'playwright'
-import { binary, electronEnv, mockProvider, resizeWindow, root, startCore } from './fixtures.mjs'
+import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.mjs'
 
 const require = createRequire(import.meta.url)
 const area = await mkdtemp(path.join(tmpdir(), 'on-render-stability-'))
@@ -99,9 +99,6 @@ try {
   const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]
   report.checks.hidden = frames.hidden
   report.checks.raf_p95_ms = Math.round(p95)
-  assert.equal(frames.hidden, false, 'the window must not report itself hidden')
-  assert.ok(p95 < 120, `animation frames must keep a normal cadence while polls run (p95 ${p95}ms)`)
-
   // DOM identity across three notification polls.
   const token = `t26-${Math.floor(performance.now())}`
   await citation.evaluate((element, value) => { element.dataset.t26 = value }, token)
@@ -134,8 +131,10 @@ try {
 
   // The citation button's own center must receive the click at every width.
   const centers = {}
-  for (const width of [1000, 1190, 1280]) {
-    await resizeWindow(app, page, width, 900)
+  for (const width of [1000, 1190, 1191, 1280]) {
+    // At fractional desktop scale a native size change can round the
+    // 1190 → 1191 transition. Request and assert the exact CSS viewport.
+    await page.setViewportSize({ width, height: 900 })
     await page.waitForFunction(expected => window.innerWidth === expected, width)
     const citationButton = page.getByRole('button', { name: /查看引用 1：潮位记录/ })
     // A real user's click scrolls the button into view first; do the same before
@@ -159,6 +158,15 @@ try {
     assert.equal(hit.hit, true, `at ${width}px the citation button center must receive the click: ${JSON.stringify(hit)}`)
   }
   report.checks.center_hit = centers
+  await citation.focus()
+  await page.keyboard.press('Enter')
+  await reader.locator('.reader-chunk').first().waitFor({ timeout: 10_000 })
+  report.checks.keyboard_opened = true
+  await reader.getByRole('button', { name: '关闭窗口' }).click()
+  // Keep the latency threshold independent of the functional checks.
+  assert.equal(report.checks.citation_connected_after_polls, true, 'three real notification polls are required')
+  assert.equal(frames.hidden, false, 'the window must not report itself hidden')
+  assert.ok(p95 < 120, `animation frames must keep a normal cadence while polls run (p95 ${p95}ms)`)
 } catch (error) {
   failure = error
 } finally {
@@ -169,4 +177,4 @@ try {
   await rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
 }
 if (failure) throw failure
-console.log(`PASS render stability: citation node stayed connected across ${report.checks.activity_polls_observed} notification polls, hidden=${report.checks.hidden}, rAF p95=${report.checks.raf_p95_ms}ms, center hit at 1000/1190/1280; report in test-output/ui-render-stability.json`)
+console.log(`PASS render stability: citation node stayed connected across ${report.checks.activity_polls_observed} notification polls, hidden=${report.checks.hidden}, rAF p95=${report.checks.raf_p95_ms}ms, center hit at 1000/1190/1191/1280; report in test-output/ui-render-stability.json`)

@@ -1,0 +1,8 @@
+PASS seeded evidence shows the server-derived state, next action, due time and reason trace verbatim
+PASS t0+23:59:59 stays developing/independent_check while t0+24:00:00 becomes demonstrated/review
+PASS repeated consumption of the same event keeps exactly one queue item with the same evidence count
+PASS skip appends an action without marking the objective complete
+PASS defer moves the due time while the state stays demonstrated and never completes
+PASS restart keeps the same single queue item with the same due time, no duplicates
+PASS the review-queue explanation and its skip/defer actions are exposed in the accessibility tree
+PASS R3-T19 review-queue UI: verbatim state/action/due/reason with policy version and evidence trace, the 24-hour boundary, unique queue across repeated events and restart, append-only skip/defer

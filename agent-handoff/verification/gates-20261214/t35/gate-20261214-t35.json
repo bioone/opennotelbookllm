@@ -1,0 +1,348 @@
+{
+  "schema": "goal-gate-receipt/v1",
+  "ticket": "R3-T35",
+  "title": "保留来源驱动漫画为完整目标",
+  "status": "in_progress",
+  "reason": "ADR-0005（事实/对白/分镜/证据页四层分离、逐字回查、局部重绘只变目标格、导出必带证据页、G68 独立分母、不外发）已交付；漫画策略 5/5 且以变异证明断言可失败（逐字校验被替换后 RED，回退 GREEN）；真实图像生成、人工可读性/角色一致性与导出产物无环境，保持 Not Run。",
+  "date": "2026-12-14",
+  "platform": {
+    "os": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "npm": "11.20.0",
+    "rustc": "1.100.1",
+    "electron": "45.6.1",
+    "head_base": "bf564314d8a2dc3431f31117024f6b63cf77a0ac",
+    "changes_uncommitted": true,
+    "database_schema": 52,
+    "bundle_max": 22,
+    "app_version": "0.1.0"
+  },
+  "source_sha256": {
+    "docs/decisions/ADR-0005-source-driven-comic.md": "9add713680304e8195b1ff6549a5f877e164f840b03f25664e02af7b4cbdef8d",
+    "crates/notebook-core/src/comic_policy.rs": "02002eb873df1676d63c2083bec47ace5488bdb66d1a446d6bf2e2418ee0bbca",
+    "crates/notebook-core/src/lib.rs": "b283b039b509cb2e5434ccb00fb6bcb1f9565a29c7661d272a54f758f69b6e15"
+  },
+  "criteria": [
+    {
+      "requirement": "一页原创科普漫画，四层分开",
+      "verdict": "PASS",
+      "observed": "assemble builds facts+evidence from controlled segments and keeps invented dialogue in a separate Dialogue layer; dialogue count never becomes a fact",
+      "evidence": "targeted/comic-tests.log"
+    },
+    {
+      "requirement": "每个事实可回查来源",
+      "verdict": "PASS",
+      "observed": "a fact must be a verbatim substring of its source content; fabricated text is refused (MissingEvidence); evidence entries carry source id, location and quote",
+      "evidence": "targeted/comic-tests.log"
+    },
+    {
+      "requirement": "局部重绘只变目标格",
+      "verdict": "PASS",
+      "observed": "redraw changes only the target panel art hash, leaves the other panel byte-identical, advances revision; export reflects the new revision",
+      "evidence": "targeted/comic-tests.log"
+    },
+    {
+      "requirement": "导出保留证据",
+      "verdict": "PASS",
+      "observed": "export always includes the evidence page (page_count = panels+1) with every source id·location·quote; invalid comics are refused",
+      "evidence": "targeted/comic-tests.log"
+    },
+    {
+      "requirement": "G68 单列不改变原 67 项分母",
+      "verdict": "PASS",
+      "observed": "g68_metric returns the original 67 untouched plus its own (passed,total) bucket",
+      "evidence": "targeted/comic-tests.log"
+    },
+    {
+      "requirement": "断言可拒绝错误实现（变异自检）",
+      "verdict": "PASS",
+      "observed": "replacing the verbatim containment check fails the contract test (exit 101); reverting returns 5/5 (exit 0)",
+      "evidence": "targeted/comic-red.log, targeted/comic-tests.log"
+    },
+    {
+      "requirement": "独立检查文字可读性与角色一致性",
+      "verdict": "NOT RUN",
+      "reason": "机器只做结构校验（引用存在、对白有角色、引文逐字）；可读性与角色一致性需独立人工检查，当前无检查人",
+      "evidence": "docs/decisions/ADR-0005-source-driven-comic.md"
+    },
+    {
+      "requirement": "真实图像生成、导出产物与 G68 实测",
+      "verdict": "NOT RUN",
+      "reason": "无图像生成与导出环境；本轮核验的是策略与结构，不是渲染产物",
+      "evidence": "docs/decisions/ADR-0005-source-driven-comic.md"
+    },
+    {
+      "requirement": "无授权不外发",
+      "verdict": "PASS",
+      "observed": "test-only module with no route, no network, no external send; export is a local struct",
+      "evidence": "targeted/comic-tests.log"
+    },
+    {
+      "requirement": "回归基座无新增失败",
+      "verdict": "PASS",
+      "observed": "rust 460 通过/0 失败/2 忽略（含 5 项 comic_policy）；integration-final 492/492；desktop 27/27；baseline 11/11；release 18/3 跳过有因；guards 20/20；ui 链 76 行 PASS",
+      "evidence": "gate/commands.jsonl, gate/ui.log"
+    }
+  ],
+  "commands": [
+    {
+      "ticket": "R3-T35",
+      "batch_step": "handoff",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:26:02Z",
+      "ended_utc": "2026-12-14T11:26:02Z",
+      "exit_code": 0,
+      "core_after_sha256": "a0a8d689af6e6fd4cd11675251375738cccfaac157d32866f2753bfd31fde75b",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/handoff.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "selftest",
+      "argv": [
+        "python",
+        "scripts/check-handoff-consistency.py",
+        "--self-test"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:26:03Z",
+      "ended_utc": "2026-12-14T11:26:06Z",
+      "exit_code": 0,
+      "core_after_sha256": "a0a8d689af6e6fd4cd11675251375738cccfaac157d32866f2753bfd31fde75b",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/selftest.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "buildCore",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:26:06Z",
+      "ended_utc": "2026-12-14T11:26:44Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/buildCore.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "rust",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "--workspace",
+        "-j",
+        "2",
+        "--no-fail-fast"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:26:45Z",
+      "ended_utc": "2026-12-14T11:30:52Z",
+      "exit_code": 0,
+      "core_after_sha256": "6001b24dc6972949d6fadc9e9b18d168e9990107a4e947ff960c0b5656a64b5d",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/rust.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "rebuild",
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "open-notebook-core"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:30:53Z",
+      "ended_utc": "2026-12-14T11:30:53Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/rebuild.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "fresh",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import './tests/fixtures.mjs'"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:30:54Z",
+      "ended_utc": "2026-12-14T11:30:54Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/fresh.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "typecheck",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "typecheck"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:30:54Z",
+      "ended_utc": "2026-12-14T11:30:56Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/typecheck.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "buildWeb",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build:web"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:30:56Z",
+      "ended_utc": "2026-12-14T11:30:59Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/buildWeb.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "guards",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:guards"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:30:59Z",
+      "ended_utc": "2026-12-14T11:31:00Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/guards.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "integration",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:integration"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:31:01Z",
+      "ended_utc": "2026-12-14T11:31:48Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/integration.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "desktop",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:desktop"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:31:48Z",
+      "ended_utc": "2026-12-14T11:31:51Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/desktop.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "baseline",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:baseline"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:31:52Z",
+      "ended_utc": "2026-12-14T11:32:36Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/baseline.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "release",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:release"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:32:37Z",
+      "ended_utc": "2026-12-14T11:32:41Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/release.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "ui",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "test:ui"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "started_utc": "2026-12-14T11:32:43Z",
+      "ended_utc": "2026-12-14T11:36:42Z",
+      "exit_code": 0,
+      "core_after_sha256": "ebd5a0922a0c6b4b093b1ab40254200b7de8102735c40e28cbe6cef7e842511a",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/gate/ui.log"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "comic-red",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "open-notebook-core",
+        "--lib",
+        "comic_policy"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 101,
+      "note": "mutation verbatim check -> content.is_empty() (RED)",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/targeted/comic-red.log",
+      "sha256": "5c4a6b6120127cf029e7807597db8c38139b6151aa282fc8d3a9b5464249aaed"
+    },
+    {
+      "ticket": "R3-T35",
+      "batch_step": "comic-green",
+      "argv": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "open-notebook-core",
+        "--lib",
+        "comic_policy"
+      ],
+      "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+      "exit_code": 0,
+      "note": "reverted (GREEN)",
+      "evidence": "agent-handoff/verification/gates-20261214/t35/targeted/comic-tests.log",
+      "sha256": "3b3f21c004f10168d072feee40b63bef49035f5a38d0cfc2f3f5a814e9b7968b"
+    }
+  ],
+  "not_run": [
+    "real image generation, exported comic artifacts and G68 measured results",
+    "independent human review of text readability and character consistency"
+  ]
+}

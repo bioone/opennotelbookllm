@@ -29,7 +29,7 @@ function createFileImports({ dataDir, pick, extract, request }) {
   let selection, submitting = false
   let paused = false
   let queue = Promise.resolve()
-  const scheduled = new Set()
+  const scheduled = new Map()
 
   async function staging(create = false) {
     const directory = path.join(dataDir, 'import-staging')
@@ -114,10 +114,21 @@ function createFileImports({ dataDir, pick, extract, request }) {
   function schedule(job) {
     if (paused || job?.kind !== 'source_import' || job.status !== 'queued' || job.phase !== 'extract' ||
         !jobId.test(job.id) || scheduled.has(job.id)) return
-    scheduled.add(job.id)
+    const controller = new AbortController()
+    scheduled.set(job.id, controller)
     // One detached desktop owner. Do not queue 50 extracted page arrays in
     // memory; wait for Rust to finish each item before extracting the next.
-    queue = queue.then(() => processFile(job.id)).catch(() => {}).finally(() => scheduled.delete(job.id))
+    queue = queue.then(() => processFile(job.id, controller.signal)).catch(() => {}).finally(() => scheduled.delete(job.id))
+  }
+
+  // A click can race successful publication. Only the core's committed
+  // cancellation of this exact import can interrupt its local worker.
+  function confirmCancellation(id, receipt) {
+    if (receipt?.id !== id || receipt.kind !== 'source_import' || receipt.status !== 'cancelled') return false
+    const controller = scheduled.get(id)
+    if (!controller || controller.signal.aborted) return false
+    controller.abort()
+    return true
   }
 
   // An address that served a PDF is staged by the core rather than by the
@@ -131,11 +142,11 @@ function createFileImports({ dataDir, pick, extract, request }) {
     if (Array.isArray(jobs)) jobs.forEach(schedule)
   }
 
-  async function processFile(id) {
-    if (paused) return
+  async function processFile(id, signal) {
+    if (paused || signal.aborted) return
     const endpoint = `/api/source-imports/${id}/file`
     const input = await request('GET', endpoint)
-    if (!input) return // e.g. cancelled while waiting for extraction
+    if (!input || signal.aborted) return
     let payload, filename
     try {
       if (!assetKey.test(input.asset)) throw new Error('invalid staged key')
@@ -145,7 +156,9 @@ function createFileImports({ dataDir, pick, extract, request }) {
       if (AUDIO_EXT_SET.has(extension)) {
         payload = { transcribe: true }
       } else {
-        const extracted = await extract(filename)
+        if (paused || signal.aborted) return
+        const extracted = await extract(filename, signal)
+        if (paused || signal.aborted) return
         const pages = extracted.pages ?? [{ page: null, text: extracted.content }]
         // Glyph boxes travel as their own page-numbered map, so the parsed-text
         // shape the core already accepts is untouched.
@@ -163,20 +176,24 @@ function createFileImports({ dataDir, pick, extract, request }) {
         if (Buffer.byteLength(JSON.stringify(payload)) > 32 * 1024 * 1024) payload = { error: 'too_large' }
       }
     } catch (error) { payload = { error: extractionError(error, filename) } }
+    if (paused || signal.aborted) return
     let result
     try { result = await request('POST', endpoint, payload) }
     catch {
+      if (paused || signal.aborted) return
       // The first handoff may have committed. This only records failure if
       // Rust still awaits extraction; it cannot undo an accepted handoff.
       result = await request('POST', endpoint, { error: 'unreadable' })
     }
     while (result.status === 'queued' || result.status === 'running') {
       await delay(350)
+      if (paused || signal.aborted) return
       result = await request('GET', `/api/jobs/${id}`)
     }
   }
 
-  return { pickFiles, acceptFiles, importFiles, schedule, reconcile, pause: () => { paused = true }, resume: () => { paused = false }, idle: () => queue }
+  return { pickFiles, acceptFiles, importFiles, schedule, reconcile, confirmCancellation,
+    pause: () => { paused = true }, resume: () => { paused = false }, idle: () => queue }
 }
 
 module.exports = { createFileImports, FILE_EXTENSIONS }

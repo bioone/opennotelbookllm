@@ -204,12 +204,26 @@ pub(super) async fn answer_image(
             ));
         }
     };
-    let response = request.send().await.map_err(providers::transport_error)?;
-    providers::check_status(&response)?;
-    let bytes = providers::bounded_bytes(response, MAX_RESPONSE_BYTES).await?;
-    let payload = serde_json::from_slice(&bytes)
-        .map_err(|_| ApiError::provider("视觉模型没有返回有效的 JSON 响应"))?;
-    parse_reply(kind, &payload)
+    providers::media::dispatch(
+        state,
+        provider,
+        providers::media::Media::Vision {
+            model,
+            output_limit: OUTPUT_TOKENS,
+        },
+        request,
+        MAX_RESPONSE_BYTES,
+        |bytes, meter| {
+            let payload = providers::media::decode_json(
+                &bytes,
+                meter,
+                kind,
+                "视觉模型没有返回有效的 JSON 响应",
+            )?;
+            parse_reply(kind, &payload)
+        },
+    )
+    .await
 }
 
 #[cfg(test)]

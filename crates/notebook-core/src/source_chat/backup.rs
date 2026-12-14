@@ -33,6 +33,7 @@ pub(crate) fn restore(
     original: &str,
     entries: &[Value],
     version: u64,
+    ids: &mut crate::transfer::ChildIds,
 ) -> Result<()> {
     if entries.len() > MAX_SESSIONS as usize {
         return Err(ApiError::validation("资料会话备份数量超过上限"));
@@ -60,7 +61,7 @@ pub(crate) fn restore(
         version,
     };
     for entry in entries {
-        let sid = uuid(entry)?;
+        let sid = ids.session(uuid(entry)?)?;
         if !seen.insert(sid.clone()) {
             return Err(ApiError::validation("备份包含重复的资料会话 ID"));
         }
@@ -71,7 +72,8 @@ pub(crate) fn restore(
         let mut transcript = Vec::with_capacity(entries.len());
         let mut turn_ids = HashSet::new();
         for value in entries {
-            let turn = restore_turn(db, &source, value)?;
+            let mut turn = restore_turn(db, &source, value, ids)?;
+            turn.id = ids.turn(turn.id)?;
             if !turn_ids.insert(turn.id.clone()) {
                 return Err(ApiError::validation("备份包含重复的资料问答 ID"));
             }
@@ -256,7 +258,12 @@ fn chapter_mismatch() -> ApiError {
     ApiError::validation("备份中的章节与恢复后的资料章节不一致，导入已回滚")
 }
 
-fn restore_turn(db: &Connection, source: &RestoredSource<'_>, value: &Value) -> Result<Turn> {
+fn restore_turn(
+    db: &Connection,
+    source: &RestoredSource<'_>,
+    value: &Value,
+    ids: &crate::transfer::ChildIds,
+) -> Result<Turn> {
     let allow_outcomes = source.version >= 16;
     let answer = required(value, "answer", MAX_ANSWER)?;
     let labels = retrieval::parse_citation_labels(&answer, MAX_CITATIONS)
@@ -338,10 +345,15 @@ fn restore_turn(db: &Connection, source: &RestoredSource<'_>, value: &Value) -> 
             Some("insight") if label > 1 || anchor.is_some() => {
                 let title = required(cite, "insight_title", 200)?;
                 let insight = optional_text(cite, "insight_id", 36)?;
-                if let Some(iid) = insight.as_deref() {
-                    if !is_stable_id(iid) {
-                        return Err(ApiError::validation("资料问答的洞见引用 ID 无效"));
-                    }
+                if insight.as_deref().is_some_and(|iid| !is_stable_id(iid)) {
+                    return Err(ApiError::validation("资料问答的洞见引用 ID 无效"));
+                }
+                let insight = if ids.independent() {
+                    insight.as_deref().and_then(|old| ids.insight(old, source.old))
+                } else {
+                    insight.as_deref()
+                };
+                if let Some(iid) = insight {
                     let live: Option<(String, String, String)> = db
                         .query_row(
                             "SELECT source_id,title,content FROM source_insights WHERE id=?1",

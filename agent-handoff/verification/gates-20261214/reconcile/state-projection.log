@@ -1,0 +1,134 @@
+状态 Counter({'planned': 17, 'verified': 16, 'in_progress': 2})
+断点 {'ticket': 'R3-T14', 'status': 'in_progress', 'done': 'M2 后台索引、Studio 统一任务与额度、表格/图注/公式/OCR 和 EPUB 改进均已落地。合成回归与真实人工验收分开记录。', 'next_ticket': 'R3-T14', 'next_command': 'cargo build --locked -p open-notebook-core && node --test tests/doc-blocks.test.mjs tests/epub-chapters.test.mjs tests/ocr.test.mjs', 'receipt': 'agent-handoff/verification/gates-20261214/m2-studio/gate-20261214-m2-studio.json', 'history': 'agent-handoff/history/r1r2-2026-12-11/'}
+下一步 R3-T14 用有权使用的真实双栏、扫描、跨页表和中文 EPUB 复核原件、字符位置与不确定性。T12 保留真实语料和高频词时延跟踪。T30 保留 Linux 对照。
+M2 R3-T14 补齐复杂文档结构和解析质量评测 依赖已满足 []
+M3 R3-T15 形成跨论文比较的结构化证据工作流 待依赖 ['R3-T14']
+M3 R3-T16 扩展报告与幻灯片为可审阅内容计划 依赖已满足 []
+M3 R3-T17 把播客升级为基于资料的分段内容与音频流水线 依赖已满足 []
+M3 R3-T18 在现有测验与学习概览上增加学习目标证据 依赖已满足 []
+M3 R3-T19 为评估证据建立可解释的复习策略 待依赖 ['R3-T18']
+M3 R3-T20 补自动出卡、翻面练习与到期复习入口 待依赖 ['R3-T18', 'R3-T19']
+M4 R3-T22 对真实安装物做发布、升级恢复和许可验收 待依赖 ['R3-T30']
+M4 R3-T23 完成同资料同问题的真实模型质量基线 待依赖 ['R3-T14']
+M5 R3-T24 加入受限分析与代码执行能力 待依赖 ['R3-T22']
+M5 R3-T25 生成可隔离预览和导出的交互成果 待依赖 ['R3-T22']
+M5 R3-T26 增加由用户控制的外部工具调用方向 待依赖 ['R3-T22']
+M5 R3-T27 补齐协作与公开笔记本的独立产品方案 待依赖 ['R3-T22']
+M5 R3-T28 规划 Drive 和跨应用同步的版本冲突契约 待依赖 ['R3-T22', 'R3-T26']
+M1 R3-T30 闭合本轮 UI 门禁失败并保留可解释回执 依赖已满足 []
+M4 R3-T31 完善大量笔记本组织与桌面可访问操作 待依赖 ['R3-T30']
+M5 R3-T32 保留移动采集和实时语音为完整目标 待依赖 ['R3-T22', 'R3-T28']
+M5 R3-T34 评估可选科研动画 worker 的价值与边界 待依赖 ['R3-T22', 'R3-T24']
+M5 R3-T35 将漫画能力作为新增扩展单独评估 待依赖 ['R3-T16', 'R3-T22']
+{
+  "task_id": "R3-T14",
+  "title": "补齐复杂文档结构和解析质量评测",
+  "status": "in_progress",
+  "phase": "M2",
+  "priority": "P2",
+  "feature_ids": [
+    "G09",
+    "G10",
+    "G11",
+    "G13",
+    "G18",
+    "G19"
+  ],
+  "issue_ids": [
+    "R3-I14"
+  ],
+  "evaluation_ids": [
+    "R3-E14"
+  ],
+  "depends_on": [
+    "R3-T03",
+    "R3-T11"
+  ],
+  "goal": "补齐复杂文档结构和解析质量评测",
+  "existing_files": [
+    "crates/notebook-doc-import",
+    "crates/notebook-core/src/document_worker.rs",
+    "crates/notebook-core/src/anchors.rs",
+    "apps/desktop/src/PdfViewer.tsx",
+    "apps/desktop/src/EpubReader.tsx"
+  ],
+  "new_files": [
+    "tests/eval/document-gold"
+  ],
+  "implementation": "保留原件bytes→parse版本→DocBlock→chunk→locator层次，增强标题/段落/表格/图注/公式角色与阅读顺序；先用真实合法样本定位错误，再决定可选解析worker，避免仅换解析库。",
+  "acceptance_criteria": [
+    "双栏论文、扫描、跨页表、图注、中文EPUB各有人工gold",
+    "页码/坐标/字符offset能回原件",
+    "重新解析产生新parse版本不重写历史locator",
+    "表格数值单位保留，提取不确定性可见",
+    "损坏大文件限资源且可取消"
+  ],
+  "test_plan": [
+    "双栏论文、扫描、跨页表、图注、中文EPUB各有人工gold",
+    "页码/坐标/字符offset能回原件",
+    "重新解析产生新parse版本不重写历史locator",
+    "表格数值单位保留，提取不确定性可见",
+    "损坏大文件限资源且可取消"
+  ],
+  "contract_or_schema_change": "结构增字段应optional和版本化；原件身份与历史版本不变。",
+  "risk": "真实复杂解析可能需可选模型/worker；必须基于质量增益与分发成本选型。",
+  "rollback": "保留原解析结果；新parse generation可删除重建，历史引用不迁移重定位。",
+  "effort_estimate": "6–10 人日",
+  "commands_after_change": [
+    "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+  ],
+  "definition_of_done": [
+    "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+    "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+    "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+    "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+  ],
+  "prohibited_shortcuts": [
+    "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+    "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+    "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+  ]
+}
+{
+  "evaluation_id": "R3-E14",
+  "task_ids": [
+    "R3-T14"
+  ],
+  "issue_ids": [
+    "R3-I14"
+  ],
+  "feature_ids": [
+    "G09",
+    "G10",
+    "G11",
+    "G13",
+    "G18",
+    "G19"
+  ],
+  "name": "补齐复杂文档结构和解析质量评测",
+  "status": "planned_after_implementation",
+  "current_acceptance_result": "Not Run",
+  "method": "Correct-contract regression on production entry; real model/platform evidence separately required where named.",
+  "cases": [
+    "双栏论文、扫描、跨页表、图注、中文EPUB各有人工gold",
+    "页码/坐标/字符offset能回原件",
+    "重新解析产生新parse版本不重写历史locator",
+    "表格数值单位保留，提取不确定性可见",
+    "损坏大文件限资源且可取消"
+  ],
+  "commands": [
+    "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+  ],
+  "evidence_required": [
+    "source_sha256",
+    "input_sha256",
+    "environment",
+    "exact_command",
+    "exit_code",
+    "output_receipt",
+    "executed_assertions",
+    "limits"
+  ],
+  "warning": "Diagnostic repro exit 0 means the defect exists; do not mark this acceptance passed from a diagnostic."
+}
+R3-I14 真实资料和模型的质量、学习与媒体效果尚未实测 open ['R3-T14', 'R3-T15', 'R3-T23']

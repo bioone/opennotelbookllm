@@ -1,5 +1,8 @@
 //! Verification against the exact, numbered excerpts sent on this turn.
+mod claims;
 mod measurements;
+
+pub(crate) use measurements::verify_report_block;
 
 use crate::{ApiError, Result, retrieval};
 use serde::{Deserialize, Serialize};
@@ -226,7 +229,7 @@ pub(crate) fn resolve(raw: &str, excerpts: &[&str]) -> Result<ResolvedReply> {
             start_char: text[..byte].chars().count(),
         });
     }
-    measurements::verify(&reply.answer, &quotes, excerpts)?;
+    claims::verify(&reply.answer, &quotes, excerpts)?;
     if reply.outcome == Outcome::Conflict {
         let passages: HashSet<_> = quotes
             .iter()
@@ -371,6 +374,84 @@ mod tests {
             .is_err()
         );
         assert!(resolve("Legacy 900 ms [1]", &["42 ms"]).is_ok());
+    }
+
+    #[test]
+    fn a_claim_cannot_borrow_a_neighbouring_references_quantity() {
+        // R3-T02 RED/回归：同一数值出现在两份原文时，第二句只能由它自己的引用支持。
+        let evidence = [
+            "Record A measured an alarm delay of 42 ms.",
+            "Record B measured an alarm delay of 900 ms.",
+        ];
+        let refs = [(1, "42 ms"), (2, "900 ms")];
+        let borrowed = envelope(
+            "answered",
+            "Record A: 42 ms [1]. Record B: 42 ms [2].",
+            &refs,
+        );
+        assert!(
+            resolve(&borrowed, &evidence).is_err(),
+            "B 的 42 ms 只能由引用 [1] 支持，不得借给 [2] 后仍标 cited"
+        );
+        let correct = envelope(
+            "answered",
+            "Record A: 42 ms [1]. Record B: 900 ms [2].",
+            &refs,
+        );
+        assert!(resolve(&correct, &evidence).is_ok());
+    }
+
+    #[test]
+    fn citation_ownership_does_not_depend_on_the_length_of_the_qualifier() {
+        let check = |answer: &str| {
+            resolve(
+                &envelope("answered", answer, &[(1, "42 ms"), (2, "900 ms")]),
+                &["A: 42 ms.", "B: 900 ms."],
+            )
+        };
+        for answer in [
+            "甲为 42 ms [1]，乙为 42 ms（满载条件下）[2]。",
+            "A: 42 ms [1] and B: 42 ms at room temperature [2].",
+            "A: 42 ms. [1] B: 42 ms. [2]",
+            "[1] A: 42 ms, [2] B: 42 ms.",
+            "A: 42 ms [1] [2].",
+            "A: 42 ms. B: 900 ms [2]. Other [1].",
+        ] {
+            assert!(check(answer).is_err(), "{answer}");
+        }
+        for answer in [
+            "甲为 42 ms [1]，乙为 900 ms（满载条件下）[2]。",
+            "A: 42 ms [1] and B: 900 ms at room temperature [2].",
+            "A: 42 ms. [1] B: 900 ms. [2]",
+            "甲为 42 ms。[1] 乙为 900 ms。[2]",
+            "[1] A: 42 ms, [2] B: 900 ms.",
+            "| A: 42 ms [1] | B: 900 ms at room temperature [2] |",
+            "A: 42 ms [1]\n[2] B: 900 ms",
+        ] {
+            assert!(check(answer).is_ok(), "{answer}");
+        }
+    }
+
+    #[test]
+    fn punctuation_inside_a_measurement_cannot_change_its_value() {
+        let check = |answer: &str, source: &str| {
+            resolve(&envelope("answered", answer, &[(1, source)]), &[source])
+        };
+        assert!(check("延迟 .5 s [1]", "5 s").is_err());
+        assert!(check("延迟 .5 s [1]", "500 ms").is_ok());
+        assert!(check("延迟 -.5 s [1]", "-500 ms").is_ok());
+        assert!(check("延迟 1,000.5 ms [1]", "1.0005 s").is_ok());
+    }
+
+    #[test]
+    fn report_points_check_each_measurement_against_their_own_excerpts() {
+        let text = "干燥条件下 42 ms，湿润条件下 .9 s。";
+        let cited = ["干燥条件下 0.042 s", "湿润条件下 900 ms"];
+        assert!(verify_report_block(text, &cited).is_ok());
+        assert!(verify_report_block(text, &cited[..1]).is_err());
+        assert!(verify_report_block(text, &[]).is_err());
+        assert!(verify_report_block("42 mV", &cited).is_err());
+        assert!(verify_report_block("42 ms", &["≤ 42 ms"]).is_err());
     }
 
     fn forwarded(fragments: impl Iterator<Item = String>) -> String {

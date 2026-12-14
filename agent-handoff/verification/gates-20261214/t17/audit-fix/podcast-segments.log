@@ -1,0 +1,15 @@
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (289.7026ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (253.8036ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (309.3914ms)
+✔ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (444.2268ms)
+✔ R3-T17: a speech failure leaves the previous complete episode playable (377.6993ms)
+✔ R3-T17: a final write failure keeps the previous complete episode (434.0241ms)
+✔ R3-T17: an exhausted budget sends no first line and keeps the script unvoiced (297.9201ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2503.8199

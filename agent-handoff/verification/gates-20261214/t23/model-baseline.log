@@ -1,0 +1,15 @@
+✔ R3-T10 remote base URL and model alone do not authorize egress (118.1891ms)
+✔ R3-T10 loopback fixture runs all cases and reopens the historical citation (2380.4809ms)
+✔ R3-T10 errors stay in the denominator and --limit cannot pass the full suite (956.9623ms)
+✔ R2-T24 the frozen corpus covers the seven classes with recomputable hashes and unique ids (0.7455ms)
+✔ R2-T24 the receipt schema names every required field (0.8988ms)
+✔ R3-T10 scoring follows the saved label, source and version, never fixture aliases in prose (1.3613ms)
+✔ R2-T24 the runner refuses to fake a run without an authorized provider (84.8529ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3627.7335

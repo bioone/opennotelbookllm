@@ -764,36 +764,8 @@ fn journal_generation(db: &Connection, job_id: &str, input_digest: &str) -> Resu
     .ok_or_else(|| ApiError::internal("未能登记作品生成步骤"))
 }
 
-async fn generate_artifact(
-    State(state): State<AppState>,
-    Path(notebook_id): Path<String>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>> {
-    let options = GenerateOptions::parse(&body)?;
-    let prepared = state
-        .db_read(move |db| read_generation(db, notebook_id, options, true))
-        .await?;
-    let provider = generation_provider(&state, &prepared).await?;
-    let job_id = id();
-    let jid = job_id.clone();
-    let nb_for_job = prepared.notebook_id.clone();
-    let input_digest = retrieval::hash(&prepared.scope_snapshot.to_string());
-    let step_id = state.db(move |db| {
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let ts = now();
-        tx.execute(
-            "INSERT INTO jobs(id, kind, status, phase, source_id, notebook_id, created_at, updated_at, progress_done, progress_total, resumable, remote_state)
-             VALUES(?1, ?2, 'running', 'provider', NULL, ?3, ?4, ?4, 1, 2, 0, 'none')",
-            params![jid, ARTIFACT_JOB, nb_for_job, ts],
-        )?;
-        let step = journal_generation(&tx, &jid, &input_digest)?;
-        tx.commit()?;
-        Ok(step)
-    }).await?;
-    generate_and_publish(&state, prepared, provider, job_id, step_id, None)
-        .await
-        .map(Json)
-}
+mod submission;
+use submission::generate_artifact;
 
 async fn generate_and_publish(
     state: &AppState,
@@ -805,7 +777,10 @@ async fn generate_and_publish(
 ) -> Result<Value> {
     let scheduled = scheduled_pin.is_some();
     let messages = [json!({"role": "user", "content": prepared.prompt})];
-    let request = providers::chat(state, &provider, crate::notebook_chat::SYSTEM, &messages);
+    let request = crate::usage_ledger::track(
+        &job_id,
+        providers::chat(state, &provider, crate::notebook_chat::SYSTEM, &messages),
+    );
     let response = if scheduled {
         tokio::select! {
             biased;

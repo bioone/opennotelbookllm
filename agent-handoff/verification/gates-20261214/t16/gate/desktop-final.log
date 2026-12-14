@@ -1,0 +1,39 @@
+
+> open-notebook-rs@0.1.0 test:desktop
+> node --test tests/desktop.test.mjs tests/podcast-recording.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs
+
+✔ forced core shutdown waits for exit before the SQLite workspace can be removed (2180.951ms)
+✔ R3 M2: allow a single job event cursor and scoped review and usage actions (11.2142ms)
+✔ backup refuses active desktop or core work before pausing the workspace (0.8055ms)
+✔ native job notices are opt-in, generic, click-scoped and survive restarting the preference reader (13.0422ms)
+✔ the renderer can schedule Studio work and read notices through exact routes (0.6763ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (95.8587ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (58.1293ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (0.4592ms)
+✔ podcast recording allows one short-lived audio-only grant for the trusted top frame (0.8114ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (1.9256ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (0.9494ms)
+✔ renderer bridge permits only the scoped source chat methods (0.7488ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.6891ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.3014ms)
+✔ Ask IPC allows exact research and save methods only (0.3609ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.1941ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.2401ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (52.0679ms)
+✔ unavailable OS encryption never writes plaintext API keys (7.7366ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (325.083ms)
+✔ R3-T14: PDF workers stop before and after spawn and discard late messages (4.6159ms)
+✔ R3-T14: oversize and malformed PDF inputs fail without producing pages (201.7828ms)
+✔ R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue (20.4209ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (1750.1167ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (989.0236ms)
+✔ finish flushes the final PCM16 samples before reporting completion (6.6613ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (232.4072ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3276.7762

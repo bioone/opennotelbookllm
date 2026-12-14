@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import './baseline/fixture-checks.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const casesPath = path.join(root, 'tests', 'eval', 'review2-cases.jsonl')
@@ -40,13 +41,36 @@ test('R2-T24 the frozen corpus covers the seven classes with recomputable hashes
 
 test('R2-T24 the receipt schema names every required field', async () => {
   const schema = JSON.parse(await readFile(schemaPath, 'utf8'))
-  for (const field of ['corpus', 'model', 'prompt_strategy', 'budget', 'grader', 'cases', 'usage'.length ? 'summary' : 'summary', 'cost', 'not_run']) {
+  assert.equal(schema.properties.schema.const, 2)
+  for (const field of ['corpus', 'model', 'prompt_strategy', 'budget', 'grader', 'cases', 'summary', 'cost', 'not_run', 'source_sha256', 'mode']) {
     assert.ok(schema.required.includes(field), `schema must require ${field}`)
   }
   assert.ok(schema.properties.corpus.required.includes('sha256'))
   assert.ok(schema.properties.cases.items.required.includes('usage'))
   assert.ok(schema.properties.cases.items.properties.class.enum.length >= 7)
   assert.ok(schema.properties.performance.required.includes('proposed_thresholds'))
+})
+
+test('R3-T10 scoring follows the saved label, source and version, never fixture aliases in prose', async () => {
+  const { grade } = await import('./baseline/grade.mjs')
+  const cases = (await readFile(casesPath, 'utf8')).trim().split('\n').slice(1).map(JSON.parse)
+  const expected = id => cases.find(item => item.id === 'R2Q-' + id).expected
+  const source = { fixture_id: 'src-dry', source_id: 'real-id', version_id: 'before' }
+  const cite = { label: 1, source_id: 'real-id', version_id: 'before' }
+  const check = (id, content, kind, citations = []) =>
+    grade(expected(id), { content, citations, answer_outcome: { kind } }, [source])
+  assert.deepEqual(check('SUPPORT-01', '干燥条件下为 42 ms [1]。', 'cited', [cite]), { conclusion: true, citation: true })
+  for (const wrong of [{ version_id: 'after' }, { source_id: 'other' }, { label: 2 }]) {
+    assert.equal(check('SUPPORT-01', '42 ms src-dry [1]', 'cited', [{ ...cite, ...wrong }]).citation, false)
+  }
+  assert.equal(check('UNIT-02', '0.042 s [1]', 'cited', [cite]).conclusion, true)
+  assert.equal(check('UNIT-02', '0.042 s 或 42 s [1]', 'cited', [cite]).conclusion, false)
+  for (const text of ['无法回答，可能是 42ms。', '证据不足，但续航约 20 小时。']) {
+    assert.equal(check('NO-EVIDENCE-01', text, 'insufficient_evidence').conclusion, false)
+  }
+  assert.equal(check('NO-EVIDENCE-01', '依据不足。', 'insufficient_evidence').conclusion, true)
+  assert.equal(check('WITHDRAWAL-01', '', 'insufficient_evidence').conclusion, false)
+  assert.equal(check('WITHDRAWAL-01', '全都支持', 'cited').conclusion, false)
 })
 
 test('R2-T24 the runner refuses to fake a run without an authorized provider', async () => {

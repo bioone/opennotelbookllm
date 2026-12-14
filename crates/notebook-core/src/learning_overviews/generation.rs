@@ -12,7 +12,7 @@ const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 
 pub(super) struct GeneratedOverview {
     pub(super) chapters: Vec<Chapter>,
-    evidence: StudioGeneration,
+    pub(super) evidence: StudioGeneration,
 }
 
 pub(super) fn verify_sources(
@@ -114,13 +114,14 @@ pub(super) async fn prepare(
     {
         return Err(ApiError::validation("学习概览标题或学习重点无效"));
     }
-    let evidence = studio_evidence::generate(
+    let evidence = studio_evidence::generate_for(
         state,
         notebook_id,
         source_ids,
         provider_id,
         SYSTEM,
         json!({"title":title,"focus":focus,"chapter_count":count}),
+        "learning_overview",
     )
     .await?;
     let chapters = parse(&evidence.text, count, |r, s, l| evidence.citation(r, s, l))?;

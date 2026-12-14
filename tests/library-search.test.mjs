@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { DatabaseSync } from 'node:sqlite'
 import { startCore, mockProvider } from './fixtures.mjs'
 
 async function waitForJob(request, job) {
@@ -16,6 +17,220 @@ async function waitForJob(request, job) {
 
 const searchPath = '/api/search'
 const key = hit => `${hit.kind}:${hit.id}`
+
+async function waitUntilIndexed(db, expected) {
+  for (let i = 0; i < 400; i++) {
+    const { pending, documents } = db.prepare(`SELECT
+      (SELECT count(*) FROM lexical_dirty) pending,
+      (SELECT count(*) FROM lexical_documents) documents`).get()
+    if (pending === 0 && documents === expected) return
+    await delay(50)
+  }
+  assert.fail('background indexing did not finish without a search request')
+}
+
+test('large lexical searches answer from the live scope while background work is pending', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const selected = await request('POST', '/api/notebooks', { name: 'Selected' })
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    db.exec("CREATE TRIGGER block_background BEFORE INSERT ON lexical_terms BEGIN SELECT RAISE(ABORT,'hold'); END;")
+    const pages = Array.from({ length: 640 }, (_, i) => ({ page: i + 1, text: `station_${i} 压力测量` }))
+    const source = await request('POST', '/api/sources', { notebook_id: selected.id, title: 'Station', kind: 'pdf', pages })
+    await request('POST', '/api/sources', { title: 'Outside', content: 'station_639' })
+    const search = (mode = 'text') => request('POST', searchPath, { query: 'station_639', notebook_ids: [selected.id], mode, explain: true })
+    const first = await search()
+    assert.equal(first.receipt.lexical.path, 'scan')
+    assert.equal(first.receipt.lexical.fallback, 'background_build')
+    assert.equal(first.receipt.rows_read.maintenance, 0)
+    assert.equal(first.receipt.rows_read.chunks, 640)
+    assert.deepEqual(first.results.map(r => [r.id, r.page]), [[source.id, 640]])
+    assert.deepEqual((await search('hybrid')).results, first.results)
+    db.exec('DROP TRIGGER block_background')
+    const retry = await request('POST', searchPath, { query: 'station_639', explain: true })
+    assert.equal(retry.total_count, 2)
+    await waitUntilIndexed(db, 641)
+    const indexed = await search()
+    assert.equal(indexed.receipt.lexical.path, 'postings')
+    assert.equal(indexed.receipt.rows_read.chunks, 1)
+    assert.deepEqual(indexed.results, first.results)
+    const grouped = db.prepare('SELECT count(*) groups_count, sum(json_array_length(docs)) postings FROM lexical_terms').get()
+    assert.ok(grouped.groups_count < grouped.postings / 2, JSON.stringify(grouped))
+    await request('DELETE', `/api/notebooks/${selected.id}/sources/${source.id}`)
+    assert.equal((await search()).total_count, 0)
+  } finally { db.close() }
+})
+
+test('large imports and reopen prebuild the lexical index without a query', { timeout: 45_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const pages = Array.from({ length: 550 }, (_, i) => ({ page: i + 1, text: `shared plant_${i}` }))
+  await app.core.request('POST', '/api/sources', { title: 'Prebuild', kind: 'pdf', pages })
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    await waitUntilIndexed(db, pages.length)
+    await app.core.stop()
+    db.exec("DELETE FROM lexical_terms WHERE term='shared'")
+    assert.equal(db.prepare('SELECT count(*) n FROM lexical_dirty').get().n, pages.length)
+    const restarted = await startCore(app.dataDir)
+    try {
+      await waitUntilIndexed(db, pages.length)
+      const result = await restarted.core.request('POST', searchPath, { query: 'plant_549', explain: true })
+      // A common word hits every page. Avoid probing thousands of random
+      // chunk UUIDs, but preserve exhaustive ranking and grouping exactly.
+      const common = { query: 'shared', explain: true, limit: 1 }
+      const dense = await restarted.core.request('POST', searchPath, common)
+      const oracle = await restarted.core.request('POST', searchPath, { ...common, mode: 'hybrid' })
+      assert.equal(dense.receipt.lexical.path, 'scope_scan')
+      assert.deepEqual(dense.results, oracle.results)
+      assert.equal(dense.total_count, oracle.total_count)
+      assert.equal(dense.next_offset, oracle.next_offset)
+      assert.equal(result.results[0].page, 550)
+      assert.equal(result.receipt.lexical.path, 'postings')
+      assert.equal(result.receipt.rows_read.maintenance, 0)
+    } finally { await restarted.cleanup() }
+  } finally { db.close() }
+})
+
+test('lexical refresh commits short batches and falls back after a later batch fails', async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const pages = Array.from({ length: 257 }, (_, i) => ({ page: i + 1, text: `marker_${i}` }))
+  const source = await request('POST', '/api/sources', { title: 'Batches', kind: 'pdf', pages })
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const generation = db.prepare('SELECT generation FROM lexical_meta').get().generation
+    db.exec(`CREATE TRIGGER reject_second_batch BEFORE INSERT ON lexical_terms
+      WHEN (SELECT generation FROM lexical_meta) > ${generation}
+      BEGIN SELECT RAISE(ABORT,'second batch blocked'); END;`)
+    const search = () => request('POST', searchPath, { query: 'marker_256', explain: true })
+    const failed = await search()
+    assert.equal(failed.receipt.lexical.path, 'scan')
+    assert.equal(failed.receipt.lexical.committed_batches, 1)
+    assert.equal(failed.receipt.rows_read.maintenance, 256, 'both batches were tokenized before the second posting group rolled back')
+    assert.equal(failed.receipt.rows_read.chunks, 257)
+    assert.equal(failed.results[0].id, source.id)
+    assert.equal(failed.results[0].page, 257)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM lexical_dirty').get().n, 129)
+    db.exec('DROP TRIGGER reject_second_batch')
+    const resumed = await search()
+    assert.equal(resumed.receipt.lexical.path, 'postings')
+    assert.equal(resumed.receipt.lexical.committed_batches, 2)
+    assert.equal(resumed.receipt.rows_read.maintenance, 129)
+    assert.equal(resumed.receipt.rows_read.chunks, 1)
+    assert.deepEqual(resumed.results, failed.results)
+    assert.equal((await search()).receipt.rows_read.maintenance, 0)
+  } finally { db.close() }
+})
+
+test('lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const book = await request('POST', '/api/notebooks', { name: 'Rank' })
+  const notebook_id = book.id
+  const add = (title, content) => request('POST', '/api/sources', { notebook_id, kind: 'text', title, content })
+  const first = await add('QX_42', '校准。 Calibration 台站 calibrate_7')
+  await add('Calibration', '校准。 QX_42 QX_42')
+  await add('ignored', 'background '.repeat(170))
+  await add('的', '是')
+  await request('POST', '/api/sources', { kind: 'text', title: 'Out', content: 'Calibration QX_42 QX_42 QX_42' })
+  await request('POST', '/api/notes', { notebook_id, title: '长笔记', content: `${'background '.repeat(220)}校准。 calibration` })
+  await request('POST', `/api/sources/${first.id}/imported-insights`, { title: '校准', content: 'QX_42 QX_42' })
+  const search = (query, fields) => request('POST', searchPath, { query, mode: 'text', explain: true, ...fields })
+  // No embedding provider exists. Hybrid's unchanged text fallback scores
+  // every passage, independently of the persistent candidate selection.
+  for (const query of ['校准 QX_42', 'Calibration', '的', 'the', 'calibrate_7', 'unknown']) {
+    for (const fields of [{}, { notebook_ids: [notebook_id], limit: 2, offset: 1 }, { kinds: ['source'] }]) {
+      const sparse = await search(query, fields)
+      const full = await search(query, { ...fields, mode: 'hybrid' })
+      assert.equal(sparse.receipt.lexical.path, 'postings')
+      assert.equal(full.mode, 'text_fallback_no_embedding_model')
+      for (const field of ['results', 'total_count', 'next_offset']) assert.deepEqual(sparse[field], full[field], `${query} · ${field}`)
+    }
+  }
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const before = db.prepare('SELECT generation FROM lexical_meta').get().generation
+    db.exec("CREATE TRIGGER reject_posting BEFORE INSERT ON lexical_terms BEGIN SELECT RAISE(ABORT, 'injected failure'); END;")
+    await request('PATCH', `/api/sources/${first.id}`, { title: 'fresh_marker' })
+    const fallback = await search('fresh_marker')
+    assert.equal(fallback.receipt.lexical.path, 'scan')
+    assert.deepEqual(fallback.results.map(hit => hit.id), [first.id])
+    assert.equal(db.prepare('SELECT generation FROM lexical_meta').get().generation, before)
+    db.exec('DROP TRIGGER reject_posting')
+    const repaired = await search('fresh_marker')
+    assert.equal(repaired.receipt.lexical.path, 'postings')
+    assert.deepEqual(repaired.results, fallback.results)
+    assert.ok(repaired.receipt.lexical.generation > before)
+    db.exec('DROP TABLE lexical_terms')
+    const recreated = await search('fresh_marker')
+    assert.equal(recreated.receipt.lexical.path, 'postings')
+    assert.deepEqual(recreated.results, fallback.results)
+  } finally { db.close() }
+})
+
+test('persisted lexical candidates read only matching bodies in scope and repair stale postings', { timeout: 30_000 }, async t => {
+  const initial = await startCore()
+  let app = initial
+  t.after(async () => { if (app !== initial) await app.cleanup(); await initial.cleanup() })
+  const request = (...args) => app.core.request(...args)
+  const makeBook = name => request('POST', '/api/notebooks', { name })
+  const a = await makeBook('Measurement')
+  const b = await makeBook('Other')
+  const add = (book, title, content) => request('POST', '/api/sources', { notebook_id: book.id, title, content, kind: 'text' })
+  const source = await add(a, '实验记录', 'The 标定过程 uses QX_42 and 石英。')
+  await add(b, 'Forbidden QX_42', 'QX_42 out of scope')
+  const note = await request('POST', '/api/notes', { notebook_id: a.id, title: 'QX_42', content: '' })
+  const insight = await request('POST', `/api/sources/${source.id}/imported-insights`, { title: 'Insight', content: 'QX_42' })
+  for (let i = 0; i < 24; i++) await add(a, `unrelated ${i}`, `background ${i} ${'unrelated '.repeat(40)}`)
+  const search = (query = 'qx_42', fields = {}) =>
+    request('POST', searchPath, { query, notebook_ids: [a.id], mode: 'text', explain: true, ...fields })
+  const cold = await search()
+  assert.deepEqual(cold.results.map(hit => hit.id).sort(), [source.id, note.id, insight.id].sort())
+  const warm = await search()
+  assert.deepEqual(warm.results, cold.results)
+  assert.equal(warm.receipt.rows_read.chunks, 1, '24 irrelevant source bodies must stay in SQLite')
+  assert.equal(warm.receipt.rows_read.notes, 1)
+  assert.equal(warm.receipt.rows_read.insights, 1)
+  assert.equal(warm.receipt.lexical.path, 'postings')
+  assert.equal(warm.receipt.lexical.maintenance_rows, 0)
+  assert.equal(warm.receipt.lexical.corpus_passages, 27)
+  assert.equal(cold.receipt.lexical.maintenance_rows, 27, 'only selected records are indexed')
+  assert.deepEqual((await search('石英')).results.map(hit => hit.id), [source.id])
+  assert.equal((await search('what is the')).receipt.rows_read.read_total, 0)
+  assert.deepEqual((await search('qx_42', { limit: 1, offset: 1 })).results, warm.results.slice(1, 2))
+
+  await initial.core.stop()
+  app = await startCore(initial.dataDir)
+  const reopened = await search()
+  assert.deepEqual(reopened.results, warm.results)
+  assert.equal(reopened.receipt.lexical.generation, warm.receipt.lexical.generation)
+  assert.equal(reopened.receipt.lexical.maintenance_rows, 0)
+  const db = new DatabaseSync(path.join(initial.dataDir, 'notebook.sqlite3'))
+  try {
+    assert.ok(db.prepare("DELETE FROM lexical_terms WHERE term='qx_42'").run().changes > 0)
+  } finally { db.close() }
+  const repaired = await search()
+  assert.deepEqual(repaired.results, warm.results)
+  assert.ok(repaired.receipt.lexical.generation > warm.receipt.lexical.generation)
+  await request('PATCH', `/api/notes/${note.id}`, { title: 'Renamed', content: 'updated_note' })
+  assert.deepEqual((await search('updated_note')).results.map(hit => hit.id), [note.id])
+  await request('PATCH', `/api/sources/${source.id}`, { title: 'new_title_match' })
+  assert.deepEqual((await search('new_title_match')).results.map(hit => hit.id), [source.id])
+  assert.equal((await search('实验记录')).total_count, 0)
+  await request('DELETE', `/api/notebooks/${a.id}/sources/${source.id}/insights/${insight.id}`)
+  assert.deepEqual((await search()).results.map(hit => hit.id), [source.id])
+  await request('DELETE', `/api/notebooks/${a.id}/sources/${source.id}`)
+  assert.equal((await search()).total_count, 0)
+  await request('POST', `/api/notebooks/${a.id}/sources/${source.id}`, {})
+  assert.deepEqual((await search()).results.map(hit => hit.id), [source.id])
+  await request('DELETE', `/api/sources/${source.id}`)
+  assert.equal((await search()).total_count, 0)
+})
 
 test('library search scopes parent records before relevance ranking and exact pagination', { timeout: 30_000 }, async t => {
   const app = await startCore()

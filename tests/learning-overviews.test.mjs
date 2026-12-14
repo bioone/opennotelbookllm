@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mockProvider, startCore } from './fixtures.mjs'
+import { publishedStudioJob } from './studio-learning-jobs.mjs'
 
 const dryQuote = '干燥条件下，装置的稳定时间是 80 ms。'
 const wetQuote = '湿润条件下，装置的稳定时间是 120 ms。'
@@ -95,6 +97,83 @@ function createDeck(request, book, source, citation) {
     cards: ['条件', '数值', '单位'].map(prompt => ({ prompt, answer: '80 ms', citation, source_id: source.id })),
   })
 }
+
+test('R3-T13/T29: a learning overview has one durable task and one dispatch', async t => {
+  const { request, book, parameters, provider } = await setup(t)
+  const overview = await publishedStudioJob(request, base(book), parameters, 'learning_overview')
+  assert.equal(overview.chapters.length, 2)
+  assert.equal(provider.calls.length, 1)
+})
+
+test('R3-T11: focus reaches the middle of a long source and reports only sent excerpts', { timeout: 35_000 }, async t => {
+  const marker = '催化阈值为 731 kPa'
+  const second = '样本活性为 61%'
+  let captured
+  let wrongQuote = false
+  const { request, book, parameters, wet, provider: server } = await setup(t, body => {
+    captured = body
+    const { evidence } = JSON.parse(body.messages.at(-1).content)
+    const chapters = evidence.slice(0, 2).map(({ ref, excerpt }, i) => ({
+      title: i ? '检查' : '引入', body: '请对照实际送达的资料。', recommended: ['quiz'],
+      citations: [{ ref, quote: !i && wrongQuote ? '第 10 章' :
+        [marker, second, wetQuote].find(value => excerpt.includes(value)) ?? excerpt }],
+    }))
+    return JSON.stringify({ chapters })
+  })
+  const pages = Array.from({ length: 20 }, (_, i) => ({
+    page: i + 1,
+    text: `第 ${i + 1} 章 ${'实验记录。'.repeat(150)}${i === 9 ? marker : i === 14 ? second : '常规检查'}。记录 ${i + 1}`,
+  }))
+  const source = await request('POST', '/api/sources', { notebook_id: book.id, title: '试验档案', kind: 'pdf', pages })
+  for (const [window, page, text, goal] of [
+    [4096, 10, marker, '解释第 10 章催化阈值'],
+    [8192, 15, second, '分析样本活性'],
+    [131072, 10, marker, '解释催化阈值'],
+  ]) {
+    const provider = await request('POST', '/api/providers', {
+      name: `Studio ${window}`, kind: 'openai', base_url: server.base_url,
+      chat_model: 'learning-overview-fixture', source_chat_context_tokens: window,
+    })
+    const payload = { ...parameters, focus: goal, source_ids: [source.id, wet.id], provider_id: provider.id }
+    const overview = await request('POST', base(book), payload)
+    const { evidence } = JSON.parse(captured.messages.at(-1).content)
+    assert.equal(evidence[0].page, page, 'the requested page precedes positional samples')
+    assert.ok(evidence[0].excerpt.includes(text), 'a hit beyond the first 500 characters must reach the model')
+    assert.ok(evidence[1].excerpt.includes(wetQuote))
+    const plan = overview.context_plan
+    assert.equal(plan.focus, goal)
+    assert.equal(plan.window, window)
+    assert.ok(plan.output_reserve > 0 && plan.output_reserve + plan.request_estimate <= window)
+    assert.equal(plan.request_estimate, captured.messages.reduce((n, m) => n + Buffer.byteLength(m.content) + 8, 0))
+    assert.deepEqual(plan.sent.map(item => [item.ref, item.excerpt_hash, item.end_char - item.start_char]),
+      evidence.map(item => [item.ref, createHash('sha256').update(item.excerpt).digest('hex'), [...item.excerpt].length]))
+    assert.equal(plan.partial, true, 'seeing one excerpt per page is not the same as reading all the text')
+    const [long, short] = plan.sources
+    assert.equal(long.total_pages, 20)
+    assert.equal(long.total_chunks, 20)
+    const actual = evidence.filter(e => e.page != null).map(e => e.page).sort((a, b) => a - b)
+    assert.deepEqual(long.sent_pages, actual)
+    assert.equal(long.sent_chunks, actual.length)
+    assert.equal(long.clipped_chunks, actual.length)
+    assert.equal(short.sent_chunks, 1)
+    assert.deepEqual(long.unread_page_ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)),
+      pages.map(p => p.page).filter(number => !actual.includes(number)))
+    assert.ok(window === 131072 ? actual.length === 20 : actual.length < 20)
+    assert.ok(!JSON.stringify(plan).includes(marker), 'coverage metadata never echoes the body')
+    const reopened = await request('GET', detailPath(book, overview))
+    assert.deepEqual(reopened.context_plan, plan)
+    const citation = overview.chapters[0].citations[0]
+    assert.equal(citation.page, page)
+    assert.equal(citation.excerpt_anchor.start_char, pages[page - 1].text.indexOf(text))
+    assert.equal((await request('GET', citationPath(book, overview, overview.chapters[0]))).open_current, true)
+    if (window === 4096) {
+      assert.ok(pages[9].text.includes('第 10 章') && !evidence[0].excerpt.includes('第 10 章'))
+      wrongQuote = true
+      await assert.rejects(request('POST', base(book), payload), error => [400, 502].includes(error.status))
+      wrongQuote = false
+    }
+  }
+})
 
 test('Studio learning overview resumes a cited chapter and keeps completion and activity links notebook-scoped', { timeout: 35_000 }, async t => {
   const { app, request, provider, book, other, dry, foreign, parameters } = await setup(t)
