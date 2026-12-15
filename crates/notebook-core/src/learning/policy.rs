@@ -18,6 +18,21 @@ pub enum EvidenceKind {
     Incorrect,
 }
 
+/// How much weight an answer carries when several evidence rows share one
+/// submission instant: the weakest outcome governs the decision, so an error
+/// outweighs an aided or an independent correct from the same submission. The
+/// order is fixed by the kind, never derived from an id.
+pub(crate) fn severity(kind: EvidenceKind) -> i64 {
+    match kind {
+        EvidenceKind::ReadingDone => 0,
+        EvidenceKind::SelfRated => 1,
+        EvidenceKind::Independent => 2,
+        EvidenceKind::Assisted => 3,
+        EvidenceKind::Unknown => 4,
+        EvidenceKind::Incorrect => 5,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReviewEvent {
     pub kind: EvidenceKind,
@@ -35,7 +50,8 @@ pub struct Decision {
 }
 
 fn decision(state: &'static str, next_action: &'static str, due_in_days: i64, anchor: i64, now: i64, reason: impl Into<String>) -> Decision {
-    // The due date is anchored to the evidence, not to the read time, so
+    // The due date is anchored to the evidence (or to the stable objective
+    // revision timestamp the caller supplies), never to the read time, so
     // repeated evaluation of the same events stays byte-identical.
     let base = if anchor > 0 { anchor } else { now };
     Decision {
@@ -46,14 +62,30 @@ fn decision(state: &'static str, next_action: &'static str, due_in_days: i64, an
     }
 }
 
+/// A stable anchor for a decision: the datable event when it has one, the
+/// caller's objective revision time otherwise. A missing timestamp must never
+/// fall back to the read clock, or repeated reads would drift.
+fn stable_anchor(event_at: i64, fallback: i64) -> i64 {
+    if event_at > 0 {
+        event_at
+    } else {
+        fallback
+    }
+}
+
 /// Evaluate one objective's evidence. `now` is the clock the caller supplies;
-/// nothing here reads the wall clock.
-pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
+/// nothing here reads the wall clock. `anchor` is a stable server time (the
+/// objective revision's creation time) used when the evidence set carries no
+/// usable timestamp, so a data-less decision cannot drift with the read clock.
+pub fn evaluate(events: &[ReviewEvent], now: i64, anchor: i64) -> Decision {
     let mut ordered = events.to_vec();
-    // A total order keeps repeated evaluation byte-identical even for ties.
+    // A total order keeps repeated evaluation byte-identical even for ties: the
+    // submission time first, then the outcome severity, and only then the
+    // stable row identity. Two answers from one submission can never let a
+    // random question id decide the conclusion.
     ordered.sort_by(|one, two| {
-        (one.at, &one.question_key, &one.attempt_id, one.kind as i64)
-            .cmp(&(two.at, &two.question_key, &two.attempt_id, two.kind as i64))
+        (one.at, severity(one.kind), &one.question_key, &one.attempt_id)
+            .cmp(&(two.at, severity(two.kind), &two.question_key, &two.attempt_id))
     });
     let answering = ordered
         .iter()
@@ -61,13 +93,14 @@ pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
         .cloned()
         .collect::<Vec<_>>();
     if answering.is_empty() {
-        let anchor = ordered.iter().map(|event| event.at).max().unwrap_or(0);
+        let event_anchor = ordered.iter().map(|event| event.at).max().unwrap_or(0);
+        let stable = stable_anchor(event_anchor, anchor);
         let has_reading = ordered.iter().any(|event| matches!(event.kind, EvidenceKind::ReadingDone | EvidenceKind::SelfRated));
         return decision(
             "not_assessed",
             "independent_check",
             0,
-            anchor,
+            stable,
             now,
             if has_reading {
                 "只有阅读或自评，还没有独立作答"
@@ -78,12 +111,12 @@ pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
     }
     let latest = answering.last().expect("non-empty");
     match latest.kind {
-        EvidenceKind::Incorrect => decision("needs_practice", "review_source", 1, latest.at, now, "最近一次有效作答错误，先回原文复习"),
+        EvidenceKind::Incorrect => decision("needs_practice", "review_source", 1, stable_anchor(latest.at, anchor), now, "最近一次有效作答错误，先回原文复习"),
         EvidenceKind::Assisted | EvidenceKind::Unknown => decision(
             "not_assessed",
             "independent_check",
             1,
-            latest.at,
+            stable_anchor(latest.at, anchor),
             now,
             "有提示或旧记录的答对不构成独立通过，建议重新独立检验",
         ),
@@ -113,7 +146,7 @@ pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
                     "demonstrated",
                     "review",
                     7,
-                    independents.last().map(|event| event.at).unwrap_or(latest.at),
+                    stable_anchor(independents.last().map(|event| event.at).unwrap_or(latest.at), anchor),
                     now,
                     "两次不同题、不同作答且间隔至少 24 小时的独立正确，之后没有新的错误",
                 )
@@ -122,7 +155,7 @@ pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
                     "developing",
                     "independent_check",
                     3,
-                    independents.last().map(|event| event.at).unwrap_or(latest.at),
+                    stable_anchor(independents.last().map(|event| event.at).unwrap_or(latest.at), anchor),
                     now,
                     if independents.len() >= 2 {
                         "独立正确尚未满足两次检验的条件（需不同题、不同作答、间隔至少 24 小时）"
@@ -153,7 +186,7 @@ mod tests {
             vec![event(EvidenceKind::SelfRated, T0, "", "")],
             vec![event(EvidenceKind::ReadingDone, T0, "", ""), event(EvidenceKind::SelfRated, T0, "", "")],
         ] {
-            let decision = evaluate(&events, T0);
+            let decision = evaluate(&events, T0, T0);
             assert_eq!(decision.state, "not_assessed");
             assert_eq!(decision.next_action, "independent_check");
             assert!(decision.reason.contains("阅读"));
@@ -163,7 +196,7 @@ mod tests {
     #[test]
     fn aided_correct_answers_never_count_as_independent() {
         for kind in [EvidenceKind::Assisted, EvidenceKind::Unknown] {
-            let decision = evaluate(&[event(kind, T0, "q1", "a1")], T0);
+            let decision = evaluate(&[event(kind, T0, "q1", "a1")], T0, T0);
             assert_eq!(decision.state, "not_assessed");
             assert_eq!(decision.due_at, T0 + DAY_MS);
         }
@@ -175,7 +208,7 @@ mod tests {
             event(EvidenceKind::Independent, T0, "q1", "a1"),
             event(EvidenceKind::Incorrect, T0 + DAY_MS, "q2", "a2"),
         ];
-        let decision = evaluate(&events, T0 + 2 * DAY_MS);
+        let decision = evaluate(&events, T0 + 2 * DAY_MS, T0);
         assert_eq!(decision.state, "needs_practice");
         assert_eq!(decision.next_action, "review_source");
         assert_eq!(decision.due_at, T0 + 2 * DAY_MS, "one day after the error itself");
@@ -183,7 +216,7 @@ mod tests {
 
     #[test]
     fn one_independent_correct_is_developing() {
-        let decision = evaluate(&[event(EvidenceKind::Independent, T0, "q1", "a1")], T0);
+        let decision = evaluate(&[event(EvidenceKind::Independent, T0, "q1", "a1")], T0, T0);
         assert_eq!(decision.state, "developing");
         assert_eq!(decision.due_at, T0 + 3 * DAY_MS);
     }
@@ -196,16 +229,36 @@ mod tests {
                 event(EvidenceKind::Independent, second_at, second_q, second_a),
             ]
         };
-        // The exact 24h boundary passes; one second earlier does not.
-        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + 23 * HOUR_MS + 59 * 60_000 + 59_000, "q2", "a2"), T0).state, "developing");
-        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a2"), T0).state, "demonstrated");
+        // 23:59:59.999 is still short of a full day; exactly 24:00:00.000 passes.
+        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + 23 * HOUR_MS + 59 * 60_000 + 59_000, "q2", "a2"), T0, T0).state, "developing");
+        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS - 1, "q2", "a2"), T0, T0).state, "developing");
+        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a2"), T0, T0).state, "demonstrated");
         // Same question re-submitted or the same attempt's two questions do not count.
-        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q1", "a2"), T0).state, "developing");
-        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a1"), T0).state, "developing");
+        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q1", "a2"), T0, T0).state, "developing");
+        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a1"), T0, T0).state, "developing");
         // A newer valid error supersedes the pair.
         let mut events = pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a2");
         events.push(event(EvidenceKind::Incorrect, T0 + 2 * DAY_MS, "q3", "a3"));
-        assert_eq!(evaluate(&events, T0 + 2 * DAY_MS).state, "needs_practice");
+        assert_eq!(evaluate(&events, T0 + 2 * DAY_MS, T0).state, "needs_practice");
+    }
+
+    #[test]
+    fn one_submission_with_a_correct_and_a_wrong_question_never_lets_the_id_decide() {
+        // Both answers share one submission timestamp. Whichever question id
+        // sorts first, an error must outweigh the correct answer from the same
+        // submission, so the decision cannot follow a random UUID order.
+        let wrong_first = vec![
+            event(EvidenceKind::Incorrect, T0, "00000000-0000-0000-0000-000000000000", "a1"),
+            event(EvidenceKind::Independent, T0, "ffffffff-ffff-ffff-ffff-ffffffffffff", "a1"),
+        ];
+        let correct_first = vec![
+            event(EvidenceKind::Incorrect, T0, "ffffffff-ffff-ffff-ffff-ffffffffffff", "a1"),
+            event(EvidenceKind::Independent, T0, "00000000-0000-0000-0000-000000000000", "a1"),
+        ];
+        let decided = evaluate(&wrong_first, T0, T0);
+        assert_eq!(decided.state, "needs_practice");
+        assert_eq!(decided.next_action, "review_source");
+        assert_eq!(evaluate(&correct_first, T0, T0), decided, "the decision depends only on the event set");
     }
 
     #[test]
@@ -215,6 +268,16 @@ mod tests {
             event(EvidenceKind::Assisted, T0 + HOUR_MS, "q1", "a1"),
             event(EvidenceKind::Independent, T0 + DAY_MS, "q2", "a2"),
         ];
-        assert_eq!(evaluate(&events, T0 + 2 * DAY_MS), evaluate(&events, T0 + 2 * DAY_MS));
+        assert_eq!(evaluate(&events, T0 + 2 * DAY_MS, T0), evaluate(&events, T0 + 2 * DAY_MS, T0));
+    }
+
+    #[test]
+    fn an_empty_evidence_set_uses_the_supplied_anchor_not_the_clock() {
+        let decision = evaluate(&[], T0 + 100 * DAY_MS, T0);
+        assert_eq!(decision.state, "not_assessed");
+        assert_eq!(decision.next_action, "independent_check");
+        assert_eq!(decision.due_at, T0, "the due date must not follow the caller's clock");
+        let other = evaluate(&[], T0 + 200 * DAY_MS, T0);
+        assert_eq!(decision, other, "both reads with the same anchor agree byte for byte");
     }
 }

@@ -1,0 +1,39 @@
+PASS add/list/remove, idempotent repeat, and self/cycle/missing/cross-notebook refusals
+✔ prerequisite edges reject self, cycles, missing and cross-notebook targets; add and remove are idempotent (1435.8625ms)
+PASS deleting an objective removes its edges, rewriting keeps them without satisfying stale evidence
+✔ deleting an objective removes its edges while rewriting it keeps them and does not satisfy old prerequisites (283.2004ms)
+PASS path: deterministic id tie-break, weak points first, prerequisites before dependents, removal recomputes
+✔ the study path is deterministic, orders prerequisites before dependents and weak points first (284.0503ms)
+PASS a stored cycle is refused before ordering, stays readable, and can be repaired
+✔ a stored cycle is refused before any ordering and the graph stays readable (324.6904ms)
+✖ continue learning reports the latest submitted attempt and links the exact quiz, restart-safe (237.5766ms)
+PASS continue learning: chapter position and exact next chapter, card grade, restart-safe
+✔ continue learning falls back to the exact unread chapter of the most recent overview (379.5857ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3042.5539
+
+✖ failing tests:
+
+test at tests\learning-relations.test.mjs:304:1
+✖ continue learning reports the latest submitted attempt and links the exact quiz, restart-safe (237.5766ms)
+  AssertionError [ERR_ASSERTION]: no activity is an explicit empty state
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-relations.test.mjs:310:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

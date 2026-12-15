@@ -1,0 +1,322 @@
+Temporary workspaces, default Windows debug core (no ON_CORE_BIN). The earlier contracts and the new checks have opposite baseline exit codes.
+
+> cargo build --locked -p open-notebook-core
+exit_code=0
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:13:5
+   |
+12 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+13 |     ReadingDone,
+   |     ^^^^^^^^^^^
+14 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.88s
+99D5AE5BB58C5DCA148D8C31D76381CD392E604459F9B270DFB40BCE8E5F782F
+
+> node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check; $a=$LASTEXITCODE; node agent-handoff/verification/review-64af6e2-20261214/learning-invariants.mjs --check; $b=$LASTEXITCODE; Write-Output "exit $a and $b"; exit ($a+$b)
+exit_code=0
+{
+  "comparison": {
+    "incorrect_conversion": {
+      "status": 400,
+      "code": "validation"
+    },
+    "duplicate": [
+      "not_comparable"
+    ],
+    "only_one_value": [
+      "not_comparable"
+    ],
+    "wrong_version_control": {
+      "status": 404,
+      "code": "not_found"
+    }
+  },
+  "slides": {
+    "blocked_at_creation": 400
+  },
+  "podcast_omitted": {
+    "stored_sources": 0,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "needs_correction",
+    "stale": false,
+    "lines": 0
+  },
+  "podcast_unlink": {
+    "stored_sources": 1,
+    "job": {
+      "status": 409,
+      "code": "conflict"
+    },
+    "script_calls": 0,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "outlined",
+    "stale": true,
+    "lines": 0
+  },
+  "podcast_tail": {
+    "stored_sources": 1,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "needs_correction",
+    "stale": false,
+    "lines": 0
+  },
+  "cards": {
+    "control_status": 409,
+    "control_code": "usage_budget_exhausted",
+    "calls_before": 0,
+    "model_calls": 0,
+    "request_limit": 0,
+    "counted": 0,
+    "decks": 0,
+    "status": 409,
+    "code": "usage_budget_exhausted"
+  },
+  "learning": {
+    "before": "developing",
+    "after": "not_assessed",
+    "total": 3,
+    "stale": 3,
+    "listed_independent": 0,
+    "notebook_id_correct": true,
+    "notebook_id_equals_goal": false,
+    "copied_goals": 0
+  }
+}
+PASS T15-version-control
+PASS T15-conversion
+PASS T15-duplicate
+PASS T15-missing
+PASS T16-invalid-facts
+PASS T17-unlinked
+PASS T17-tail
+PASS T20-cap-control
+PASS T20-budget
+PASS T18-identity
+PASS T19-stale
+{
+  "observation": {
+    "empty_goal": {
+      "different_due_dates": 1,
+      "decision_row_counts": [
+        1,
+        1,
+        1
+      ]
+    },
+    "defer": {
+      "past_accepted": false,
+      "past_status": 400,
+      "future_accepted": true
+    },
+    "revisions": {
+      "old_revision": 1,
+      "after_edit": 2,
+      "after_edit_self_rating": "known",
+      "previous_event_revision": 1,
+      "stale_review_accepted": false,
+      "stale_status": 409,
+      "events_after": 1
+    }
+  },
+  "tests": {
+    "T19-read-does-not-shift-due-or-append": true,
+    "T19-past-defer-rejected": true,
+    "T19-future-control": true,
+    "T20-idempotent-control": true,
+    "T20-history-control": true,
+    "T20-stale-view-cannot-grade-new-revision": true
+  }
+}
+exit 0 and 0
+
+> node agent-handoff/verification/review-20261215-followup/continuity.mjs --check
+exit_code=1
+{
+  "seen": {
+    "quantities": {
+      "full_142": {
+        "verdict": "conflict",
+        "value": 142,
+        "locator": {
+          "start": 0,
+          "end": 6
+        },
+        "condition": "常温"
+      },
+      "converted": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 5,
+          "end": 12
+        },
+        "condition": "常温"
+      },
+      "wrong_whole_value": {
+        "status": 400,
+        "code": "validation"
+      },
+      "suffix_only": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 1,
+          "end": 6
+        },
+        "condition": "常温"
+      },
+      "uncertainty": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 11,
+          "end": 16
+        },
+        "condition": "常温"
+      },
+      "upper_bound": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 8,
+          "end": 13
+        },
+        "condition": "常温"
+      },
+      "different_condition_same_input": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 5,
+          "end": 10
+        },
+        "condition": "常温"
+      }
+    },
+    "ownership": {
+      "before": {
+        "keys": [
+          "learning.journal.v1:<book>:2026-12-14",
+          "learning.relations.v1:<book>",
+          "memory.v1:<book>"
+        ],
+        "memory_text_present": true,
+        "journal_text_present": true
+      },
+      "after": {
+        "keys": [
+          "learning.journal.v1:<book>:2026-12-14",
+          "learning.relations.v1:<book>",
+          "memory.v1:<book>"
+        ],
+        "memory_text_present": true,
+        "journal_text_present": true
+      },
+      "deleted_http_status": 404,
+      "sibling_kept": true
+    },
+    "rewrite_normal": {
+      "rewriteCalls": 1,
+      "before_revision": 1,
+      "after_revision": 2,
+      "section": "supported",
+      "dependency": "current",
+      "counted": 2
+    },
+    "rewrite_unlink": {
+      "rewriteCalls": 1,
+      "before_revision": 1,
+      "after_revision": 2,
+      "section": "supported",
+      "dependency": "snapshot_only",
+      "counted": 2
+    }
+  },
+  "contracts": {
+    "quantity_controls": true,
+    "no_partial_number": false,
+    "uncertainty_not_point_estimate": false,
+    "range_not_point_estimate": false,
+    "delete_control": true,
+    "no_orphaned_learning_settings": false,
+    "rewrite_control": true,
+    "prevent_stale_publication": false
+  }
+}
+
+> node agent-handoff/verification/review-20261215-followup/learning-flow.mjs --check
+exit_code=1
+{
+  "initial": [
+    {
+      "state": "needs_practice",
+      "uses_latest_submission": true,
+      "count": 2
+    },
+    {
+      "state": "developing",
+      "uses_latest_submission": false,
+      "count": 2
+    }
+  ],
+  "afterUnlink": [
+    {
+      "state": "needs_practice",
+      "uses_latest_submission": true,
+      "count": 2
+    },
+    {
+      "state": "developing",
+      "uses_latest_submission": false,
+      "count": 2
+    }
+  ],
+  "stale_flags": [
+    false,
+    false
+  ],
+  "copy": {
+    "included": true,
+    "travels": true,
+    "counts": [
+      "sources",
+      "linked",
+      "unlinked",
+      "notes",
+      "sessions",
+      "messages",
+      "artifacts",
+      "artifact_revisions",
+      "evidence",
+      "versions",
+      "reports",
+      "report_candidates"
+    ],
+    "items": [
+      "source"
+    ]
+  },
+  "deleted_book_wrong_note_rows": 1,
+  "contracts": {
+    "chronological_control": true,
+    "same_history_same_decision": false,
+    "no_current_credit_for_removed_basis": false,
+    "export_round_trip_control": true,
+    "note_disclosed_if_exported": false,
+    "no_orphan_wrong_answer_note": false
+  }
+}

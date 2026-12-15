@@ -1,0 +1,10 @@
+{"ts":"2026-12-15","cwd":"E:/electron/notebook/open-notebook-rust","cmd":"mkdir -p agent-handoff/verification/pi-round-20261215/journal-draft","exit":0,"note":"evidence dir created"}
+{"ts":"2026-12-15","cmd":"npm run build:web","exit":0,"log":"pre-build-web.log","note":"bundle before RED"}
+{"ts":"2026-12-15","cmd":"node agent-handoff/verification/review-20261215-followup/desktop-flow.mjs","exit":0,"log":"red-desktop-flow.log","note":"RED observation: refresh_preserves_draft=false, refresh_returned_initial_text=true, saved_control=true"}
+{"ts":"2026-12-15","cmd":"node -e import('./apps/desktop/src/learning-journal/journal-draft.ts')","exit":0,"note":"helper is pure ESM-compatible TS (used later by tests only via UI)"}
+{"ts":"2026-12-15","cmd":"npm run typecheck","exit":0,"log":"typecheck.log"}
+{"ts":"2026-12-15","cmd":"npm run build:web","exit":0,"log":"build-web.log","note":"final bundle with draft protection"}
+{"ts":"2026-12-15","cmd":"node agent-handoff/verification/review-20261215-followup/desktop-flow.mjs --check","exit":0,"log":"green-desktop-flow.log","note":"GREEN: refresh_preserves_draft=true, saved_control=true, uncertainty_not_compared=true"}
+{"ts":"2026-12-15","cmd":"cargo build --locked -p open-notebook-core","exit":0,"log":"build-core.log","note":"first attempts exit=101 (another agent mid-edit learning/journal.rs + learning/relations.rs); waited 30s/60s and retried per environment rules; no foreign files touched"}
+{"ts":"2026-12-15","cmd":"node tests/ui-learning-journal.mjs","exit":0,"log":"ui-learning-journal.log","note":"16 PASS incl. unsaved-refresh, saved-refresh, notebook/date switch, dirty regenerate, failed save keeps draft"}
+{"ts":"2026-12-15","cmd":"sha256sum apps/desktop/src/LearningJournal.tsx apps/desktop/src/learning-journal/journal-draft.ts tests/ui-learning-journal.mjs","exit":0,"log":"source-sha256.txt"}

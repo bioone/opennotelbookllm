@@ -4,8 +4,10 @@
 mod background;
 mod postings;
 mod schema;
+mod status;
 pub(crate) use background::{after_import, large, prebuild, schedule};
 pub(crate) use schema::install;
+pub(crate) use status::{cancel, record_failure, status};
 
 use super::Corpus;
 use crate::{Result, record_index::Kind};
@@ -58,12 +60,26 @@ pub(crate) struct Maintenance {
     pub committed_batches: usize,
     pub failed: bool,
     pub background: bool,
+    pub cancelled: bool,
+    /// A search-triggered pass may clear a durable cancellation; an automatic
+    /// import/startup pass must respect it.
+    pub resume: bool,
     remaining: Option<usize>,
+    authorized: bool,
 }
 
 impl Maintenance {
+    /// The first batch of a user-requested pass may override a durable
+    /// cancellation; later batches still observe a cancellation set mid-pass.
+    pub(crate) fn start(resume: bool) -> Self {
+        Self {
+            resume,
+            ..Self::default()
+        }
+    }
+
     pub fn done(self) -> bool {
-        self.failed || self.remaining == Some(0)
+        self.failed || self.cancelled || self.remaining == Some(0)
     }
 }
 
@@ -77,6 +93,32 @@ pub(crate) fn refresh_batch(
 ) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     install(&tx)?;
+    // The durable phase decides whether this pass may run. A cancellation set
+    // before the first batch stops an automatic pass immediately; one set
+    // between batches stops the pass that is already running.
+    let (stored, _): (String, Option<String>) = tx.query_row(
+        "SELECT phase,reason FROM lexical_meta WHERE id=1",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if !progress.authorized {
+        progress.authorized = true;
+        if stored == status::CANCELLED && !progress.resume {
+            progress.cancelled = true;
+            tx.commit()?;
+            return Ok(());
+        }
+    } else if stored == status::CANCELLED {
+        progress.cancelled = true;
+        tx.commit()?;
+        return Ok(());
+    }
+    if stored != status::RUNNING {
+        tx.execute(
+            "UPDATE lexical_meta SET phase='running',reason=NULL WHERE id=1",
+            [],
+        )?;
+    }
     let remaining = if let Some(remaining) = progress.remaining {
         remaining
     } else {
@@ -159,8 +201,21 @@ pub(crate) fn refresh_batch(
             [],
         )?;
     }
+    let remaining_after = if count < limit { 0 } else { remaining - count };
+    // Only a globally empty queue makes the published index authoritative;
+    // a scoped pass must leave a crash/retry understandable to the panel.
+    if remaining_after == 0
+        && !tx.query_row("SELECT EXISTS(SELECT 1 FROM lexical_dirty)", [], |row| {
+            row.get::<_, bool>(0)
+        })?
+    {
+        tx.execute(
+            "UPDATE lexical_meta SET phase='idle',reason=NULL WHERE id=1",
+            [],
+        )?;
+    }
     tx.commit()?;
-    progress.remaining = Some(if count < limit { 0 } else { remaining - count });
+    progress.remaining = Some(remaining_after);
     if count > 0 {
         progress.committed_batches += 1;
     }

@@ -22,7 +22,9 @@ use serde_json::Value;
 
 mod candidates;
 mod comparison;
+mod comparison_saved;
 mod gaps;
+mod measurements;
 mod publication;
 mod runtime;
 mod search;

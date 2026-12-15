@@ -1,0 +1,51 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: `open-notebook-core` (lib test) generated 2 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 2 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 21s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 24 tests
+test slides::content_plan::tests::duplicate_pages_are_rejected_as_padding ... ok
+test slides::content_plan::tests::metric_pages_need_a_sourced_number ... ok
+test slides::content_plan::tests::evidence_outside_the_scope_or_at_another_version_is_rejected ... ok
+test slides::content_plan::tests::scope_move_is_detected_from_recorded_versions ... ok
+test slides::content_plan::tests::a_page_without_evidence_is_rejected_unless_creative ... ok
+test slides::export_evidence::tests::a_missing_cell_or_a_value_that_disagrees_is_refused ... ok
+test slides::content_plan::tests::five_and_eight_pages_pass_four_and_nine_fail ... ok
+test slides::page_sync::tests::a_number_value_derived_from_the_cell_is_not_a_plan_edit_in_a_legacy_snapshot ... ok
+test slides::page_sync::tests::an_unknown_head_baseline_counts_as_a_local_edit ... ok
+test slides::page_sync::tests::an_unchanged_plan_matches_its_snapshot_but_a_text_change_does_not ... ok
+test slides::plan_check::tests::a_recorded_version_that_moved_is_rejected ... ok
+test slides::export_evidence::tests::non_number_objects_do_not_take_part_in_the_rule ... ok
+test slides::plan_check::tests::a_quote_without_a_page_resolves_and_repeats_are_counted ... ok
+test slides::export_evidence::tests::a_present_cell_with_the_same_value_is_admissible ... ok
+test slides::plan_check::tests::absent_pages_and_quotes_are_rejected_with_the_reason ... ok
+test slides::plan_check::tests::numbers_must_name_a_sheet_the_source_has ... ok
+test slides::draft::tests::a_thin_source_leaves_placeholders_with_a_reason ... ok
+test slides::tests::editing_one_page_leaves_every_other_page_hash_byte_identical ... ok
+test slides::tests::the_number_the_unit_and_the_citation_stay_separate_objects ... ok
+test slides::draft::tests::the_goal_ranks_the_lines_and_the_purpose_picks_the_roles ... ok
+test slides::tests::a_reprocessed_table_flags_the_page_and_reports_old_to_new ... ok
+test slides::tests::a_gone_cell_flags_the_page_and_its_objects_stay_editable ... ok
+test slides::tests::deleting_a_page_closes_the_position_gap ... ok
+test slides::tests::the_outline_migration_backfills_an_older_deck ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 291 filtered out; finished in 1.43s
+

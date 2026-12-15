@@ -821,6 +821,8 @@ struct Timings {
     fuse_us: u64,
     page_us: u64,
     total_us: u64,
+    /// Breakdown of the sparse BM25 call for this request, if one ran.
+    bm25: retrieval::Bm25Timings,
 }
 
 fn micros(started: Instant) -> u64 {
@@ -847,11 +849,13 @@ fn answer(options: &Options, read: &Read, query: &str, started: Instant, read_us
         }
         HYBRID => {
             // The chat's over-fetch, through the shared definition.
-            let sparse = retrieval::bm25(
+            let (sparse, bm25) = retrieval::bm25_with_corpus_stats(
                 &read.candidates.chunks,
                 query,
                 retrieval::hybrid_sparse_limit(options.limit),
+                None,
             );
+            timings.bm25 = bm25;
             timings.sparse_us = micros(sparse_started);
             let dense_started = Instant::now();
             let dense = dense_list(&read.candidates.chunks, &read.dense, &read.vector);
@@ -867,7 +871,24 @@ fn answer(options: &Options, read: &Read, query: &str, started: Instant, read_us
         // candidates, over the whole list like `text` mode always did.
         _ => {
             let corpus = read.candidates.lexical.snapshot.as_ref().map(|s| s.corpus);
-            let sparse = retrieval::bm25_with_corpus(&read.candidates.chunks, query, usize::MAX, corpus);
+            // A ready index supplies term frequencies and lengths, so the
+            // sparse ranking does not re-tokenize every candidate body. The
+            // snapshot that supplied the frequencies also supplies the corpus.
+            let (sparse, bm25) = match (read.candidates.lexical.precomputed.as_ref(), corpus) {
+                (Some(precomputed), Some(corpus)) => retrieval::bm25_precomputed(
+                    &read.candidates.chunks,
+                    precomputed,
+                    usize::MAX,
+                    corpus,
+                ),
+                _ => retrieval::bm25_with_corpus_stats(
+                    &read.candidates.chunks,
+                    query,
+                    usize::MAX,
+                    corpus,
+                ),
+            };
+            timings.bm25 = bm25;
             sparse_ranked = sparse.len();
             scored_us = micros(sparse_started);
             sparse
@@ -950,6 +971,7 @@ fn receipt(
             "fuse": timings.fuse_us,
             "page": timings.page_us,
             "total": timings.total_us,
+            "bm25": timings.bm25,
         },
     })
 }

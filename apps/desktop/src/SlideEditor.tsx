@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Download } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { ArrowDown, ArrowUp, Download } from 'lucide-react'
 import { errorMessage, request } from './api'
 import { useStudioTask } from './useStudioTask'
 import { useVerifiedVideo } from './useVerifiedVideo'
@@ -13,10 +13,10 @@ type PageDraft = { id: string; title: string; bullets: string; instruction: stri
 // other field is owned by the core routes and sent back unchanged.
 type PlanFact = { text: string; source_id: string; version_id?: string | null; page?: number | null; quote?: string | null }
 type PlanNumber = { label?: string; value: string; unit?: string | null; source_cell: string; source_id?: string | null }
-type PlanPage = { page_id: string | null; position: number; layout: string; title: string; bullets: string[]; instruction?: string | null; creative: boolean; facts: PlanFact[]; numbers: PlanNumber[] }
+type PlanPage = { page_id: string | null; position: number; layout: string; title: string; bullets: string[]; instruction?: string | null; creative: boolean; placeholder?: boolean; facts: PlanFact[]; numbers: PlanNumber[] }
 type ContentPlan = { version: number; goal: string; purpose: string; source_ids: string[]; sources: { source_id: string; version_id: string | null }[]; pages: PlanPage[]; plan_revision?: number; review_state?: string; reviewed_revision?: number | null }
 type PlanRevision = { revision: number; saved_at: string }
-type PlanOutline = NonNullable<Deck['outline']> & { revisions?: PlanRevision[] }
+type PlanOutline = NonNullable<Deck['outline']> & { revisions?: PlanRevision[]; deleted_pages?: string[] }
 type PlanDeck = Deck & { plan?: ContentPlan | null; plan_revision?: number; plan_review_state?: string; outline?: PlanOutline }
 type PlanDraft = { index: number; title: string; bullets: string }
 const planStateLabel: Record<string, string> = { draft: '待审核', reviewed: '已审核', stale: '来源已变化' }
@@ -48,6 +48,12 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
   const { bindings, history } = bindScenes(deck?.pages ?? [], video, drafts)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // G56: creation is a mode choice. The two-page demo keeps the old route;
+  // plan mode collects goal, purpose and sources and runs the real plan route.
+  const [createMode, setCreateMode] = useState<'demo' | 'plan'>('demo')
+  const [planTitle, setPlanTitle] = useState('')
+  const [planGoal, setPlanGoal] = useState('')
+  const [planPurpose, setPlanPurpose] = useState('slides')
   // G57: the outline is reviewed here, and one page is edited without touching
   // the others. The backend keeps every page's own hash and review state.
   const [draft, setDraft] = useState<PageDraft | null>(null)
@@ -61,6 +67,9 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
   const planReviewed = plan?.review_state === 'reviewed' && plan.reviewed_revision === planRevision
   const planRevisions = deck?.outline?.revisions ?? []
   const planGeneratedCurrent = planRevisions.some(item => item.revision === planRevision)
+  // A drafted page with no evidence keeps its placeholder mark until a person
+  // edits and saves it; the review stays closed while any remain.
+  const planPlaceholders = plan?.pages.flatMap((page, index) => page.placeholder ? [index + 1] : []) ?? []
   const planPageHash = (position: number) => deck?.pages.find(page => page.position === position)?.content_hash ?? null
 
   // R2-T18: reopening an existing deck loads its pages, outline, narration and
@@ -105,6 +114,32 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
       setDrafts(new Map())
       setPlanDraft(null)
       setPlanNotice('')
+      setVideo(null)
+      onChanged?.()
+    } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
+  }
+
+  /** The desktop draft is a core service now: the goal ranks the source's own
+   * lines and the purpose shapes the page roles. Placeholder pages come back
+   * explicitly and cannot be approved until a person edits and confirms them. */
+  async function createPlan(event: FormEvent) {
+    event.preventDefault()
+    const goal = planGoal.trim()
+    if (!sourceId || !goal) { setError('内容计划需要选择来源并填写目标。'); return }
+    setBusy(true); setError('')
+    try {
+      const drafted = await request<{ pages: PlanPage[]; placeholder_pages: number; missing?: string | null }>(
+        'POST', `/api/notebooks/${notebookId}/slide-plans/draft`, { source_ids: [sourceId], goal, purpose: planPurpose })
+      const created = await request<PlanDeck>('POST', `/api/notebooks/${notebookId}/slide-plans`, {
+        title: planTitle.trim() || goal, goal, purpose: planPurpose, source_ids: [sourceId], pages: drafted.pages,
+      })
+      setDeck(created)
+      setUnitDraft(null)
+      setDrafts(new Map())
+      setPlanDraft(null)
+      setPlanNotice(drafted.placeholder_pages > 0
+        ? (drafted.missing ?? `有 ${drafted.placeholder_pages} 页仍是待补证据的模板，请逐页编辑确认后再确认计划。`)
+        : '')
       setVideo(null)
       onChanged?.()
     } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
@@ -163,7 +198,7 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
     setBusy(true); setError('')
     try {
       const pages = plan.pages.map((page, index) => index === planDraft.index
-        ? { ...page, title: planDraft.title.trim(), bullets: planDraft.bullets.split('\n').map(line => line.trim()).filter(Boolean) }
+        ? { ...page, title: planDraft.title.trim(), bullets: planDraft.bullets.split('\n').map(line => line.trim()).filter(Boolean), placeholder: false }
         : page)
       const updated = await request<PlanDeck>('PATCH', `/api/slides/${deck.id}/plan`, {
         base_revision: planRevision,
@@ -179,12 +214,13 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
   }
 
   /** Approve exactly this plan revision. The core refuses when a cited source
-   * was reparsed; the UI shows the stale state instead of approving silently. */
+   * was reparsed or the revision moved on since the reviewer saw it; the UI
+   * shows the stale state instead of approving silently. */
   async function reviewPlan() {
     if (!deck || !plan) return
     setBusy(true); setError('')
     try {
-      const updated = await request<PlanDeck>('POST', `/api/slides/${deck.id}/plan/review`, {})
+      const updated = await request<PlanDeck>('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: planRevision })
       setDeck(updated)
       setPlanNotice(`第 ${updated.plan?.plan_revision ?? updated.plan_revision} 修订已审核，可以生成页面。`)
       onChanged?.()
@@ -221,6 +257,38 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
       setConfirmDelete('')
       setDraft(null)
     } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
+  }
+
+  /** Bring a deleted page back under its plan identity. Restore is its own
+   * action: a generate never resurrects a deleted page by itself. */
+  async function restorePage(pageId: string) {
+    if (!deck) return
+    setBusy(true); setError('')
+    try {
+      setDeck(await request<PlanDeck>('POST', `/api/slides/${deck.id}/pages/${pageId}/restore`, {}))
+      setPlanNotice('已恢复这一页；生成页面时会按计划位置重排。')
+    } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
+  }
+
+  /** Move one page a step. The route rewrites positions only: page ids,
+   * content hashes and the narration bound to each page id stay untouched. */
+  async function movePage(page: SlidePage, direction: 1 | -1) {
+    if (!deck || busy) return
+    const from = deck.pages.findIndex(item => item.id === page.id)
+    const to = from + direction
+    if (from < 0 || to < 0 || to >= deck.pages.length) return
+    const order = deck.pages.map(item => item.id)
+    const [moved] = order.splice(from, 1)
+    order.splice(to, 0, moved)
+    setBusy(true); setError('')
+    try {
+      setDeck(await request<PlanDeck>('PATCH', `/api/slides/${deck.id}/pages/order`, { order }))
+    } catch (cause) {
+      setError(errorMessage(cause))
+      // A refused order leaves the server list authoritative; re-read it so the
+      // rows keep the positions the core actually holds.
+      try { setDeck(await request<PlanDeck>('GET', `/api/slides/${deck.id}`)) } catch { /* keep the refusal message */ }
+    } finally { setBusy(false) }
   }
 
   function editLine(pageId: string, line: Line | null) {
@@ -291,9 +359,23 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
 
   return <div className="artifact-editor" data-deck-id={deck?.id}>
     {task.controls}
-    {!deckId && <label>来源表格<select aria-label="来源表格" value={sourceId} onChange={event => setSourceId(event.target.value)}>{sources.map(source => <option key={source.id} value={source.id}>{source.title}</option>)}</select></label>}
+    {!deckId && <label>{createMode === 'plan' ? '计划来源' : '来源表格'}<select aria-label={createMode === 'plan' ? '计划来源' : '来源表格'} value={sourceId} onChange={event => setSourceId(event.target.value)}>{sources.map(source => <option key={source.id} value={source.id}>{source.title}</option>)}</select></label>}
+    {!deckId && <fieldset className="slide-create-mode" style={{ display: 'grid', gap: 4 }}>
+      <legend>创建方式</legend>
+      <label className="check-label"><input type="radio" name="slide-create-mode" checked={createMode === 'demo'} disabled={busy} onChange={() => setCreateMode('demo')} />两页演示（现有）</label>
+      <label className="check-label"><input type="radio" name="slide-create-mode" checked={createMode === 'plan'} disabled={busy} onChange={() => setCreateMode('plan')} />计划式内容计划（5–8 页，先审核后生成）</label>
+    </fieldset>}
+    {!deckId && createMode === 'plan' && <form className="form" aria-label="创建内容计划" onSubmit={createPlan} style={{ gap: 10 }}>
+      <label>计划标题<input aria-label="计划标题" disabled={busy} value={planTitle} placeholder="留空则使用目标作为标题" onChange={event => setPlanTitle(event.target.value)} /></label>
+      <label>计划目标<input aria-label="计划目标" required disabled={busy} value={planGoal} placeholder="例如：解释实验的测量结果" onChange={event => setPlanGoal(event.target.value)} /></label>
+      <label>用途<select aria-label="计划用途" disabled={busy} value={planPurpose} onChange={event => setPlanPurpose(event.target.value)}>
+        <option value="slides">幻灯片</option><option value="report">报告</option><option value="guide">指南</option><option value="faq">常见问题</option>
+      </select></label>
+      <p className="form-hint" style={{ margin: 0 }}>计划会从所选资料起草 5 页带证据的内容；提交后逐页编辑、确认计划，再生成页面。</p>
+      <footer><button type="submit" className="button primary" disabled={busy || !sourceId || !planGoal.trim()}>创建内容计划</button></footer>
+    </form>}
     <div className="artifact-actions">
-      {!deckId && <button className="button primary" type="button" disabled={busy || !sourceId} onClick={() => void generate()}>生成幻灯片</button>}
+      {!deckId && createMode === 'demo' && <button className="button primary" type="button" disabled={busy || !sourceId} onClick={() => void generate()}>生成幻灯片</button>}
       {deck && <button className="button secondary" type="button" disabled={busy || Boolean(plan && !(planReviewed && planGeneratedCurrent))} onClick={() => void download()}>导出 PPTX</button>}
       {deck && <button className="button secondary" type="button" disabled={busy} onClick={() => void reloadDeck()}>刷新核对</button>}
       {deck && <button className="button secondary" type="button" disabled={busy || needsReview || deck.pages.length < 2} onClick={() => void renderVideo()}>生成叙述视频</button>}
@@ -311,11 +393,12 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
         <small data-testid="plan-generated">{planGeneratedCurrent ? `第 ${planRevision} 修订已生成页面` : `第 ${planRevision} 修订尚未生成页面`}</small>
       </div>
       <div className="artifact-actions">
-        <button className="button primary" type="button" data-testid="plan-review" disabled={busy || planReviewed || plan.review_state === 'stale'} onClick={() => void reviewPlan()}>确认计划</button>
+        <button className="button primary" type="button" data-testid="plan-review" disabled={busy || planReviewed || plan.review_state === 'stale' || planPlaceholders.length > 0} onClick={() => void reviewPlan()}>确认计划</button>
         <button className="button primary" type="button" data-testid="plan-generate" disabled={busy || !planReviewed} onClick={() => void generatePlanPages()}>生成页面</button>
         {planRevisions.map(item => <button key={item.revision} className="button secondary" type="button" disabled={busy} onClick={() => void download(item.revision)}>{item.revision === planRevision ? `导出第 ${item.revision} 修订（当前）` : `导出第 ${item.revision} 修订（已固定）`}</button>)}
       </div>
       {!planReviewed && <p className="form-hint" data-testid="plan-review-gate">审核门：计划尚未审核通过，暂不生成页面；每次修改都会产生新修订，需要重新确认。</p>}
+      {planPlaceholders.length > 0 && <p className="form-hint" data-testid="plan-placeholder-gate">第 {planPlaceholders.join('、')} 页仍是未填写的模板；请逐页编辑并保存，补充引用或确认保留创作说明后再确认计划。</p>}
       {plan.review_state === 'stale' && <p className="form-hint" data-testid="plan-stale">来源资料版本已变化，请按当前证据重新编辑并确认。</p>}
       {planNotice && <p role="status" data-testid="plan-notice">{planNotice}</p>}
       {plan.pages.map((page, index) => {
@@ -326,6 +409,7 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
             <small>{planLayoutLabel[page.layout] ?? page.layout}</small>
             <small>边界：第 {index + 1} 页 / 共 {plan.pages.length} 页</small>
             {page.creative && <small>创作说明：无来源事实</small>}
+            {page.placeholder && <small className="slide-review-flag">待补充模板</small>}
             {hash && <small data-testid={`plan-page-hash-${index + 1}`}>{planGeneratedCurrent ? `内容哈希 ${hash.slice(0, 12)}` : `上一生成版哈希 ${hash.slice(0, 12)}（当前修订未生成）`}</small>}
           </div>
           {page.bullets.length > 0 && <div className="slide-outline"><small>要点</small><ul>{page.bullets.map((bullet, bulletIndex) => <li key={bulletIndex}>{bullet}</li>)}</ul></div>}
@@ -342,12 +426,22 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
           </div>}
         </article>
       })}
+      {(deck?.outline?.deleted_pages ?? []).length > 0 && <div className="slide-outline" data-testid="plan-deleted-pages">
+        <small>已删除的页面（生成时不会自动恢复）</small>
+        <ul>{(deck?.outline?.deleted_pages ?? []).map(pageId => {
+          const planned = plan.pages.find(page => page.page_id === pageId)
+          if (!planned) return null
+          return <li key={pageId}>第 {plan.pages.indexOf(planned) + 1} 页 · {planned.title}
+            <button className="button secondary" type="button" disabled={busy} onClick={() => void restorePage(pageId)}>恢复这一页</button>
+          </li>
+        })}</ul>
+      </div>}
     </section>}
-    {bindings.map(binding => {
+    {bindings.map((binding, index) => {
       const { page } = binding
       const unit = page.objects.find(object => object.kind === 'unit')
       const unitText = unitDraft && unitDraft.id === unit?.id ? unitDraft.text : unit?.text ?? ''
-      return <section key={page.id}>
+      return <section key={page.id} data-page-id={page.id}>
         <h3>第 {page.position} 页</h3>
         <div className="slide-page-meta"><small>内容哈希 {(page.content_hash ?? '未记录').slice(0, 12)}</small>{page.review_state === 'needs_review' && <strong className="slide-review-flag">需重新核对</strong>}</div>
         {page.review && <div className="slide-review" role="status"><p>来源表已更新，这一页记录的数字与当前单元格不同：</p><ul>{page.review.differences.map((diff, index) => <li key={index}>{diff.field}：{String(diff.old ?? '无')} → {String(diff.new ?? '无')}</li>)}</ul><button className="button secondary" type="button" disabled={busy} onClick={() => void adoptValue(page)}>按最新数值重写这一页</button></div>}
@@ -355,7 +449,7 @@ export function SlideEditor({ sources, notebookId, onCreateShort, deckId, initia
         {page.objects.map(object => <p key={object.id}><small>{kindLabel[object.kind] ?? object.kind}</small> {object.id === unit?.id
           ? <><input aria-label="单位文字" value={unitText} disabled={busy} onChange={event => setUnitDraft({ id: object.id, text: event.target.value })} /><button className="button secondary" type="button" disabled={busy} onClick={() => void saveUnit(object.id, unitText)}>保存单位</button></>
           : <strong>{object.text}</strong>}{object.citation && object.kind !== 'citation' ? <small>引文 {object.citation}</small> : null}</p>)}
-        <div className="slide-page-actions"><button className="button secondary" type="button" disabled={busy} onClick={() => beginEdit(page)}>编辑此页</button><button className="text-button danger" type="button" disabled={busy} onClick={() => void removePage(page)}>{confirmDelete === page.id ? '确认删除此页' : '删除此页'}</button></div>
+        <div className="slide-page-actions"><button className="icon-button small" type="button" aria-label={`上移第 ${page.position} 页`} disabled={busy || index === 0} onClick={() => void movePage(page, -1)}><ArrowUp size={15} /></button><button className="icon-button small" type="button" aria-label={`下移第 ${page.position} 页`} disabled={busy || index === bindings.length - 1} onClick={() => void movePage(page, 1)}><ArrowDown size={15} /></button><button className="button secondary" type="button" disabled={busy} onClick={() => beginEdit(page)}>编辑此页</button><button className="text-button danger" type="button" disabled={busy} onClick={() => void removePage(page)}>{confirmDelete === page.id ? '确认删除此页' : '删除此页'}</button></div>
         {draft?.id === page.id && <div className="slide-page-editor"><label>标题<input aria-label={`第 ${page.position} 页标题`} maxLength={120} value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} /></label><label>要点（每行一条）<textarea aria-label={`第 ${page.position} 页要点`} rows={3} value={draft.bullets} onChange={event => setDraft({ ...draft, bullets: event.target.value })} /></label><label>给这一页的指令（选填）<input aria-label={`第 ${page.position} 页指令`} maxLength={500} value={draft.instruction} onChange={event => setDraft({ ...draft, instruction: event.target.value })} /></label><div className="artifact-actions"><button className="button primary" type="button" disabled={busy} onClick={() => void savePage()}>保存这一页</button><button className="button secondary" type="button" disabled={busy} onClick={() => setDraft(null)}>取消</button></div></div>}
         <SceneNarration binding={binding} busy={busy}
           editingPage={draft?.id === page.id || page.objects.some(object => object.id === unitDraft?.id)}

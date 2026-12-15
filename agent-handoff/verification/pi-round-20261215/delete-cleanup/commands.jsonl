@@ -1,0 +1,12 @@
+{"phase":"red","cmd":"node agent-handoff/verification/review-20261215-followup/continuity.mjs","cwd":"crates/..","exit":0,"log":"red-continuity.log","note":"observed: no_orphaned_learning_settings=false; after delete A still has memory.v1, learning.journal.v1, learning.relations.v1 rows"}
+{"phase":"red","cmd":"node agent-handoff/verification/review-20261215-followup/learning-flow.mjs","cwd":"crates/..","exit":0,"log":"red-learning-flow.log","note":"observed: no_orphan_wrong_answer_note=false; deleted_book_wrong_note_rows=1"}
+{"phase":"build","cmd":"cargo build --locked -p open-notebook-core","exit":0,"log":"build-core.log"}
+{"phase":"green","cmd":"node agent-handoff/verification/review-20261215-followup/continuity.mjs --check","exit":0,"log":"green-continuity.log","note":"no_orphaned_learning_settings=true, delete_control=true, all 8 contracts true; ownership after delete keys=[]"}
+{"phase":"green","cmd":"node agent-handoff/verification/review-20261215-followup/learning-flow.mjs --check","exit":1,"log":"green-learning-flow.log","note":"target no_orphan_wrong_answer_note=true (deleted_book_wrong_note_rows=0); exit 1 from other agents' contracts same_history_same_decision, no_current_credit_for_removed_basis"}
+{"phase":"test","cmd":"node --test tests/memory.test.mjs","exit":0,"log":"formal-memory.log","note":"6 pass / 0 fail (5 existing + new A/B deletion test)"}
+{"phase":"test","cmd":"node --test tests/learning-relations.test.mjs","exit":0,"log":"formal-learning-relations.log","note":"7 pass / 0 fail (6 existing + new A/B deletion test)"}
+{"phase":"test","cmd":"node --test tests/quizzes.test.mjs","exit":0,"log":"formal-quizzes.log","note":"8 pass / 0 fail (7 existing + new A/B deletion test)"}
+{"phase":"test","cmd":"cargo test --locked -p open-notebook-core --lib memory::tests","exit":0,"log":"green-rust-rollback.log","note":"2 pass: interrupted deletion rolls back every owned row; unprovable rows are reported and never deleted"}
+{"phase":"test","cmd":"node --test --test-name-pattern \"deleting a notebook unlinks rather than destroys a shared source\" tests/core-integration.test.mjs","exit":0,"log":"consumer-delete-preview.log","note":"legacy delete-preview deepEqual (4 fields, no query) still passes"}
+{"phase":"evidence","cmd":"sha256sum target/debug/open-notebook-core.exe","exit":0,"log":"core-bin.sha256"}
+{"phase":"evidence","cmd":"git status --short -- <owned files>","exit":0,"log":"git-status-owned.txt"}

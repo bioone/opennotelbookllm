@@ -1,0 +1,66 @@
+== npm run test:typecheck ==
+npm error Missing script: "test:typecheck"
+npm error
+npm error Did you mean this?
+npm error   npm run typecheck # run the "typecheck" package script
+npm error
+npm error To see a list of scripts, run:
+npm error   npm run
+npm error A complete log of this run can be found in: C:\Users\Megarobo\AppData\Local\npm-cache\_logs\2026-12-14T15_37_33_838Z-debug-0.log
+EXIT=1
+
+== npm run test:guards ==
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 175.7643
+EXIT=0
+
+== npm run test:desktop ==
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2182.8751
+EXIT=0
+
+== npm run test:baseline ==
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 43058.3512
+EXIT=0
+
+== npm run test:release ==
+ℹ tests 21
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 3
+ℹ todo 0
+ℹ duration_ms 3586.9983
+EXIT=0
+
+== npm run typecheck (rerun, correct script name) ==
+
+> open-notebook-rs@0.1.0 typecheck
+> npm run typecheck --workspace apps/desktop
+
+
+> open-notebook-desktop@0.1.0 typecheck
+> tsc --noEmit
+
+TYPECHECK_EXIT=0
+# note: the "npm run test:typecheck" entry failed only because no such script exists (the script is "typecheck"); the corrected rerun above is authoritative. guards=20/20, desktop=28/28, baseline=11/11, release=18/3-skipped, typecheck=0.

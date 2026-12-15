@@ -1,4 +1,5 @@
 //! Versioned structured artifacts and grounded reports (T09): Report, Study Guide, FAQ.
+mod reuse;
 mod schedule;
 
 pub(crate) use schedule::run_scheduled_generation;
@@ -68,6 +69,18 @@ pub(crate) fn routes() -> Router<AppState> {
             post(import_markdown_artifact),
         )
         .route("/api/artifacts/{id}", get(artifact_detail).delete(delete_artifact))
+        .route(
+            "/api/artifacts/{id}/revisions/{revision_id}/dependencies",
+            get(reuse::dependencies),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/artifacts/continue",
+            post(reuse::continue_artifact),
+        )
+        .route(
+            "/api/artifacts/{id}/sections/{section_id}/regenerate",
+            post(reuse::regenerate_section),
+        )
         .route(
             "/api/artifacts/{id}/revisions/{revision_id}",
             get(revision_detail),

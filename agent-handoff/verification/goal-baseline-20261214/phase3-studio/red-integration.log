@@ -1,0 +1,76 @@
+✖ phase3-studio: a unit dependency projection is deterministic, flags only the moved source, and leaves untouched unit hashes exact (205.4842ms)
+✖ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (183.8278ms)
+✖ phase3-studio: regenerating one unit appends a revision, keeps the other unit byte-identical, and keeps history readable (172.2777ms)
+✖ phase3-studio: a stale unit regenerates against the current parse and only that unit moves (189.7713ms)
+✖ phase3-studio: a failed or cancelled regeneration publishes no revision (188.5354ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1036.8648
+
+✖ failing tests:
+
+test at tests\artifact-dependencies.test.mjs:60:1
+✖ phase3-studio: a unit dependency projection is deterministic, flags only the moved source, and leaves untouched unit hashes exact (205.4842ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/artifact-dependencies.test.mjs:65:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\artifact-dependencies.test.mjs:117:1
+✖ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (183.8278ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/artifact-dependencies.test.mjs:124:23)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\artifact-dependencies.test.mjs:180:1
+✖ phase3-studio: regenerating one unit appends a revision, keeps the other unit byte-identical, and keeps history readable (172.2777ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/artifact-dependencies.test.mjs:188:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\artifact-dependencies.test.mjs:242:1
+✖ phase3-studio: a stale unit regenerates against the current parse and only that unit moves (189.7713ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/artifact-dependencies.test.mjs:255:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\artifact-dependencies.test.mjs:278:1
+✖ phase3-studio: a failed or cancelled regeneration publishes no revision (188.5354ms)
+  Error: 模型引用 [2] 不在提供的证据中；本次回答未保存，请重试或更换模型
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/artifact-dependencies.test.mjs:288:21)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 502,
+    code: 'provider'
+  }
+EXIT=1

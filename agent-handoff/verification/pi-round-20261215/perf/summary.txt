@@ -1,0 +1,43 @@
+
+=== 10000 · agent-handoff/verification/pi-round-20261215/perf/lexical-10000.json
+status=marker_checks_passed exit=0 core=b26872413c3e
+  import_ms                  runs=[2996.2] p50=2996.2
+  first_usable_ms            runs=[352.6] p50=352.6
+  index_ready_ms             runs=[2281.5] p50=2281.5
+  warm_global_p50_ms         runs=[9.8] p50=9.8  recorded=58.4  x0.17
+  warm_selected_p50_ms       runs=[6.9] p50=6.9  recorded=4.1  x1.68
+  frequent_global_p50_ms     runs=[416.3] p50=416.3  recorded=2083.3  x0.20
+  frequent_selected_p50_ms   runs=[119.9] p50=119.9  recorded=163.0  x0.74
+  slow-import run: 2996.2 ms (kept), first_usable=352.6 index_ready=2281.5
+  cold breakdown us (run0): read=67064 sparse=270018 total=337630 doc_tokenize=269174 query_tokens=54 scoring=541 streamed=True
+  counters: {"schema_version": 52, "format": 2, "generation": 79, "chunks": 10000, "documents": 10000, "pending": 0, "postings": 210000, "posting_groups": 11676, "sqlite_logical_bytes": 17190912}
+  quality overall: top1=98/100 top5=100/100 mrr@5=0.9867
+
+=== 50000 · agent-handoff/verification/pi-round-20261215/perf/lexical-50000.json
+status=marker_checks_passed exit=0 core=b26872413c3e
+  import_ms                  runs=[21501.5] p50=21501.5
+  first_usable_ms            runs=[1793.5] p50=1793.5
+  index_ready_ms             runs=[17811.4] p50=17811.4
+  warm_global_p50_ms         runs=[70.0] p50=70.0  recorded=58.4  x1.20
+  warm_selected_p50_ms       runs=[9.6] p50=9.6  recorded=4.1  x2.34
+  frequent_global_p50_ms     runs=[2119.7] p50=2119.7  recorded=2083.3  x1.02
+  frequent_selected_p50_ms   runs=[171.9] p50=171.9  recorded=163.0  x1.05
+  slow-import run: 21501.5 ms (kept), first_usable=1793.5 index_ready=17811.4
+  cold breakdown us (run0): read=283015 sparse=1462759 total=1746177 doc_tokenize=1459711 query_tokens=46 scoring=2550 streamed=True
+  counters: {"schema_version": 52, "format": 2, "generation": 391, "chunks": 50000, "documents": 50000, "pending": 0, "postings": 1050000, "posting_groups": 57916, "sqlite_logical_bytes": 82735104}
+  quality overall: top1=98/100 top5=100/100 mrr@5=0.9867
+
+=== 100000 · agent-handoff/verification/pi-round-20261215/perf/lexical-three-100000.json
+status=marker_checks_passed exit=0 core=b26872413c3e
+  import_ms                  runs=[50973.9, 51025.5, 51090.3] p50=51025.5
+  first_usable_ms            runs=[3540.7, 3632.4, 3613.9] p50=3613.9
+  index_ready_ms             runs=[36201.7, 36512.7, 36209.4] p50=36209.4
+  warm_global_p50_ms         runs=[139.1, 137.6, 133.9] p50=137.6  recorded=58.4  x2.36
+  warm_selected_p50_ms       runs=[6.4, 8.4, 8.3] p50=8.3  recorded=4.1  x2.04
+  frequent_global_p50_ms     runs=[4347.9, 4262.4, 4274.5] p50=4274.5  recorded=2083.3  x2.05
+  frequent_selected_p50_ms   runs=[338.2, 302.5, 351.8] p50=338.2  recorded=163.0  x2.07
+  slow-import run: 51090.3 ms (kept), first_usable=3613.9 index_ready=36209.4
+  cold breakdown us (run0): read=551412 sparse=2921042 total=3472893 doc_tokenize=2915041 query_tokens=57 scoring=5093 streamed=True
+  counters: {"schema_version": 52, "format": 2, "generation": 782, "chunks": 100000, "documents": 100000, "pending": 0, "postings": 2100000, "posting_groups": 115733, "sqlite_logical_bytes": 164544512}
+  quality overall: top1=98/100 top5=100/100 mrr@5=0.9867
+

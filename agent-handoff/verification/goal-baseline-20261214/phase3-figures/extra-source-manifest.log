@@ -1,0 +1,14 @@
+SOURCE-MANIFEST.sha256: 95 entries, all present on disk
+✔ SOURCE-MANIFEST.sha256 parses, and every path it lists still exists (33.9203ms)
+SOURCE-MANIFEST.sha256 audit at 64af6e2b023bcd13d70b737462607632f3d2f976: 52/95 match, 43 mismatch (43 from an older revision, 0 line-ending artefacts, 0 unexplained)
+of the 43 mismatches, 43 have a digest equal to the blob that path had at the import commit 834ef797dc144308f4a0c1a60f9d37f67095dd6a
+✔ every manifest mismatch is explained by the revision history or by line endings (623.9321ms)
+✔ the audit rejects an invented digest and does not borrow another path's history (1146.0622ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1965.1446

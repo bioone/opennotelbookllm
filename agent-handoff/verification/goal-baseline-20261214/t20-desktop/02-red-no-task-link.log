@@ -1,0 +1,68 @@
+$ npm run build:web && node tests/ui-flashcard-generation.mjs
+
+> open-notebook-rs@0.1.0 build:web
+> npm run build --workspace apps/desktop
+
+
+> open-notebook-desktop@0.1.0 build
+> tsc --noEmit && vite build
+
+[36mvite v8.4.1 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 2603 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                          0.47 kB │ gzip:   0.32 kB
+dist/assets/LibraryAsk-5BXq91YO.css      2.08 kB │ gzip:   0.80 kB
+dist/assets/index-Cj2pBppE.css         103.63 kB │ gzip:  21.10 kB
+dist/assets/LibraryAsk-BbsSnyyV.js      13.33 kB │ gzip:   5.16 kB
+dist/assets/pdf-DQoqbecX.js            500.13 kB │ gzip: 152.64 kB
+dist/assets/index-CHZI4Tvy.js          902.08 kB │ gzip: 270.25 kB
+dist/assets/pdf.worker-C6YY7ZJy.js   1,243.20 kB │ gzip: 392.39 kB
+
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 785ms[39m
+[
+  '任务中心\n' +
+    '\n' +
+    '查看步骤回执、远程状态与断点恢复。\n' +
+    '\n' +
+    '任务中心\n' +
+    '资料处理\n' +
+    '已完成\n' +
+    '2026/12/14 23:23:21 · a9b866dc\n' +
+    '\n' +
+    '资料处理 · 已完成 · 1/1\n' +
+    '\n' +
+    '没有待核对的远程操作\n' +
+    '\n' +
+    '步骤回执\n' +
+    '生成成果远程步骤，重试前需核对 · 第 1 次 · 已完成\n' +
+    '事件记录\n' +
+    '#1 · 23:23:21 · 已排队\n' +
+    '#2 · 23:23:21 · 开始执行\n' +
+    '#3 · 23:23:21 · 步骤开始\n' +
+    '#4 · 23:23:21 · 步骤完成\n' +
+    '#5 · 23:23:21 · 任务完成'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 20000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: '任务中心', exact: true }).getByRole('button', { name: '打开卡组', exact: true })[22m
+
+    at E:\electron\notebook\open-notebook-rust\tests\ui-flashcard-generation.mjs:114:31 {
+  log: [
+    "  - waiting for getByRole('dialog', { name: '任务中心', exact: true }).getByRole('button', { name: '打开卡组', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1
+exit=1

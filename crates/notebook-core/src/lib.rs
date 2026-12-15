@@ -47,6 +47,7 @@ mod research_reports;
 mod quizzes;
 mod learning;
 mod learning_overviews;
+mod memory;
 mod mind_maps;
 mod infographics;
 mod visual_answers;

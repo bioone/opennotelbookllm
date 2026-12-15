@@ -1,0 +1,11 @@
+✔ phase3-quiz: wrong answers are collected once per attempt and question, notes stay editable, and help steps are separate records (1405.2855ms)
+✔ phase3-quiz: re-practice keeps the original attempt, an independent pass resolves without self-rating, and two windows cannot double-collect (225.5382ms)
+✔ phase3-quiz: the wrong-answer note and the re-practice scope survive export and restore (361.7987ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2098.0204

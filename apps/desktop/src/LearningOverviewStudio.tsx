@@ -31,9 +31,9 @@ function applied(detail: LearningOverviewDetail, change: ProgressChange) {
   return progress.activities.some(link => sameLink(link, change)) === (change.action === 'attach')
 }
 
-export function LearningOverviewStudio({ notebookId, initialOverviewId, providers, sources, activityItems, draftDisabled,
+export function LearningOverviewStudio({ notebookId, initialOverviewId, initialChapterId, providers, sources, activityItems, draftDisabled,
   onChanged, onAsk, renderEditor, renderSource, renderActivity }: {
-  notebookId: string; initialOverviewId?: string; providers: Provider[]; sources: Source[]; activityItems: OverviewActivityItem[]
+  notebookId: string; initialOverviewId?: string; initialChapterId?: string; providers: Provider[]; sources: Source[]; activityItems: OverviewActivityItem[]
   draftDisabled: boolean; onChanged: () => void; onAsk: (question: string) => void
   renderEditor: (content: ReactNode, locked?: boolean) => ReactNode
   renderSource: (citation: SourceCitation, resolution: SavedCitationResolution, onReturn: () => void) => ReactNode
@@ -57,6 +57,7 @@ export function LearningOverviewStudio({ notebookId, initialOverviewId, provider
   const [reader, setReader] = useState<{ citation: SourceCitation; resolution: SavedCitationResolution } | null>(null)
   const creating = useRef(false)
   const alive = useRef(false)
+  const chapterRequest = useRef<string | null>(null)
   const queue = useRef(Promise.resolve())
   const created = useRef(new Set<string>())
   const busy = generating || pending > 0 || loading
@@ -94,6 +95,21 @@ export function LearningOverviewStudio({ notebookId, initialOverviewId, provider
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
   }, [base, initialOverviewId, retry])
+  // A continue-learning target names the exact chapter. Visiting it through the
+  // normal progress write keeps the overview's own version semantics: the chapter
+  // is recorded as the reading position, never silently marked complete. The ref
+  // remembers the last chapter already requested so a re-render cannot queue the
+  // same visit twice, while a new target for the same overview still applies.
+  useEffect(() => {
+    if (!initialChapterId || !detail) return
+    if (chapterRequest.current === initialChapterId) return
+    if (detail.progress.current_chapter_id === initialChapterId) { chapterRequest.current = initialChapterId; return }
+    if (!detail.chapters.some(chapter => chapter.id === initialChapterId)) return
+    chapterRequest.current = initialChapterId
+    progress({ action: 'visit', chapter_id: initialChapterId })
+    // progress is re-declared per render; the ref guarantees one visit request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialChapterId, detail])
 
   async function generate(input: OverviewGenerationInput) {
     if (creating.current) return
@@ -174,7 +190,7 @@ export function LearningOverviewStudio({ notebookId, initialOverviewId, provider
           </button>
         })}
       </section>
-      <section className="lo-chapter" aria-label="章节内容" key={chapter.id}>
+      <section className="lo-chapter" aria-label="章节内容" data-chapter-id={chapter.id} key={chapter.id}>
         <header><h3>{chapter.title}</h3><button type="button" className="button secondary" aria-pressed={completed}
           disabled={busy || activityLocked} onClick={() => progress({ action: 'complete', chapter_id: chapter.id, completed: !completed })}>
           <Check size={14} />{completed ? '撤销本章完成' : '标记本章完成'}</button></header>

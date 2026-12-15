@@ -3,12 +3,13 @@ use super::{
     generation,
     model::{Answer, Kind},
     store::{self, AttemptDetail, MAX_QUIZ_TITLE_CHARS, QuizDetail, QuizSummary, SaveMode},
+    wrong,
 };
 use crate::{ApiError, AppState, Result, studio_jobs};
 use axum::{
     Json, Router,
     extract::{Path, State},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -19,6 +20,14 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/notebooks/{notebook_id}/quizzes/{quiz_id}", get(detail))
         .route("/api/notebooks/{notebook_id}/quizzes/{quiz_id}/regenerate", post(regenerate))
         .route("/api/notebooks/{notebook_id}/quizzes/{quiz_id}/attempts", post(start_attempt))
+        .route(
+            "/api/notebooks/{notebook_id}/wrong-answers",
+            get(wrong_answers),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/wrong-answers/{attempt_id}/questions/{question_id}/note",
+            put(save_wrong_note),
+        )
         .route(
             "/api/notebooks/{notebook_id}/quizzes/{quiz_id}/attempts/{attempt_id}",
             get(attempt_detail).patch(save_draft),
@@ -233,10 +242,72 @@ async fn regenerate_for_job(
 async fn start_attempt(
     State(state): State<AppState>,
     Path((notebook_id, quiz_id)): Path<(String, String)>,
+    body: Option<Json<Value>>,
 ) -> Result<Json<AttemptDetail>> {
+    let body: StartBody = match body {
+        Some(Json(value)) => body_as(value)?,
+        // The original route had no body; a client that sends none still starts
+        // an ordinary attempt.
+        None => StartBody::default(),
+    };
+    let practice = body
+        .re_practice
+        .map(|practice| (practice.attempt_id, practice.question_ids));
     Ok(Json(
         state
-            .db(move |db| store::start_attempt(db, &notebook_id, &quiz_id))
+            .db(move |db| store::start_attempt(db, &notebook_id, &quiz_id, practice))
+            .await?,
+    ))
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct StartBody {
+    #[serde(default)]
+    re_practice: Option<RePracticeBody>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RePracticeBody {
+    attempt_id: String,
+    question_ids: Vec<String>,
+}
+
+async fn wrong_answers(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<String>,
+) -> Result<Json<Value>> {
+    Ok(Json(
+        state
+            .db_read(move |db| wrong::list(db, &notebook_id))
+            .await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoteBody {
+    note: String,
+}
+
+async fn save_wrong_note(
+    State(state): State<AppState>,
+    Path((notebook_id, attempt_id, question_id)): Path<(String, String, String)>,
+    Json(value): Json<Value>,
+) -> Result<Json<Value>> {
+    let body: NoteBody = body_as(value)?;
+    Ok(Json(
+        state
+            .db(move |db| {
+                wrong::write_note(
+                    db,
+                    &notebook_id,
+                    &attempt_id,
+                    &question_id,
+                    &body.note,
+                )
+            })
             .await?,
     ))
 }

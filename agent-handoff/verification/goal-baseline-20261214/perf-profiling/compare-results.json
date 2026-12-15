@@ -1,0 +1,395 @@
+{
+  "quality": {
+    "smoke_pre_top1_top5": [
+      98,
+      100
+    ],
+    "smoke_instrumented": true,
+    "smoke_after": true,
+    "quality_only_identical": true,
+    "tie_order_only_diffs_fresh_db": {
+      "pre_vs_instrumented_same_code": 3,
+      "pre_vs_after": 3,
+      "instrumented_vs_after": 0
+    },
+    "quality_only_overall": {
+      "count": 100,
+      "top1": 98,
+      "top5": 100,
+      "recall_at_1": 0.98,
+      "recall_at_5": 1,
+      "mrr_at_5": 0.9866666666666667,
+      "source_recall_at_5": 1
+    },
+    "quality_only_by_language": {
+      "zh": {
+        "count": 50,
+        "top1": 49,
+        "top5": 50,
+        "recall_at_1": 0.98,
+        "recall_at_5": 1,
+        "mrr_at_5": 0.9866666666666666,
+        "source_recall_at_5": 1
+      },
+      "en": {
+        "count": 50,
+        "top1": 49,
+        "top5": 50,
+        "recall_at_1": 0.98,
+        "recall_at_5": 1,
+        "mrr_at_5": 0.9866666666666666,
+        "source_recall_at_5": 1
+      }
+    },
+    "quality_only_by_form": {
+      "lookup": {
+        "count": 50,
+        "top1": 50,
+        "top5": 50,
+        "recall_at_1": 1,
+        "recall_at_5": 1,
+        "mrr_at_5": 1,
+        "source_recall_at_5": 1
+      },
+      "question": {
+        "count": 50,
+        "top1": 48,
+        "top5": 50,
+        "recall_at_1": 0.96,
+        "recall_at_5": 1,
+        "mrr_at_5": 0.9733333333333333,
+        "source_recall_at_5": 1
+      }
+    },
+    "cases": 100
+  },
+  "sizes": {
+    "10000": {
+      "import_ms": [
+        1509.016,
+        1451.002
+      ],
+      "first_usable_p50": [
+        310.833,
+        180.883
+      ],
+      "first_usable_p95": [
+        323.903,
+        219.916
+      ],
+      "index_ready_p50": [
+        1224.397,
+        1175.184
+      ],
+      "index_ready_p95": [
+        1231.99,
+        1235.779
+      ],
+      "postings_p50": [
+        1234.436,
+        1182.835
+      ],
+      "warm_global_p50_p95": [
+        [
+          4.191,
+          9.505
+        ],
+        [
+          4.082,
+          7.726
+        ]
+      ],
+      "warm_selected_p50_p95": [
+        [
+          2.729,
+          3.275
+        ],
+        [
+          2.841,
+          3.408
+        ]
+      ],
+      "frequent_global_p50_p95": [
+        [
+          365.571,
+          415.255
+        ],
+        [
+          207.581,
+          225.492
+        ]
+      ],
+      "frequent_selected_p50_p95": [
+        [
+          60.259,
+          75.591
+        ],
+        [
+          56.378,
+          72.779
+        ]
+      ],
+      "rss_bytes": [
+        {
+          "before_import": 21360640,
+          "after_index_ready": 33316864,
+          "after_warm": 33460224,
+          "after_frequent": 36560896,
+          "after_restart_search": 27185152
+        },
+        {
+          "before_import": 21483520,
+          "after_index_ready": 32505856,
+          "after_warm": 32673792,
+          "after_frequent": 34136064,
+          "after_restart_search": 26968064
+        }
+      ],
+      "counts_before": {
+        "schema_version": 52,
+        "format": 2,
+        "generation": 79,
+        "chunks": 10000,
+        "documents": 10000,
+        "pending": 0,
+        "postings": 210000,
+        "posting_groups": 11676,
+        "sqlite_logical_bytes": 17215488
+      },
+      "counts_after": {
+        "schema_version": 52,
+        "format": 2,
+        "generation": 79,
+        "chunks": 10000,
+        "documents": 10000,
+        "pending": 0,
+        "postings": 210000,
+        "posting_groups": 11676,
+        "sqlite_logical_bytes": 17219584
+      },
+      "input_sha256_identical": true,
+      "rows_read_identical": true,
+      "lexical_paths_identical": true,
+      "trial_parity_identical": true,
+      "relevance_identical": true
+    },
+    "50000": {
+      "import_ms": [
+        10759.991,
+        10928.573
+      ],
+      "first_usable_p50": [
+        1553.652,
+        875.126
+      ],
+      "first_usable_p95": [
+        1610.098,
+        884.136
+      ],
+      "index_ready_p50": [
+        9456.807,
+        9455.859
+      ],
+      "index_ready_p95": [
+        10142.576,
+        9957.91
+      ],
+      "postings_p50": [
+        9501.059,
+        9489.239
+      ],
+      "warm_global_p50_p95": [
+        [
+          31.927,
+          43.075
+        ],
+        [
+          31.291,
+          37.347
+        ]
+      ],
+      "warm_selected_p50_p95": [
+        [
+          3.6,
+          5.284
+        ],
+        [
+          3.598,
+          4.971
+        ]
+      ],
+      "frequent_global_p50_p95": [
+        [
+          1809.973,
+          1947.281
+        ],
+        [
+          1044.588,
+          1161.096
+        ]
+      ],
+      "frequent_selected_p50_p95": [
+        [
+          126.883,
+          149.68
+        ],
+        [
+          85.677,
+          103.005
+        ]
+      ],
+      "rss_bytes": [
+        {
+          "before_import": 21422080,
+          "after_index_ready": 36945920,
+          "after_warm": 37367808,
+          "after_frequent": 44044288,
+          "after_restart_search": 27348992
+        },
+        {
+          "before_import": 21499904,
+          "after_index_ready": 37748736,
+          "after_warm": 38494208,
+          "after_frequent": 39833600,
+          "after_restart_search": 27398144
+        }
+      ],
+      "counts_before": {
+        "schema_version": 52,
+        "format": 2,
+        "generation": 391,
+        "chunks": 50000,
+        "documents": 50000,
+        "pending": 0,
+        "postings": 1050000,
+        "posting_groups": 57916,
+        "sqlite_logical_bytes": 82788352
+      },
+      "counts_after": {
+        "schema_version": 52,
+        "format": 2,
+        "generation": 391,
+        "chunks": 50000,
+        "documents": 50000,
+        "pending": 0,
+        "postings": 1050000,
+        "posting_groups": 57916,
+        "sqlite_logical_bytes": 82821120
+      },
+      "input_sha256_identical": true,
+      "rows_read_identical": true,
+      "lexical_paths_identical": true,
+      "trial_parity_identical": true,
+      "relevance_identical": true
+    },
+    "100000": {
+      "import_ms": [
+        24463.275,
+        25002.254
+      ],
+      "first_usable_p50": [
+        3041.894,
+        1779.688
+      ],
+      "first_usable_p95": [
+        3122.546,
+        1807.466
+      ],
+      "index_ready_p50": [
+        19239.612,
+        19204.496
+      ],
+      "index_ready_p95": [
+        19520.902,
+        22105.287
+      ],
+      "postings_p50": [
+        19303.181,
+        19269.055
+      ],
+      "warm_global_p50_p95": [
+        [
+          61.148,
+          78.508
+        ],
+        [
+          58.39,
+          70.86
+        ]
+      ],
+      "warm_selected_p50_p95": [
+        [
+          4.896,
+          7.48
+        ],
+        [
+          4.063,
+          6.22
+        ]
+      ],
+      "frequent_global_p50_p95": [
+        [
+          3575.963,
+          3792.81
+        ],
+        [
+          2083.326,
+          2256.65
+        ]
+      ],
+      "frequent_selected_p50_p95": [
+        [
+          241.521,
+          261.002
+        ],
+        [
+          163.005,
+          203.512
+        ]
+      ],
+      "rss_bytes": [
+        {
+          "before_import": 21471232,
+          "after_index_ready": 37900288,
+          "after_warm": 38219776,
+          "after_frequent": 149999616,
+          "after_restart_search": 27942912
+        },
+        {
+          "before_import": 21463040,
+          "after_index_ready": 36220928,
+          "after_warm": 36618240,
+          "after_frequent": 42172416,
+          "after_restart_search": 27955200
+        }
+      ],
+      "counts_before": {
+        "schema_version": 52,
+        "format": 2,
+        "generation": 782,
+        "chunks": 100000,
+        "documents": 100000,
+        "pending": 0,
+        "postings": 2100000,
+        "posting_groups": 115733,
+        "sqlite_logical_bytes": 164405248
+      },
+      "counts_after": {
+        "schema_version": 52,
+        "format": 2,
+        "generation": 782,
+        "chunks": 100000,
+        "documents": 100000,
+        "pending": 0,
+        "postings": 2100000,
+        "posting_groups": 115733,
+        "sqlite_logical_bytes": 164548608
+      },
+      "input_sha256_identical": true,
+      "rows_read_identical": true,
+      "lexical_paths_identical": true,
+      "trial_parity_identical": true,
+      "relevance_identical": true
+    }
+  }
+}

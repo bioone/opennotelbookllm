@@ -8,12 +8,15 @@
 // not a check.
 //
 // What this test does: it extracts the phase names written through the two
-// `phase(...)` call shapes and through `phase='...'` SQL updates in
-// crates/notebook-core/src, reads the declared union from
+// `phase(...)` call shapes and through `UPDATE jobs SET ... phase='...'` SQL
+// writes in crates/notebook-core/src, reads the declared union from
 // apps/desktop/src/types.ts, and fails when the core writes a name the renderer
-// does not declare. A lower bound on the extraction keeps a broken extractor
-// from passing vacuously, and the rule itself is exercised with a planted
-// unknown phase.
+// does not declare. Only the jobs table's own phase column is part of the
+// contract — other tables keep their own `phase` vocabulary (for example the
+// lexical index cache's maintenance phase) and must not be dragged into the
+// renderer's Job phase union. A lower bound on the extraction keeps a broken
+// extractor from passing vacuously, and the rule itself is exercised with a
+// planted unknown phase.
 //
 // What it does not do:
 //   * it does not see a phase bound into a positional INSERT or built from a
@@ -62,7 +65,10 @@ function writtenPhases() {
     const text = productionText(file)
     for (const match of text.matchAll(/\.phase\(\s*state\s*,\s*"([a-z_]+)"/g)) record(file, match[1])
     for (const match of text.matchAll(/\bphase\(\s*state\s*,\s*ticket\s*,\s*"([a-z_]+)"/g)) record(file, match[1])
-    for (const match of text.matchAll(/\bphase\s*=\s*'([a-z_]+)'/g)) record(file, match[1])
+    // Only the jobs table's own phase column is the renderer's contract; other
+    // tables (the lexical index cache keeps a maintenance phase) are a different
+    // vocabulary and must not be dragged into the Job phase union.
+    for (const match of text.matchAll(/UPDATE\s+jobs\b[^;]*?\bphase\s*=\s*'([a-z_]+)'/gis)) record(file, match[1])
   }
   return found
 }

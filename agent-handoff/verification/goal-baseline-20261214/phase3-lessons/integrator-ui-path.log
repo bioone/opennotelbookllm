@@ -1,0 +1,6 @@
+PASS created two objectives in the UI, linked a prerequisite, and read the ordered path with reasons
+PASS self-edge and cycle refusals are shown in the panel and leave the graph unchanged
+PASS 继续学习 opened the exact quiz the first path step cites
+PASS restart kept the prerequisite graph and the ordered path
+PASS removing the edge in the UI recomputed the path from mastery alone
+PASS the prerequisite editor, path and continue-learning entry are exposed in the accessibility tree

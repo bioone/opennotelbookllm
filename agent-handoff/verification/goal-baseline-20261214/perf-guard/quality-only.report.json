@@ -1,0 +1,427 @@
+{
+  "guard": "tests/eval/perf-guard.mjs",
+  "task": "R3-T12",
+  "evaluation": "R3-E12",
+  "mode": "quality-only",
+  "declared": {
+    "mode": "quality-only",
+    "size": null,
+    "coldRuns": 1,
+    "requireBackground": false,
+    "judgments": null,
+    "replay": null
+  },
+  "baseline": {
+    "dir": "agent-handoff\\verification\\goal-baseline-20261214",
+    "files": [
+      "perf-profiling/compare-results.json (quality)",
+      "perf-background/smoke-after.json (harness hashes, quality timing)"
+    ],
+    "thresholds": {
+      "warn_ratio": 1.5,
+      "hard_ratio": 2,
+      "floors_ms": {
+        "readiness": 150,
+        "warm": 50,
+        "frequent": 100
+      },
+      "rss_warn_ratio": 2
+    },
+    "frozen": {
+      "task": "R3-T12",
+      "evaluation": "R3-E12",
+      "judgments_sha256": "a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea",
+      "quality": {
+        "cases": 100,
+        "documents": 25,
+        "passages": 50,
+        "exhaustive_parity_cases": 100,
+        "min_top1": 98,
+        "top5": 100,
+        "min_mrr": 0.98,
+        "source_recall": 1,
+        "subsets": [
+          [
+            "by_language",
+            "zh",
+            {
+              "count": 50,
+              "min_top1": 49
+            }
+          ],
+          [
+            "by_language",
+            "en",
+            {
+              "count": 50,
+              "min_top1": 49
+            }
+          ],
+          [
+            "by_form",
+            "lookup",
+            {
+              "count": 50,
+              "min_top1": 50
+            }
+          ],
+          [
+            "by_form",
+            "question",
+            {
+              "count": 50,
+              "min_top1": 48
+            }
+          ]
+        ]
+      },
+      "markers": 12,
+      "frequent_terms": 3,
+      "sources": 100,
+      "selected_sources": 5,
+      "max_foreground_rows": 512,
+      "input_sha256": {
+        "10000": "daeab4a8b5b57eb98db4a95a6049ac1bd7debc1d5e7337535fe56cadf3694667",
+        "50000": "af7634dbdb34dbb4442fec6a045a0664290f55834f46bd663ff8fe5f1d02eff7",
+        "100000": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+        "smoke": "252c8fa22e53c12c455aae9e84d7341f685a685b6daa7c9a1290c5cf9abb8a5a"
+      },
+      "module_sha256": {
+        "metrics.mjs": "f510b386ebbe1908673481f986a32d2bdc46ac7b0b4ac02224518c907db12e4f",
+        "readiness.mjs": "4b73175324a6848e0a113e8128800d447a327a52410c6b9c05496f4006501b1a",
+        "relevance.mjs": "2070680424857ac1181d1b269bd3757faada01833aaf00166b225d3b4051a80b",
+        "workload.mjs": "1978233234b4d12654831da94b45eaf5ae751a8d8e484ef9de62ebfd531b58da",
+        "trial.mjs": "98adfd9f644640c5ba4d5b07ea09d7714eba572664a104474a6f350b2f797f0f",
+        "judgments.json": "a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea"
+      },
+      "source_sha256": "6560a931176d511c1909c595ad5d7deebfb98174a7ba00f4b04b697a2e00fabf"
+    }
+  },
+  "checks": [
+    {
+      "id": "bench.exit_code",
+      "level": "PASS",
+      "detail": "harness exit=0 signal=none error=none (1067 ms)"
+    },
+    {
+      "id": "structure.task",
+      "level": "PASS",
+      "detail": "task=R3-T12 evaluation=R3-E12"
+    },
+    {
+      "id": "structure.status",
+      "level": "PASS",
+      "detail": "status=relevance_scored (expected relevance_scored) exit_code=0 error=none"
+    },
+    {
+      "id": "structure.mode_flag",
+      "level": "PASS",
+      "detail": "argv includes --quality-only: true"
+    },
+    {
+      "id": "structure.quality_dataset",
+      "level": "PASS",
+      "detail": "quality-only receipt dataset=null"
+    },
+    {
+      "id": "structure.cold_runs",
+      "level": "PASS",
+      "detail": "quality-only must not run cold trials: runs=0"
+    },
+    {
+      "id": "structure.module_sha256.metrics.mjs",
+      "level": "PASS",
+      "detail": "unchanged"
+    },
+    {
+      "id": "structure.module_sha256.readiness.mjs",
+      "level": "PASS",
+      "detail": "unchanged"
+    },
+    {
+      "id": "structure.module_sha256.relevance.mjs",
+      "level": "PASS",
+      "detail": "unchanged"
+    },
+    {
+      "id": "structure.module_sha256.workload.mjs",
+      "level": "PASS",
+      "detail": "unchanged"
+    },
+    {
+      "id": "structure.module_sha256.trial.mjs",
+      "level": "PASS",
+      "detail": "unchanged"
+    },
+    {
+      "id": "structure.module_sha256.judgments.json",
+      "level": "PASS",
+      "detail": "unchanged"
+    },
+    {
+      "id": "structure.source_sha256",
+      "level": "PASS",
+      "detail": "unchanged"
+    },
+    {
+      "id": "quality.harness_kind",
+      "level": "PASS",
+      "detail": "status=scored kind=synthetic_bilingual_fixed_judgments"
+    },
+    {
+      "id": "quality.judge_documents",
+      "level": "PASS",
+      "detail": "documents=25/25 passages=50/50"
+    },
+    {
+      "id": "quality.judgments_sha256",
+      "level": "PASS",
+      "detail": "dataset=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea frozen=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea"
+    },
+    {
+      "id": "quality.samples",
+      "level": "PASS",
+      "detail": "samples=100/100 exhaustive_parity_cases=100/100"
+    },
+    {
+      "id": "quality.exhaustive_parity_cases",
+      "level": "PASS",
+      "detail": "cases=100/100"
+    },
+    {
+      "id": "quality.rank_domain",
+      "level": "PASS",
+      "detail": "every sample has rank/source_rank in 0..5 and source rank is not before the evidence rank"
+    },
+    {
+      "id": "quality.unique_queries",
+      "level": "PASS",
+      "detail": "unique=100/100"
+    },
+    {
+      "id": "quality.aggregate_recomputed",
+      "level": "PASS",
+      "detail": "reported top1=98 top5=100 mrr=0.9867 source=1.0000"
+    },
+    {
+      "id": "quality.overall.count",
+      "level": "PASS",
+      "detail": "count=100/100"
+    },
+    {
+      "id": "quality.overall.top1",
+      "level": "PASS",
+      "detail": "top1=98 floor=98"
+    },
+    {
+      "id": "quality.overall.top5",
+      "level": "PASS",
+      "detail": "top5=100 floor=100"
+    },
+    {
+      "id": "quality.overall.recall_at_5",
+      "level": "PASS",
+      "detail": "recall_at_5=1 floor=1"
+    },
+    {
+      "id": "quality.overall.mrr_at_5",
+      "level": "PASS",
+      "detail": "mrr@5=0.9867 floor=0.98"
+    },
+    {
+      "id": "quality.overall.source_recall_at_5",
+      "level": "PASS",
+      "detail": "source_recall@5=1.0000 floor=1"
+    },
+    {
+      "id": "quality.per_sample_source",
+      "level": "PASS",
+      "detail": "sources found for 100/100 samples"
+    },
+    {
+      "id": "quality.by_language.zh.count",
+      "level": "PASS",
+      "detail": "count=50/50"
+    },
+    {
+      "id": "quality.by_language.zh.top5",
+      "level": "PASS",
+      "detail": "top5=50/50"
+    },
+    {
+      "id": "quality.by_language.zh.recall_at_5",
+      "level": "PASS",
+      "detail": "recall_at_5=1 floor=1"
+    },
+    {
+      "id": "quality.by_language.zh.source_recall_at_5",
+      "level": "PASS",
+      "detail": "source_recall@5=1.0000 floor=1"
+    },
+    {
+      "id": "quality.by_language.zh.top1",
+      "level": "PASS",
+      "detail": "top1=49 floor=49"
+    },
+    {
+      "id": "quality.by_language.zh.aggregate_recomputed",
+      "level": "PASS",
+      "detail": "reported top1=49 top5=50 mrr=0.9867"
+    },
+    {
+      "id": "quality.by_language.en.count",
+      "level": "PASS",
+      "detail": "count=50/50"
+    },
+    {
+      "id": "quality.by_language.en.top5",
+      "level": "PASS",
+      "detail": "top5=50/50"
+    },
+    {
+      "id": "quality.by_language.en.recall_at_5",
+      "level": "PASS",
+      "detail": "recall_at_5=1 floor=1"
+    },
+    {
+      "id": "quality.by_language.en.source_recall_at_5",
+      "level": "PASS",
+      "detail": "source_recall@5=1.0000 floor=1"
+    },
+    {
+      "id": "quality.by_language.en.top1",
+      "level": "PASS",
+      "detail": "top1=49 floor=49"
+    },
+    {
+      "id": "quality.by_language.en.aggregate_recomputed",
+      "level": "PASS",
+      "detail": "reported top1=49 top5=50 mrr=0.9867"
+    },
+    {
+      "id": "quality.by_form.lookup.count",
+      "level": "PASS",
+      "detail": "count=50/50"
+    },
+    {
+      "id": "quality.by_form.lookup.top5",
+      "level": "PASS",
+      "detail": "top5=50/50"
+    },
+    {
+      "id": "quality.by_form.lookup.recall_at_5",
+      "level": "PASS",
+      "detail": "recall_at_5=1 floor=1"
+    },
+    {
+      "id": "quality.by_form.lookup.source_recall_at_5",
+      "level": "PASS",
+      "detail": "source_recall@5=1.0000 floor=1"
+    },
+    {
+      "id": "quality.by_form.lookup.top1",
+      "level": "PASS",
+      "detail": "top1=50 floor=50"
+    },
+    {
+      "id": "quality.by_form.lookup.aggregate_recomputed",
+      "level": "PASS",
+      "detail": "reported top1=50 top5=50 mrr=1.0000"
+    },
+    {
+      "id": "quality.by_form.question.count",
+      "level": "PASS",
+      "detail": "count=50/50"
+    },
+    {
+      "id": "quality.by_form.question.top5",
+      "level": "PASS",
+      "detail": "top5=50/50"
+    },
+    {
+      "id": "quality.by_form.question.recall_at_5",
+      "level": "PASS",
+      "detail": "recall_at_5=1 floor=1"
+    },
+    {
+      "id": "quality.by_form.question.source_recall_at_5",
+      "level": "PASS",
+      "detail": "source_recall@5=1.0000 floor=1"
+    },
+    {
+      "id": "quality.by_form.question.top1",
+      "level": "PASS",
+      "detail": "top1=48 floor=48"
+    },
+    {
+      "id": "quality.by_form.question.aggregate_recomputed",
+      "level": "PASS",
+      "detail": "reported top1=48 top5=50 mrr=0.9733"
+    },
+    {
+      "id": "scope.markers",
+      "level": "INFO",
+      "detail": "quality-only mode does not run marker/scope probes; use the default smoke run for those"
+    },
+    {
+      "id": "envelope.relevance_p50",
+      "level": "PASS",
+      "detail": "fresh=3.248 ms vs recorded 3.057 (1.06x), delta=0.191 ms, class=warm floor=50 ms"
+    },
+    {
+      "id": "baseline.quality_consistent",
+      "level": "PASS",
+      "detail": "receipt top1=98 top5=100 mrr=0.9867 | compare top1=98 top5=100 mrr=0.9867"
+    },
+    {
+      "id": "baseline.documented",
+      "level": "INFO",
+      "detail": "BENCHMARK-COMPARISON.md documents smoke and 100k final runs; no envelope rows for this mode/size"
+    }
+  ],
+  "bench": {
+    "receipt": "agent-handoff\\verification\\goal-baseline-20261214\\perf-guard\\quality-only.bench.json",
+    "log": "agent-handoff\\verification\\goal-baseline-20261214\\perf-guard\\quality-only.bench.log",
+    "exit_code": 0,
+    "signal": null,
+    "error": null,
+    "elapsed_ms": 1067,
+    "timeout_ms": 300000,
+    "replayed": false,
+    "judgments_override": null
+  },
+  "bench_receipt_summary": {
+    "status": "relevance_scored",
+    "exit_code": 0,
+    "core_sha256": "359e39a7c6a300f57a14bc9008bcc0f8434c3b00a572256ca81db775c3cc1390",
+    "environment": {
+      "platform": "win32",
+      "arch": "x64",
+      "os": "10.0.26300",
+      "cpu": "Intel(R) Core(TM) Ultra X7 358H",
+      "logical_cores": 16,
+      "memory_bytes": 33873752064,
+      "node": "v26.13.1"
+    },
+    "quality": {
+      "count": 100,
+      "top1": 98,
+      "top5": 100,
+      "recall_at_1": 0.98,
+      "recall_at_5": 1,
+      "mrr_at_5": 0.9866666666666667,
+      "source_recall_at_5": 1
+    },
+    "timings": null
+  },
+  "started_at": "2026-12-14T17:23:29.406Z",
+  "finished_at": "2026-12-14T17:23:30.474Z",
+  "summary": {
+    "pass": 54,
+    "warn": 0,
+    "fail": 0,
+    "info": 2,
+    "strict": false,
+    "exit_code": 0
+  }
+}

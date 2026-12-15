@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from 'lucide-reac
 import { errorMessage, nativeBridge, request } from './api'
 import type { DocBlock } from './types'
 import { BlockPanel } from './pdf/BlockPanel'
+import { SelectionActions, type ReadingSelection, type SelectionAction } from './SelectionActions'
+import './selection-actions.css'
 
 // pdf.js 6 puts destroy() on the loading task, not on the document proxy. The
 // proxy only has cleanup(). Calling destroy() on the proxy throws and, because
@@ -10,15 +12,22 @@ import { BlockPanel } from './pdf/BlockPanel'
 export type PdfDoc = {
   numPages: number
   getPage(pageNumber: number): Promise<{
-    getViewport(params: { scale: number }): { width: number; height: number }
+    getViewport(params: { scale: number }): { width: number; height: number; transform: number[] }
     render(params: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }): { promise: Promise<void>; cancel(): void }
+    getTextContent(): Promise<unknown>
     cleanup(): void
   }>
   cleanup(): void
 }
 export type PdfLoadingTask = { promise: Promise<PdfDoc>; destroy(): Promise<void> }
+export type PdfTextLayer = { render(): Promise<void>; cancel(): void }
 
-let pdfjsPromise: Promise<{ getDocument(src: Record<string, unknown>): PdfLoadingTask }> | null = null
+type PdfJs = {
+  getDocument(src: Record<string, unknown>): PdfLoadingTask
+  TextLayer: new (options: { textContentSource: unknown; container: HTMLElement; viewport: unknown }) => PdfTextLayer
+}
+
+let pdfjsPromise: Promise<PdfJs> | null = null
 
 export async function loadPdfJs() {
   if (!pdfjsPromise) {
@@ -26,7 +35,7 @@ export async function loadPdfJs() {
       const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
       // @ts-expect-error pdfjs-dist does not ship .d.ts for pdf.worker.mjs
       await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
-      return pdfjs as unknown as { getDocument(src: Record<string, unknown>): PdfLoadingTask }
+      return pdfjs as unknown as PdfJs
     })()
   }
   return pdfjsPromise
@@ -45,13 +54,20 @@ export type PageAnchor = { page: number; x: number; y: number; width: number; he
 const BLOCK_BATCH = 160
 const MAX_CANVAS_PIXELS = 16 * 1024 * 1024
 
-export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null, expectedSha256, onPageChange }: {
-  sourceId: string; notebookId?: string; initialPage?: number | null; anchor?: PageAnchor | null
+export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null, expectedSha256, onPageChange, versionId = null, onSelectionAction, canCardSelection = false, selectionBusy }: {
+  sourceId: string; notebookId?: string
+  initialPage?: number | null; anchor?: PageAnchor | null
   expectedSha256?: string; onPageChange?: (page: number) => void
+  versionId?: string | null
+  onSelectionAction?: (selection: ReadingSelection, action: SelectionAction) => void
+  canCardSelection?: boolean
+  selectionBusy?: string
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const docRef = useRef<PdfDoc | null>(null)
   const selectedRef = useRef<HTMLDivElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const textLayerRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
   const [error, setError] = useState('')
   const [numPages, setNumPages] = useState(0)
@@ -74,6 +90,9 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
   const [selected, setSelected] = useState<DocBlock | null>(null)
   const [blockLimit, setBlockLimit] = useState(BLOCK_BATCH)
   const blockRequest = useRef(0)
+  // The passage selected on the current page. Page, zoom, source or chapter
+  // changes clear it: a selection belongs to the view it was made in.
+  const [selection, setSelection] = useState<{ quote: string; box: { x: number; y: number; width: number; height: number }; rect: { left: number; top: number } } | null>(null)
   const pageBlocks = useMemo(() => (blocks ?? []).filter(block => block.page === page), [blocks, page])
   const visibleBlocks = pageBlocks.slice(0, blockLimit)
 
@@ -89,10 +108,11 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
     setBlocksError('')
     setBlocksLoading(false)
     setSelected(null)
+    setSelection(null)
     return () => { blockRequest.current++ }
   }, [sourceId, expectedSha256])
 
-  useEffect(() => { setBlockLimit(BLOCK_BATCH); setSelected(null) }, [page, sourceId])
+  useEffect(() => { setBlockLimit(BLOCK_BATCH); setSelected(null); setSelection(null) }, [page, sourceId, zoom])
 
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: 'nearest' })
@@ -232,6 +252,82 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
     }
   }, [status, page, zoom, numPages])
 
+  // The text layer turns the drawn page into selectable text. It is built from
+  // the page's own viewport and sits transparently over the canvas, so a mouse
+  // selection is a real passage of this page. A page without a text layer
+  // simply yields an empty layer: nothing is invented for a scanned page.
+  useEffect(() => {
+    const doc = docRef.current
+    const container = textLayerRef.current
+    if (status !== 'ready' || !doc || !container || drawnPage !== page || page < 1 || page > numPages) return
+    let cancelled = false
+    let layer: PdfTextLayer | null = null
+    container.replaceChildren()
+    setSelection(null)
+    ;(async () => {
+      let pdfPage: Awaited<ReturnType<PdfDoc['getPage']>> | undefined
+      try {
+        pdfPage = await doc.getPage(page)
+        const viewport = pdfPage.getViewport({ scale: zoom })
+        const pdfjs = await loadPdfJs()
+        if (cancelled) return
+        container.style.setProperty('--total-scale-factor', String(zoom))
+        container.style.width = `${Math.floor(viewport.width)}px`
+        container.style.height = `${Math.floor(viewport.height)}px`
+        layer = new pdfjs.TextLayer({ textContentSource: await pdfPage.getTextContent(), container, viewport })
+        await layer.render()
+      } catch {
+        // No text layer is a fact about the page, not a render failure.
+      } finally {
+        pdfPage?.cleanup()
+      }
+    })()
+    return () => {
+      cancelled = true
+      layer?.cancel()
+      container.replaceChildren()
+    }
+  }, [status, page, zoom, numPages, drawnPage, sourceId])
+
+  /** A DOM selection inside the text layer, plus the page box it covers. */
+  function captureSelection() {
+    const frame = frameRef.current
+    const layer = textLayerRef.current
+    const selection = window.getSelection()
+    if (!frame || !layer || !selection || selection.isCollapsed || selection.rangeCount === 0) return
+    const range = selection.getRangeAt(0)
+    if (!layer.contains(range.commonAncestorContainer)) return
+    const quote = selection.toString()
+    if (!quote.trim()) return
+    const box = range.getBoundingClientRect()
+    const page = frame.getBoundingClientRect()
+    if (!(page.width > 0 && page.height > 0 && box.width > 0)) return
+    const clamp = (value: number) => Math.max(0, Math.min(1, value))
+    setSelection({
+      quote,
+      box: {
+        x: clamp((box.left - page.left) / page.width),
+        y: clamp((box.top - page.top) / page.height),
+        width: clamp(box.width / page.width),
+        height: clamp(box.height / page.height),
+      },
+      rect: { left: box.left, top: box.bottom + 6 },
+    })
+  }
+
+  // Scrolling the page moves the text under the popover: the selection is about
+  // the place it was made, so scrolling or zooming retires it.
+  useEffect(() => {
+    if (!selection) return
+    const dismiss = () => setSelection(null)
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('wheel', dismiss, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('wheel', dismiss)
+    }
+  }, [selection])
+
   if (status === 'loading') {
     return <div className="reader-loading"><span className="loading-inline"><Loader2 size={16} className="spin" />正在加载 PDF 原版页面…</span></div>
   }
@@ -300,9 +396,12 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
           {renderError && <p role="alert" className="error-box">{renderError}</p>}
           <div
             className="pdf-page-frame"
+            ref={frameRef}
+            onMouseUp={captureSelection}
             style={pageSize ? { width: `${pageSize.width}px`, height: `${pageSize.height}px` } : undefined}
           >
             <canvas ref={canvasRef} className="pdf-page-canvas" style={{ visibility: drawnPage === page ? 'visible' : 'hidden' }} />
+            <div ref={textLayerRef} className="pdf-text-layer" data-testid="pdf-text-layer" style={{ visibility: drawnPage === page ? 'visible' : 'hidden' }} />
             {anchor && anchor.page === page && drawnPage === page && <div
               className="pdf-anchor-box"
               data-testid="pdf-anchor"
@@ -335,7 +434,19 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
                     borderColor: active ? '#b4541f' : 'rgba(47, 111, 159, .55)',
                     background: active ? 'rgba(180, 84, 31, .22)' : 'rgba(47, 111, 159, .10)',
                   }}
-                />
+                >
+                  {/* R3 figures: a selected caption is a figure/table region.
+                      The label names it on the page, so "图 2b" is a place,
+                      not just a page number. */}
+                  {active && block.kind === 'caption' && <span
+                    data-testid="pdf-caption-label"
+                    style={{
+                      position: 'absolute', left: 0, top: -18, whiteSpace: 'nowrap',
+                      fontSize: 11, lineHeight: '16px', padding: '0 5px', borderRadius: 3,
+                      background: 'rgba(180, 84, 31, .92)', color: '#fff', pointerEvents: 'none',
+                    }}
+                  >{block.text}</span>}
+                </div>
               )
             })}
           </div>
@@ -344,6 +455,17 @@ export function PdfViewer({ sourceId, notebookId, initialPage = 1, anchor = null
           loading={blocksLoading} error={blocksError} selected={selected} onSelect={setSelected}
           onShowMore={() => setBlockLimit(limit => limit + BLOCK_BATCH)} />}
       </div>
+      {selection && onSelectionAction && <SelectionActions
+        selection={{ kind: 'pdf', source_id: sourceId, version_id: versionId ?? '', quote: selection.quote, page, box: selection.box }}
+        rect={selection.rect} busy={selectionBusy} canCard={canCardSelection}
+        onSave={() => onSelectionAction(selectionDTO(selection), 'save')}
+        onAsk={() => onSelectionAction(selectionDTO(selection), 'ask')}
+        onCard={() => onSelectionAction(selectionDTO(selection), 'card')}
+        onDismiss={() => setSelection(null)} />}
     </div>
   )
+
+  function selectionDTO(captured: { quote: string; box: { x: number; y: number; width: number; height: number } }): ReadingSelection {
+    return { kind: 'pdf', source_id: sourceId, version_id: versionId ?? '', quote: captured.quote, page, box: captured.box }
+  }
 }

@@ -1,0 +1,1 @@
+PASS T24 desktop: filter → group_by → aggregate → chart, digest/steps visible, identical replay, server refusals surfaced

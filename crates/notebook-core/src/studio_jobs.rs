@@ -24,6 +24,7 @@ pub(crate) fn is_studio_kind(kind: &str) -> bool {
         kind,
         "mind_map"
             | "quiz"
+            | "learning_deck"
             | "learning_overview"
             | "infographic"
             | "video"

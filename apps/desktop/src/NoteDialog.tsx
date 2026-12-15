@@ -3,6 +3,7 @@ import { Download, History, Save, Trash2 } from 'lucide-react'
 import { errorMessage, request } from './api'
 import { Markdown } from './CitationMarkdown'
 import { ErrorBox, Modal, Spinner } from './Modal'
+import type { ReadingSelection } from './SelectionActions'
 import type { Note } from './types'
 
 export type NoteDraft = {
@@ -11,6 +12,8 @@ export type NoteDraft = {
   title?: string
   kind?: Note['kind']
   originMessageId?: string
+  /** A passage selected while reading: the note is created with its own evidence. */
+  selection?: ReadingSelection
 }
 
 type Props = {
@@ -107,6 +110,13 @@ export function NoteDialog({ notebookId, draft, onClose, onCommitted, onInvalida
     try {
       if (base) {
         saved = await request<Note>('PATCH', `/api/notes/${base.id}`, { ...fields, base_revision_id: base.current_revision_id })
+      } else if (draft.selection) {
+        // A reading selection is its own evidence: the endpoint verifies the
+        // quote, the parse and the locator before the note exists.
+        saved = await request<Note>('POST', '/api/notes', {
+          ...fields, notebook_id: notebookId, kind: draft.kind ?? 'manual',
+          request_id: requestId, selection: draft.selection,
+        })
       } else if (draft.originMessageId) {
         const result = await request<{ note: Note; replayed: boolean }>('POST', `/api/notebooks/${notebookId}/messages/${draft.originMessageId}/save-as-note`,
           { ...fields, request_id: requestId })

@@ -1,0 +1,45 @@
+[
+  '测验\n' +
+    '观测错题小测\n' +
+    '\n' +
+    '第 1 版 · 3 题 · 作答中\n' +
+    '\n' +
+    '返回测验概览\n' +
+    '清晨的取样点在哪里？\n' +
+    '第 1 题 · 单选题\n' +
+    '收起提示\n' +
+    '\n' +
+    '请回想记录中的方向。\n' +
+    '\n' +
+    '东岸\n' +
+    '西岸\n' +
+    '南岸\n' +
+    '记录员测量了哪两项？\n' +
+    '第 2 题 · 多选题\n' +
+    '显示提示\n' +
+    '风速\n' +
+    '气温\n' +
+    '雨量\n' +
+    '指示牌上的林间路线名为 ____。\n' +
+    '第 3 题 · 填空题\n' +
+    '显示提示\n' +
+    '已答 0 / 3\n' +
+    '保存进度\n' +
+    '交卷'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: '测验', exact: true }).getByRole('group', { name: '清晨的取样点在哪里？', exact: true }).getByRole('button', { name: '查看关键证据', exact: true })[22m
+
+    at E:\electron\notebook\open-notebook-rust\tests\ui-wrong-answers.mjs:100:46 {
+  log: [
+    "  - waiting for getByRole('dialog', { name: '测验', exact: true }).getByRole('group', { name: '清晨的取样点在哪里？', exact: true }).getByRole('button', { name: '查看关键证据', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

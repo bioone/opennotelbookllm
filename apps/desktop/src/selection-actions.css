@@ -1,0 +1,56 @@
+/* The floating action set a reading selection offers. Fixed to the viewport
+   because every reader scrolls inside its own modal. */
+.reading-selection-actions {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 470px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .18);
+  font-size: 11px;
+}
+
+.reading-selection-actions .selection-quote {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.reading-selection-actions .selection-status {
+  color: var(--muted);
+}
+
+/* PDF.js text layer: transparent, selectable text positioned over the canvas.
+   The layer and its spans keep the layout pdf.js hands over; selection is what
+   makes a page passage a real reading selection. */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-align: initial;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+
+.pdf-text-layer span,
+.pdf-text-layer br {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.pdf-text-layer ::selection {
+  background: rgba(47, 111, 159, .35);
+}

@@ -1,0 +1,47 @@
+✖ R3-T19: one independent correct is developing and the queue stays unique across restarts (271.6079ms)
+✖ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (247.2706ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 635.4182
+
+✖ failing tests:
+
+test at tests\review-queue.test.mjs:79:1
+✖ R3-T19: one independent correct is developing and the queue stays unique across restarts (271.6079ms)
+  AssertionError [ERR_ASSERTION]: the decision names its evidence row
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:95:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\review-queue.test.mjs:163:1
+✖ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (247.2706ms)
+  AssertionError [ERR_ASSERTION]: a data-less decision has no evidence basis
+  + actual - expected
+  
+  + undefined
+  - null
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:175:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

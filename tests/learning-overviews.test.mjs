@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mockProvider, startCore } from './fixtures.mjs'
@@ -300,6 +302,56 @@ test('v13 copies the overview, selected activities, original card revisions and 
     await assert.rejects(restore('POST', '/api/import', { bundle: corrupt }), error => error.status === 400)
     assert.equal((await restore('GET', '/api/notebooks')).length, 1, 'artifact mismatch must roll back the whole notebook')
   } finally { await clean.cleanup() }
+})
+
+test('phase-3 relations and path leave the overview chapter binding and progress semantics byte-identical', { timeout: 35_000 }, async t => {
+  const { app, request, book, dry, parameters } = await setup(t)
+  const overview = await request('POST', base(book), parameters)
+  const [first, second] = overview.chapters
+  const completed = await change(request, book, overview, first, { action: 'complete', completed: true })
+  const moved = await change(request, book, completed, second, { action: 'visit' })
+  const before = await request('GET', detailPath(book, moved))
+
+  // Knowledge points are the learning objectives; the graph and the path are a
+  // read projection over them plus the mastery rows. None of this may touch the
+  // immutable chapter definitions, their citations or the progress row.
+  const continued = await request('GET', `/api/notebooks/${book.id}/learning-continue`)
+  assert.equal(continued.position.kind, 'chapter')
+  assert.equal(continued.next.action, 'continue_reading')
+  assert.equal(continued.next.chapter_id, second.id)
+
+  const a = await request('POST', `/api/notebooks/${book.id}/learning-objectives`, { title: '概览先修' })
+  const b = await request('POST', `/api/notebooks/${book.id}/learning-objectives`, { title: '概览后续' })
+  const added = await request('POST', `/api/notebooks/${book.id}/learning-objectives/relations`, {
+    dependent_id: b.id, prerequisite_id: a.id,
+  })
+  assert.equal(added.created, 1)
+  const studyPath = await request('GET', `/api/notebooks/${book.id}/learning-path`)
+  assert.deepEqual(studyPath.steps.map(step => step.objective_id), [a.id, b.id])
+  const afterObjectives = await request('GET', `/api/notebooks/${book.id}/learning-continue`)
+  assert.equal(afterObjectives.position.kind, 'chapter', 'the recorded position does not move')
+  assert.equal(afterObjectives.position.chapter_id, second.id)
+  assert.equal(afterObjectives.next.action, 'independent_check', 'a weak objective now leads the path')
+
+  const after = await request('GET', detailPath(book, moved))
+  assert.equal(JSON.stringify(after.chapters), JSON.stringify(before.chapters), 'chapter definitions and citations are untouched')
+  assert.equal(JSON.stringify(after.progress), JSON.stringify(before.progress), 'chapter progress semantics are untouched')
+  assert.equal(after.chapters[0].citations[0].content, dryQuote)
+  assert.equal(after.chapters[0].citations[0].source_id, dry.id)
+  assert.equal(after.chapters[1].citations[0].content, wetQuote)
+
+  // The relation document is the only new persisted state, and it lives in the
+  // already-installed generic app_settings store: no second lesson table.
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const raw = db.prepare('SELECT chapters_json FROM learning_overviews WHERE id=?').get(overview.id)
+    assert.equal(raw.chapters_json, JSON.stringify(before.chapters), 'the stored chapter document is byte-identical')
+    const keys = db.prepare("SELECT key FROM app_settings WHERE key GLOB 'learning.relations.v1:*'").all()
+    assert.deepEqual(keys.map(row => row.key), [`learning.relations.v1:${book.id}`])
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%relation%'").all()
+    assert.deepEqual(tables, [], 'relations never need a dedicated table')
+  } finally { db.close() }
+  console.log('PASS the path and relations read/write touch neither chapter citations nor progress, and add no lesson store')
 })
 
 test('learning overviews reject unsupported excerpts and a source detached and relinked mid-generation', { timeout: 20_000 }, async t => {

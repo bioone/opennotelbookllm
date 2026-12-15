@@ -1,0 +1,12 @@
+== npm run test:integration ==
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\mind-maps.test.mjs:64:1
+✖ R3-T13/T29: mind map tasks deduplicate before consuming quota (186.4148ms)
+  Error: Rust 核心已退出。已保存的数据仍在本机，请重新启动应用。
+      at fail (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:31:69)
+      at ChildProcess.<anonymous> (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:68:29)
+      at ChildProcess.emit (node:events:514:20)
+      at ChildProcess._handle.onexit (node:internal/child_process:323:12)
+INTEGRATION_EXIT=1

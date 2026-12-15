@@ -1,0 +1,14 @@
+{
+  "comparison": {
+    "verdict": "comparable",
+    "text": "可比"
+  },
+  "refresh_returned_initial_text": true,
+  "checks": {
+    "saved_control": true,
+    "refresh_preserves_draft": false,
+    "uncertainty_not_compared": false
+  }
+}
+
+exit=0 (observation mode, no --check)

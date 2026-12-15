@@ -1,0 +1,60 @@
+{
+  "scenarios": [
+    {
+      "purpose": "faq",
+      "pages": 5,
+      "first_evidence_included": true,
+      "includes_calibration": false,
+      "includes_retest": false,
+      "unfinished": 0,
+      "headings": [
+        "第 1 / 5 页 · 第 1 页",
+        "第 2 / 5 页 · 第 2 页",
+        "第 3 / 5 页 · 第 3 页",
+        "第 4 / 5 页 · 第 4 页",
+        "第 5 / 5 页 · 第 5 页"
+      ],
+      "before_approval_blocked": true
+    },
+    {
+      "purpose": "report",
+      "pages": 5,
+      "first_evidence_included": true,
+      "includes_calibration": false,
+      "includes_retest": false,
+      "unfinished": 0,
+      "headings": [
+        "第 1 / 5 页 · 第 1 页",
+        "第 2 / 5 页 · 第 2 页",
+        "第 3 / 5 页 · 第 3 页",
+        "第 4 / 5 页 · 第 4 页",
+        "第 5 / 5 页 · 第 5 页"
+      ],
+      "before_approval_blocked": true
+    },
+    {
+      "purpose": "slides",
+      "pages": 5,
+      "first_evidence_included": false,
+      "includes_calibration": false,
+      "includes_retest": false,
+      "unfinished": 4,
+      "headings": [
+        "第 1 / 5 页 · 第 1 页",
+        "第 2 / 5 页 · 第 2 页",
+        "第 3 / 5 页 · 第 3 页",
+        "第 4 / 5 页 · 第 4 页",
+        "第 5 / 5 页 · 第 5 页"
+      ],
+      "before_approval_blocked": true,
+      "export_enabled": true
+    }
+  ],
+  "identical_page_content": true,
+  "checks": {
+    "review_gate_control": true,
+    "source_control": true,
+    "distinct_purposes": false,
+    "no_unfinished_template_export": false
+  }
+}

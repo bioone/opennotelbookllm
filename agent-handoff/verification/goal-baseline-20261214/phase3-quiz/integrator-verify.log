@@ -1,0 +1,13 @@
+== node quiz suites ==
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2248.6337
+NODE=0
+== guards ==
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 194.1066
+GUARDS=0

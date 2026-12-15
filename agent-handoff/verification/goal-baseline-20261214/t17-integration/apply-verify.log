@@ -1,0 +1,25 @@
+== git apply t17.patch ==
+APPLY_EXIT=0
+
+== rebuild ==
+
+warning: `open-notebook-core` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 55.84s
+BUILD_EXIT=0
+
+== observe --check ==
+PASS T15-version-control
+PASS T15-conversion
+PASS T15-duplicate
+PASS T15-missing
+PASS T16-invalid-facts
+PASS T17-unlinked
+PASS T17-tail
+PASS T20-cap-control
+PASS T20-budget
+PASS T18-identity
+PASS T19-stale
+OBSERVE_EXIT=0
+
+== learning-invariants --check ==
+INVARIANTS_EXIT=0

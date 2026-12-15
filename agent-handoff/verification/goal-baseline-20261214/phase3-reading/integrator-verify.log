@@ -1,0 +1,15 @@
+== node suites ==
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6793.9759
+NODE=0
+== guards ==
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 193.0343
+GUARDS=0
+== typecheck ==
+TYPECHECK=0

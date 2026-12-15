@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { mockProvider, startCore } from './fixtures.mjs'
+import { publishedStudioJob } from './studio-learning-jobs.mjs'
 import { validateRequest } from '../apps/desktop/electron/policy.cjs'
 
 const answer = `## 核心结论
@@ -214,6 +215,7 @@ async function seed() {
 test('T21-A: a manifest previews exactly what the copy carries and what it leaves', { timeout: 30_000 }, async () => {
   const fx = await seed()
   try {
+    await fx.request('POST', `/api/notebooks/${fx.book.id}/learning-objectives`, { title: '理解样本浓度' })
     const manifest = await fx.request('GET', `/api/notebooks/${fx.book.id}/portable-manifest`)
     assert.equal(manifest.format, 'open-notebook-rs-portable')
     assert.equal(manifest.counts.sources, 2)
@@ -226,6 +228,11 @@ test('T21-A: a manifest previews exactly what the copy carries and what it leave
     for (const kind of ['original_bytes', 'providers', 'settings', 'index', 'jobs', 'other_notebooks', 'connectors']) {
       assert.ok(omitted.includes(kind), `omitted is missing ${kind}: ${omitted}`)
     }
+    const learning = manifest.omitted.find(item => item.kind === 'learning_progress')
+    assert.ok(learning, 'the manifest must disclose that learning progress stays behind')
+    assert.equal(learning.counts.objectives, 1, 'the disclosure counts the goals that stay behind')
+    assert.equal(learning.counts.evidence, 0)
+    assert.match(learning.reason, /整库备份/, 'the disclosure says how to move it instead')
     assert.deepEqual(manifest.blobs_missing, [], 'text sources have no managed bytes to miss')
 
     // Previewing twice observes the same notebook, so it reports the same items.
@@ -237,6 +244,7 @@ test('T21-A: a manifest previews exactly what the copy carries and what it leave
     assert.equal(copy.bundle.version, 21, 'a bundle that carries parse hashes must say so')
     assert.equal(copy.manifest.bundle_sha256, sha256(JSON.stringify(copy.bundle)))
     assert.deepEqual(copy.manifest.items, manifest.items, 'the copy manifest is the preview manifest')
+    assert.deepEqual(copy.manifest.omitted, manifest.omitted, 'the copy carries the same disclosure as the preview')
   } finally { await fx.app.cleanup(); await fx.provider.close() }
 })
 
@@ -375,4 +383,162 @@ test('R2-T15: a copy carries reports, their evidence snapshots and candidate pro
       assert.equal(after, before, 'a failed import leaves nothing half-created')
     } finally { await clean.cleanup() }
   } finally { await app.cleanup(); await provider.close() }
+})
+
+// T23/R3: personal study state is the part of a copy the user cannot rebuild
+// by importing sources again. The manifest must name it before it travels, and
+// the mode must decide whether it travels at all, so the preview, the bundle
+// and a clean import agree for every category. A unique marker on one wrong
+// note proves the actual bytes, not just the counts.
+test('T23: the manifest discloses personal progress and the mode chooses what travels', { timeout: 90_000 }, async () => {
+  const personalMarker = 'T23-错因-唯一标记-4c1f'
+  const cite = (evidence, quote) => ({ ref: evidence.find(item => item.excerpt.includes(quote)).ref, quote })
+  const provider = await mockProvider({ reply: body => {
+    const system = String(body.messages[0]?.content || '')
+    const evidence = JSON.parse(body.messages.at(-1).content).evidence
+    if (system.startsWith('Quiz generation.')) {
+      return JSON.stringify({ questions: [
+        { kind: 'single_choice', prompt: '甲站的读数是多少？', hint: '查看甲站。', options: ['42 mM', '7 mM'],
+          correct_option_indexes: [0], explanation: '甲站为 42 mM。', citations: [cite(evidence, '42 mM')] },
+        { kind: 'single_choice', prompt: '乙站的读数是多少？', hint: '查看乙站。', options: ['42 mM', '7 mM'],
+          correct_option_indexes: [1], explanation: '乙站为 7 mM。', citations: [cite(evidence, '7 mM')] },
+        { kind: 'single_choice', prompt: '哪一站没有记录？', hint: '找没有记录的那一站。', options: ['甲站', '丙站'],
+          correct_option_indexes: [1], explanation: '丙站没有记录。', citations: [cite(evidence, '丙站没有记录')] },
+      ] })
+    }
+    const ref = evidence[0].ref
+    const quote = '42 mM'
+    return JSON.stringify({ chapters: [
+      { title: '甲站读数', body: '甲站的读数为 42 mM。', question: '甲站读数是多少？',
+        citations: [{ ref, quote }], recommended: ['flashcards'] },
+      { title: '核对读数', body: '复核甲站记录中的 42 mM。', question: '读数是否一致？',
+        citations: [{ ref, quote }], recommended: [] },
+    ] })
+  } })
+  const app = await startCore()
+  const clean = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const restore = clean.core.request.bind(clean.core)
+    const model = await request('POST', '/api/providers', { name: 'T23 模型', kind: 'openai', base_url: provider.base_url, chat_model: 't23', is_default: true })
+    const book = await request('POST', '/api/notebooks', { name: '个人进度披露' })
+    const base = `/api/notebooks/${book.id}`
+    const source = await request('POST', '/api/sources', { notebook_id: book.id, title: '甲站', kind: 'text', content: '甲站记录的风速为 42 mM。乙站记录的风速为 7 mM。丙站没有记录。' })
+
+    // Personal progress 1/3: a submitted attempt with one help step and one 错因 note.
+    const quiz = await publishedStudioJob(request, `${base}/quizzes`,
+      { title: '读数小测', source_ids: [source.id], kinds: ['single_choice'], question_count: 3, provider_id: model.id }, 'quiz', 1)
+    const attempts = `${base}/quizzes/${quiz.id}/attempts`
+    const attempt = await request('POST', attempts, {})
+    const [question] = attempt.questions
+    await request('POST', `${attempts}/${attempt.id}/help`, { question_id: question.id, kind: 'hint' })
+    const graded = await request('POST', `${attempts}/${attempt.id}/submit`, { base_version: attempt.version,
+      answers: attempt.questions.map(item => ({ question_id: item.id, selected_ids: [item.options[0].id] })) })
+    const [wrongFeedback] = graded.result.feedback.filter(feedback => !feedback.correct)
+    assert.ok(wrongFeedback, 'the fixture submits at least one wrong answer')
+    await request('PUT', `${base}/wrong-answers/${attempt.id}/questions/${wrongFeedback.question_id}/note`, { note: personalMarker })
+
+    // Personal progress 2/3: a card self-rating.
+    const deck = await request('POST', `${base}/learning-decks`, { title: '读数卡片', cards: [
+      { prompt: '读数？', answer: '42 mM', citation: '42 mM', source_id: source.id },
+      { prompt: '单位？', answer: 'mM', citation: '7 mM', source_id: source.id },
+      { prompt: '站点？', answer: '甲站', citation: '甲站记录的风速', source_id: source.id },
+    ] })
+    await request('PATCH', `/api/learning-decks/${deck.id}/cards/${deck.cards[0].id}`, { mastery: 'review' })
+    // A personal study cursor: the learner stopped at the third card.
+    await request('PATCH', `/api/learning-decks/${deck.id}`, { position: 3 })
+
+    // Personal progress 3/3: a learning record with one completed chapter.
+    const overview = await publishedStudioJob(request, `${base}/learning-overviews`,
+      { title: '读数路线', focus: '读取甲站数值', chapter_count: 2, provider_id: model.id, source_ids: [source.id] }, 'learning_overview')
+    await request('PATCH', `${base}/learning-overviews/${overview.id}/progress`,
+      { base_version: overview.progress.version, chapter_id: overview.chapters[0].id, action: 'complete', completed: true })
+
+    // The share preview names all three categories and withholds the personal one.
+    const sharePreview = await request('GET', `${base}/portable-manifest`)
+    assert.equal(sharePreview.mode, 'share')
+    assert.equal(sharePreview.personal.included, false)
+    assert.deepEqual(sharePreview.personal.withheld_counts,
+      { quiz_attempts: 1, wrong_notes: 1, quiz_help: 1, practice_scopes: 0, card_ratings: 1, learning_records: 1 })
+    assert.equal(sharePreview.counts.wrong_notes, undefined, 'share counts never claim the withheld note')
+    for (const kind of ['quiz_attempt', 'wrong_answer_note', 'quiz_help', 'card_rating', 'learning_record']) {
+      assert.ok(!sharePreview.items.some(item => item.kind === kind), `share items must not claim ${kind}`)
+    }
+    const personalOmission = sharePreview.omitted.find(entry => entry.kind === 'personal_progress')
+    assert.ok(personalOmission, 'share mode names personal progress as an omission')
+    assert.equal(personalOmission.counts.wrong_notes, 1)
+    assert.match(personalOmission.reason, /迁移模式/)
+    assert.deepEqual(sharePreview.categories.map(category => [category.kind, category.included]),
+      [['content', true], ['personal', false], ['omitted', false]])
+    assert.equal(sharePreview.counts.sources, 1, 'content still travels in share mode')
+
+    // The share bundle actually leaves the personal bytes behind and still imports.
+    const share = await request('POST', `${base}/portable-copy`)
+    assert.equal(share.manifest.mode, 'share')
+    assert.equal(share.manifest.bundle_sha256, sha256(JSON.stringify(share.bundle)))
+    assert.deepEqual(share.manifest.items, sharePreview.items, 'the copy manifest is the preview manifest')
+    assert.deepEqual(share.manifest.counts, sharePreview.counts, 'the copy carries the same counts as the preview')
+    assert.ok(!JSON.stringify(share.bundle).includes(personalMarker), 'the marker never travels in share mode')
+    assert.deepEqual(share.bundle.quizzes[0].attempts, [], 'a share copy leaves attempts behind')
+    assert.ok(!JSON.stringify(share.bundle).includes('quiz_help'), 'help history stays behind')
+    assert.equal(share.bundle.learning_decks[0].cards[0].mastery, 'new', 'share copies drop card self-ratings')
+    assert.equal(share.bundle.learning_decks[0].position, 1, 'a share copy resets the deck study cursor to the first card')
+    assert.deepEqual(share.bundle.learning_decks[0].cards.map(card => card.position), [1, 2, 3],
+      'resetting the cursor keeps the authored card order')
+    assert.deepEqual(share.bundle.learning_overviews[0].progress.completed_chapter_ids, [])
+    assert.equal(share.bundle.sources.length, 1, 'content travels in share mode')
+    const importedShare = await restore('POST', '/api/portable-copy/import', share)
+    const shareWrong = await restore('GET', `/api/notebooks/${importedShare.notebook.id}/wrong-answers`)
+    assert.ok(!shareWrong.entries.some(row => row.note === personalMarker), 'the withheld note is not readable after import')
+    const shareWorkspace = await restore('GET', `/api/notebooks/${importedShare.notebook.id}/workspace`)
+    assert.equal(shareWorkspace.sources.length, 1, 'the share import still delivers the authored content')
+    const shareDeck = await restore('GET', `/api/learning-decks/${shareWorkspace.decks[0].id}`)
+    assert.deepEqual(shareDeck.cards.map(card => card.mastery), ['new', 'new', 'new'])
+    assert.equal(shareDeck.position, 1, 'the restored share deck starts at the first card')
+    assert.deepEqual(shareDeck.cards.map(card => card.position), [1, 2, 3], 'the restored share deck keeps card order')
+    const shareOverviews = await restore('GET', `/api/notebooks/${importedShare.notebook.id}/learning-overviews`)
+    assert.equal(shareOverviews[0].completed_count, 0, 'learning records do not travel in share mode')
+
+    // Migration is an explicit choice: preview without the bundle, then the copy.
+    const migrationPreview = await request('POST', `${base}/portable-copy`, { mode: 'migration', preview: true })
+    assert.equal(migrationPreview.bundle, undefined, 'a preview does not carry the bundle')
+    const previewManifest = migrationPreview.manifest
+    assert.equal(previewManifest.mode, 'migration')
+    assert.equal(previewManifest.personal.included, true)
+    assert.equal(previewManifest.counts.wrong_notes, 1)
+    assert.equal(previewManifest.personal.counts.quiz_attempts, 1)
+    assert.equal(previewManifest.personal.counts.quiz_help, 1)
+    assert.equal(previewManifest.personal.counts.card_ratings, 1)
+    assert.equal(previewManifest.personal.counts.learning_records, 1)
+    const migrationKinds = previewManifest.personal.items.map(item => item.kind)
+    for (const kind of ['quiz_attempt', 'wrong_answer_note', 'quiz_help', 'card_rating', 'learning_record']) {
+      assert.ok(migrationKinds.includes(kind), `migration names ${kind}: ${migrationKinds}`)
+    }
+    assert.ok(previewManifest.personal.items.every(item => /^[0-9a-f]{64}$/.test(item.sha256)), 'every personal item carries its own hash')
+    assert.ok(previewManifest.categories.some(category => category.kind === 'personal' && category.included === true))
+    assert.ok(previewManifest.categories.some(category => category.kind === 'omitted' && category.items.some(entry => entry.kind === 'learning_progress')))
+
+    const migration = await request('POST', `${base}/portable-copy`, { mode: 'migration' })
+    assert.equal(migration.manifest.mode, 'migration')
+    assert.equal(migration.manifest.bundle_sha256, sha256(JSON.stringify(migration.bundle)))
+    assert.deepEqual(migration.manifest.personal.items, previewManifest.personal.items, 'the migration preview equals the migration copy')
+    assert.ok(JSON.stringify(migration.bundle).includes(personalMarker), 'the marker travels when migration is chosen')
+    assert.equal(migration.bundle.quizzes[0].attempts.length, 1)
+    assert.equal(migration.bundle.quizzes[0].attempts[0].help_steps.length, 1)
+    assert.equal(migration.bundle.learning_decks[0].cards[0].mastery, 'review')
+    assert.equal(migration.bundle.learning_decks[0].position, 3, 'migration keeps the original study cursor')
+    assert.deepEqual(migration.bundle.learning_overviews[0].progress.completed_chapter_ids, [overview.chapters[0].id])
+    const importedMigration = await restore('POST', '/api/portable-copy/import', migration)
+    const migrationWrong = await restore('GET', `/api/notebooks/${importedMigration.notebook.id}/wrong-answers`)
+    assert.ok(migrationWrong.entries.some(row => row.note === personalMarker), 'the included note is readable after a clean import')
+    const migrationWorkspace = await restore('GET', `/api/notebooks/${importedMigration.notebook.id}/workspace`)
+    const migrationDeck = await restore('GET', `/api/learning-decks/${migrationWorkspace.decks[0].id}`)
+    assert.deepEqual(migrationDeck.cards.map(card => card.mastery), ['review', 'new', 'new'])
+    assert.equal(migrationDeck.position, 3, 'migration restores the original study cursor')
+    const migrationOverviews = await restore('GET', `/api/notebooks/${importedMigration.notebook.id}/learning-overviews`)
+    assert.equal(migrationOverviews[0].completed_count, 1, 'learning records travel in migration mode')
+
+    // An unknown mode is a bad request, never a quiet fallback.
+    await assert.rejects(request('POST', `${base}/portable-copy`, { mode: 'everything' }), /模式/)
+  } finally { await clean.cleanup(); await app.cleanup(); await provider.close() }
 })

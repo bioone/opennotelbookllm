@@ -53,6 +53,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/jobs/scheduler/pause", post(pause_scheduler))
         .route("/api/jobs/scheduler/resume", post(resume_scheduler))
         .route("/api/notebooks/{id}/digest-job", post(submit_digest_job))
+        .route("/api/notebooks/{id}/digest", get(latest_digest))
 }
 
 async fn pause_scheduler(State(state): State<AppState>) -> Result<Json<Value>> {
@@ -611,6 +612,51 @@ async fn submit_digest_job(
         spawn_digest_runner(state, job_id);
     }
     Ok((StatusCode::ACCEPTED, Json(receipt)))
+}
+
+/// G40 / audit P1 #5: the read side of the digest publication. It returns the
+/// latest stored publication exactly as written (summary included); it never
+/// recomputes the manifest or starts a job.
+async fn latest_digest(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<String>,
+) -> Result<Json<Value>> {
+    Ok(Json(state.db_read(move |db| {
+        store::notebook(db, &notebook_id)?;
+        let row: Option<(String, String, String, String, String, String, String)> = db
+            .query_row(
+                "SELECT id, root_job_id, job_id, notebook_id, digest_hash, summary_json, published_at
+                 FROM notebook_digests WHERE notebook_id=?1 ORDER BY published_at DESC, rowid DESC LIMIT 1",
+                [&notebook_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                    ))
+                },
+            )
+            .optional()?;
+        match row {
+            Some((id, root_job_id, job_id, notebook_id, digest_hash, summary_json, published_at)) => {
+                let summary: Value = serde_json::from_str(&summary_json)?;
+                Ok(json!({"digest": {
+                    "id": id,
+                    "root_job_id": root_job_id,
+                    "job_id": job_id,
+                    "notebook_id": notebook_id,
+                    "digest_hash": digest_hash,
+                    "summary": summary,
+                    "published_at": published_at,
+                }}))
+            }
+            None => Ok(json!({"digest": null})),
+        }
+    }).await?))
 }
 
 pub(crate) fn spawn_digest_runner(state: AppState, job_id: String) {

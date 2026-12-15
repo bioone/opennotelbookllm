@@ -8,6 +8,7 @@ use std::collections::HashSet;
 
 mod schema_v51;
 mod schema_v52;
+mod schema_v53;
 
 pub fn initialize(db: &Connection) -> Result<()> {
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
@@ -41,7 +42,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=52 => {}
+        2..=53 => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -248,6 +249,9 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
     }
     if version < 52 {
         schema_v52::upgrade(&tx)?;
+    }
+    if version < 53 {
+        schema_v53::upgrade(&tx)?;
     }
     crate::video::cinematic::reconcile(&tx)?;
     crate::video::shorts::reconcile(&tx)?;

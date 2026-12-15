@@ -1,0 +1,32 @@
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `number_prefix` is never used
+  --> crates\notebook-core\src\research_reports\measurements.rs:68:15
+   |
+68 | pub(crate) fn number_prefix(raw: &str) -> Option<f64> {
+   |               ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:13:5
+   |
+12 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+13 |     ReadingDone,
+   |     ^^^^^^^^^^^
+14 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: `open-notebook-core` (lib) generated 3 warnings (run `cargo fix --lib -p open-notebook-core` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.86s

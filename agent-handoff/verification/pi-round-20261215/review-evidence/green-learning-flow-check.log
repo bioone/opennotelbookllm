@@ -1,0 +1,60 @@
+{
+  "initial": [
+    {
+      "state": "needs_practice",
+      "uses_latest_submission": true,
+      "count": 2
+    },
+    {
+      "state": "needs_practice",
+      "uses_latest_submission": true,
+      "count": 2
+    }
+  ],
+  "afterUnlink": [
+    {
+      "state": "not_assessed",
+      "uses_latest_submission": true,
+      "count": 0
+    },
+    {
+      "state": "not_assessed",
+      "uses_latest_submission": true,
+      "count": 0
+    }
+  ],
+  "stale_flags": [
+    true,
+    true
+  ],
+  "copy": {
+    "included": false,
+    "travels": false,
+    "counts": [
+      "sources",
+      "linked",
+      "unlinked",
+      "notes",
+      "sessions",
+      "messages",
+      "artifacts",
+      "artifact_revisions",
+      "evidence",
+      "versions",
+      "reports",
+      "report_candidates"
+    ],
+    "items": [
+      "source"
+    ]
+  },
+  "deleted_book_wrong_note_rows": 0,
+  "contracts": {
+    "chronological_control": true,
+    "same_history_same_decision": true,
+    "no_current_credit_for_removed_basis": true,
+    "export_round_trip_control": true,
+    "note_disclosed_if_exported": true,
+    "no_orphan_wrong_answer_note": true
+  }
+}

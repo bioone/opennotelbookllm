@@ -1,0 +1,3 @@
+PASS research task usage shows actual counters, rejects invalid limits, persists and clears a notebook cap
+PASS scheduled a future report, closed before due and ran once after restart, kept its unread receipt across restart, opened the exact cited historical revision from another notebook, and inspected failed and cancelled notifications
+EXIT=0

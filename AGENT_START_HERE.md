@@ -2,13 +2,17 @@
 
 你接手的是一款本地优先的研究笔记桌面应用，沿用现有 Rust core、SQLite、Electron 与 React。**本文件是唯一活动入口。**
 
+**产品范围（2026-12-15）**　按 [STATE.json](agent-handoff/STATE.json) 的 `release_scope` 交付个人本地桌面版。多人协作、云同步、移动端不再开发或验收。R3-T27、T28、T32 仅保留历史，不计入待办、成熟度或发布阻塞。原始台账保留 35 张卡，桌面范围为 32 张。单机备份恢复、手动导入导出、桌面音频和可选模型服务继续保留。
+
 交给 Pi Agent 时可复制[启动提示词](agent-handoff/PI_AGENT_PROMPT.md)。[后续开发与验收手册](agent-handoff/PI_AGENT_GUIDE.md)提供按票复现、专项断言、全量门禁、证据归档与交接步骤。实际任务和下一票仍由下方 R3 台账决定。
+
+**2026-12-15 晚交付**　T16 断点已闭环：固定修订导出证据资格、计划/成品页按稳定 ID 合并（删页不复活、手改保留）、目标用途核心起草与未填模板门禁；并行完成 T15 测量/保存回跳与 T20/T23 默认副本位置；schema v53 入链，§8.2 全量 14/14，T12 候选优化实测（高频词 0.56–0.65×，质量不变，慢状态门槛如实失败）。回执见 [r3-t16-desktop](agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md) 与 [perf](agent-handoff/verification/gates-20261215/perf-candidate-r3/RECEIPT.md)。当前断点为 **R3-T17**，按最新 STATE 和原 R3 依赖推进。
 
 ## 当前状态
 
 - **活动队列**：`agent-handoff/review/development_backlog.json` 的 35 张 R3 任务卡（M0–M5）。配套依据是 `agent-handoff/review/issue_register.json`、`evaluation_plan.json`、`task_dependency_graph.json`、`feature_matrix.csv/json`、`r2_closure.json` 与 `agent-handoff/contracts/` 的三份设计合同。
 - **首个产品代码任务**为 R3-T02。最新进度以 [STATE.json](agent-handoff/STATE.json) 的 checkpoint 为准，下一张票由 next_ticket 指定。
-- **版本**：SQLite schema v52、bundle v22；旧工作区与 v1–v22 原生 JSON 保持可读。迁移号自 v53 起由集成者单一分配。
+- **版本**：SQLite schema v53、bundle v22；旧工作区与 v1–v22 原生 JSON 保持可读。迁移号自 v54 起由集成者单一分配。
 - **历史归档**：R1/R2 的队列、任务卡与评审章节在 `agent-handoff/history/r1r2-2026-12-11/`，只作设计背景，不再是指令来源；不要从旧的 T03-A 或 R2 第一张卡重新开始。
 - **本轮边界**：真实付费模型、真实安装包与 macOS/Linux 验收一律 **Not Run**；未授权、无预算的事项不要自行执行。DeepTutor 只作协议级参考，不引入 Python/Next 运行时。
 

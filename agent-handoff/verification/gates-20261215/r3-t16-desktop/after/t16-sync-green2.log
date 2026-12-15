@@ -1,0 +1,10 @@
+✔ R3-T16: regeneration merges by page identity — edits survive, deletions stay deleted, untouched pages keep id and hash (639.0764ms)
+✔ R3-T16: a page changed in both the plan and the rendered deck is a shown conflict, not a silent overwrite (451.481ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1290.3069

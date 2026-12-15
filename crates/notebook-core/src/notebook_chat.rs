@@ -62,6 +62,7 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
             insight_origins,
         },
         settings,
+        memory,
     ) = state
         .db(move |db| {
             let session = store::session(db, &sid)?;
@@ -82,7 +83,10 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
                 Some(settings) => settings,
                 None => store::notebook_chat_settings(db, &notebook)?.unwrap_or_default(),
             };
-            Ok((notebook, history, evidence, settings))
+            // Read once, with the rest of the turn's inputs. Off or empty
+            // yields None, which renders the pre-memory prompt byte-for-byte.
+            let memory = crate::memory::injection_block(db, &notebook)?;
+            Ok((notebook, history, evidence, settings, memory))
         })
         .await?;
 
@@ -92,7 +96,7 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
     let configured_window = provider["source_chat_context_tokens"].as_u64();
     let provider_kind = provider["kind"].as_str().unwrap_or_default();
     let window = context_plan::window(configured_window, provider_kind);
-    let prompt = settings.prompt(window, &question)?;
+    let prompt = settings.prompt_with_memory(window, &question, memory.as_deref())?;
 
     // The document outline is taken from every eligible candidate, before
     // ranking, so a source longer than the window can still be routed by section

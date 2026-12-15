@@ -1,0 +1,42 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (425.1982ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (311.1888ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (307.4471ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (307.9475ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (294.7379ms)
+✔ R3-T13/T29: a learning overview has one durable task and one dispatch (488.5442ms)
+✔ R3-T11: focus reaches the middle of a long source and reports only sent excerpts (371.1262ms)
+✔ Studio learning overview resumes a cited chapter and keeps completion and activity links notebook-scoped (382.8885ms)
+✔ v13 copies the overview, selected activities, original card revisions and study progress (485.4566ms)
+PASS the path and relations read/write touch neither chapter citations nor progress, and add no lesson store
+✔ phase-3 relations and path leave the overview chapter binding and progress semantics byte-identical (234.6167ms)
+✔ learning overviews reject unsupported excerpts and a source detached and relinked mid-generation (209.1489ms)
+PASS add/list/remove, idempotent repeat, and self/cycle/missing/cross-notebook refusals
+✔ prerequisite edges reject self, cycles, missing and cross-notebook targets; add and remove are idempotent (421.8107ms)
+PASS deleting an objective removes its edges, rewriting keeps them without satisfying stale evidence
+✔ deleting an objective removes its edges while rewriting it keeps them and does not satisfy old prerequisites (373.4816ms)
+PASS path: deterministic id tie-break, weak points first, prerequisites before dependents, removal recomputes
+✔ the study path is deterministic, orders prerequisites before dependents and weak points first (318.3116ms)
+PASS a stored cycle is refused before ordering, stays readable, and can be repaired
+✔ a stored cycle is refused before any ordering and the graph stays readable (295.1764ms)
+PASS continue learning: empty state, attempt position, exact quiz link, restart-safe
+✔ continue learning reports the latest submitted attempt and links the exact quiz, restart-safe (360.7836ms)
+PASS continue learning: chapter position and exact next chapter, card grade, restart-safe
+✔ continue learning falls back to the exact unread chapter of the most recent overview (412.628ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (637.2128ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (378.6557ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (378.8389ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (410.4942ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (462.1686ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (367.987ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (551.5502ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (338.9427ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (420.2278ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (289.4606ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2779.6112

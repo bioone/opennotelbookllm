@@ -85,7 +85,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/notebooks/{notebook_id}/learning-objectives/{objective_id}",
-            get(detail).patch(update),
+            get(detail).patch(update).delete(remove),
         )
         .route(
             "/api/notebooks/{notebook_id}/learning-objectives/{objective_id}/evidence",
@@ -117,11 +117,17 @@ fn load_objective(db: &Connection, notebook_id: &str, objective_id: &str) -> Res
 
 /// One evidence row. The SQL columns are fixed so both readers share it:
 /// id, attempt_id, quiz_id, quiz_revision, question_id, kind, help_seen,
-/// created_at, objective_revision, current quiz revision.
+/// created_at (binding/audit), objective_revision, current quiz revision,
+/// attempt submission time, and whether the cited basis is still current.
 fn map_evidence(row: &rusqlite::Row<'_>, current_revision: i64) -> rusqlite::Result<Value> {
     let quiz_revision: i64 = row.get(3)?;
     let stored_revision: i64 = row.get(8)?;
     let quiz_current: Option<i64> = row.get(9)?;
+    // An absent or blank submission time is unknown: it is exposed as null and
+    // never replaced with the binding time.
+    let submitted_at: Option<String> = row.get::<_, Option<String>>(10)?.filter(|value| !value.trim().is_empty());
+    let submitted_ms = submitted_at.as_deref().and_then(super::projection::parse_ms);
+    let basis_current: bool = row.get(11)?;
     Ok(json!({
         "id": row.get::<_, String>(0)?,
         "attempt_id": row.get::<_, String>(1)?,
@@ -131,18 +137,200 @@ fn map_evidence(row: &rusqlite::Row<'_>, current_revision: i64) -> rusqlite::Res
         "kind": row.get::<_, String>(5)?,
         "help_seen": row.get::<_, i64>(6)? == 1,
         "created_at": row.get::<_, String>(7)?,
+        "submitted_at": submitted_at,
+        "submitted_at_ms": submitted_ms,
         "objective_revision": stored_revision,
-        "stale": stored_revision != current_revision || quiz_current != Some(quiz_revision),
+        "stale": stored_revision != current_revision || quiz_current != Some(quiz_revision) || !basis_current,
     }))
 }
 
-const EVIDENCE_SELECT: &str = "SELECT e.id,e.attempt_id,e.quiz_id,e.quiz_revision,e.question_id,e.evidence_kind,e.help_seen,e.created_at,
-        e.objective_revision,(SELECT q.current_revision FROM quizzes q WHERE q.id=e.quiz_id)
-     FROM objective_evidence e";
+/// True while every source cited by the scored question is still linked to the
+/// evidence's notebook and still resolves to the same source version it was
+/// quoted from. A question that can no longer be resolved in its stored
+/// revision makes the row unprovable, which is not a current basis either. The
+/// check reads the same `quiz_revisions.questions_json` the attempt was scored
+/// from, so the client can never choose or fake the basis.
+const BASIS_VALID_SQL: &str = "EXISTS(
+            SELECT 1 FROM quiz_revisions r, json_each(r.questions_json) q
+            WHERE r.quiz_id=e.quiz_id AND r.revision=e.quiz_revision
+              AND json_extract(q.value,'$.id')=e.question_id)
+        AND NOT EXISTS(
+            SELECT 1 FROM quiz_revisions r, json_each(r.questions_json) q, json_each(json_extract(q.value,'$.citations')) c
+            WHERE r.quiz_id=e.quiz_id AND r.revision=e.quiz_revision
+              AND json_extract(q.value,'$.id')=e.question_id
+              AND (
+                json_extract(c.value,'$.source_id') IS NULL
+                OR NOT EXISTS(
+                    SELECT 1 FROM notebook_sources ns
+                    WHERE ns.notebook_id=e.notebook_id
+                      AND ns.source_id=json_extract(c.value,'$.source_id'))
+                OR (json_extract(c.value,'$.version_id') IS NOT NULL
+                    AND json_extract(c.value,'$.version_id') IS NOT (
+                        SELECT s.version_id FROM sources s
+                        WHERE s.id=json_extract(c.value,'$.source_id')))
+              ))";
+
+/// The revision half of validity: the objective revision the row was bound to
+/// and the quiz revision it scored are still the current ones.
+const CURRENT_REVISION_SQL: &str = "e.objective_revision=(SELECT o.revision FROM learning_objectives o WHERE o.id=e.objective_id) AND e.quiz_revision=(SELECT q.current_revision FROM quizzes q WHERE q.id=e.quiz_id)";
+
+/// The one validity rule shared by the list counts, the detail projection and
+/// the review queue: a row is current only while its revisions still match and
+/// the sources its question cites are still linked and unchanged. Stale rows
+/// stay readable as history but never drive the current assessment or counts.
+fn current_evidence_sql() -> String {
+    format!("{CURRENT_REVISION_SQL} AND ({BASIS_VALID_SQL})")
+}
+
+/// The fixed evidence projection plus the submission time and basis flag every
+/// reader needs. Both the history list and the current rows share it.
+fn evidence_select() -> String {
+    format!(
+        "SELECT e.id,e.attempt_id,e.quiz_id,e.quiz_revision,e.question_id,e.evidence_kind,e.help_seen,e.created_at,
+            e.objective_revision,(SELECT q.current_revision FROM quizzes q WHERE q.id=e.quiz_id),
+            a.updated_at,
+            CASE WHEN {BASIS_VALID_SQL} THEN 1 ELSE 0 END
+         FROM objective_evidence e LEFT JOIN quiz_attempts a ON a.id=e.attempt_id"
+    )
+}
+
+/// One valid evidence row with its identity, for projections that must name
+/// the exact row a decision rests on. `created_at` is the binding/audit time;
+/// `submitted_at` is the attempt's submission time and is `None` when it
+/// cannot be recovered; `at_ms` is that submission time in milliseconds (0
+/// when unknown), and it is the only clock the ordering and the policy use.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EvidenceDetail {
+    pub(crate) id: String,
+    pub(crate) attempt_id: String,
+    pub(crate) quiz_id: String,
+    pub(crate) question_id: String,
+    pub(crate) kind: String,
+    pub(crate) created_at: String,
+    pub(crate) submitted_at: Option<String>,
+    pub(crate) at_ms: i64,
+}
+
+fn detail_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EvidenceDetail> {
+    let submitted_at: Option<String> = row.get::<_, Option<String>>(6)?.filter(|value| !value.trim().is_empty());
+    let at_ms = submitted_at.as_deref().and_then(super::projection::parse_ms).unwrap_or(0);
+    Ok(EvidenceDetail {
+        id: row.get(0)?,
+        attempt_id: row.get(1)?,
+        quiz_id: row.get(2)?,
+        question_id: row.get(3)?,
+        kind: row.get(4)?,
+        created_at: row.get(5)?,
+        submitted_at,
+        at_ms,
+    })
+}
+
+/// Current evidence rows of one objective in the shared total order (submission
+/// time, severity, question, attempt). `ORDER BY e.id` is only a stable seed;
+/// the Rust order is the one both the policy and the projections use.
+pub(crate) fn effective_evidence_details(db: &Connection, objective_id: &str) -> Result<Vec<EvidenceDetail>> {
+    let mut stmt = db.prepare(&format!(
+        "SELECT e.id,e.attempt_id,e.quiz_id,e.question_id,e.evidence_kind,e.created_at,a.updated_at
+         FROM objective_evidence e LEFT JOIN quiz_attempts a ON a.id=e.attempt_id
+         WHERE e.objective_id=?1 AND {} ORDER BY e.id",
+        current_evidence_sql()
+    ))?;
+    let mut rows = stmt
+        .query_map([objective_id], detail_from_row)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    super::projection::order_details(&mut rows);
+    Ok(rows)
+}
+
+/// The newest current-revision row whose cited original is gone or changed.
+/// These rows stay readable history; when no current row is left, the review
+/// turns into a "check the original first" suggestion pointing at this row.
+pub(crate) fn latest_invalidated_basis(db: &Connection, objective_id: &str) -> Result<Option<EvidenceDetail>> {
+    let mut stmt = db.prepare(&format!(
+        "SELECT e.id,e.attempt_id,e.quiz_id,e.question_id,e.evidence_kind,e.created_at,a.updated_at
+         FROM objective_evidence e LEFT JOIN quiz_attempts a ON a.id=e.attempt_id
+         WHERE e.objective_id=?1 AND {CURRENT_REVISION_SQL} AND NOT ({BASIS_VALID_SQL}) ORDER BY e.id"
+    ))?;
+    let mut rows = stmt
+        .query_map([objective_id], detail_from_row)?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    super::projection::order_details(&mut rows);
+    Ok(rows.pop())
+}
+
+/// The shared evidence assessment: the policy decision over the current rows,
+/// the exact current row it rests on, and, when nothing current is left, the
+/// newest row whose cited original is gone or changed. Both the queue and the
+/// progress projection read this, so the views cannot disagree.
+pub(crate) struct EvidenceAssessment {
+    pub(crate) decision: super::policy::Decision,
+    pub(crate) latest: Option<EvidenceDetail>,
+    pub(crate) invalidated: Option<EvidenceDetail>,
+    pub(crate) current_count: usize,
+}
+
+pub(crate) fn assess(db: &Connection, objective_id: &str, now_ms: i64) -> Result<EvidenceAssessment> {
+    let details = effective_evidence_details(db, objective_id)?;
+    let events = details
+        .iter()
+        .map(|detail| super::policy::ReviewEvent {
+            kind: super::projection::kind_of(&detail.kind),
+            at: detail.at_ms,
+            question_key: detail.question_id.clone(),
+            attempt_id: detail.attempt_id.clone(),
+        })
+        .collect::<Vec<_>>();
+    let anchor = current_revision_created_at(db, objective_id)?
+        .and_then(|stamp| super::projection::parse_ms(&stamp))
+        .unwrap_or(0);
+    let current_count = events.len();
+    let mut decision = super::policy::evaluate(&events, now_ms, anchor);
+    let mut invalidated = None;
+    if current_count == 0 {
+        if let Some(row) = latest_invalidated_basis(db, objective_id)? {
+            // Nothing current is left: do not pretend the goal is simply
+            // unassessed. Point the reader at the original text the rows were
+            // built on while keeping the row itself as history.
+            let base = if row.at_ms > 0 { row.at_ms } else { anchor };
+            decision = super::policy::Decision {
+                state: "not_assessed",
+                next_action: "review_source",
+                due_at: base + super::policy::DAY_MS,
+                reason: "当前依据的原文已移除或更新，先核对原文".to_owned(),
+            };
+            invalidated = Some(row);
+        }
+    }
+    let latest = details.into_iter().next_back();
+    Ok(EvidenceAssessment {
+        decision,
+        latest,
+        invalidated,
+        current_count,
+    })
+}
+
+/// Creation time of the objective's current revision. The queue uses it as the
+/// stable anchor for a decision that has no datable evidence, so repeated reads
+/// cannot drift with the wall clock.
+pub(crate) fn current_revision_created_at(db: &Connection, objective_id: &str) -> Result<Option<String>> {
+    Ok(db
+        .query_row(
+            "SELECT r.created_at FROM learning_objectives o
+             JOIN learning_objective_revisions r ON r.objective_id=o.id AND r.revision=o.revision
+             WHERE o.id=?1",
+            [objective_id],
+            |row| row.get(0),
+        )
+        .optional()?)
+}
 
 fn evidence_rows(db: &Connection, notebook_id: &str, objective_id: &str, current_revision: i64) -> Result<Vec<Value>> {
     let mut stmt = db.prepare(&format!(
-        "{EVIDENCE_SELECT} WHERE e.objective_id=?1 AND e.notebook_id=?2 ORDER BY e.created_at, e.id"
+        "{} WHERE e.objective_id=?1 AND e.notebook_id=?2
+         ORDER BY CASE WHEN a.updated_at IS NULL OR trim(a.updated_at)='' THEN 0 ELSE 1 END, a.updated_at, e.created_at, e.id",
+        evidence_select()
     ))?;
     Ok(stmt
         .query_map(params![objective_id, notebook_id], |row| map_evidence(row, current_revision))?
@@ -157,7 +345,7 @@ fn evidence_one(
     current_revision: i64,
 ) -> Result<Value> {
     db.query_row(
-        &format!("{EVIDENCE_SELECT} WHERE e.objective_id=?1 AND e.attempt_id=?2 AND e.question_id=?3"),
+        &format!("{} WHERE e.objective_id=?1 AND e.attempt_id=?2 AND e.question_id=?3", evidence_select()),
         params![objective_id, attempt_id, question_id],
         |row| map_evidence(row, current_revision),
     )
@@ -168,27 +356,28 @@ fn evidence_one(
 async fn list(State(state): State<AppState>, Path(notebook_id): Path<String>) -> Result<Json<Value>> {
     Ok(Json(state.db_read(move |db| {
         crate::store::notebook(db, &notebook_id)?;
-        let mut stmt = db.prepare(
-            "SELECT o.id,o.title,o.description,o.revision,o.status,o.created_at,o.updated_at,
-                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='independent'),
-                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='assisted'),
-                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='unknown')
+        let current = current_evidence_sql();
+        let mut stmt = db.prepare(&format!(
+            "SELECT o.id,o.notebook_id,o.title,o.description,o.revision,o.status,o.created_at,o.updated_at,
+                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='independent' AND {current}),
+                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='assisted' AND {current}),
+                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='unknown' AND {current})
              FROM learning_objectives o WHERE o.notebook_id=?1 ORDER BY o.created_at DESC,o.id",
-        )?;
+        ))?;
         Ok(json!(stmt
             .query_map([notebook_id], |row| {
                 Ok(json!({
                     "id": row.get::<_, String>(0)?,
-                    "notebook_id": row.get::<_, String>(0)?,
-                    "title": row.get::<_, String>(1)?,
-                    "description": row.get::<_, String>(2)?,
-                    "revision": row.get::<_, i64>(3)?,
-                    "status": row.get::<_, String>(4)?,
-                    "created_at": row.get::<_, String>(5)?,
-                    "updated_at": row.get::<_, String>(6)?,
-                    "independent_count": row.get::<_, i64>(7)?,
-                    "assisted_count": row.get::<_, i64>(8)?,
-                    "unknown_count": row.get::<_, i64>(9)?,
+                    "notebook_id": row.get::<_, String>(1)?,
+                    "title": row.get::<_, String>(2)?,
+                    "description": row.get::<_, String>(3)?,
+                    "revision": row.get::<_, i64>(4)?,
+                    "status": row.get::<_, String>(5)?,
+                    "created_at": row.get::<_, String>(6)?,
+                    "updated_at": row.get::<_, String>(7)?,
+                    "independent_count": row.get::<_, i64>(8)?,
+                    "assisted_count": row.get::<_, i64>(9)?,
+                    "unknown_count": row.get::<_, i64>(10)?,
                 }))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?))
@@ -278,6 +467,36 @@ async fn update(
         Ok(objective)
     }).await?;
     Ok(Json(objective))
+}
+
+/// Delete one objective and, in the same transaction, every prerequisite edge
+/// that touches it. Relations are keyed by the stable objective id, so a later
+/// objective with the same title can never inherit the deleted one's edges.
+async fn remove(
+    State(state): State<AppState>,
+    Path((notebook_id, objective_id)): Path<(String, String)>,
+) -> Result<Json<Value>> {
+    let payload = state
+        .db(move |db| {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            crate::store::notebook(&tx, &notebook_id)?;
+            let deleted = tx.execute(
+                "DELETE FROM learning_objectives WHERE id=?1 AND notebook_id=?2",
+                params![objective_id, notebook_id],
+            )?;
+            if deleted == 0 {
+                return Err(ApiError::missing("学习目标"));
+            }
+            let removed_edges = super::relations::prune_edges(&tx, &notebook_id)?;
+            tx.commit()?;
+            Ok(json!({
+                "objective_id": objective_id,
+                "deleted": true,
+                "removed_edges": removed_edges,
+            }))
+        })
+        .await?;
+    Ok(Json(payload))
 }
 
 /// Bind the correct questions of one submitted attempt to this objective.
@@ -388,4 +607,246 @@ async fn bind(
         }))
     }).await?;
     Ok(Json(result))
+}
+
+// ---------------------------------------------------------------------------
+// Notebook-deletion ownership (R3-T22). The help table predates any notebook
+// column, so a help row is owned by the notebook of the quiz its attempt
+// belongs to. Only rows that resolve through that join are removed; rows that
+// cannot be resolved are counted for the read-only inventory and stay in place.
+// ---------------------------------------------------------------------------
+
+/// Remove every help row owned by one notebook inside the caller's transaction.
+pub(crate) fn purge_help_for_notebook(tx: &Connection, notebook_id: &str) -> Result<usize> {
+    Ok(tx.execute(
+        "DELETE FROM quiz_attempt_help WHERE attempt_id IN (
+             SELECT a.id FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id WHERE q.notebook_id=?1)",
+        [notebook_id],
+    )?)
+}
+
+/// Count the help rows owned by one notebook for the delete preview.
+pub(crate) fn count_help_for_notebook(db: &Connection, notebook_id: &str) -> Result<usize> {
+    let count: i64 = db.query_row(
+        "SELECT COUNT(*) FROM quiz_attempt_help WHERE attempt_id IN (
+             SELECT a.id FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id WHERE q.notebook_id=?1)",
+        [notebook_id],
+        |row| row.get(0),
+    )?;
+    Ok(count as usize)
+}
+
+/// Read-only inventory of help rows whose attempt no longer exists. A previous
+/// deletion or a hand-edited database can leave these behind; they are never
+/// attributed to a live notebook and never deleted by a notebook deletion.
+pub(crate) fn count_orphan_help(db: &Connection) -> Result<usize> {
+    let count: i64 = db.query_row(
+        "SELECT COUNT(*) FROM quiz_attempt_help WHERE attempt_id NOT IN (SELECT id FROM quiz_attempts)",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(count as usize)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::learning::review_queue;
+
+    fn database() -> Connection {
+        let db = Connection::open_in_memory().unwrap();
+        crate::store::initialize(&db).unwrap();
+        db
+    }
+
+    struct Seed {
+        notebook_id: String,
+        source_id: String,
+        quiz_id: String,
+        question_id: String,
+        objective_id: String,
+    }
+
+    /// One notebook, one text source, one quiz revision with one single-choice
+    /// question citing that source, and one objective ready for evidence.
+    fn seed(db: &mut Connection) -> Seed {
+        let notebook_id = crate::store::create_notebook(db, "证据本", "").unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let source_id = crate::store::insert_source(
+            db,
+            &notebook_id,
+            "资料来源",
+            "text",
+            vec![crate::store::Page {
+                page: None,
+                text: "原始记录的风速为 80 米每秒。".into(),
+            }],
+            None,
+        )
+        .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let version_id: String = db
+            .query_row("SELECT version_id FROM sources WHERE id=?1", [&source_id], |row| row.get(0))
+            .unwrap();
+        let quiz_id = id();
+        db.execute(
+            "INSERT INTO quizzes(id,notebook_id,title,current_revision,updated_at) VALUES(?1,?2,'风速小测',1,?3)",
+            params![quiz_id, notebook_id, now()],
+        )
+        .unwrap();
+        let question_id = id();
+        let citation = json!({
+            "label": 1,
+            "source_id": source_id,
+            "version_id": version_id,
+            "chunk_id": id(),
+            "source_title": "资料来源",
+            "content": "原始记录的风速为 80 米每秒。",
+        });
+        let questions = json!([{
+            "id": question_id,
+            "kind": "single_choice",
+            "prompt": "风速是多少？",
+            "hint": "查看记录。",
+            "options": [{"id": id(), "text": "80"}, {"id": id(), "text": "120"}],
+            "explanation": "记录为 80。",
+            "citations": [citation],
+        }]);
+        db.execute(
+            "INSERT INTO quiz_revisions(quiz_id,revision,questions_json,question_count,created_at) VALUES(?1,1,?2,1,?3)",
+            params![quiz_id, questions.to_string(), now()],
+        )
+        .unwrap();
+        let objective_id = id();
+        let ts = now();
+        db.execute(
+            "INSERT INTO learning_objectives(id,notebook_id,title,description,revision,status,created_at,updated_at)
+             VALUES(?1,?2,'目标','',1,'active',?3,?3)",
+            params![objective_id, notebook_id, ts],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO learning_objective_revisions(objective_id,revision,title,description,created_at)
+             VALUES(?1,1,'目标','',?2)",
+            params![objective_id, ts],
+        )
+        .unwrap();
+        Seed {
+            notebook_id,
+            source_id,
+            quiz_id,
+            question_id,
+            objective_id,
+        }
+    }
+
+    fn attempt(db: &Connection, quiz_id: &str, submitted_at: &str) -> String {
+        let attempt_id = id();
+        db.execute(
+            "INSERT INTO quiz_attempts(id,quiz_id,revision,version,status,answers_json,result_json,answered,correct,updated_at)
+             VALUES(?1,?2,1,2,'submitted','[]',?3,1,1,?4)",
+            params![attempt_id, quiz_id, json!({"correct":1,"total":1,"feedback":[]}).to_string(), submitted_at],
+        )
+        .unwrap();
+        attempt_id
+    }
+
+    fn bind(db: &Connection, seed: &Seed, attempt_id: &str, kind: &str, bound_at: &str) {
+        db.execute(
+            "INSERT INTO objective_evidence(id,objective_id,objective_revision,notebook_id,attempt_id,quiz_id,quiz_revision,question_id,evidence_kind,help_seen,created_at)
+             VALUES(?1,?2,1,?3,?4,?5,1,?6,?7,0,?8)",
+            params![
+                id(),
+                seed.objective_id,
+                seed.notebook_id,
+                attempt_id,
+                seed.quiz_id,
+                seed.question_id,
+                kind,
+                bound_at
+            ],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn evidence_keeps_current_credit_only_while_its_cited_source_is_linked_and_current() {
+        let mut db = database();
+        let seed = seed(&mut db);
+        let attempt_id = attempt(&db, &seed.quiz_id, "2026-12-01T00:00:00.000Z");
+        bind(&db, &seed, &attempt_id, "independent", "2026-12-02T00:00:00.000Z");
+
+        let current = evidence_one(&db, &seed.objective_id, &attempt_id, &seed.question_id, 1).unwrap();
+        assert_eq!(current["stale"], json!(false));
+        assert_eq!(current["submitted_at"], json!("2026-12-01T00:00:00.000Z"), "the submission time comes from the attempt");
+        assert_eq!(current["created_at"], json!("2026-12-02T00:00:00.000Z"), "the binding time stays for audit");
+        assert_eq!(effective_evidence_details(&db, &seed.objective_id).unwrap().len(), 1);
+
+        // Unlinking the cited source stops the current credit, never the history.
+        db.execute(
+            "DELETE FROM notebook_sources WHERE notebook_id=?1 AND source_id=?2",
+            params![seed.notebook_id, seed.source_id],
+        )
+        .unwrap();
+        assert_eq!(evidence_one(&db, &seed.objective_id, &attempt_id, &seed.question_id, 1).unwrap()["stale"], json!(true));
+        assert!(effective_evidence_details(&db, &seed.objective_id).unwrap().is_empty());
+        let stored: i64 = db
+            .query_row("SELECT COUNT(*) FROM objective_evidence WHERE objective_id=?1", [&seed.objective_id], |row| row.get(0))
+            .unwrap();
+        assert_eq!(stored, 1, "the historical row stays readable");
+
+        // Relinking the same source restores the same row.
+        db.execute(
+            "INSERT INTO notebook_sources(notebook_id,source_id) VALUES(?1,?2)",
+            params![seed.notebook_id, seed.source_id],
+        )
+        .unwrap();
+        assert_eq!(evidence_one(&db, &seed.objective_id, &attempt_id, &seed.question_id, 1).unwrap()["stale"], json!(false));
+        assert_eq!(effective_evidence_details(&db, &seed.objective_id).unwrap().len(), 1);
+
+        // A new parse (what a web refresh records) invalidates the row quoted
+        // from the old version even though the link itself is intact.
+        let next_version = id();
+        db.execute(
+            "INSERT INTO source_versions(id,source_id,kind,content_hash,pages,chunks,created_at) VALUES(?1,?2,'web','changed','[]','[]',?3)",
+            params![next_version, seed.source_id, now()],
+        )
+        .unwrap();
+        db.execute("UPDATE sources SET version_id=?1 WHERE id=?2", params![next_version, seed.source_id]).unwrap();
+        assert_eq!(evidence_one(&db, &seed.objective_id, &attempt_id, &seed.question_id, 1).unwrap()["stale"], json!(true));
+        assert!(effective_evidence_details(&db, &seed.objective_id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_missing_submission_time_is_unknown_never_the_binding_time() {
+        let mut db = database();
+        let seed = seed(&mut db);
+        let attempt_id = attempt(&db, &seed.quiz_id, "");
+        bind(&db, &seed, &attempt_id, "independent", "2026-12-02T00:00:00.000Z");
+        let row = evidence_one(&db, &seed.objective_id, &attempt_id, &seed.question_id, 1).unwrap();
+        assert_eq!(row["submitted_at"], Value::Null);
+        assert_eq!(row["stale"], json!(false), "an unknown time is not an invalid basis");
+        let details = effective_evidence_details(&db, &seed.objective_id).unwrap();
+        assert_eq!(details.len(), 1);
+        assert_eq!(details[0].at_ms, 0, "the binding time is never substituted for a missing submission time");
+    }
+
+    #[test]
+    fn ordering_uses_the_submission_time_not_the_binding_time() {
+        let mut db = database();
+        let seed = seed(&mut db);
+        let earlier = attempt(&db, &seed.quiz_id, "2026-12-01T00:00:00.000Z");
+        let later = attempt(&db, &seed.quiz_id, "2026-12-05T00:00:00.000Z");
+        // Bind the later submission first so the binding-time order is reversed.
+        bind(&db, &seed, &later, "incorrect", "2026-12-01T01:00:00.000Z");
+        bind(&db, &seed, &earlier, "independent", "2026-12-06T00:00:00.000Z");
+        let items = review_queue::queue_items(&db, &seed.notebook_id, 0, false).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["state"], json!("needs_practice"), "the later submission is the one that counts");
+        assert_eq!(items[0]["basis_attempt_id"], json!(later));
+    }
 }

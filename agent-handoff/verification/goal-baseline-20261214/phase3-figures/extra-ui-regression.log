@@ -1,0 +1,3 @@
+PASS Ask citations resolve on the server: unchanged opens, changed and unlinked keep the answer-time snapshot
+PASS T20-A citation snapshot returns to the answer and keeps the unsent draft
+PASS reading selection: EPUB and PDF passages save exact excerpts with pinned versions, the note returns to the saved chapter/page after an app restart, ask is prefilled with the quote, cards stay inside the selected range, and no selection crosses sources

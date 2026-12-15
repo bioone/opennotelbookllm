@@ -1,0 +1,6 @@
+{"cmd":"cargo test --locked -p open-notebook-core --lib research_reports::measurements","exit":0,"log":"green-rust-measurements.log"}
+{"cmd":"cargo test --locked -p open-notebook-core --lib research_reports::comparison","exit":0,"log":"green-rust-comparison.log"}
+{"cmd":"node --test tests/comparison.test.mjs","exit":0,"log":"green-comparison-tests.log"}
+{"cmd":"node tests/ui-comparisons.mjs","exit":0,"log":"green-ui-comparisons.log"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/continuity.mjs --check","exit":0,"log":"green-continuity.log"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/desktop-flow.mjs --check","exit":0,"log":"green-desktop-flow.log"}

@@ -1,0 +1,28 @@
+✔ memory is opt-in and off by default; entries enter and leave the real request without a restart (279.5626ms)
+✔ input validation and the injection cap are enforced (221.8171ms)
+✖ another notebook never leaks in, and foreign ids are rejected (208.5863ms)
+✔ derived entries follow their source and everything survives a restart (358.0774ms)
+✔ Ask carries the block only when exactly one notebook is scoped and memory is on (347.4972ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1501.1251
+
+✖ failing tests:
+
+test at tests\memory.test.mjs:213:1
+✖ another notebook never leaks in, and foreign ids are rejected (208.5863ms)
+  Error: 模型返回的依据状态、引用编号或逐字摘录无法核对，本次回答未保存
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async send (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:92:20)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:223:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 502,
+    code: 'provider'
+  }

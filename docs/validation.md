@@ -1,6 +1,6 @@
 # 验证记录（含历史基线；最新补注 2026-12-11）
 
-> **2026-12-14 M2 联调，当前 schema v52、bundle v22。** 活动队列为
+> **2026-12-14 M2 联调，当前 schema v53、bundle v22。** 活动队列为
 > `agent-handoff/review/development_backlog.json`（35 张 R3 卡），运行台账为
 > `agent-handoff/STATE.json`，首个产品代码任务是 R3-T02；本页以下内容保留为
 > v26/v47 时期的历史记录，不再代表当前版本与当前测试计数。

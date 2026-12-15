@@ -1,0 +1,776 @@
+warning: function `number_prefix` is never used
+  --> crates\notebook-core\src\research_reports\measurements.rs:68:15
+   |
+68 | pub(crate) fn number_prefix(raw: &str) -> Option<f64> {
+   |               ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:13:5
+   |
+12 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+13 |     ReadingDone,
+   |     ^^^^^^^^^^^
+14 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib) generated 2 warnings
+warning: `open-notebook-core` (lib test) generated 1 warning (run `cargo fix --lib -p open-notebook-core --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running unittests src\lib.rs (target\debug\build\notebook-audio-preprocess/4c29729162cf3645\out\notebook_audio_preprocess-4c29729162cf3645.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\preprocess.rs (target\debug\build\notebook-audio-preprocess/4a6fbb7360268a5c\out\preprocess-4a6fbb7360268a5c.exe)
+
+running 16 tests
+test input_byte_limit_includes_the_file_header ... ok
+test mp3_rejects_truncated_or_discontinuous_audio_instead_of_resyncing ... ok
+test normalizes_stereo_wav_to_mono_at_the_default_rate ... ok
+test only_documented_sample_rates_are_accepted ... ok
+test unsupported_container_and_wav_encoding_have_distinct_errors ... ok
+test output_byte_cap_includes_header_and_the_final_partial_resample_window ... ok
+test wav_float32_saturates_finite_values ... ok
+test wav_integer_pcm_uses_the_container_scale ... ok
+test wav_rejects_inconsistent_riff_and_incomplete_pcm_frames ... ok
+test wav_requires_playable_audio_in_a_supported_channel_layout ... ok
+test wav_skips_padded_ancillary_chunks_by_their_envelope ... ok
+test wav_float32_rejects_nonfinite_samples ... ok
+test caller_cannot_raise_the_hard_duration_or_output_ceiling ... ok
+test decoded_source_duration_cap_is_exact_for_both_formats ... ok
+test bare_mp3_uses_complete_decoded_frames_without_claiming_gapless_timing ... ok
+test mp3_uses_playable_frames_after_encoder_delay_and_padding ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src\lib.rs (target\debug\build\notebook-doc-import/7d66f16af80b940e\out\notebook_doc_import-7d66f16af80b940e.exe)
+
+running 3 tests
+test epub::tests::titles_are_one_line_without_control_characters_and_bounded ... ok
+test xlsx::escape_tests::escaped_text_is_decoded_once_per_rich_text_node ... ok
+test package::tests::rereading_an_entry_spends_the_compressed_byte_budget ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\delimited.rs (target\debug\build\notebook-doc-import/2885da50553f971f\out\delimited-2885da50553f971f.exe)
+
+running 4 tests
+test rejects_malformed_encoding_and_quoting_and_keeps_ragged_rows ... ok
+test tsv_reads_both_utf16_boms_and_keeps_quoted_tabs ... ok
+test csv_preserves_exact_values_coordinates_and_explicit_empty_fields ... ok
+test enforces_cell_count_cell_length_and_total_data_limits ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\extraction.rs (target\debug\build\notebook-doc-import/8d97cdb3dbc5b45a\out\extraction-8d97cdb3dbc5b45a.exe)
+
+running 31 tests
+test docx_rejects_a_required_zip_symlink ... ok
+test docx_preserves_opc_percent_encoding_in_zip_part_names ... ok
+test docx_preserves_tabs_and_manual_line_breaks_from_runs ... ok
+test docx_keeps_tables_in_body_order_with_cell_boundaries ... ok
+test docx_follows_the_internal_main_document_relationship ... ok
+test docx_rejects_external_main_relationships ... ok
+test epub_accepts_a_plain_xhtml_doctype ... ok
+test docx_rejects_malformed_main_xml ... ok
+test docx_joins_runs_and_preserves_unicode_paragraphs ... ok
+test docx_reads_strict_wordprocessingml ... ok
+test epub_bounds_xml_namespace_declarations ... ok
+test docx_rejects_mismatched_zip_local_names ... ok
+test docx_reports_a_missing_main_part ... ok
+test epub_chapters_follow_the_navigation_document_including_fragments_in_one_file ... ok
+test epub_checks_member_crc_before_using_its_contents ... ok
+test epub_chapters_read_an_older_navigation_control_file ... ok
+test an_epub_that_encrypts_its_content_is_reported_as_protected ... ok
+test epub_keeps_readable_paragraphs_without_scripts_or_styles ... ok
+test epub_rejects_a_malformed_later_chapter_without_partial_success ... ok
+test epub_rejects_an_excessively_deep_xml_tree ... ok
+test epub_rejects_entity_declarations_in_a_chapter ... ok
+test epub_rejects_even_internal_entity_declarations ... ok
+test epub_text_in_front_of_the_first_directory_entry_is_a_chapter_of_its_own ... ok
+test epub_uses_spine_order_instead_of_manifest_or_zip_order ... ok
+test epub_reports_a_missing_spine_part ... ok
+test epub_without_a_navigation_document_is_one_chapter_per_spine_document ... ok
+test rejects_truncated_zip_archives ... ok
+test rejects_empty_documents_instead_of_returning_a_successful_import ... ok
+test epub_rejects_nonlocal_spine_paths ... ok
+test epub_bounds_cumulative_inflated_bytes ... ok
+test docx_bounds_either_side_of_the_member_size_limit ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.31s
+
+     Running tests\office.rs (target\debug\build\notebook-doc-import/8dcaa81c6cb0a50e\out\office-8dcaa81c6cb0a50e.exe)
+
+running 21 tests
+test odt_rejects_linked_content ... ok
+test odt_reads_body_paragraphs_inside_local_sections_and_lists ... ok
+test odt_keeps_paragraphs_and_basic_tables_in_body_order ... ok
+test odt_reports_missing_content_xml ... ok
+test odt_reports_no_text_for_empty_body ... ok
+test odt_rejects_malformed_content_xml ... ok
+test odt_preserves_repeated_table_positions ... ok
+test office_formats_reject_truncated_archives ... ok
+test xlsx_does_not_import_a_name_or_uncached_formula_as_cell_text ... ok
+test xlsx_fails_the_whole_import_if_a_later_worksheet_is_corrupt ... ok
+test xlsx_keeps_a_measurement_unit_and_a_truly_empty_cell ... ok
+test xlsx_keeps_blank_worksheet_names_in_a_nonempty_workbook ... ok
+test xlsx_never_reads_an_external_worksheet_target ... ok
+test xlsx_rejects_declared_external_workbooks ... ok
+test xlsx_reads_sheets_in_workbook_order_with_unicode_cells ... ok
+test xlsx_reports_a_missing_worksheet ... ok
+test xlsx_uses_only_saved_formula_results ... ok
+test xlsx_caps_output_from_reused_shared_strings ... ok
+test office_formats_inherit_the_inflated_part_size_limit ... ok
+test odt_caps_expanded_text_bytes_without_rejecting_the_exact_limit ... ok
+test odt_counts_discarded_whitespace_toward_work_limit ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.71s
+
+     Running tests\structured.rs (target\debug\build\notebook-doc-import/7520012f5093cf7d\out\structured-7520012f5093cf7d.exe)
+
+running 4 tests
+test ods_ignores_unused_trailing_grid_but_retains_gaps_before_data ... ok
+test pptx_does_not_publish_partial_text_if_a_later_slide_is_external ... ok
+test pptx_does_not_treat_slide_labels_as_content ... ok
+test pptx_uses_presentation_order_not_zip_or_relationship_order ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\build\notebook-gemini-adapter/1387c3ff92e7d89e\out\notebook_gemini_adapter-1387c3ff92e7d89e.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\protocol.rs (target\debug\build\notebook-gemini-adapter/47e121a25789e036\out\protocol-47e121a25789e036.exe)
+
+running 2 tests
+test rejects_truncated_or_blocked_answers ... ok
+test generates_native_multiturn_chat ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running unittests src\lib.rs (target\debug\build\notebook-subtitles/4f880ec3d9599598\out\notebook_subtitles-4f880ec3d9599598.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\parse.rs (target\debug\build\notebook-subtitles/fe3172fe0cff74de\out\parse-fe3172fe0cff74de.exe)
+
+running 13 tests
+test webvtt_import_extracts_readable_cue_payload ... ok
+test corrupt_encodings_and_embedded_controls_never_produce_a_transcript ... ok
+test captions_fold_rolling_repeats_without_erasing_later_speech ... ok
+test orphaned_ruby_tags_do_not_erase_readable_text ... ok
+test srt_import_accepts_utf8_bom_and_windows_line_endings ... ok
+test srt_import_cleans_common_markup_without_erasing_literal_text ... ok
+test webvtt_import_preserves_timed_unicode_text ... ok
+test timestamp_bounds_are_checked_without_overflow ... ok
+test broken_intervals_error_before_returning_partial_text ... ok
+test malformed_blocks_do_not_swallow_following_cues ... ok
+test webvtt_accepts_bom_and_mixed_physical_line_endings ... ok
+test distinct_simultaneous_cues_are_not_treated_as_rolling_text ... ok
+test input_size_limit_is_inclusive_and_precedes_decoding ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/77deab05a31ad13b\out\open_notebook_core-77deab05a31ad13b.exe)
+
+running 304 tests
+test anchors::locations::tests::offsets_are_unicode_and_mismatch_does_not_borrow_a_later_duplicate ... ok
+test anchors::tests::a_page_without_glyph_boxes_has_no_blocks ... ok
+test anchors::tests::a_rotation_other_than_a_quarter_turn_is_treated_as_none ... ok
+test anchors::tests::a_third_occurrence_does_not_exist ... ok
+test anchors::figures::tests::a_bare_number_is_preferred_over_a_panel_mention ... ok
+test anchors::figures::tests::prose_that_mentions_a_figure_is_not_a_caption ... ok
+test anchors::figures::tests::a_group_caption_resolves_to_its_own_union_and_a_panel_inside_it_to_the_whole_page ... ok
+test anchors::tests::a_heading_a_list_item_and_a_paragraph_are_told_apart ... ok
+test anchors::tests::a_rotated_page_places_blocks_in_the_visible_frame ... ok
+test anchors::tests::a_lone_page_number_is_not_a_column ... ok
+test anchors::tables::tests::aligned_text_columns_without_measured_rows_are_not_tables ... ok
+test anchors::tests::a_rotated_page_swaps_its_visible_size ... ok
+test anchors::tests::a_two_column_page_is_read_band_by_band ... ok
+test anchors::tables::tests::only_adjacent_compatible_tables_share_a_start_page ... ok
+test anchors::tests::a_two_column_block_keeps_the_page_normalized ... ok
+test anchors::tests::each_occurrence_gets_its_own_box ... ok
+test anchors::tests::an_unrotated_page_maps_bottom_left_to_bottom_left ... ok
+test anchors::tests::the_box_is_normalized_so_scaling_cannot_move_it ... ok
+test anchors::tests::an_indented_first_line_stays_in_its_paragraph ... ok
+test anchors::tests::an_empty_or_overlong_phrase_is_refused ... ok
+test anchors::tests::unicode_occurrence_uses_the_boxes_of_its_own_glyphs ... ok
+test animation_policy::tests::a_missing_worker_degrades_without_failing_the_product ... ok
+test animation_policy::tests::linear_samples_are_exact ... ok
+test animation_policy::tests::out_of_contract_inputs_are_refused ... ok
+test animation_policy::tests::quadratic_and_sine_follow_the_registered_evaluator ... ok
+test animation_policy::tests::the_same_scene_is_deterministic ... ok
+test artifacts::tests::parses_markdown_sections_and_markers ... ok
+test citation_resolve::locator_tests::a_page_that_cannot_carry_the_cited_words_pins_nothing ... ok
+test citation_resolve::locator_tests::a_phrase_longer_than_the_anchor_limit_still_locates ... ok
+test citation_resolve::locator_tests::a_repeated_leading_phrase_is_counted_to_the_right_occurrence ... ok
+test citation_resolve::locator_tests::whitespace_between_runs_does_not_hide_the_citation ... ok
+test comic_policy::tests::a_fact_must_be_a_verbatim_quote_of_its_source ... ok
+test comic_policy::tests::a_redraw_changes_only_the_target_panel ... ok
+test comic_policy::tests::export_always_carries_the_evidence_page_and_can_refuse ... ok
+test comic_policy::tests::g68_is_counted_separately_from_the_original_67 ... ok
+test comparison_policy::tests::conflicting_values_under_the_same_condition_are_both_kept ... ok
+test citation_resolve::locator_tests::an_excerpt_is_pinned_to_its_unicode_offset_and_unchanged_record ... ok
+test comic_policy::tests::invented_dialogue_is_kept_apart_from_facts ... ok
+test comparison_policy::tests::different_conditions_are_not_compared_directly ... ok
+test anchors::roles::tests::roles_require_structural_evidence ... ok
+test anchors::figures::tests::a_missing_number_is_missing_and_a_table_carries_its_unit_and_footnote ... ok
+test comparison_policy::tests::missing_values_are_unknown ... ok
+test comparison_policy::tests::revoking_a_source_removes_its_exclusive_marks_only ... ok
+test comparison_policy::tests::unit_conversion_records_path_and_original ... ok
+test context_plan::studio::tests::structural_sampling_covers_both_ends_and_the_middle_without_duplicates ... ok
+test context_plan::tests::a_heading_starts_a_section_and_the_overlap_copy_does_not ... ok
+test context_plan::tests::a_document_that_fits_is_complete_and_carries_no_coverage_items ... ok
+test context_plan::tests::an_empty_selection_is_still_refused_before_any_budget_math ... ok
+test context_plan::tests::full_text_that_cannot_fit_is_refused_and_says_it_estimated ... ok
+test context_plan::tests::the_outline_carries_the_last_page_of_a_long_document ... ok
+test context_plan::tests::an_over_long_question_is_refused_and_says_it_estimated ... ok
+test context_plan::tests::an_unstructured_document_is_split_into_positional_segments ... ok
+test context_plan::tests::spare_budget_covers_the_last_page_without_dropping_ranked_evidence ... ok
+test context_plan::tests::the_outline_reports_pages_covered_and_leaves_the_rest_out ... ok
+test context_plan::tests::without_an_outline_the_plan_is_a_head_first_prefix ... ok
+test context_plan::tests::the_summary_says_the_margin_is_an_estimate ... ok
+test data_tables::cells::tests::a_null_edit_must_be_explicit ... ok
+test data_tables::cells::tests::parse_rectangles_without_losing_multi_letter_coordinates ... ok
+test data_tables::xlsx::tests::inline_string_escapes_literal_excel_sequences_and_xml_control_characters ... ok
+test evidence::outcome_tests::a_full_text_turn_never_claims_the_ranking_found_nothing ... ok
+test evidence::outcome_tests::the_same_reply_is_a_model_omission_or_a_refusal_depending_on_the_evidence ... ok
+test evidence::outcome_tests::a_labeled_plain_answer_is_unverified_and_a_foreign_label_is_an_error ... ok
+test data_tables::xlsx::tests::exported_sheets_preserve_lexical_cells_missing_coordinates_and_original_evidence ... ok
+test credential::tests::python_fernet_tokens_decrypt ... ok
+test grounded_reply::tests::raw_json_and_refusal_bytes_never_reach_visible_deltas_in_any_fragmentation ... ok
+test context_plan::studio::comparison::tests::compare_prefers_a_representative_per_role_and_reports_only_sent_keywords ... ok
+test grounded_reply::tests::a_claim_cannot_borrow_a_neighbouring_references_quantity ... ok
+test grounded_reply::tests::refusal_discards_the_model_text_and_partial_marks_the_remaining_gap ... ok
+test grounded_reply::tests::report_points_check_each_measurement_against_their_own_excerpts ... ok
+test grounded_reply::tests::legacy_text_streams_without_evidence_validation_claims ... ok
+test grounded_reply::tests::punctuation_inside_a_measurement_cannot_change_its_value ... ok
+test grounded_reply::tests::conflicting_accounts_need_separate_passages_and_separate_quotes ... ok
+test infographics::model::metric_tests::a_quote_cannot_cut_a_digit_an_operator_or_a_unit_from_the_actual_chunk ... ok
+test infographics::generation::tests::a_model_cannot_select_a_source_cell_or_set_a_human_display_override ... ok
+test infographics::store::tests::omitted_display_value_keeps_an_override_but_null_clears_it ... ok
+test grounded_reply::tests::citation_ownership_does_not_depend_on_the_length_of_the_qualifier ... ok
+test grounded_reply::tests::rejects_wrong_passages_missing_text_ambiguous_offsets_and_mismatched_labels ... ok
+test grounded_reply::tests::explicit_measurements_must_be_supported_by_the_citation_at_that_claim ... ok
+test credential::tests::marked_values_use_pbkdf2_and_legacy_values_keep_working ... ok
+test artifact_catalog::tests::snapshots_are_scoped_and_the_catalog_does_not_read_bodies_into_the_response ... ok
+test job_steps::tests::deferred_schedule_fake_clock_due_missed_and_cancelled ... ok
+test job_notifications::tests::notifications_offer_only_the_result_revision_published_by_the_job_in_its_live_notebook ... ok
+test job_steps::tests::remote_unknown_step_pauses_on_restart_and_deterministic_step_is_reusable ... ok
+test job_steps::tests::artifact_jobs_resume_only_if_no_runner_claimed_the_schedule ... ok
+test learning::policy::tests::a_latest_error_needs_practice ... ok
+test learning::policy::tests::aided_correct_answers_never_count_as_independent ... ok
+test learning::policy::tests::an_empty_evidence_set_uses_the_supplied_anchor_not_the_clock ... ok
+test learning::policy::tests::one_independent_correct_is_developing ... ok
+test learning::policy::tests::one_submission_with_a_correct_and_a_wrong_question_never_lets_the_id_decide ... ok
+test learning::policy::tests::reading_or_self_rating_alone_is_not_assessed ... ok
+test learning::policy::tests::repeated_evaluation_is_identical ... ok
+test learning::policy::tests::two_independent_corrects_need_different_questions_attempts_and_24_hours ... ok
+test learning::review_queue::tests::stored_timestamps_parse_to_millis ... ok
+test learning_overviews::generation::tests::rejects_unoffered_evidence_external_artifact_links_and_unusable_chapters ... ok
+test learning_overviews::generation::tests::stored_chapters_keep_their_ids_and_citations_and_only_recommend_activity_kinds ... ok
+test citation_resolve::locator_tests::a_repeated_pdf_phrase_uses_the_chunk_offset_only_when_the_whole_page_matches ... ok
+test connected_apps::tests::the_secret_is_not_the_hash_and_revocation_is_immediate ... ok
+test connected_apps::tests::the_audit_keeps_a_digest_and_a_bounded_summary_only ... ok
+test citation_resolve::locator_tests::an_old_web_chunk_id_can_recover_only_one_verified_sibling_in_its_linked_parse ... ok
+test mind_maps::generation::tests::quotes_bind_to_the_actual_offered_excerpt_at_scalar_offsets ... ok
+test mind_maps::generation::tests::rejects_invalid_json_missing_refs_and_duplicate_or_ambiguous_quotes ... ok
+test mind_maps::tree::tests::enforces_tree_depth_and_total_node_count ... ok
+test mind_maps::tree::tests::rejects_duplicate_node_ids ... ok
+test note_origins::tests::a_quote_is_located_by_its_non_whitespace_characters_but_only_uniquely ... ok
+test note_origins::tests::a_source_chat_excerpt_obeys_the_original_utf8_bound ... ok
+test note_revisions::tests::a_marker_value_cannot_close_the_comment_or_open_a_tag ... ok
+test note_revisions::tests::an_unknown_note_kind_is_never_reported_as_evidence ... ok
+test note_revisions::tests::only_a_real_snapshot_reads_as_live_or_as_a_snapshot ... ok
+test notebook_chat::settings::tests::chat_settings_are_strict_and_normalize_multibyte_roles ... ok
+test notebook_chat::settings::tests::custom_preference_is_escaped_in_the_user_message ... ok
+test pairing_policy::tests::a_revoked_pairing_delivers_nothing_after_reconnect ... ok
+test pairing_policy::tests::offline_items_stay_queued_and_deliver_once_after_reconnect ... ok
+test pairing_policy::tests::resending_the_same_client_request_never_queues_twice ... ok
+test pairing_policy::tests::wrong_target_is_refused_and_never_delivered ... ok
+test podcast::timeline::tests::different_voice_lengths_publish_one_wav_with_exact_frame_offsets ... ok
+test podcast::timeline::tests::malformed_speech_has_no_playable_frames ... ok
+test podcast_playback::voice::tests::host_replies_need_the_same_exact_excerpt_in_the_answer ... ok
+test connected_apps::tests::the_grant_names_only_existing_notebooks ... ok
+test portable_copy::tests::a_manifest_item_hash_changes_with_the_item ... ok
+test learning::backup::tests::restores_positions_history_and_mastery_and_reconnects_only_exact_scoped_quotes ... ok
+test providers::media::tests::incompatible_media_adapters_fail_before_dispatch ... ok
+test providers::media_tests::a_caption_track_yields_timed_cues ... ok
+test providers::media_tests::a_failed_caption_download_says_so_when_the_description_stands_in ... ok
+test providers::media_tests::a_page_is_text_and_anything_else_is_unsupported ... ok
+test providers::media_tests::a_refusal_names_the_declared_type_and_carries_its_own_code ... ok
+test providers::media_tests::a_video_with_neither_yields_nothing ... ok
+test providers::media_tests::a_video_with_only_a_description_yields_no_cues ... ok
+test providers::media_tests::an_address_that_serves_a_pdf_is_a_pdf ... ok
+test providers::media_tests::an_empty_caption_track_falls_back_to_the_description ... ok
+test providers::media_tests::an_xml_transcript_without_timings_says_it_cannot_jump ... ok
+test providers::media_tests::the_caption_track_choice_prefers_chinese_then_english ... ok
+test providers::media_tests::the_page_text_fallback_names_why_no_track_was_used ... ok
+test providers::search_tests::a_long_lead_becomes_a_bounded_excerpt ... ok
+test providers::search_tests::a_page_without_readable_text_is_still_a_hit_without_text ... ok
+test providers::search_tests::a_search_response_becomes_hits_in_the_endpoints_own_order ... ok
+test providers::search_tests::an_empty_answer_yields_no_hits_and_so_does_an_unrecognized_one ... ok
+test providers::search_tests::pages_the_endpoint_could_not_address_are_not_candidates ... ok
+test providers::search_tests::the_api_address_is_derived_from_any_form_of_the_endpoint ... ok
+test providers::search_tests::the_limit_is_what_bounds_the_number_of_hits ... ok
+test providers::search_tests::the_request_address_carries_the_question_and_the_result_limit ... ok
+test learning::backup::tests::invalid_ids_versions_and_mastery_fail_the_notebook_restore ... ok
+test quizzes::generation::tests::a_submission_rejects_unknown_duplicate_and_mixed_kind_answers ... ok
+test quizzes::generation::tests::answering_exposes_only_public_fields_and_grading_reveals_the_pinned_feedback ... ok
+test quizzes::generation::tests::generated_questions_reject_bad_keys_duplicates_leaking_hints_and_unoffered_quotes ... ok
+test research_reports::comparison::tests::a_missing_value_is_unknown ... ok
+test research_reports::comparison::tests::a_second_condition_keeps_a_comparable_pair_apart_from_a_missing_value ... ok
+test research_reports::comparison::tests::a_single_observation_is_not_comparable ... ok
+test research_reports::comparison::tests::conflicting_values_under_the_same_condition_keep_both_items ... ok
+test research_reports::comparison::tests::conversion_records_its_path_and_keeps_the_original_queryable ... ok
+test infographics::backup::tests::metric_cell_requires_exact_current_bytes_unit_and_notebook_membership ... ok
+test research_reports::comparison::tests::different_conditions_are_not_compared_directly ... ok
+test research_reports::comparison::tests::every_grouped_item_echoes_its_source_and_version ... ok
+test research_reports::comparison::tests::one_value_and_one_missing_value_is_not_comparable ... ok
+test research_reports::comparison::tests::repeated_locators_collapse_but_distinct_cells_stay_two_observations ... ok
+test research_reports::comparison::tests::revoking_a_source_removes_only_its_own_items ... ok
+test research_reports::comparison::tests::unregistered_units_under_one_condition_are_a_unit_mismatch ... ok
+test research_reports::measurements::tests::cell_text_numbers_ignore_a_trailing_unit ... ok
+test research_reports::measurements::tests::char_slices_refuse_an_out_of_bounds_range ... ok
+test research_reports::measurements::tests::only_the_two_controlled_pairs_are_registered ... ok
+test research_reports::measurements::tests::plain_points_are_not_structures ... ok
+test research_reports::measurements::tests::registered_rules_normalize_and_compare_their_pair ... ok
+test research_reports::measurements::tests::structures_are_read_whole_and_typed ... ok
+test research_reports::measurements::tests::subscripted_units_do_not_become_plain_units ... ok
+test research_reports::measurements::tests::the_scanner_reads_an_explicit_number_and_ascii_unit ... ok
+test research_reports::tests::a_block_without_citations_is_refused ... ok
+test research_reports::tests::a_citation_outside_the_evidence_is_refused ... ok
+test research_reports::tests::a_fenced_answer_still_parses ... ok
+test research_reports::tests::a_wrong_gap_kind_is_refused ... ok
+test infographics::generation::tests::only_a_unique_exact_original_cell_from_a_supporting_source_is_attached ... ok
+test job_notifications::tests::migration_marks_existing_studio_receipts_read_without_a_clock_cutoff ... ok
+test research_reports::tests::an_empty_report_is_refused ... ok
+test research_reports::tests::grounded_blocks_and_gaps_parse ... ok
+test retrieval::tests::streaming_and_two_pass_scoring_are_bit_identical ... ok
+test retrieval::tests::the_fusion_credits_one_reciprocal_rank_per_list ... ok
+test retrieval::tests::the_joined_token_stream_matches_the_joined_text ... ok
+test retrieval::tests::the_ranking_id_is_a_sha256_of_the_seed_and_every_ranked_passage ... ok
+test retrieval::tests::the_token_stream_matches_the_collected_tokens ... ok
+test retrieval::tests::tokens_are_frozen_against_the_original_tokenizer ... ok
+test job_notifications::tests::a_bounded_inbox_counts_all_unread_and_desktop_claims_survive_restart ... ok
+test sharing::tests::expiry_boundary_is_exclusive ... ok
+test sharing::tests::offline_conflicts_are_detected ... ok
+test sharing::tests::revocation_beats_grants_and_expiry ... ok
+test sharing::tests::snapshot_carries_only_the_selected_sources ... ok
+test sharing::tests::unauthorized_users_are_refused ... ok
+test slides::content_plan::tests::a_page_without_evidence_is_rejected_unless_creative ... ok
+test slides::content_plan::tests::duplicate_pages_are_rejected_as_padding ... ok
+test slides::content_plan::tests::evidence_outside_the_scope_or_at_another_version_is_rejected ... ok
+test slides::content_plan::tests::metric_pages_need_a_sourced_number ... ok
+test slides::content_plan::tests::five_and_eight_pages_pass_four_and_nine_fail ... ok
+test slides::content_plan::tests::scope_move_is_detected_from_recorded_versions ... ok
+test slides::plan_check::tests::a_quote_without_a_page_resolves_and_repeats_are_counted ... ok
+test slides::plan_check::tests::a_recorded_version_that_moved_is_rejected ... ok
+test slides::plan_check::tests::absent_pages_and_quotes_are_rejected_with_the_reason ... ok
+test slides::plan_check::tests::numbers_must_name_a_sheet_the_source_has ... ok
+test learning::objectives::tests::a_missing_submission_time_is_unknown_never_the_binding_time ... ok
+test learning::objectives::tests::evidence_keeps_current_credit_only_while_its_cited_source_is_linked_and_current ... ok
+test learning::objectives::tests::ordering_uses_the_submission_time_not_the_binding_time ... ok
+test mcp::tests::a_registered_session_reads_only_its_grant ... ok
+test providers::snapshot_tests::in_flight_job_keeps_its_endpoint_and_key_when_provider_is_edited ... ok
+test source_guide::plan::tests::real_chapters_override_positional_segments_and_fit_a_small_window ... ok
+test source_guide::tests::a_fenced_answer_still_parses ... ok
+test source_guide::tests::a_non_json_answer_is_refused ... ok
+test source_guide::tests::a_wrong_question_count_is_refused ... ok
+test source_guide::tests::an_excerpt_that_is_not_in_the_material_is_refused ... ok
+test source_guide::tests::three_questions_with_verbatim_excerpts_parse ... ok
+test live_chat::tests::deadline_during_a_provider_body_sends_timeout_and_leaves_no_turn ... ok
+test mcp::tests::a_revoked_grant_is_refused_on_the_next_call ... ok
+test source_imports::assets::tests::every_name_an_import_writes_is_one_the_backup_answers_for ... ok
+test slides::tests::the_outline_migration_backfills_an_older_deck ... ok
+test memory::tests::an_interrupted_notebook_deletion_rolls_back_every_owned_row ... ok
+test memory::tests::unprovable_rows_are_reported_and_never_deleted ... ok
+test portable_copy::tests::a_manifest_counts_what_the_bundle_carries_and_names_what_it_leaves ... ok
+test portable_copy::tests::share_mode_withholds_personal_progress_and_migration_names_each_item ... ok
+test source_tags::tests::a_label_is_one_short_phrase_and_nothing_else ... ok
+test source_tags::tests::a_model_answer_is_taken_whole_or_refused_whole ... ok
+test research_reports::tests::acquisition_reads_evidence_and_stamp_from_one_snapshot ... ok
+test slides::tests::a_reprocessed_table_flags_the_page_and_reports_old_to_new ... ok
+test slides::tests::a_gone_cell_flags_the_page_and_its_objects_stay_editable ... ok
+test research_reports::tests::a_reparse_pointer_or_note_edit_moves_the_stamp ... ok
+test research_reports::tests::acquisition_rejects_an_unlinked_or_deleted_record ... ok
+test source_library::tests::a_failed_fetch_leaves_the_stored_version_and_its_address_untouched ... ok
+test source_library::tests::duplicate_refresh_and_late_replies_leave_the_database_unchanged ... ok
+test source_library::tests::returning_to_a_web_version_keeps_both_citations_openable ... ok
+test source_library::tests::a_revision_of_the_same_address_keeps_the_source_id_and_records_the_final_address ... ok
+test slides::tests::deleting_a_page_closes_the_position_gap ... ok
+test slides::tests::editing_one_page_leaves_every_other_page_hash_byte_identical ... ok
+test slides::tests::the_number_the_unit_and_the_citation_stay_separate_objects ... ok
+test store::scoped_tests::an_empty_selection_reads_nothing ... ok
+test store::scoped_tests::the_source_filter_really_is_in_the_statement ... ok
+test store::scoped_tests::the_vector_scope_really_is_in_the_statement ... ok
+test studio_evidence::coverage::tests::migration_keeps_old_rows_unknown_and_can_repeat ... ok
+test studio_evidence::coverage::tests::noncontiguous_page_numbers_do_not_invent_unread_pages ... ok
+test source_imports::assets::tests::a_workspace_an_import_published_into_can_be_backed_up ... ok
+test studio_evidence::tests::narrow_windows_kick_off_each_source_before_returning_to_another_chunk ... ok
+test sync_policy::tests::a_different_account_is_an_identity_collision ... ok
+test sync_policy::tests::a_direct_child_imports_and_divergent_history_conflicts ... ok
+test sync_policy::tests::disabled_and_revoked_bindings_send_nothing ... ok
+test sync_policy::tests::offline_retries_never_import_the_same_revision_twice ... ok
+test sync_policy::tests::same_revision_is_a_noop ... ok
+test sync_policy::tests::scopes_are_recorded_separately ... ok
+test source_imports::assets::tests::a_workspace_an_interrupted_import_left_behind_can_be_backed_up ... ok
+test source_tags::tests::a_proposal_never_overwrites_an_existing_label_in_any_state ... ok
+test source_tags::tests::a_workspace_recorded_as_v40_opens_at_the_current_schema_with_every_source_kept ... ok
+test usage_ledger::meter::tests::known_usage_fields_are_provider_specific_and_bad_counts_are_missing ... ok
+test usage_ledger::studio::tests::migration_retains_v51_requests_caps_and_cascades ... ok
+test video::cinematic::encode::tests::solid_color_changes_and_repeated_stills_have_no_motion_evidence ... ok
+test video::cinematic::provider::tests::accepts_only_inline_mp4_from_completed_rest_model_output ... ok
+test video::cinematic::provider::tests::builds_stateless_six_second_request_with_only_the_supplied_reference ... ok
+test video::cinematic::storyboard::tests::camera_measurements_cannot_be_cut_from_a_larger_value_or_different_unit ... ok
+test video::cinematic::storyboard::tests::source_bound_shots_keep_editable_camera_directions_and_scoped_figures ... ok
+test video::render_files::tests::sharing_conflict_retries_only_the_move_and_leaves_permanent_failures_visible ... ok
+test video::shorts::encode::tests::picture_sizes_and_rejected_text_are_explicit ... ok
+test source_tags::tests::the_classification_reads_the_title_and_the_start_of_the_body_only ... ok
+test video::shorts::encode::tests::the_filter_uses_only_fixed_textfile_names_for_reviewed_text ... ok
+test video::shorts::generation::tests::source_quotes_pin_each_fact_and_measurements_survive_editing ... ok
+test video::shorts::model::tests::a_fact_cannot_cut_a_unit_or_turn_an_inequality_into_an_exact_value ... ok
+test video::shorts::service::tests::a_new_workspace_only_creates_short_media_directories_when_needed ... ok
+test video::tests::a_caption_cannot_carry_a_timing_separator ... ok
+test video::tests::a_clip_for_a_scene_that_moved_on_is_pruned_and_nothing_else_is ... ok
+test video::tests::a_clip_is_only_reused_when_it_is_still_the_file_it_was_recorded_as ... ok
+test video::tests::a_clip_name_follows_everything_that_decides_its_bytes ... ok
+test video::tests::a_duration_check_is_yes_only_when_a_decoder_confirmed_the_film ... ok
+test video::tests::a_filter_option_value_quotes_its_path_and_escapes_the_separator ... ok
+test studio_evidence::tests::a_legacy_ready_source_offers_its_tail_without_claiming_a_version ... ok
+test video::tests::a_missing_or_unsupported_video_is_never_reported_as_playable ... ok
+test video::tests::a_package_whose_timeline_or_captions_disagree_with_its_samples_is_rejected ... ok
+test video::tests::a_narration_duration_is_measured_from_playable_frames ... ok
+test video::tests::a_scene_without_narration_audio_is_labelled_estimated ... ok
+test video::tests::a_staged_narration_key_must_be_a_bare_uuid_and_a_known_extension ... ok
+test video::tests::a_sub_millisecond_narration_still_gets_a_non_zero_cue ... ok
+test video::tests::a_render_whose_record_claims_a_missing_film_is_repaired_once ... ok
+test video::tests::a_verdict_is_only_believed_for_the_bytes_it_was_recorded_about ... ok
+test video::tests::every_name_a_render_writes_is_one_the_backup_answers_for ... ok
+test video::tests::the_clip_view_counts_bytes_on_disk_and_not_bytes_it_remembers ... ok
+test video::tests::the_container_timeline_is_the_sum_of_the_measured_durations ... ok
+test video::tests::the_join_list_is_quoted_the_one_way_the_concat_demuxer_reads ... ok
+test video::tests::the_length_tolerance_is_the_number_it_says_it_is ... ok
+test visual_answers::provider::tests::each_wire_format_carries_one_inline_image_and_only_the_question ... ok
+test visual_answers::provider::tests::strict_response_keeps_supported_text_and_normalizes_insufficient_results ... ok
+test visual_answers::service::tests::a_partial_png_or_out_of_bounds_region_is_refused ... ok
+test workspace_backup::tests::a_name_video_never_writes_is_refused ... ok
+test workspace_backup::tests::a_render_directory_admits_exactly_the_files_video_writes ... ok
+test workspace_backup::tests::an_interrupted_imports_private_copy_is_named_as_left_behind ... ok
+test workspace_backup::tests::cinematic_layout_admits_only_the_owners_canonical_media_name ... ok
+test workspace_backup::tests::only_the_importers_own_leftover_is_left_behind ... ok
+test workspace_backup::tests::short_render_layout_admits_only_the_owners_canonical_media_name ... ok
+test workspace_backup::tests::the_render_layout_this_module_scans_is_the_one_video_builds ... ok
+test workspace_backup::tests::the_rules_that_came_before_are_unchanged ... ok
+test workspace_backup::tests::the_staging_key_shape_is_a_bare_uuid_and_an_extension_video_accepts ... ok
+test store::scoped_tests::a_source_from_another_notebook_is_still_refused ... ok
+test store::scoped_tests::a_stale_fingerprint_reads_no_vectors ... ok
+test store::scoped_tests::an_out_of_scope_notebook_reads_no_vectors_at_all ... ok
+test source_tags::tests::the_library_page_shows_active_labels_and_hides_dismissed_ones ... ok
+test store::scoped_tests::an_empty_vector_selection_reads_nothing ... ok
+test store::scoped_tests::selecting_both_sources_matches_reading_everything ... ok
+test store::scoped_tests::selecting_one_source_reads_only_that_source ... ok
+test store::scoped_tests::the_filtered_result_matches_the_old_filter_after_read ... ok
+test store::scoped_tests::the_scoped_vector_read_matches_reading_everything_then_filtering ... ok
+test transfer::portable_outcome_tests::legacy_source_chat_backup_does_not_overwrite_a_typed_canonical_turn ... ok
+test video::shorts::generation::tests::selected_slide_hints_include_only_requested_pages_and_distinguish_display_from_evidence ... ok
+test source_library::tests::web_refresh_keeps_shared_identity_and_portable_snapshots_but_replaces_live_evidence ... ok
+test transfer::portable_chat_settings_tests::v17_round_trips_notebook_defaults_and_only_assistant_settings ... ok
+test transfer::portable_outcome_tests::v16_preserves_grounded_refusals_and_their_empty_saved_note_provenance ... ok
+test video::tests::a_workspace_that_just_published_a_render_can_be_backed_up ... ok
+
+test result: ok. 304 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.47s
+
+     Running unittests src\main.rs (target\debug\build\open-notebook-core/4bd100ba47def502\out\open_notebook_core-4bd100ba47def502.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\artifact_evidence_reclaim.rs (target\debug\build\open-notebook-core/c4e43e46473ce287\out\artifact_evidence_reclaim-c4e43e46473ce287.exe)
+
+running 3 tests
+test deleting_the_artifact_releases_the_version_it_was_keeping ... ok
+test reclaim_keeps_a_version_that_only_artifact_evidence_names ... ok
+test a_version_kept_for_artifact_evidence_is_still_readable ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+
+     Running tests\chat_vector_scope.rs (target\debug\build\open-notebook-core/202177b8da5ec446\out\chat_vector_scope-202177b8da5ec446.exe)
+
+running 4 tests
+test the_three_vector_reads_are_scoped_in_the_statement ... ok
+test the_scope_filter_is_what_reduces_the_read ... ok
+test the_template_chat_ranks_with_the_previous_algorithm ... ok
+test out_of_scope_vectors_change_nothing ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+
+     Running tests\core.rs (target\debug\build\open-notebook-core/d5d44aba6f577953\out\core-d5d44aba6f577953.exe)
+
+running 17 tests
+test unicode_chunk_offsets_and_page_provenance_survive_overlaps ... ok
+test citations_only_include_referenced_chunks_and_reject_unknown_ids ... ok
+test chinese_bm25_and_english_tokens_return_relevant_evidence ... ok
+test version_one_workspace_upgrades_without_rewriting_displayed_history ... ok
+test version_39_workspaces_gain_the_chapter_outline_without_inventing_chapters ... ok
+test version_37_chat_history_acquires_nullable_settings_without_backfill ... ok
+test backup_after_unlink_preserves_historical_evidence_without_relinking ... ok
+test incomplete_jobs_fail_explicitly_on_restart ... ok
+test notebook_scope_never_leaks_and_empty_selection_is_empty ... ok
+test duplicate_source_is_shared_and_notebook_delete_does_not_destroy_it ... ok
+test version_27_workspace_preserves_notes_when_studio_tables_are_added ... ok
+test persistent_state_reopens_and_secrets_stay_ephemeral ... ok
+test version_30_quiz_attempts_survive_the_learning_overview_upgrade ... ok
+test version_28_data_tables_survive_the_mind_map_upgrade ... ok
+test version_29_mind_maps_survive_the_quiz_upgrade ... ok
+test version_26_note_provenance_survives_the_saved_body_hash_upgrade ... ok
+test export_import_rewrites_citations_and_rolls_back_invalid_bundle ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.28s
+
+     Running tests\doc_blocks.rs (target\debug\build\open-notebook-core/33b59667cac21ff6\out\doc_blocks-33b59667cac21ff6.exe)
+
+running 4 tests
+test a_source_without_a_text_layer_says_it_has_no_blocks ... ok
+test blocks_land_with_the_glyph_boxes_they_come_from ... ok
+test blocks_are_replaced_with_the_geometry_and_never_outlive_the_source ... ok
+test an_upgraded_workspace_rebuilds_blocks_from_its_stored_boxes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+
+     Running tests\document_extract.rs (target\debug\build\open-notebook-core/8f1b4781f2c36719\out\document_extract-8f1b4781f2c36719.exe)
+
+running 12 tests
+test html_paragraphs_inside_cells_do_not_break_table_rows ... ok
+test html_with_no_body_text_fails_without_including_document_bytes ... ok
+test legacy_doc_preserves_body_unicode_without_layout_pages ... ok
+test legacy_ppt_labels_slides_in_order ... ok
+test legacy_xls_keeps_sheet_order_and_blank_cells ... ok
+test odp_import_reads_slides_in_content_order_and_keeps_table_cells ... ok
+test ods_import_preserves_sheets_repeats_and_uses_only_saved_values ... ok
+test pptx_import_reads_slide_and_table_structure ... ok
+test htm_respects_a_declared_legacy_encoding_without_guessing ... ok
+test html_import_reads_body_and_table_without_rendering ... ok
+test legacy_compound_file_labeled_as_another_format_is_rejected ... ok
+test delimited_worker_returns_cells_and_reports_malformed_input ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests\egress_directed.rs (target\debug\build\open-notebook-core/b0c843046b9ef9f2\out\egress_directed-b0c843046b9ef9f2.exe)
+
+running 4 tests
+test every_departure_declares_what_it_sends_and_whether_the_policy_decides_it ... ok
+test the_policy_refuses_content_and_exempts_directed_departures_at_one_address ... ok
+test discovery_and_the_connection_test_carry_only_the_address_and_the_credential ... ok
+test a_page_the_user_names_keeps_the_fetchers_own_rule_and_is_not_policy_refused ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.15s
+
+     Running tests\egress_policy.rs (target\debug\build\open-notebook-core/cbb54a58961bd036\out\egress_policy-cbb54a58961bd036.exe)
+
+running 4 tests
+test an_unrecognized_policy_value_is_refused_and_fails_closed ... ok
+test loopback_and_the_explicit_allow_pass_for_every_channel ... ok
+test every_channel_refuses_a_remote_destination_with_one_typed_error ... ok
+test provider_channels_refuse_a_remote_destination_before_any_request_is_sent ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.63s
+
+     Running tests\insight_lifecycle.rs (target\debug\build\open-notebook-core/f989a938c1300797\out\insight_lifecycle-f989a938c1300797.exe)
+
+running 3 tests
+test upgrading_v5_templates_keeps_legacy_identity_and_does_not_enable_a_collision ... ok
+test dropping_the_request_during_enqueue_does_not_orphan_the_insight_job ... ok
+test upgrading_a_v2_database_preserves_existing_notes_and_prompt_scope ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+
+     Running tests\mcp_stdio.rs (target\debug\build\open-notebook-core/90a50c5027761f89\out\mcp_stdio-90a50c5027761f89.exe)
+
+running 1 test
+test newline_delimited_client_initializes_and_calls_a_tool ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests\real_search_contract.rs (target\debug\build\open-notebook-core/e6b93026eb631315\out\real_search_contract-e6b93026eb631315.exe)
+
+running 1 test
+test the_built_in_endpoint_answers_a_live_run_with_readable_candidates ... ignored, requires network access to a real public search endpoint
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\research_live_search.rs (target\debug\build\open-notebook-core/bea9b46b7e085776\out\research_live_search-bea9b46b7e085776.exe)
+
+running 3 tests
+test the_recording_path_stays_offline_and_is_reported_as_replay ... ok
+test a_local_only_policy_refuses_a_live_search_before_any_request_is_sent ... ok
+test a_live_run_takes_its_candidates_from_the_search_response ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+     Running tests\retrieval_perf.rs (target\debug\build\open-notebook-core/75b1cf5f0a0be07e\out\retrieval_perf-75b1cf5f0a0be07e.exe)
+
+running 4 tests
+test t19a_scoped_selection_reads_only_selected_rows_and_matches_the_production_read ... ok
+test t19a_redaction_scan_flags_a_log_that_leaks ... ok
+test t19a_fixture_is_deterministic_and_its_digest_tracks_the_corpus ... ok
+test t19a_reports_cold_and_warm_stage_distributions_over_one_thousand_chunks ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.69s
+
+     Running tests\retrieval_scale.rs (target\debug\build\open-notebook-core/665a1c16c440106c\out\retrieval_scale-665a1c16c440106c.exe)
+
+running 1 test
+test retrieval_scale_recall_latency_rss ... ignored, heavy local scale baseline; run explicitly with --release --ignored --nocapture
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\search_hybrid_contract.rs (target\debug\build\open-notebook-core/3b5ea9dad64fa60d\out\search_hybrid_contract-3b5ea9dad64fa60d.exe)
+
+running 7 tests
+test the_hybrid_definition_has_one_implementation ... ok
+test hybrid_and_vector_mode_use_their_documented_thresholds ... ok
+test explain_is_opt_in_and_reports_the_path_that_ran ... ok
+test hybrid_reaches_a_note_passage_through_its_record_vector ... ok
+test hybrid_ranking_id_is_stable_across_pages_and_follows_the_ranking ... ok
+test hybrid_ranking_is_the_chat_fusion_over_the_same_two_lists ... ok
+test hybrid_falls_back_to_text_and_says_so ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.31s
+
+     Running tests\search_scale_10k.rs (target\debug\build\open-notebook-core/c2b00f670ad80a91\out\search_scale_10k-c2b00f670ad80a91.exe)
+
+running 1 test
+test ten_thousand_chunks_with_a_narrow_scope_that_reads_a_twentieth ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.63s
+
+     Running tests\source_identity.rs (target\debug\build\open-notebook-core/593907f4e3b12da4\out\source_identity-593907f4e3b12da4.exe)
+
+running 6 tests
+test each_parse_becomes_an_immutable_version_and_the_current_one_moves ... ok
+test reclaiming_removes_only_versions_nobody_can_read ... ok
+test a_missing_original_is_recorded_and_never_rebound_to_another_file ... ok
+test a_new_physical_pdf_does_not_collide_with_an_unverified_legacy_row ... ok
+test v10_pdf_rows_keep_their_ids_and_adopt_a_verified_identity ... ok
+test two_old_ids_with_the_same_bytes_keep_both_rows_and_pick_one_canonical ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.27s
+
+     Running tests\workspace_backup.rs (target\debug\build\open-notebook-core/df65d5c31d037d3b\out\workspace_backup-df65d5c31d037d3b.exe)
+
+running 18 tests
+test workspace_restore_rejects_cinematic_media_without_an_owner ... ok
+test workspace_restore_rejects_invalid_podcast_wave_and_unowned_wav_entries ... ok
+test workspace_unpack_rejects_paths_outside_its_staging_directory ... ok
+test workspace_backup_retains_database_originals_and_podcast_audio ... ok
+test workspace_backup_carries_only_the_claimed_short_video_and_keeps_last_good_backup ... ok
+test workspace_backup_round_trips_verified_podcast_wave_and_keeps_last_good_copy ... ok
+test workspace_backup_checks_legacy_aliases_using_their_existing_canonical_identity ... ok
+test restore_rejects_old_backups_that_omitted_or_carried_changed_epub_bytes ... ok
+test workspace_restore_rejects_missing_changed_or_unowned_short_video_media ... ok
+test restore_rejects_old_backups_that_omitted_or_carried_changed_pdf_bytes ... ok
+test workspace_backup_preserves_verified_epub_bytes_and_allows_portable_snapshots ... ok
+test workspace_backup_preserves_verified_pdf_bytes_and_allows_snapshot_only_pdfs ... ok
+test export_rejects_a_missing_or_replaced_verified_pdf_and_keeps_the_last_backup ... ok
+test export_rejects_a_missing_or_replaced_verified_epub_and_keeps_the_last_backup ... ok
+test v15_portable_images_preserve_distinct_no_word_sources_as_snapshots ... ok
+test workspace_backup_preserves_distinct_image_originals_and_visual_evidence_blob ... ok
+test restore_accepts_a_pdf_snapshot_with_pre_byte_identity_source_schema ... ok
+test workspace_retains_accepted_cinematic_clips_and_the_previous_movie ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.22s
+
+     Running tests\workspace_backup_import_staging.rs (target\debug\build\open-notebook-core/665b542ac40bfc0b\out\workspace_backup_import_staging-665b542ac40bfc0b.exe)
+
+running 5 tests
+test a_leftover_import_snapshot_does_not_stop_a_backup ... ok
+test the_leftover_copy_holds_nothing_the_backup_does_not_already_carry ... ok
+test the_leftover_copy_is_left_out_of_the_restored_workspace ... ok
+test an_archive_whose_manifest_contradicts_itself_is_refused ... ok
+test a_staging_name_that_is_neither_shape_is_still_refused ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s
+
+     Running tests\workspace_backup_video.rs (target\debug\build\open-notebook-core/7f18797be7c0f024\out\workspace_backup_video-7f18797be7c0f024.exe)
+
+running 6 tests
+test a_file_in_a_render_directory_that_video_never_writes_is_refused ... ok
+test a_render_artifact_the_database_references_may_not_be_missing ... ok
+test a_render_artifact_over_its_ceiling_stops_the_export_instead_of_being_trimmed ... ok
+test a_workspace_that_has_rendered_a_video_is_still_backed_up ... ok
+test a_render_artifact_missing_from_a_backup_stops_the_restore ... ok
+test a_render_directory_no_database_row_describes_is_left_out_without_stopping_the_backup ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+
+     Running unittests src\lib.rs (target\debug\build\open-notebook-text-utils/cc0d7c686f6442ac\out\open_notebook_text_utils-cc0d7c686f6442ac.exe)
+
+running 3 tests
+test port::tests::normalization_and_content_parts ... ok
+test port::tests::long_input_limit_counts_python_codepoints ... ok
+test port::tests::reasoning_tags_preserve_answer_and_unicode ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests notebook_audio_preprocess
+
+running 1 test
+test crates\notebook-audio-preprocess\src\../README.md - (line 8) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+all doctests ran in 1.02s; merged doctests compilation took 0.78s
+   Doc-tests notebook_doc_import
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests notebook_gemini_adapter
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests notebook_subtitles
+
+running 1 test
+test crates\notebook-subtitles\src\../README.md - (line 5) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+all doctests ran in 1.00s; merged doctests compilation took 0.77s
+   Doc-tests open_notebook_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests open_notebook_text_utils
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

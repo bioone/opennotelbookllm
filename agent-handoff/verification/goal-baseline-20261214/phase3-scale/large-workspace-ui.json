@@ -1,0 +1,44 @@
+{
+  "multi_window": {
+    "status": "not_run",
+    "reason": "product multi-window is not open: apps/desktop/electron/main.cjs:332 creates one BrowserWindow and tests/electron-harness.cjs forces requestSingleInstanceLock to true, so two unsent drafts / independent source selection cannot be exercised"
+  },
+  "environment": {
+    "platform": "win32",
+    "architecture": "x64",
+    "electron": "45.6.1",
+    "window_visible": true,
+    "document_hidden": false,
+    "headless": false,
+    "display": null
+  },
+  "headless_variant": {
+    "status": "not_run",
+    "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+  },
+  "out_of_scope": {
+    "status": "passed",
+    "foreign_marker": "MARK-99-9",
+    "in_scope_marker": "MARK-0-3",
+    "foreign_hits": 0,
+    "result_count": 10
+  },
+  "notebook_focus_return": {
+    "status": "passed",
+    "switched": [
+      "工作区 50",
+      "工作区 1"
+    ],
+    "list_size": 51
+  },
+  "reading_return": {
+    "status": "passed",
+    "via": "tests/ui-citation-return.mjs exerciseCitationReturn",
+    "retained": [
+      "thread scroll anchor",
+      "unsent draft",
+      "composer focus"
+    ]
+  },
+  "status": "passed"
+}

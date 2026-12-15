@@ -1,0 +1,22 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:13:5
+   |
+12 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+13 |     ReadingDone,
+   |     ^^^^^^^^^^^
+14 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `IDLE` is never used
+  --> crates\notebook-core\src\retrieval\lexical_index\status.rs:15:18
+   |
+15 | pub(crate) const IDLE: &str = "idle";
+   |                  ^^^^
+
+warning: `open-notebook-core` (lib) generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 45.62s

@@ -1,0 +1,3 @@
+$ node tests/ui-learning-overviews.mjs
+PASS protected unsaved card and node edits without losing keyboard focus, returned from single-dialog citations to the selected node and chapter, tracked progress, created a quiz, restored all activities after restart, and drafted the chapter question
+regression exit=0

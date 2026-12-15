@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
+import { once } from 'node:events'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { DatabaseSync } from 'node:sqlite'
@@ -474,4 +475,224 @@ test('staged and failed batch imports cannot enter search before atomic publicat
   assert.deepEqual(published.results.map(hit => hit.kind).sort(), ['insight', 'source'])
   assert(published.results.every(hit => (hit.source_id ?? hit.id) === completed.result.source_id))
   assert.deepEqual(await find([]), published)
+})
+
+// R3-T12 phase 2. The lexical index is a disposable cache: every maintenance
+// outcome must be observable from GET /api/search/index and a cancelled or
+// failed pass must never make the previously published state unqueryable.
+const panel = request => request('GET', '/api/search/index')
+const pageCount = (db, table = 'lexical_documents') => db.prepare(`SELECT count(*) n FROM ${table}`).get().n
+const heavyPages = (count, repeats, marker) => Array.from({ length: count }, (_, i) => ({
+  page: i + 1, text: `${'泵站流量测量 '.repeat(repeats)}page_${i}${i === count - 1 ? ` ${marker}` : ''}`,
+}))
+
+test('lexical maintenance applies edits incrementally and keeps the last published index intact while a batch fails', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const [a, b] = await Promise.all(['增量甲', '增量乙'].map(name => request('POST', '/api/notebooks', { name })))
+  const renamed = await request('POST', '/api/sources', { notebook_id: a.id, kind: 'text', title: '基准标题', content: 'baseline_marker 稳定记录。' })
+  const crossbook = await request('POST', '/api/sources', { notebook_id: b.id, kind: 'text', title: '跨本资料', content: 'crossbook_marker 范围记录。' })
+  const reparsed = await request('POST', '/api/sources', { notebook_id: a.id, kind: 'text', title: '将重解析', content: 'reparse_before_marker 旧文本。' })
+  const removed = await request('POST', '/api/notes', { notebook_id: a.id, title: '将删除', content: 'delete_me_marker' })
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  try {
+    const search = (query, fields = {}) => request('POST', searchPath, { query, mode: 'text', explain: true, ...fields })
+    const original = await search('baseline_marker')
+    await waitUntilIndexed(db, 4)
+    assert.equal(original.receipt.lexical.path, 'postings')
+    const untouched = db.prepare('SELECT doc,record_id FROM lexical_documents WHERE owner_id=? ORDER BY doc LIMIT 1').get(crossbook.id)
+    const generation = db.prepare('SELECT generation FROM lexical_meta').get().generation
+    db.exec(`CREATE TRIGGER hold_lexical_batches BEFORE INSERT ON lexical_terms
+      WHEN (SELECT generation FROM lexical_meta) >= ${generation}
+      BEGIN SELECT RAISE(ABORT,'hold for incremental assertion'); END;`)
+    await request('PATCH', `/api/sources/${renamed.id}`, { title: 'renamed_marker_title' })
+    const added = await request('POST', '/api/sources', { notebook_id: a.id, kind: 'text', title: '新增资料', content: 'added_marker 新增文本。' })
+    await request('POST', `/api/notebooks/${a.id}/sources/${crossbook.id}`, {})
+    await request('DELETE', `/api/notes/${removed.id}`)
+    // Re-parse replaces the source's chunk rows; the delete/insert triggers
+    // must dirty exactly that source without touching any other document.
+    db.prepare('DELETE FROM chunks WHERE source_id=?').run(reparsed.id)
+    db.prepare('INSERT INTO chunks(id,source_id,content,page,ordinal,start_char,end_char,content_hash) VALUES(?,?,?,?,?,?,?,?)')
+      .run(`reparsed-${reparsed.id}`, reparsed.id, 'reparse_after_marker 新文本。', 1, 0, 0, 11, 'reparse-hash-after')
+    const during = await search('added_marker reparse_after_marker renamed_marker_title')
+    assert.equal(during.receipt.lexical.path, 'scan', 'a failed batch must not publish a partial index')
+    assert.equal(during.receipt.lexical.fallback, 'maintenance_failed')
+    assert.deepEqual(during.results.map(key).sort(), [`source:${renamed.id}`, `source:${reparsed.id}`, `source:${added.id}`].sort())
+    assert.ok(db.prepare('SELECT count(*) n FROM lexical_dirty').get().n > 0, 'failed work stays pending')
+    assert.ok(db.prepare("SELECT count(*) n FROM lexical_terms WHERE term='baseline_marker'").get().n > 0, 'the old published postings survive')
+    assert.ok(db.prepare("SELECT count(*) n FROM lexical_terms WHERE term='crossbook_marker'").get().n > 0, 'unrelated postings survive')
+    assert.equal(db.prepare('SELECT doc FROM lexical_documents WHERE owner_id=? ORDER BY doc LIMIT 1').get(crossbook.id).doc, untouched.doc, 'unrelated documents are never re-tokenized')
+    db.exec('DROP TRIGGER hold_lexical_batches')
+    const after = await search('baseline_marker')
+    assert.equal(after.receipt.lexical.path, 'postings')
+    assert.ok(after.receipt.lexical.generation > generation)
+    assert.deepEqual((await search('added_marker reparse_after_marker renamed_marker_title')).results.map(key).sort(), [`source:${renamed.id}`, `source:${reparsed.id}`, `source:${added.id}`].sort())
+    assert.equal((await search('reparse_before_marker')).total_count, 0)
+    assert.equal((await search('delete_me_marker')).total_count, 0)
+    assert.deepEqual((await search('crossbook_marker', { notebook_ids: [a.id] })).results.map(key), [`source:${crossbook.id}`])
+    assert.equal((await search('reparse_after_marker', { notebook_ids: [b.id] })).total_count, 0)
+    assert.equal(db.prepare('SELECT doc FROM lexical_documents WHERE owner_id=? ORDER BY doc LIMIT 1').get(crossbook.id).doc, untouched.doc)
+  } finally { db.close() }
+})
+
+test('an interrupted background build resumes from its checkpoint and never serves a half-built index', { timeout: 45_000 }, async t => {
+  const app = await startCore()
+  let reopened
+  t.after(async () => { if (reopened) await reopened.cleanup(); await app.cleanup() })
+  const request = app.core.request.bind(app.core)
+  const marker = 'interrupt_last_page_marker'
+  const source = await request('POST', '/api/sources', { title: 'Interrupted build', kind: 'pdf', pages: heavyPages(600, 350, marker) })
+  const file = path.join(app.dataDir, 'notebook.sqlite3')
+  const db = new DatabaseSync(file)
+  const total = db.prepare('SELECT count(*) n FROM chunks').get().n
+  let committed = []
+  try {
+    const started = Date.now()
+    for (;;) {
+      const documents = pageCount(db)
+      if (documents >= 128) break
+      assert.ok(Date.now() - started < 20_000, 'background build never started')
+      await delay(20)
+    }
+    committed = db.prepare('SELECT doc,record_id FROM lexical_documents ORDER BY doc').all()
+    assert.ok(committed.length < total, `build finished before it could be interrupted (${committed.length})`)
+    const killed = once(app.core.child, 'exit')
+    assert(app.core.child.kill('SIGKILL'))
+    await killed
+  } finally { db.close() }
+  reopened = await startCore(app.dataDir)
+  const read = reopened.core.request.bind(reopened.core)
+  const check = new DatabaseSync(file)
+  try {
+    const survived = check.prepare('SELECT doc,record_id FROM lexical_documents ORDER BY doc').all()
+    assert.ok(survived.length >= committed.length, 'committed rows survive the interruption')
+    for (const row of committed) assert.ok(survived.some(item => item.record_id === row.record_id && item.doc === row.doc), `committed row ${row.record_id} was not preserved`)
+    assert.ok(pageCount(check, 'lexical_dirty') > 0, 'the checkpoint keeps the remaining rows')
+    const first = await read('POST', searchPath, { query: marker, mode: 'text', explain: true })
+    assert.equal(first.receipt.lexical.path, 'scan', 'the first query must not wait for the resumed build')
+    assert.equal(first.receipt.lexical.fallback, 'background_build')
+    assert.equal(first.receipt.rows_read.maintenance, 0)
+    assert.deepEqual(first.results.map(hit => [key(hit), hit.page]), [[`source:${source.id}`, 600]])
+    await waitUntilIndexed(check, total)
+    const indexed = await read('POST', searchPath, { query: marker, mode: 'text', explain: true })
+    assert.equal(indexed.receipt.lexical.path, 'postings')
+    assert.deepEqual(indexed.results, first.results)
+    const finished = check.prepare('SELECT doc,record_id FROM lexical_documents ORDER BY doc').all()
+    for (const row of committed) assert.ok(finished.some(item => item.record_id === row.record_id && item.doc === row.doc), `resume re-tokenized an already completed row ${row.record_id}`)
+  } finally { check.close() }
+})
+
+test('a failed background maintenance batch stays pending and observable until a retry completes it', { timeout: 45_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const source = await request('POST', '/api/sources', { title: '失败重试', kind: 'pdf', pages: heavyPages(1200, 60, 'retry_last_page_marker') })
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  const total = db.prepare('SELECT count(*) n FROM chunks').get().n
+  try {
+    const generation = db.prepare('SELECT generation FROM lexical_meta').get().generation
+    db.exec(`CREATE TRIGGER reject_third_lexical_batch BEFORE INSERT ON lexical_terms
+      WHEN (SELECT generation FROM lexical_meta) > ${generation + 1}
+      BEGIN SELECT RAISE(ABORT,'injected batch failure'); END;`)
+    let status
+    for (let i = 0; i < 400; i++) {
+      status = (await panel(request)).lexical
+      if (status.phase === 'failed' && !status.building) break
+      await delay(25)
+    }
+    assert.equal(status.phase, 'failed')
+    assert.match(status.reason, /维护失败/)
+    assert.equal(status.index_ready, false, 'a failed pass must not claim readiness')
+    assert.equal(status.maintenance, true)
+    assert.equal(status.building, false)
+    assert.ok(status.pending > 512)
+    assert.ok(pageCount(db, 'lexical_dirty') > 512)
+    assert.equal(pageCount(db), 256)
+    const search = () => request('POST', searchPath, { query: 'retry_last_page_marker', mode: 'text', explain: true })
+    const during = await search()
+    assert.equal(during.receipt.lexical.path, 'scan')
+    assert.deepEqual(during.results.map(key), [`source:${source.id}`])
+    db.exec('DROP TRIGGER reject_third_lexical_batch')
+    await search()
+    await waitUntilIndexed(db, total)
+    let ready
+    for (let i = 0; i < 400; i++) {
+      ready = (await panel(request)).lexical
+      if (ready.index_ready) break
+      await delay(25)
+    }
+    assert.equal(ready.index_ready, true)
+    assert.equal(ready.maintenance, false)
+    assert.equal(ready.reason, null)
+    assert.equal(ready.phase, 'idle')
+    const repaired = await search()
+    assert.equal(repaired.receipt.lexical.path, 'postings')
+    assert.deepEqual(repaired.results, during.results)
+  } finally { db.close() }
+})
+
+test('cancelling lexical maintenance stops the work, keeps the previous state queryable and reports why', { timeout: 60_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const source = await request('POST', '/api/sources', { title: '取消维护', kind: 'pdf', pages: heavyPages(600, 200, 'cancel_first_page_marker') })
+  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+  const chunks = () => db.prepare('SELECT count(*) n FROM chunks').get().n
+  try {
+    const firstSize = chunks()
+    const cancelled = await request('POST', '/api/search/index', { lexical: 'cancel' })
+    assert.equal(cancelled.cancelled, true)
+    assert.equal(cancelled.lexical.phase, 'cancelled')
+    assert.match(cancelled.lexical.reason, /取消/)
+    assert.equal(cancelled.lexical.index_ready, false)
+    assert.equal(cancelled.lexical.maintenance, true)
+    assert.ok(cancelled.lexical.pending > 0)
+    await delay(1500)
+    assert.equal(pageCount(db), 0, 'the automatic pass after an import must respect the cancellation')
+    const stopped = await panel(request)
+    assert.equal(stopped.lexical.phase, 'cancelled')
+    assert.equal(stopped.lexical.index_ready, false)
+    const search = () => request('POST', searchPath, { query: 'page_599', mode: 'text', explain: true })
+    const during = await search()
+    assert.equal(during.receipt.lexical.path, 'scan')
+    assert.deepEqual(during.results.map(key), [`source:${source.id}`])
+    await waitUntilIndexed(db, firstSize)
+    const after = await panel(request)
+    assert.equal(after.lexical.phase, 'idle')
+    assert.equal(after.lexical.index_ready, true)
+    assert.equal(after.lexical.maintenance, false)
+    assert.equal(after.lexical.reason, null)
+    const done = await search()
+    assert.equal(done.receipt.lexical.path, 'postings')
+    assert.deepEqual(done.results, during.results)
+
+    // A second, heaviest source is cancelled while its background pass is
+    // already committing batches: the worker must stop, not finish the pass.
+    const second = await request('POST', '/api/sources', { title: '取消中途', kind: 'pdf', pages: heavyPages(600, 600, 'cancel_midway_page_marker') })
+    const totalSize = chunks()
+    const started = Date.now()
+    for (;;) {
+      const documents = pageCount(db)
+      if (documents >= firstSize + 128 * 2) break
+      assert.ok(Date.now() - started < 30_000, 'the second background build never reached two batches')
+      await delay(20)
+    }
+    const midway = await request('POST', '/api/search/index', { lexical: 'cancel' })
+    assert.equal(midway.lexical.phase, 'cancelled')
+    assert.match(midway.lexical.reason, /取消/)
+    await delay(1500)
+    assert.ok(pageCount(db) < totalSize, 'a cancelled pass must stop before completing')
+    const midwayStatus = await panel(request)
+    assert.equal(midwayStatus.lexical.phase, 'cancelled')
+    assert.equal(midwayStatus.lexical.index_ready, false)
+    const midwaySearch = await request('POST', searchPath, { query: 'cancel_midway_page_marker', mode: 'text', explain: true })
+    assert.equal(midwaySearch.receipt.lexical.path, 'scan')
+    assert.deepEqual(midwaySearch.results.map(key), [`source:${second.id}`])
+    await request('POST', searchPath, { query: 'page_0', mode: 'text', explain: true })
+    await waitUntilIndexed(db, totalSize)
+    const resumed = await request('POST', searchPath, { query: 'cancel_midway_page_marker', mode: 'text', explain: true })
+    assert.equal(resumed.receipt.lexical.path, 'postings')
+    assert.deepEqual(resumed.results, midwaySearch.results)
+  } finally { db.close() }
 })

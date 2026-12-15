@@ -1,0 +1,16 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Timeout 20000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog').getByTestId('pdf-caption-label') to be visible[22m
+
+    at E:\electron\notebook\open-notebook-rust\tests\ui-doc-blocks.mjs:256:15 {
+  log: [
+    "  - waiting for getByRole('dialog').getByTestId('pdf-caption-label') to be visible"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

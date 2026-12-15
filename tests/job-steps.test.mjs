@@ -152,3 +152,39 @@ test('T10-A: deferred jobs wait for their clock, survive restart, and never run 
     await app.cleanup()
   }
 })
+
+// G40 / audit P1 #5: the digest job stored a publication but there was no read
+// route, so no desktop surface could show the result it wrote. The read route
+// returns exactly the stored summary and is notebook-scoped.
+test('T26: the latest published digest is readable with its stored sources and summary', { timeout: 20_000 }, async () => {
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    const book = await seed(request)
+    assert.deepEqual(await request('GET', `/api/notebooks/${book.id}/digest`), { digest: null })
+    await assert.rejects(
+      request('GET', '/api/notebooks/00000000-0000-0000-0000-000000000000/digest'),
+      error => error.status === 404,
+    )
+
+    const job = await request('POST', `/api/notebooks/${book.id}/digest-job`, {})
+    const done = await waitForJob(request, job)
+    assert.equal(done.status, 'completed', done.error)
+
+    const { digest } = await request('GET', `/api/notebooks/${book.id}/digest`)
+    assert.ok(digest, 'the completed publication must be readable')
+    assert.equal(digest.id, done.result.digest_id)
+    assert.equal(digest.root_job_id, job.id)
+    assert.equal(digest.job_id, job.id)
+    assert.equal(digest.notebook_id, book.id)
+    assert.match(digest.digest_hash, /^[0-9a-f]{64}$/)
+    assert.ok(Number.isFinite(Date.parse(digest.published_at)), 'published_at must be a stored timestamp')
+    assert.equal(digest.summary.source_count, 2)
+    assert.equal(digest.summary.chunk_count, 2)
+    assert.ok(digest.summary.total_chars > 0)
+    assert.deepEqual(digest.summary.sources.map(source => source.title).sort(), ['Paper A', 'Paper B'])
+    assert.equal(digest.summary.sources.every(source => source.chunk_count === 1 && source.char_count > 0), true)
+  } finally {
+    await app.cleanup()
+  }
+})

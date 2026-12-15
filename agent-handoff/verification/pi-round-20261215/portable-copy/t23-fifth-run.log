@@ -1,0 +1,23 @@
+✖ T23: the manifest discloses personal progress and the mode chooses what travels (485.4683ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 577.0896
+
+✖ failing tests:
+
+test at tests\portable-copy.test.mjs:393:1
+✖ T23: the manifest discloses personal progress and the mode chooses what travels (485.4683ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/portable-copy.test.mjs:452:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 404,
+    code: 'not_found'
+  }

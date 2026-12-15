@@ -1,0 +1,20 @@
+== npm run test:perf ==
+PASS envelope.relevance_p50                         fresh=2.985 ms vs recorded 3.057 (0.98x), delta=-0.072 ms, class=warm floor=50 ms
+PASS envelope.relevance_p95                         fresh=3.715 ms vs recorded 4.361 (0.85x), delta=-0.646 ms, class=warm floor=50 ms
+PASS envelope.rss_after_index_ready                 fresh=28209152 baseline=28213248 ratio=1.00x (warn only above 2x)
+PASS envelope.rss_after_frequent                    fresh=29958144 baseline=29986816 ratio=1.00x (warn only above 2x)
+PASS baseline.quality_consistent                    receipt top1=98 top5=100 mrr=0.9867 | compare top1=98 top5=100 mrr=0.9867
+PASS baseline.doc.first_usable_p50                  fresh=25.144 ms vs documented final 24.044 (1.05x) [smoke first usable P50 (ms)]
+WARN baseline.doc.index_ready_p50                   fresh=125.715 ms vs documented final 66.965 (1.88x) [smoke index ready P50 (ms)]
+summary: 90 pass, 3 warn, 0 fail, 0 info
+bench log: test-output\perf-guard-bench-2026-12-14T17-26-26-027Z.log
+report: test-output\perf-guard-2026-12-14T17-26-26-027Z.json (exit 0)
+
+real	0m3.965s
+user	0m0.075s
+sys	0m0.122s
+PERF_EXIT=0
+
+== observe + invariants ==
+OBSERVE=0
+INVARIANTS=0

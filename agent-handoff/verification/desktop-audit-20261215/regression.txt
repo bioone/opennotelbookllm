@@ -1,0 +1,352 @@
+> node --test --test-concurrency=2 tests/slide-plans.test.mjs tests/slides.test.mjs tests/pptx-structure.test.mjs tests/comparison.test.mjs tests/artifact-dependencies.test.mjs tests/artifacts.test.mjs tests/portable-copy.test.mjs tests/learning.test.mjs tests/learning-objectives.test.mjs tests/learning-relations.test.mjs tests/learning-flashcards.test.mjs tests/learning-deck-budget.test.mjs tests/quizzes.test.mjs tests/memory.test.mjs tests/review-queue.test.mjs tests/ask-budget.test.mjs tests/library-index.test.mjs tests/library-search.test.mjs tests/studio-jobs.mjs tests/claim-outcome.test.mjs tests/research-reports.test.mjs tests/podcast-segments.test.mjs tests/data-analysis.test.mjs tests/interactive-artifacts.test.mjs tests/eval/model-baseline.test.mjs tests/migrations/studio-ledger.mjs tests/migrations/workspace-v51.mjs
+exit_code=0
+✔ phase3-studio: a unit dependency projection is deterministic, flags only the moved source, and leaves untouched unit hashes exact (422.2245ms)
+✔ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (369.6968ms)
+✔ phase3-studio: regenerating one unit appends a revision, keeps the other unit byte-identical, and keeps history readable (397.3971ms)
+✔ phase3-studio: a stale unit regenerates against the current parse and only that unit moves (366.0977ms)
+✔ phase3-studio: a failed or cancelled regeneration publishes no revision (715.8706ms)
+✔ phase3-studio: unlinking the only source after dispatch conflicts, keeps revision 1, and a re-linked retry still publishes revision 2 (402.078ms)
+✔ phase3-studio: a source republished while the rewrite is in flight conflicts and keeps the old revision stale (365.7948ms)
+✔ phase3-studio: deleting the source while the rewrite is in flight conflicts and keeps the old revision readable (382.6415ms)
+✔ phase3-studio: a user edit during the rewrite wins, and the late model answer is not published (359.3355ms)
+✔ phase3-studio: a cancelled rewrite and a core restart keep revision 1, and the retried request publishes revision 2 (2580.8727ms)
+✔ phase3-studio: a source already unlinked before dispatch is refused without any provider call (348.6092ms)
+✔ Studio documents: background requests share the same task, usage and immutable result (678.5917ms)
+✔ T09-A: a generated report keeps untouched sections and evidence when one section is edited (360.2943ms)
+✔ T09-A: generation failure publishes nothing and a legacy markdown note round-trips with its citation (333.607ms)
+✔ T09-A: artifact versions survive notebook export and import (359.8105ms)
+✔ Studio cancellation discards a successful reply for a new artifact received after the cancellation receipt (373.168ms)
+✔ Studio cancellation discards a successful reply for a new revision received after the cancellation receipt (389.3839ms)
+✔ Studio cancellation discards a failed reply received after the cancellation receipt (368.2807ms)
+✔ R2-T21: a structured creation sees only the chosen sources, and an empty scope is refused (434.9102ms)
+✔ T26: deleting an artifact removes it from the notebook library and its detail (336.3054ms)
+✔ T29 Studio and research share the notebook cap before any request is sent (479.9973ms)
+✔ T29 Studio podcast script and speech have distinct receipts per line and no invented token price (543.8713ms)
+✔ T29 Studio rejects an unaffordable speech batch before charging the first line (457.7952ms)
+✔ T29 Studio a running speech batch owns its remaining slots and releases only unsent lines on failure (529.2502ms)
+✔ T29 shared research quota reserves a slot before dispatch, survives restart and never stores prompts (536.9842ms)
+✔ T29 missing or partial provider usage is marked, live search counted, replay and invalid limits excluded (460.5383ms)
+✔ T29 a rejected provider reply consumes one request with unknown tokens and cost (390.9615ms)
+✔ T29 cancelling an in-flight call keeps the reservation and its unknown cost (371.4664ms)
+✔ T29 a cap reached after synthesis saves the supported part without sending search (417.6939ms)
+✔ T29 interrupted requests stay unknown across restart without refund or replay (492.5717ms)
+✔ Ask reserves output separately for 4K, 8K and 16K stage models (390.404ms)
+✔ Ask rejects a planning prompt that only exceeds the budget after JSON escaping (366.4351ms)
+✔ Ask skips a higher-ranked oversized excerpt and only accepts sent references (485.685ms)
+✔ Ask reports answering budget exhaustion when no matched excerpt fits (382.6937ms)
+✔ Ask refuses an over-budget synthesis without dropping findings or publishing a partial result (372.826ms)
+✔ T08: a turn distinguishes unverified plain text, model omissions and insufficient evidence, and verifies a structured answer (470.9128ms)
+✔ a paraphrased zero-hit question can still cite exact proof from the actual fallback (312.3265ms)
+✔ T08: a streaming turn reports the same outcome as the buffered one (370.9589ms)
+✔ T08: full-text mode never claims the system found no evidence (318.254ms)
+✔ T08: a label outside the sent evidence is still a hard error, not an outcome (348.1251ms)
+✔ R3-T02: a claim cannot borrow a neighbouring reference quantity (374.6521ms)
+✔ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (709.1752ms)
+✔ R3-T15: the comparison entry is cross-checked against an independently unpacked exported table (613.3378ms)
+✔ R3-T15: the server recomputes values from the source and refuses unsupported comparisons (853.9178ms)
+✔ R3-T15: a partial locator or a non-point structure is not a single observation (1386.8797ms)
+✔ R3-T24: registered analysis replays identically and never runs code (445.3487ms)
+✔ R3-T24: the saved scope names its revision and stays refused when it is another table's (453.6321ms)
+✔ R3-T10 remote base URL and model alone do not authorize egress (194.5434ms)
+✔ R3-T10 loopback fixture runs all cases and reopens the historical citation (4259.1059ms)
+✔ R3-T10 errors stay in the denominator and --limit cannot pass the full suite (2038.1778ms)
+✔ R2-T24 the frozen corpus covers the seven classes with recomputable hashes and unique ids (2.4266ms)
+✔ R2-T24 the receipt schema names every required field (1.3344ms)
+✔ R3-T10 scoring follows the saved label, source and version, never fixture aliases in prose (5.6783ms)
+✔ R2-T24 the runner refuses to fake a run without an authorized provider (192.5909ms)
+✔ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (521.2923ms)
+✔ R3-T20: zero request limit rejects chapter generation before any dispatch (415.4621ms)
+✔ R3-T20: an available budget still generates once and retries idempotently (403.1517ms)
+✔ R3-T20: a Studio map and a deck generation cannot spend the last slot twice (393.3103ms)
+✔ R3-T20: a dispatched deck cancelled mid-request keeps honest usage and publishes nothing (387.4846ms)
+✔ R3-T20: core termination during a deck request preserves unknown usage without replay (488.5802ms)
+✔ R3-T20: chapter generation sends only the slice and rejects citations outside it (394.1015ms)
+✔ R3-T20: review events keep their card revision, retries are idempotent and the session resumes (478.422ms)
+✔ R3-T20: review events are CAS on the card revision and request ids are content-addressed (343.692ms)
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (625.7359ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (447.5365ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (449.1556ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (480.5586ms)
+✔ R3-T19: the decision follows the attempt submission time, so binding order and a later binding agree (658.362ms)
+✔ R3-T19: removing, relinking and re-versioning a cited source change current credit but keep history (552.7198ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (437.764ms)
+PASS add/list/remove, idempotent repeat, and self/cycle/missing/cross-notebook refusals
+✔ prerequisite edges reject self, cycles, missing and cross-notebook targets; add and remove are idempotent (530.5456ms)
+PASS deleting an objective removes its edges, rewriting keeps them without satisfying stale evidence
+✔ deleting an objective removes its edges while rewriting it keeps them and does not satisfy old prerequisites (488.1181ms)
+PASS path: deterministic id tie-break, weak points first, prerequisites before dependents, removal recomputes
+✔ the study path is deterministic, orders prerequisites before dependents and weak points first (533.0397ms)
+PASS a stored cycle is refused before ordering, stays readable, and can be repaired
+✔ a stored cycle is refused before any ordering and the graph stays readable (448.0874ms)
+PASS continue learning: empty state, attempt position, exact quiz link, restart-safe
+✔ continue learning reports the latest submitted attempt and links the exact quiz, restart-safe (553.8984ms)
+PASS continue learning: chapter position and exact next chapter, card grade, restart-safe
+✔ continue learning falls back to the exact unread chapter of the most recent overview (643.8781ms)
+✔ deleting a notebook removes its own relation document and leaves the sibling graph byte-identical (484.6491ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (503.5757ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (529.657ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (534.1159ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (506.2278ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (735.8908ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (534.69ms)
+✔ full rebuild indexes every eligible kind; semantic results use current scope and invalidation (661.332ms)
+✔ records edited during rebuild are skipped and retries keep the admitted model and pending records (482.8728ms)
+✔ termination leaves the committed index usable and does not replay paid rebuild requests (496.9692ms)
+✔ retry rejects a changed vector dimension without replacing a valid index (470.263ms)
+✔ cancelling a rebuild keeps completed records and discards its late reply (516.3089ms)
+✔ lexical index status is reported next to the semantic rebuild job and cancellation is explicit (302.1448ms)
+✔ v9 workspaces retain source vectors and note/insight data through the v10 migration (931.866ms)
+✔ large lexical searches answer from the live scope while background work is pending (543.6078ms)
+✔ large imports and reopen prebuild the lexical index without a query (1410.1574ms)
+✔ lexical refresh commits short batches and falls back after a later batch fails (480.7608ms)
+✔ lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure (599.9223ms)
+✔ persisted lexical candidates read only matching bodies in scope and repair stale postings (756.9246ms)
+✔ library search scopes parent records before relevance ranking and exact pagination (623.7011ms)
+✔ vector pages use only current in-scope indexed sources and send only the query (489.0644ms)
+✔ equal scores have stable identities across pages past legacy candidate limits and after reopening (745.3809ms)
+✔ staged and failed batch imports cannot enter search before atomic publication (442.5832ms)
+✔ lexical maintenance applies edits incrementally and keeps the last published index intact while a batch fails (420.0726ms)
+✔ an interrupted background build resumes from its checkpoint and never serves a half-built index (5444.567ms)
+✔ a failed background maintenance batch stays pending and observable until a retry completes it (3233.9772ms)
+✔ cancelling lexical maintenance stops the work, keeps the previous state queryable and reports why (17251.5313ms)
+✔ memory is opt-in and off by default; entries enter and leave the real request without a restart (608.4572ms)
+✔ input validation and the injection cap are enforced (473.7315ms)
+✔ another notebook never leaks in, and foreign ids are rejected (401.4146ms)
+✔ derived entries follow their source and everything survives a restart (639.7821ms)
+✔ Ask carries the block only when exactly one notebook is scoped and memory is on (603.133ms)
+✔ deleting one notebook erases only its own memory and journal rows (357.8092ms)
+✔ v52: preserve the existing research ledger, cap and index on a failed and a successful upgrade (811.4238ms)
+✔ v51 migration rolls back every new table and column on failure, then preserves v50 edits and scope (787.2235ms)
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (468.3562ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (399.1876ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (480.3873ms)
+✔ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (659.2201ms)
+✔ R3-T17: a speech failure leaves the previous complete episode playable (677.6365ms)
+✔ R3-T17: a final write failure keeps the previous complete episode (734.2747ms)
+✔ R3-T17: an exhausted budget sends no first line and keeps the script unvoiced (452.0497ms)
+✔ R3-T17: an unlinked source is intercepted before the script request (323.7122ms)
+✔ R3-T17: a deleted source is intercepted before the script request (330.2011ms)
+✔ R3-T17: a fabricated citation beyond the dispatch window is rejected against the sent slices (408.2626ms)
+✔ R3-T17: a fabricated line is dropped while a line citing the sent text survives (413.8477ms)
+✔ R3-T17: an omitted scope is briefing-only and never reads the notebook (377.2842ms)
+✔ R3-T17: an explicit notebook scope freezes the sources at creation time (396.1567ms)
+✔ R3-T17: a source version change during the script request never overwrites the reviewed script (440.8384ms)
+✔ portable copy uses the notebook import size limit only on the import routes (4.6501ms)
+✔ portable import reaches the Rust manifest validator beyond the default 32 MiB limit (858.3156ms)
+✔ same-workspace portable copy isolates text sources, insights and transcripts (433.8595ms)
+✔ same-workspace portable copy isolates pdf sources, insights and transcripts (406.4845ms)
+✔ same-workspace portable copy isolates web sources, insights and transcripts (416.2495ms)
+✔ v22 report import rejects broken completed views atomically and keeps legacy snapshots (362.0492ms)
+✔ portable copy and JSON import preserve a 501-revision note (543.1449ms)
+✔ copy rekeys only valid, distinct records and keeps ordinary JSON relinking (342.5622ms)
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (363.1343ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (956.804ms)
+✔ T21-A: a copy without a manifest is refused (354.0219ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (666.7512ms)
+✔ T23: the manifest discloses personal progress and the mode chooses what travels (899.0592ms)
+✔ R3-T16: unpacked PPTX keeps every shape inside the canvas for long titles, 12 bullets and big numbers (435.6054ms)
+✔ R3-T16: the legacy two-page demo deck also exports inside the canvas (342.4493ms)
+✔ R3-T13/T29: quiz tasks publish and meter only the revision they generated (560.9976ms)
+✔ Studio quizzes grade three formats against the attempted revision and retain scoped source feedback (900.2222ms)
+✔ quiz generation rejects an invalid key and an unsupported quotation before publication (348.087ms)
+✔ quiz publication rechecks the selected associations after generation (348.8178ms)
+✔ phase3-quiz: wrong answers are collected once per attempt and question, notes stay editable, and help steps are separate records (408.1737ms)
+✔ phase3-quiz: re-practice keeps the original attempt, an independent pass resolves without self-rating, and two windows cannot double-collect (452.79ms)
+✔ phase3-quiz: the wrong-answer note and the re-practice scope survive export and restore (672.8814ms)
+✔ phase3-quiz: deleting a notebook removes only its own wrong-answer rows and help records (522.1099ms)
+✔ T11-E: two supplementary rounds close the gaps and the report says why it stopped (447.1659ms)
+✔ T11-E: a spent budget stops the rounds and the open gap is reported, not hidden (348.4932ms)
+✔ T11-E: a round that finds nothing readable stops instead of pretending to continue (321.3653ms)
+✔ T11-E: a citation outside the evidence refuses the report and publishes nothing (315.9454ms)
+✔ T11-E: a recording that is not a recording is refused before any work (297.7395ms)
+▶ R2-T07: the report synthesis stays inside the configured window in every size, language and round count
+  ✔ 4096 · zh · 0 round(s) (317.3523ms)
+  ✔ 4096 · zh · 1 round(s) (322.0477ms)
+  ✔ 4096 · zh · 2 round(s) (338.3696ms)
+  ✔ 4096 · en · 0 round(s) (310.4582ms)
+  ✔ 4096 · en · 1 round(s) (309.0439ms)
+  ✔ 4096 · en · 2 round(s) (348.2197ms)
+  ✔ 8192 · zh · 0 round(s) (310.3824ms)
+  ✔ 8192 · zh · 1 round(s) (315.1991ms)
+  ✔ 8192 · zh · 2 round(s) (344.0705ms)
+  ✔ 8192 · en · 0 round(s) (308.366ms)
+  ✔ 8192 · en · 1 round(s) (319.4667ms)
+  ✔ 8192 · en · 2 round(s) (342.1409ms)
+  ✔ 16384 · zh · 0 round(s) (318.2603ms)
+  ✔ 16384 · zh · 1 round(s) (332.7853ms)
+  ✔ 16384 · zh · 2 round(s) (370.3835ms)
+  ✔ 16384 · en · 0 round(s) (326.6155ms)
+  ✔ 16384 · en · 1 round(s) (336.2301ms)
+  ✔ 16384 · en · 2 round(s) (354.911ms)
+✔ R2-T07: the report synthesis stays inside the configured window in every size, language and round count (6232.4897ms)
+✔ R2-T07: evidence that does not fit is excluded from the read list and never sent (405.3276ms)
+✔ R2-T07: a window in which nothing fits ends explicitly instead of fabricating a report (315.9352ms)
+✔ R2-T08: a source excerpt, two insights and a note keep their kind, id and title (360.0396ms)
+✔ R2-T08: a unlink during generation stops the report from publishing (350.4159ms)
+✔ R2-T08: a rename during generation stops the report from publishing (379.7744ms)
+✔ R2-T08: a relink during generation stops the report from publishing (354.7534ms)
+✔ R2-T08: a edit-note during generation stops the report from publishing (384.6021ms)
+✔ R2-T08: a reparse-source during generation stops the report from publishing (358.9244ms)
+✔ R2-T13: a repeated gap does not starve the next one, and every stop reason says why (1424.5505ms)
+✔ R2-T14: reports are found per notebook after a restart and an interrupted run is not replayed (662.5046ms)
+✔ R3-T02: a report cannot borrow a number outside its own citations (345.8873ms)
+✔ R3-T04: an empty first search cannot starve a pending gap or erase its own failure (354.6463ms)
+✔ R3-T04: repeated URLs do not consume another synthesis, unattempted gaps remain visible (367.4447ms)
+✔ R3-T06: roll back every candidate on failure at second candidate (376.5942ms)
+✔ R3-T06: roll back every candidate on failure at completion (365.915ms)
+✔ R3-T13: repeated submission shares one job and rejects a changed command (410.174ms)
+✔ R3-T13: background submission, durable result, cursor replay and late cancellation (384.2547ms)
+✔ R3-T13: paging a long event stream never skips the undelivered tail (374.0091ms)
+✔ R3-T13: cancellation while the provider is busy never publishes the late reply (378.1776ms)
+✔ R3-T13: a crash during a model call preserves unknown_remote and never replays it (461.7955ms)
+✔ R3-T13: deleting a notebook terminates its pending steps and removes the report (366.0836ms)
+✔ R3-T13: failing the job commit rolls back both the report and candidates (374.6701ms)
+✔ R2-T15: report pages enter the inbox linked to their report and round, and only a read page can be approved (465.8037ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (630.588ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (508.1398ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (526.0564ms)
+✔ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (538.6332ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (457.2484ms)
+✔ R3-T16: repeated review and generate are idempotent, and a missing cell blocks export until repaired (505.8318ms)
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (366.3326ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (486.2107ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (398.9289ms)
+✔ R3-T16: facts must exist in the pinned source; page 999 and absent quotes are rejected (329.9337ms)
+✔ R3-T16: approval names the seen revision, is idempotent and refuses stale or unlinked reviews (354.1745ms)
+✔ R3-T16: a stored plan whose facts are not in the source can never be approved or exported (341.8167ms)
+✔ T14-A: editing the unit keeps the value, citation and the other page, including in the PPTX (395.1728ms)
+✔ unit edits are independent of other decks and of edited or deleted notes (421.3474ms)
+✔ T14-C: the outline is stored, and editing or deleting one page leaves every other page untouched (375.4667ms)
+✔ R2-T18: a notebook lists its decks and a new deck never replaces an existing one (378.8375ms)
+✔ T13 Studio: synchronous clients still get the entity; jobs and events contain only its reference (433.2886ms)
+✔ T13 Studio: a podcast outline and its existing speech job expose compatible result references (454.9186ms)
+✔ T13 Studio: concurrent submissions share the dispatch and cannot cancel a published entity (444.3235ms)
+✔ T13 Studio: a queued or pre-dispatch operation is interrupted without claiming a paid request (486.8597ms)
+✔ T13 Studio: cancellation wins over a delayed provider and is not a retry command (350.1608ms)
+✔ T13 Studio: a publication fault rolls back the map, its result and completion event (389.4387ms)
+✔ T13 Studio: restart during a model request preserves unknown status without replay (535.583ms)
+ℹ tests 218
+ℹ suites 0
+ℹ pass 218
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69538.4708
+
+> npm run typecheck
+exit_code=0
+
+> open-notebook-rs@0.1.0 typecheck
+> npm run typecheck --workspace apps/desktop
+
+
+> open-notebook-desktop@0.1.0 typecheck
+> tsc --noEmit
+
+> npm run test:guards
+exit_code=0
+
+> open-notebook-rs@0.1.0 test:guards
+> node --test tests/route-parity.test.mjs tests/core-freshness.test.mjs tests/gate-coverage.test.mjs tests/toolchain-pin.test.mjs tests/job-phase-contract.test.mjs
+
+✔ a binary newer than every watched source is accepted (88.8813ms)
+✔ a binary older than the newest source is refused, and the message says what to run (36.2822ms)
+✔ a path dependency outside crates/** still makes the binary stale (35.1135ms)
+✔ files under an ignored directory do not count as sources (34.0217ms)
+✔ editing a Cargo integration test leaves the production executable fresh (45.9553ms)
+✔ a binary that was never built is left to the spawn error, not reported as stale (36.2354ms)
+✔ the walker finds this repository's own sources (62.8118ms)
+✔ the rule fails for each kind of gap it is meant to catch (1.9183ms)
+✔ the gate reaches every test file and UI scenario under tests/ (0.411ms)
+✔ every test file a script or workflow names still exists (0.1869ms)
+✔ the rule catches a phase the renderer does not declare (2.3499ms)
+✔ the extraction sees the ask phases that once went missing (86.142ms)
+✔ every phase the core writes is declared in the renderer union (67.4215ms)
+✔ the oracle can go both ways, so a green parity result means something (3.4821ms)
+✔ the extraction really sees the router (0.5904ms)
+✔ every mounted route is either allowlisted or a declared exception (14.1734ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.4527ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (3.4726ms)
+✔ the comparison catches a channel bump applied to only one side (1.4003ms)
+✔ the CI toolchain pin agrees with rust-toolchain.toml (2.8113ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 500.6762
+
+> npm run test:desktop
+exit_code=0
+
+> open-notebook-rs@0.1.0 test:desktop
+> node --test tests/desktop.test.mjs tests/podcast-recording.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs
+
+✔ forced core shutdown waits for exit before the SQLite workspace can be removed (2126.9772ms)
+✔ R3 M2: allow a single job event cursor and scoped review and usage actions (7.6202ms)
+✔ backup refuses active desktop or core work before pausing the workspace (0.7745ms)
+✔ native job notices are opt-in, generic, click-scoped and survive restarting the preference reader (13.4473ms)
+✔ the renderer can schedule Studio work and read notices through exact routes (1.6279ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (128.9839ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (61.4932ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (7.2278ms)
+✔ podcast recording allows one short-lived audio-only grant for the trusted top frame (0.6806ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (2.0768ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (1.3478ms)
+✔ renderer bridge permits only the scoped source chat methods (1.2387ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.7365ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.4822ms)
+✔ Ask IPC allows exact research and save methods only (0.4923ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.3731ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.3577ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (56.514ms)
+✔ unavailable OS encryption never writes plaintext API keys (8.5955ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (280.6696ms)
+✔ workspace backup round-trip keeps learning progress and passes integrity checks (692.2141ms)
+✔ R3-T14: PDF workers stop before and after spawn and discard late messages (2.8527ms)
+✔ R3-T14: oversize and malformed PDF inputs fail without producing pages (214.2988ms)
+✔ R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue (27.2171ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (2069.9474ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (1012.7757ms)
+✔ finish flushes the final PCM16 samples before reporting completion (4.7468ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (255.4748ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3716.8765
+
+> npm run test:baseline
+exit_code=0
+
+> open-notebook-rs@0.1.0 test:baseline
+> node --test tests/receipt-contract.test.mjs tests/source-manifest.test.mjs
+
+✔ T01-A receipt carries the five contract fields with values observed during the run (6766.1417ms)
+✔ T01-A snapshot follows the dirty worktree it was recorded in (10735.0548ms)
+✔ T01-A marks the snapshot not_run, with a reason, when the working copy is not a git repository (4031.5035ms)
+✔ T01-A counts a loopback mock provider apart from a real provider (4759.3244ms)
+✔ T01-A records an attempt to a non-loopback destination as real provider use (4926.9207ms)
+✔ T01-A changes fixture_hash and input_fingerprint when the fixture bytes change (7427.8911ms)
+✔ T01-A fails when a contract field is fabricated or missing (33022.3461ms)
+✔ T01-A counts a real provider use even when the same run also used a mock (5271.9272ms)
+SOURCE-MANIFEST.sha256: 95 entries, all present on disk
+✔ SOURCE-MANIFEST.sha256 parses, and every path it lists still exists (49.2382ms)
+SOURCE-MANIFEST.sha256 audit at 64af6e2b023bcd13d70b737462607632f3d2f976: 52/95 match, 43 mismatch (43 from an older revision, 0 line-ending artefacts, 0 unexplained)
+of the 43 mismatches, 43 have a digest equal to the blob that path had at the import commit 834ef797dc144308f4a0c1a60f9d37f67095dd6a
+✔ every manifest mismatch is explained by the revision history or by line endings (1838.6376ms)
+✔ the audit rejects an invented digest and does not borrow another path's history (3256.892ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 77291.0523

@@ -1,10 +1,11 @@
 //! A portable quiz keeps the question revisions that its attempts were based on.
 use super::{
-    model::{Answer, Question, normalize_answers, validate_questions},
+    model::{Answer, MAX_QUESTIONS, Question, normalize_answers, validate_questions},
     store::{
         AttemptResult, MAX_ATTEMPTS, MAX_QUESTIONS_BYTES, MAX_QUIZ_TITLE_CHARS, MAX_QUIZZES,
         MAX_REVISIONS, bounded_json, encode_questions, graded_result,
     },
+    wrong::{self, ErrorNote, MAX_NOTE_CHARS, PracticeScope},
 };
 use crate::{
     ApiError, Result, id, required, retrieval,
@@ -23,6 +24,24 @@ struct PortableRevision {
 }
 
 #[derive(Deserialize, Serialize)]
+struct PortableNote {
+    question_id: String,
+    note: String,
+    updated_at: String,
+}
+
+#[derive(Deserialize, Serialize)]
+struct PortableHelp {
+    question_id: String,
+    kind: String,
+    created_at: String,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Deserialize, Serialize)]
 struct PortableAttempt {
     id: String,
     revision: i64,
@@ -33,6 +52,18 @@ struct PortableAttempt {
     answered: u32,
     correct: Option<u32>,
     updated_at: String,
+    // A restored attempt keeps its help history so 原答/复答/提示 stay separate;
+    // legacy bundles did not carry this flag and stay unknown.
+    #[serde(default, skip_serializing_if = "is_false")]
+    help_tracked: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    help_steps: Vec<PortableHelp>,
+    // Notes are mutable user data; carrying them keeps the book readable after
+    // a restore instead of silently dropping the 错因 text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    wrong_notes: Vec<PortableNote>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    practice: Option<PracticeScope>,
 }
 
 fn decode<T: for<'de> Deserialize<'de>>(value: &Value) -> Result<T> {
@@ -99,21 +130,100 @@ fn validate_attempt(attempt: &mut PortableAttempt, questions: &[Question]) -> Re
                 && attempt.correct.is_none()
                 && (attempt.version > 1 || attempt.answers.is_empty()) =>
         {
+            // A note only exists on a collected error, but an answering
+            // re-practice attempt legitimately carries its scope.
+            if !attempt.wrong_notes.is_empty() {
+                return Err(ApiError::validation("备份中的未交卷作答带有错题备注"));
+            }
+            if let Some(practice) = &attempt.practice {
+                validate_practice(practice, questions)?;
+            }
+            validate_help(attempt, questions)?;
             Ok(())
         }
         "submitted" if attempt.version > 1 => {
             let expected = graded_result(questions, &attempt.answers)?;
-            if attempt.correct == Some(expected.correct)
-                && attempt.result.as_ref() == Some(&expected)
+            if attempt.correct != Some(expected.correct)
+                || attempt.result.as_ref() != Some(&expected)
             {
-                return Ok(());
+                return Err(ApiError::validation(
+                    "备份中的测验得分与固定版本的答案不一致",
+                ));
             }
-            Err(ApiError::validation(
-                "备份中的测验得分与固定版本的答案不一致",
-            ))
+            for note in &attempt.wrong_notes {
+                let collected = expected
+                    .feedback
+                    .iter()
+                    .find(|feedback| feedback.question_id == note.question_id)
+                    .ok_or_else(|| ApiError::validation("备份中的错题备注缺少对应题目"))?;
+                if collected.correct
+                    || note.note.trim().is_empty()
+                    || note.note.contains('\0')
+                    || note.note.chars().count() > MAX_NOTE_CHARS
+                    || !valid_timestamp(&note.updated_at)
+                {
+                    return Err(ApiError::validation("备份中的错题备注无效"));
+                }
+            }
+            if let Some(practice) = &attempt.practice {
+                validate_practice(practice, questions)?;
+                if practice.question_ids.iter().any(|question_id| {
+                    !expected.feedback.iter().any(|feedback| {
+                        &feedback.question_id == question_id && !feedback.correct
+                    })
+                }) {
+                    return Err(ApiError::validation("备份中的再练一次包含非错题题目"));
+                }
+            }
+            validate_help(attempt, questions)?;
+            Ok(())
         }
         _ => Err(ApiError::validation("备份中的答题记录状态无效")),
     }
+}
+
+/// Help history is preserved only when the attempt says it tracked help, and
+/// every step must name a question of the pinned revision.
+fn validate_help(attempt: &PortableAttempt, questions: &[Question]) -> Result<()> {
+    if !attempt.help_tracked {
+        if !attempt.help_steps.is_empty() {
+            return Err(ApiError::validation("备份中的提示记录缺少跟踪标记"));
+        }
+        return Ok(());
+    }
+    let mut seen = HashSet::new();
+    for step in &attempt.help_steps {
+        if !matches!(step.kind.as_str(), "hint" | "evidence" | "reasoning" | "answer")
+            || !valid_timestamp(&step.created_at)
+            || !questions.iter().any(|question| question.id == step.question_id)
+            || !seen.insert((step.question_id.as_str(), step.kind.as_str()))
+        {
+            return Err(ApiError::validation("备份中的提示记录无效"));
+        }
+    }
+    Ok(())
+}
+
+/// A re-practice scope must name questions of the pinned revision. When the
+/// attempt is already graded the caller additionally requires every key to be
+/// one of its collected errors.
+fn validate_practice(practice: &PracticeScope, questions: &[Question]) -> Result<()> {
+    if !valid_timestamp(&practice.created_at)
+        || practice.question_ids.is_empty()
+        || practice.question_ids.len() > MAX_QUESTIONS
+        || practice.source_attempt_id.trim().is_empty()
+    {
+        return Err(ApiError::validation("备份中的再练一次范围无效"));
+    }
+    let mut seen = HashSet::new();
+    if practice
+        .question_ids
+        .iter()
+        .any(|id| !seen.insert(id.as_str()) || !questions.iter().any(|question| &question.id == id))
+    {
+        return Err(ApiError::validation("备份中的再练一次范围无效"));
+    }
+    Ok(())
 }
 
 fn read_revisions(db: &Connection, quiz_id: &str) -> Result<Vec<PortableRevision>> {
@@ -139,9 +249,26 @@ fn read_revisions(db: &Connection, quiz_id: &str) -> Result<Vec<PortableRevision
     Ok(revisions)
 }
 
+fn read_help(db: &Connection, attempt_id: &str) -> Result<Vec<PortableHelp>> {
+    let mut statement = db.prepare(
+        "SELECT question_id,kind,created_at FROM quiz_attempt_help
+         WHERE attempt_id=?1 ORDER BY created_at,rowid",
+    )?;
+    let rows = statement
+        .query_map([attempt_id], |row| {
+            Ok(PortableHelp {
+                question_id: row.get(0)?,
+                kind: row.get(1)?,
+                created_at: row.get(2)?,
+            })
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
 fn read_attempts(db: &Connection, quiz_id: &str) -> Result<Vec<PortableAttempt>> {
     let mut statement = db.prepare(
-        "SELECT id,revision,version,status,answers_json,result_json,answered,correct,updated_at
+        "SELECT id,revision,version,status,answers_json,result_json,answered,correct,updated_at,help_tracked
          FROM quiz_attempts WHERE quiz_id=?1 ORDER BY rowid",
     )?;
     let mut rows = statement.query([quiz_id])?;
@@ -156,8 +283,9 @@ fn read_attempts(db: &Connection, quiz_id: &str) -> Result<Vec<PortableAttempt>>
         {
             return Err(ApiError::internal("测验答题记录超过可读取大小"));
         }
+        let attempt_id: String = row.get(0)?;
         attempts.push(PortableAttempt {
-            id: row.get(0)?,
+            id: attempt_id.clone(),
             revision: row.get(1)?,
             version: row.get(2)?,
             status: row.get(3)?,
@@ -166,6 +294,17 @@ fn read_attempts(db: &Connection, quiz_id: &str) -> Result<Vec<PortableAttempt>>
             answered: row.get(6)?,
             correct: row.get(7)?,
             updated_at: row.get(8)?,
+            help_tracked: row.get::<_, i64>(9)? != 0,
+            help_steps: read_help(db, &attempt_id)?,
+            wrong_notes: wrong::notes_for_attempt(db, &attempt_id)?
+                .into_iter()
+                .map(|(question_id, ErrorNote { note, updated_at })| PortableNote {
+                    question_id,
+                    note,
+                    updated_at,
+                })
+                .collect(),
+            practice: wrong::read_practice(db, quiz_id, &attempt_id)?,
         });
     }
     Ok(attempts)
@@ -272,8 +411,11 @@ fn import_quiz(
     }
     let mut attempt_ids = HashSet::new();
     let mut drafts = HashSet::new();
+    let mut attempt_map = HashMap::new();
+    let mut pending_practice = Vec::new();
     for entry in attempts {
-        if !attempt_ids.insert(required(entry, "id", 100)?) {
+        let old_id = required(entry, "id", 100)?;
+        if !attempt_ids.insert(old_id.clone()) {
             return Err(ApiError::validation("备份中存在重复的答题记录 ID"));
         }
         let mut attempt: PortableAttempt = decode(entry)?;
@@ -286,14 +428,44 @@ fn import_quiz(
         }
         rewrite_result(&mut attempt.result, rewrite)?;
         let result = attempt.result.as_ref().map(bounded_json).transpose()?;
+        let attempt_id = id();
         db.execute(
-            "INSERT INTO quiz_attempts(id,quiz_id,revision,version,status,answers_json,result_json,answered,correct,updated_at)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+            "INSERT INTO quiz_attempts(id,quiz_id,revision,version,status,answers_json,result_json,answered,correct,help_tracked,updated_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
             params![
-                id(), quiz_id, attempt.revision, attempt.version, attempt.status,
+                attempt_id, quiz_id, attempt.revision, attempt.version, attempt.status,
                 bounded_json(&attempt.answers)?, result, attempt.answered,
-                attempt.correct, attempt.updated_at,
+                attempt.correct, i64::from(attempt.help_tracked), attempt.updated_at,
             ],
+        )?;
+        for step in &attempt.help_steps {
+            db.execute(
+                "INSERT OR IGNORE INTO quiz_attempt_help(attempt_id,question_id,kind,created_at) VALUES(?1,?2,?3,?4)",
+                params![attempt_id, step.question_id, step.kind, step.created_at],
+            )?;
+        }
+        for note in &attempt.wrong_notes {
+            wrong::restore_note(db, &attempt_id, &note.question_id, &note.note, &note.updated_at)?;
+        }
+        if let Some(practice) = &attempt.practice {
+            pending_practice.push((attempt_id.clone(), practice.clone()));
+        }
+        attempt_map.insert(old_id, attempt_id);
+    }
+    for (attempt_id, practice) in pending_practice {
+        let source_attempt_id = attempt_map
+            .get(&practice.source_attempt_id)
+            .cloned()
+            .ok_or_else(|| ApiError::validation("备份中的再练一次缺少来源作答"))?;
+        wrong::write_practice(
+            db,
+            &quiz_id,
+            &attempt_id,
+            &PracticeScope {
+                source_attempt_id,
+                question_ids: practice.question_ids,
+                created_at: practice.created_at,
+            },
         )?;
     }
     Ok(quiz_id)

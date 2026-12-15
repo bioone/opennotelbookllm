@@ -1,6 +1,6 @@
 import { _electron as electron } from 'playwright'
 import { createRequire } from 'node:module'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
@@ -10,6 +10,23 @@ import { scanFixtures } from './ocr-fixture.mjs'
 
 const require = createRequire(import.meta.url)
 const area = await mkdtemp(path.join(tmpdir(), 'on-workspace-ui-'))
+const output = path.join(root, 'test-output')
+await mkdir(output, { recursive: true })
+const report = { environment: null }
+
+// Read from the running process; never hardcoded.
+async function environment(page) {
+  const window = await app.browserWindow(page)
+  return {
+    platform: process.platform,
+    architecture: process.arch,
+    electron: await window.evaluate(win => process.versions.electron),
+    window_visible: await window.evaluate(win => win.isVisible()),
+    document_hidden: await page.evaluate(() => document.hidden),
+    headless: process.platform === 'linux' && !process.env.DISPLAY,
+    display: process.env.DISPLAY ?? null,
+  }
+}
 const dataDir = path.join(area, 'active')
 const archive = path.join(area, '完整工作区.onworkspace')
 const invalidArchive = path.join(area, 'invalid.onworkspace')
@@ -61,6 +78,12 @@ try {
   })
   let page = await app.firstWindow()
   await page.getByRole('heading', { name: notebook.name }).waitFor()
+  // Read the environment after the window has really been shown, so
+  // window_visible reflects the visible run instead of the launch moment.
+  report.environment = await environment(page)
+  report.headless_variant = report.environment.headless
+    ? { status: 'passed', mode: 'offscreen' }
+    : { status: 'not_run', reason: 'tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome' }
   // R3-T21: a task and a filtered library entry open the same saved episode.
   const beforeOpen = provider.calls.length
   const library = page.getByRole('region', { name: '成果库', exact: true })
@@ -163,8 +186,14 @@ try {
   assert.deepEqual(await readFile(podcastFile), podcastAudio)
   const preserve = await app.evaluate(() => globalThis.restoreResult.split('\n').at(-1))
   assert.equal(await readFile(path.join(preserve, 'assets', `${officeSource.id}.docx`), 'utf8'), 'modified after backup')
+  report.status = 'passed'
   console.log('PASS workspace backup and replacement restore preserve PDF, Office and playable podcast bytes')
+} catch (error) {
+  report.status = 'failed'
+  report.error = error.message
+  throw error
 } finally {
+  await writeFile(path.join(output, 'ui-workspace.json'), JSON.stringify(report, null, 2) + '\n').catch(() => {})
   allowEmbedding.resolve()
   await app?.close().catch(() => {})
   await provider.close()

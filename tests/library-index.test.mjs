@@ -51,7 +51,7 @@ test('full rebuild indexes every eligible kind; semantic results use current sco
   await request('POST', membership(b), {})
   const scope = { notebook_ids: [a.id, b.id, a.id] }
   assert.equal((await search({ ...scope, kinds: ['note'] })).mode, 'text_fallback_no_embedding_model')
-  assert.equal(await request('GET', url), null)
+  assert.equal((await request('GET', url)).job, null)
   await assert.rejects(request('POST', url, {}), error => error.status === 400)
   const config = await configure()
   const insights = `${membership(a)}/insights`
@@ -64,7 +64,7 @@ test('full rebuild indexes every eligible kind; semantic results use current sco
   assert.equal(done.status, 'completed', done.error)
   assert.deepEqual(done.progress, { done: 6, total: 6 })
   assert.deepEqual(done.result, { sources: 2, notes: 3, insights: 1, skipped: 0, failed: 0 })
-  assert.deepEqual(await request('GET', url), done)
+  assert.deepEqual((await request('GET', url)).job, done)
   const callCount = provider.calls.length
   const all = await search(scope)
   assert.equal(all.mode, 'vector')
@@ -111,7 +111,7 @@ test('records edited during rebuild are skipped and retries keep the admitted mo
   const running = await request('POST', url, {})
   try {
     await Promise.race([arrived.promise, delay(5000, undefined, { ref: false }).then(() => assert.fail('fixture never got note input'))])
-    assert.equal((await request('GET', url)).status, 'running')
+    assert.equal((await request('GET', url)).job.status, 'running')
     await assert.rejects(request('POST', url, {}), error => error.status === 409)
     await request('PATCH', `/api/notes/${n.id}`, { content: 'new text while old request in flight' })
     await request('PATCH', `/api/notes/${n.id}`, { content: n.content })
@@ -156,7 +156,7 @@ test('termination leaves the committed index usable and does not replay paid reb
   const started = await request('POST', url, {})
   try {
     await Promise.race([arrived.promise, delay(5000, undefined, { ref: false }).then(() => assert.fail('fixture never reached second note'))])
-    assert.deepEqual((await request('GET', url)).progress, { done: 1, total: 2 })
+    assert.deepEqual((await request('GET', url)).job.progress, { done: 1, total: 2 })
     const child = app.core.child
     const killed = once(child, 'exit')
     assert(child.kill('SIGKILL'))
@@ -165,7 +165,7 @@ test('termination leaves the committed index usable and does not replay paid reb
   const reopened = await startCore(app.dataDir)
   try {
     const read = reopened.core.request.bind(reopened.core)
-    const failed = await read('GET', url)
+    const failed = (await read('GET', url)).job
     assert.equal(failed.id, started.id)
     assert.equal(failed.status, 'failed')
     assert.match(failed.error, /未自动重试/)
@@ -229,7 +229,7 @@ test('cancelling a rebuild keeps completed records and discards its late reply',
   let cancelled
   try {
     await Promise.race([arrived.promise, delay(5000, undefined, { ref: false }).then(() => assert.fail('fixture never reached second note'))])
-    const running = await request('GET', url)
+    const running = (await request('GET', url)).job
     assert.deepEqual(running.progress, { done: 1, total: 3 })
     assert.equal(running.result.notes, 1)
     cancelled = await request('POST', `/api/jobs/${started.id}/cancel`, {})
@@ -237,7 +237,7 @@ test('cancelling a rebuild keeps completed records and discards its late reply',
   } finally { release.resolve() }
   // Allow the fixture's released HTTP reply to reach the worker before reading state.
   await delay(150)
-  assert.deepEqual(await request('GET', url), cancelled)
+  assert.deepEqual((await request('GET', url)).job, cancelled)
   assert.equal(count, 2)
   const committed = records.find(record => provider.calls[0].body.input[0] === record.content)
   assert(committed)
@@ -245,6 +245,30 @@ test('cancelling a rebuild keeps completed records and discards its late reply',
   const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
   try { assert.equal(db.prepare('SELECT count(*) AS n FROM index_work WHERE job_id=?').get(started.id).n, 0) }
   finally { db.close() }
+})
+
+test('lexical index status is reported next to the semantic rebuild job and cancellation is explicit', { timeout: 30_000 }, async t => {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = app.core.request.bind(app.core)
+  const fresh = await request('GET', url)
+  assert.equal(fresh.job, null)
+  assert.deepEqual(fresh.lexical, {
+    format: 2, phase: 'idle', building: false, maintenance: false, index_ready: true,
+    readable: true, lexical_searchable: true, pending: 0, documents: 0, generation: 0, reason: null,
+  })
+  await assert.rejects(request('POST', url, { lexical: 'cancel' }), error => error.status === 409)
+  await assert.rejects(request('POST', url, { lexical: 'unknown' }), error => error.status === 400)
+  // A maintained index reports its own phases, independent of the vector job.
+  const book = await request('POST', '/api/notebooks', { name: '词法状态' })
+  const source = await request('POST', '/api/sources', { notebook_id: book.id, kind: 'text', title: '状态资料', content: 'status_route_marker' })
+  const indexed = await request('POST', '/api/search', { query: 'status_route_marker', mode: 'text', explain: true })
+  assert.equal(indexed.receipt.lexical.path, 'postings')
+  const ready = await request('GET', url)
+  assert.equal(ready.job, null)
+  assert.equal(ready.lexical.index_ready, true)
+  assert.equal(ready.lexical.documents, 1)
+  assert.ok(ready.lexical.generation > fresh.lexical.generation)
 })
 
 test('v9 workspaces retain source vectors and note/insight data through the v10 migration', { timeout: 30_000 }, async t => {
@@ -282,7 +306,7 @@ test('v9 workspaces retain source vectors and note/insight data through the v10 
     assert.doesNotMatch(JSON.stringify(native), /index_revision|fingerprint|index_rebuild/)
     const migrated = new DatabaseSync(file)
     try {
-      assert.equal(migrated.prepare('SELECT version FROM schema_meta').get().version, 52)
+      assert.equal(migrated.prepare('SELECT version FROM schema_meta').get().version, 53)
       // There is no insight-edit UI in this product. Exercise the actual storage
       // invariant too, so a future writer cannot bypass index invalidation.
       migrated.prepare('UPDATE source_insights SET content=? WHERE id=?').run('binding updated insight', insight.id)

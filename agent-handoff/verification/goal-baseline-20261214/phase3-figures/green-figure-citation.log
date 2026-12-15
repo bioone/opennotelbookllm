@@ -1,0 +1,14 @@
+✔ R3-FIG-1: two files both named 图 2 resolve to their own caption and version, and never to each other (1504.8211ms)
+✔ R3-FIG-2: a figure group resolves to its own region, not to one arbitrary panel (206.7313ms)
+✔ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (275.8696ms)
+✔ R3-FIG-4: a table citation carries its header unit and footnote, and a disagreeing value is a conflict (331.0975ms)
+✔ R3-FIG-5: a missing figure says "not in this version", and a re-parsed source keeps its snapshot (325.7745ms)
+✔ R3-FIG-6: a caption cue citation carries its [start_ms,end_ms) range and degrades with a label (197.5359ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2931.1722

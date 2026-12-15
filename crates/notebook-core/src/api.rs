@@ -13,7 +13,8 @@ use axum::{
     response::Response,
     routing::{delete, get, post},
 };
-use rusqlite::{OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -43,6 +44,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::slides::routes())
         .merge(crate::video::routes())
         .merge(crate::learning::routes())
+        .merge(crate::memory::routes())
         .merge(crate::mind_maps::routes())
         .merge(crate::quizzes::routes())
         .merge(crate::learning_overviews::routes())
@@ -219,29 +221,67 @@ async fn update_notebook(
         store::notebook(db, &id)
     }).await?))
 }
+/// The write-transaction body of `DELETE /api/notebooks/{id}`. Kept as one
+/// function so the caller commits cancellation, the ownership-based learning
+/// purge and the notebook row atomically: on any error nothing is committed and
+/// the notebook stays readable. The learning store keeps data under keys that
+/// carry no notebook id (wrong-answer notes and re-practice scopes keyed by
+/// attempt/question/quiz, help rows keyed by attempt), so each module resolves
+/// ownership through this notebook's quizzes and attempts first; rows that
+/// cannot be proven owned are never touched here.
+pub(crate) fn delete_notebook_rows(tx: &Connection, id: &str) -> Result<Value> {
+    store::notebook(tx, id)?;
+    crate::research_reports::cancel_for_notebook(tx, id)?;
+    crate::studio_jobs::cancel_for_notebook(tx, id)?;
+    tx.execute("UPDATE jobs SET status='cancelled',error='关联笔记本已删除',updated_at=?1 WHERE notebook_id=?2 AND status IN ('queued','running')",params![now(),id])?;
+    let memory_rows = crate::memory::purge_notebook(tx, id)?;
+    let journal_rows = crate::learning::purge_journal(tx, id)?;
+    let relations_rows = crate::learning::purge_relations(tx, id)?;
+    let wrong = crate::quizzes::purge_wrong_answers(tx, id)?;
+    let help_rows = crate::learning::purge_help_for_notebook(tx, id)?;
+    tx.execute("DELETE FROM notebooks WHERE id=?1",[id])?;
+    Ok(json!({
+        "memory_rows": memory_rows,
+        "journal_rows": journal_rows,
+        "relations_documents": relations_rows,
+        "wrong_answer_notes": wrong.notes,
+        "practice_scopes": wrong.practice_scopes,
+        "help_rows": help_rows,
+    }))
+}
 async fn delete_notebook(
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>> {
     let assets = state.assets.clone();
-    state.db(move|db|{
+    let cleanup = state.db(move|db|{
         let tx = db.transaction()?;
-        store::notebook(&tx, &id)?;
-        crate::research_reports::cancel_for_notebook(&tx, &id)?;
-        crate::studio_jobs::cancel_for_notebook(&tx, &id)?;
-        tx.execute("UPDATE jobs SET status='cancelled',error='关联笔记本已删除',updated_at=?1 WHERE notebook_id=?2 AND status IN ('queued','running')",params![now(),id])?;
-        tx.execute("DELETE FROM notebooks WHERE id=?1",[id])?;
+        let cleanup = delete_notebook_rows(&tx, &id)?;
         tx.commit()?;
         let _ = crate::podcast::cleanup_orphan_audio(db, &assets);
-        Ok(())
+        Ok(cleanup)
     }).await?;
     state.job_cancellations.send_replace(());
-    Ok(Json(json!({"ok":true})))
+    Ok(Json(json!({"ok":true,"cleanup":cleanup})))
+}
+
+#[derive(Deserialize)]
+struct DeletePreviewQuery {
+    /// `learning` (or `all`) adds the learning-cleanup inventory. Left absent,
+    /// the response keeps exactly its four historical fields, so existing
+    /// consumers read the same shape they always did.
+    #[serde(default)]
+    include: Option<String>,
 }
 async fn notebook_delete_preview(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    Query(query): Query<DeletePreviewQuery>,
 ) -> Result<Json<Value>> {
+    let include_learning = query
+        .include
+        .as_deref()
+        .is_some_and(|value| value == "learning" || value == "all");
     Ok(Json(
         state
             .db_read(move |db| {
@@ -268,12 +308,47 @@ async fn notebook_delete_preview(
                     [&id],
                     |r| r.get(0),
                 )?;
-                Ok(json!({
+                let mut preview = json!({
                     "note_count": note_count,
                     "session_count": session_count,
                     "exclusive_source_count": exclusive_source_count,
                     "shared_source_count": shared_source_count,
-                }))
+                });
+                if include_learning {
+                    let quiz_count: i64 = db.query_row(
+                        "SELECT COUNT(*) FROM quizzes WHERE notebook_id=?1",
+                        [&id],
+                        |r| r.get(0),
+                    )?;
+                    let attempt_count: i64 = db.query_row(
+                        "SELECT COUNT(*) FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id WHERE q.notebook_id=?1",
+                        [&id],
+                        |r| r.get(0),
+                    )?;
+                    let wrong = crate::quizzes::count_wrong_answers(db, &id)?;
+                    let wrong_orphans = crate::quizzes::wrong_answer_orphans(db)?;
+                    preview["learning_cleanup"] = json!({
+                        "memory_entries": crate::memory::count_notebook(db, &id)?,
+                        "journal_rows": crate::learning::count_journal(db, &id)?,
+                        "relations_edges": crate::learning::count_relations(db, &id)?,
+                        "quizzes": quiz_count,
+                        "attempts": attempt_count,
+                        "wrong_answer_notes": wrong.notes,
+                        "practice_scopes": wrong.practice_scopes,
+                        "help_rows": crate::learning::count_help_for_notebook(db, &id)?,
+                        // Rows that cannot be proven owned by any notebook are
+                        // listed here and never deleted by this operation.
+                        "orphan_candidates": {
+                            "wrong_answer_notes": wrong_orphans.notes,
+                            "practice_scopes": wrong_orphans.practice_scopes,
+                            "help_rows": crate::learning::count_orphan_help(db)?,
+                            "notebook_documents": crate::memory::count_orphans(db)?
+                                + crate::learning::count_orphan_journal(db)?
+                                + crate::learning::count_orphan_relations(db)?,
+                        },
+                    });
+                }
+                Ok(preview)
             })
             .await?,
     ))

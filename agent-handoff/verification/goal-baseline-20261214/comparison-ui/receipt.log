@@ -1,0 +1,28 @@
+== npm run typecheck ==
+
+> open-notebook-rs@0.1.0 typecheck
+> npm run typecheck --workspace apps/desktop
+
+
+> open-notebook-desktop@0.1.0 typecheck
+> tsc --noEmit
+
+EXIT=0
+
+== npm run test:guards ==
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 273.121
+EXIT=0
+
+== npm run build:web ==
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 492ms[39m
+EXIT=0
+
+== node tests/ui-comparisons.mjs ==
+PASS comparison: verdict and per-item values shown, source opens and returns
+EXIT=0

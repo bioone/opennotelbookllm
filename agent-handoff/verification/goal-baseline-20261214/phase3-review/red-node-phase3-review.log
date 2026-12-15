@@ -1,0 +1,88 @@
+✖ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (379.4275ms)
+✖ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (352.9219ms)
+✖ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (331.5869ms)
+✖ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (321.8864ms)
+✖ phase3-review: the pending-review ICS export is deterministic and URL-free (330.5162ms)
+✖ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (294.5951ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1812.7764
+
+✖ failing tests:
+
+test at tests\learning.test.mjs:162:1
+✖ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (379.4275ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning.test.mjs:176:21)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\learning.test.mjs:202:1
+✖ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (352.9219ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning.test.mjs:218:23)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\learning.test.mjs:254:1
+✖ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (331.5869ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning.test.mjs:268:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\learning.test.mjs:305:1
+✖ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (321.8864ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning.test.mjs:325:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\learning.test.mjs:379:1
+✖ phase3-review: the pending-review ICS export is deterministic and URL-free (330.5162ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning.test.mjs:387:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\review-queue.test.mjs:191:1
+✖ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (294.5951ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:206:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 404,
+    code: 'not_found'
+  }

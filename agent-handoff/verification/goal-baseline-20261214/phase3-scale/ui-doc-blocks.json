@@ -1,0 +1,62 @@
+{
+  "environment": {
+    "platform": "win32",
+    "architecture": "x64",
+    "electron": "45.6.1",
+    "window_visible": true,
+    "document_hidden": false,
+    "headless": false,
+    "display": null
+  },
+  "cases": {
+    "normal_page": {
+      "status": "passed",
+      "expected_rgb": [
+        255,
+        0,
+        0
+      ],
+      "red_run_fraction": 0.32574679943101,
+      "canvas": [
+        703,
+        910
+      ]
+    },
+    "zoomed_page": {
+      "status": "passed",
+      "red_run_before": 229,
+      "red_run_after": 309,
+      "canvas_before": 703,
+      "canvas_after": 948,
+      "fraction_before": 0.32574679943101,
+      "fraction_after": 0.3259493670886076
+    },
+    "rotated_page": {
+      "status": "passed",
+      "rotated_rgb": [
+        255,
+        0,
+        0
+      ],
+      "unrotated_rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    "different_original": {
+      "status": "passed",
+      "center_rgb": [
+        0,
+        0,
+        255
+      ],
+      "red_pixels_on_blue_page": 0
+    }
+  },
+  "headless_variant": {
+    "status": "not_run",
+    "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+  },
+  "status": "passed"
+}

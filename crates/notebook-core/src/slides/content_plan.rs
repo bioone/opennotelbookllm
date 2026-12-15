@@ -173,6 +173,7 @@ fn validate_page(page: &Value, index: usize, source_ids: &[String], scope: &[Sou
         "bullets": bullets,
         "instruction": instruction,
         "creative": creative,
+        "placeholder": page["placeholder"].as_bool().unwrap_or(false),
         "facts": facts,
         "numbers": numbers,
     }))

@@ -1,0 +1,21 @@
+PASS add/list/remove, idempotent repeat, and self/cycle/missing/cross-notebook refusals
+✔ prerequisite edges reject self, cycles, missing and cross-notebook targets; add and remove are idempotent (506.9798ms)
+PASS deleting an objective removes its edges, rewriting keeps them without satisfying stale evidence
+✔ deleting an objective removes its edges while rewriting it keeps them and does not satisfy old prerequisites (479.1904ms)
+PASS path: deterministic id tie-break, weak points first, prerequisites before dependents, removal recomputes
+✔ the study path is deterministic, orders prerequisites before dependents and weak points first (525.8794ms)
+PASS a stored cycle is refused before ordering, stays readable, and can be repaired
+✔ a stored cycle is refused before any ordering and the graph stays readable (455.7481ms)
+PASS continue learning: empty state, attempt position, exact quiz link, restart-safe
+✔ continue learning reports the latest submitted attempt and links the exact quiz, restart-safe (593.6352ms)
+PASS continue learning: chapter position and exact next chapter, card grade, restart-safe
+✔ continue learning falls back to the exact unread chapter of the most recent overview (679.6416ms)
+✔ deleting a notebook removes its own relation document and leaves the sibling graph byte-identical (453.6697ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3892.4471

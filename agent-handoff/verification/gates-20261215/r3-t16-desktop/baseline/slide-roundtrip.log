@@ -1,0 +1,57 @@
+{
+  "seen": {
+    "missing_cell": {
+      "review": "needs_review",
+      "head_status": 409,
+      "pinned_status": 200,
+      "pinned_first_slide": "NUMBER-1 98765 ms Data!Z9 Station mean"
+    },
+    "valid": {
+      "initial_pages": 6,
+      "initial_first_slide": "NUMBER-1 42 ms Data!B1 Station mean"
+    },
+    "after_user_edit": {
+      "rendered": 5,
+      "plan": 6,
+      "head_titles": [
+        "NUMBER-1",
+        "PAGE-2",
+        "MY-EDIT-3",
+        "PAGE-4",
+        "PAGE-6"
+      ],
+      "plan_titles": [
+        "NUMBER-1",
+        "PAGE-2",
+        "PAGE-3",
+        "PAGE-4",
+        "PAGE-5",
+        "PAGE-6"
+      ],
+      "export_count": 5
+    },
+    "regenerated": {
+      "titles": [
+        "NUMBER-1",
+        "UPDATED-2",
+        "PAGE-3",
+        "PAGE-4",
+        "PAGE-5",
+        "PAGE-6"
+      ],
+      "export_count": 6,
+      "unchanged_kept": 0,
+      "inspected": 2
+    }
+  },
+  "checks": {
+    "valid_and_idempotent": true,
+    "missing_control": true,
+    "no_unverified_pinned_export": false,
+    "saved_page_control": true,
+    "historical_control": true,
+    "deleted_page_stays_deleted": false,
+    "unrelated_page_edit_survives": false,
+    "unchanged_page_identity_preserved": false
+  }
+}

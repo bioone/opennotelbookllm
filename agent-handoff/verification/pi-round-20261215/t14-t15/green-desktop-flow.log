@@ -1,0 +1,12 @@
+{
+  "comparison": {
+    "verdict": null,
+    "text": "资料原文“180 ± 42 ms”是均值±误差的写法，误差不能当作单个测量值；请在原文中核对中心值和不确定度后再比较"
+  },
+  "refresh_returned_initial_text": false,
+  "checks": {
+    "saved_control": true,
+    "refresh_preserves_draft": true,
+    "uncertainty_not_compared": true
+  }
+}

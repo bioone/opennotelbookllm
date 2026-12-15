@@ -40,7 +40,7 @@ async function launch() {
   return page
 }
 
-const report = { platform: process.platform, headless: process.platform === 'linux' && !process.env.DISPLAY, checks: {}, not_checked: [] }
+const report = { platform: process.platform, architecture: process.arch, electron: null, headless: process.platform === 'linux' && !process.env.DISPLAY, window_visible: null, checks: {}, not_checked: [] }
 let failure
 
 try {
@@ -60,6 +60,19 @@ try {
   const page = await launch()
   await page.getByTitle(bookName, { exact: true }).click()
   await page.getByRole('heading', { name: bookName, exact: true }).waitFor()
+  // Read the environment after the window has really been shown, so
+  // window_visible reflects the visible run instead of the launch moment.
+  const electronWindow = await app.browserWindow(page)
+  report.electron = await electronWindow.evaluate(win => process.versions.electron)
+  report.window_visible = await electronWindow.evaluate(win => win.isVisible())
+  report.document_hidden = await page.evaluate(() => document.hidden)
+  report.headless_variant = report.headless
+    ? { status: 'passed', mode: 'offscreen' }
+    : { status: 'not_run', reason: 'tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome' }
+  if (!report.headless) {
+    report.not_checked.push('headless/offscreen variant: this machine has no Linux-without-DISPLAY environment; tests/electron-harness.cjs only substitutes the offscreen window path for linux && !DISPLAY, so the run above is the visible-window outcome')
+  }
+
 
   // Count the notification polls the renderer really issues. The preload bridge
   // is frozen (contextBridge), so the counter wraps the main process's core

@@ -1,0 +1,26 @@
+
+> open-notebook-rs@0.1.0 test:baseline
+> node --test tests/receipt-contract.test.mjs tests/source-manifest.test.mjs
+
+✔ T01-A receipt carries the five contract fields with values observed during the run (4060.0218ms)
+✔ T01-A snapshot follows the dirty worktree it was recorded in (7101.1752ms)
+✔ T01-A marks the snapshot not_run, with a reason, when the working copy is not a git repository (3032.8041ms)
+✔ T01-A counts a loopback mock provider apart from a real provider (1990.3933ms)
+✔ T01-A records an attempt to a non-loopback destination as real provider use (2319.4755ms)
+✔ T01-A changes fixture_hash and input_fingerprint when the fixture bytes change (4248.3027ms)
+✔ T01-A fails when a contract field is fabricated or missing (18434.8947ms)
+✔ T01-A counts a real provider use even when the same run also used a mock (2279.5454ms)
+SOURCE-MANIFEST.sha256: 95 entries, all present on disk
+✔ SOURCE-MANIFEST.sha256 parses, and every path it lists still exists (38.8724ms)
+SOURCE-MANIFEST.sha256 audit at 64af6e2b023bcd13d70b737462607632f3d2f976: 52/95 match, 43 mismatch (43 from an older revision, 0 line-ending artefacts, 0 unexplained)
+of the 43 mismatches, 43 have a digest equal to the blob that path had at the import commit 834ef797dc144308f4a0c1a60f9d37f67095dd6a
+✔ every manifest mismatch is explained by the revision history or by line endings (594.2811ms)
+✔ the audit rejects an invented digest and does not borrow another path's history (1080.9937ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 43630.1002

@@ -1,8 +1,9 @@
-import { History, RotateCcw } from 'lucide-react'
+import { BookOpenCheck, History, RotateCcw } from 'lucide-react'
 import type { QuizAttemptSummary, QuizDetail } from '../types'
 
-export function QuizOverview({ quiz, busy, onStart, onRegenerate, onOpen }: {
+export function QuizOverview({ quiz, busy, onStart, onRegenerate, onOpen, onOpenBook }: {
   quiz: QuizDetail; busy: boolean; onStart: () => void; onRegenerate: () => void; onOpen: (id: string) => void
+  onOpenBook: () => void
 }) {
   const current = quiz.attempts.filter(item => item.revision === quiz.revision)
   const next = current.some(item => item.status === 'answering') ? '继续作答' : current.length ? '重新测验' : '开始作答'
@@ -12,7 +13,8 @@ export function QuizOverview({ quiz, busy, onStart, onRegenerate, onOpen }: {
   }
   return <><header className="quiz-overview"><h3>{quiz.title}</h3><p>第 {quiz.revision} 版 · {quiz.question_count} 题</p>
     <div><button type="button" className="button primary" disabled={busy} onClick={onStart}>{next}</button>
-      <button type="button" className="button secondary" disabled={busy} onClick={onRegenerate}><RotateCcw size={14} />重新出题</button></div>
+      <button type="button" className="button secondary" disabled={busy} onClick={onRegenerate}><RotateCcw size={14} />重新出题</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={onOpenBook}><BookOpenCheck size={14} />错题本</button></div>
   </header>
   <section aria-label="作答记录" className="quiz-history"><h4><History size={15} />作答记录</h4>
     {!chronological.length && <p>还没有作答记录。</p>}

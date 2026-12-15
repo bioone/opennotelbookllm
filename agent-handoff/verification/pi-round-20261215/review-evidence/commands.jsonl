@@ -1,0 +1,12 @@
+{"cmd":"cargo build --locked -p open-notebook-core","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-build-core.log"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/learning-flow.mjs","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/red-learning-flow.log"}
+{"cmd":"node --test tests/learning.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/red-tests-before-fix.log"}
+{"cmd":"node --test tests/learning.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs (new RED assertions, pre-fix core)","exit":1,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/red-tests-new-assertions.log"}
+{"cmd":"cargo test --locked -p open-notebook-core --lib learning::","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-cargo-test-learning.log"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/learning-flow.mjs --check","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-learning-flow-check.log"}
+{"cmd":"node --test tests/learning.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-tests.log"}
+{"cmd":"node agent-handoff/verification/review-64af6e2-20261214/learning-invariants.mjs --check","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-old-learning-invariants.log"}
+{"cmd":"npm run typecheck","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-typecheck.log"}
+{"cmd":"npm run build:web","exit":0,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-build-web.log"}
+{"cmd":"node tests/ui-learning-objectives.mjs","exit":1,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-ui-learning-objectives.log"}
+{"cmd":"node tests/ui-review-queue.mjs","exit":1,"log":"agent-handoff/verification/pi-round-20261215/review-evidence/green-ui-review-queue.log"}

@@ -1,0 +1,14 @@
+# phase-3 task-memory — commands actually run (cwd E:/electron/notebook/open-notebook-rust)
+CARGO_BUILD_JOBS=5 cargo build --locked -p open-notebook-core        # exit 0 -> build-core-final.log
+node --test tests/memory.test.mjs                                    # RED 5/5 fail -> red-node-memory.log
+node tests/ui-learning-memory.mjs                                    # RED (seed 404) -> red-ui-learning-memory.log
+node --test tests/memory.test.mjs tests/chat-settings.test.mjs tests/ask.test.mjs tests/streaming.test.mjs   # GREEN 51/51 -> final-node-group.log
+npm run typecheck                                                    # exit 0 -> typecheck.log
+npm run build:web                                                    # exit 0 -> build-web.log
+node tests/ui-learning-memory.mjs                                    # GREEN 7/7 PASS -> final-ui-learning-memory.log
+node tests/ui-chat-settings.mjs                                      # GREEN exit 0 -> green-ui-chat-settings.log
+node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check              # exit 0, 11/11 -> observe-check.log
+node agent-handoff/verification/review-64af6e2-20261214/learning-invariants.mjs --check  # exit 0, 6/6 -> learning-invariants-check.log
+CARGO_BUILD_JOBS=5 cargo test --locked -p open-notebook-core --lib    # GREEN 294/294 -> cargo-lib-tests.log
+npm run test:guards                                                   # GREEN 20/20 -> green-guards.log
+node --test tests/desktop.test.mjs                                    # GREEN 20/20 -> green-desktop-policy.log

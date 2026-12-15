@@ -6,13 +6,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link2, Plus, Save } from 'lucide-react'
 import { errorMessage, request } from './api'
-import type { LearningDeckSummary, LearningOverviewSummary, QuizAttemptSummary, QuizDetail, QuizSummary, Source } from './types'
+import { LearningPath } from './LearningPath'
+import { LearningJournal } from './LearningJournal'
+import type { LearningDeckSummary, LearningOverviewSummary, QuizAttemptSummary, QuizDetail, QuizSummary, SavedCitationResolution, Source, SourceCitation } from './types'
 
 type EvidenceKind = 'independent' | 'assisted' | 'unknown' | 'incorrect'
 
 type Evidence = {
   id: string; attempt_id: string; quiz_id: string; quiz_revision: number; question_id: string
-  kind: EvidenceKind; help_seen: boolean; created_at: string; objective_revision: number; stale: boolean
+  kind: EvidenceKind; help_seen: boolean; created_at: string; submitted_at: string | null
+  submitted_at_ms: number | null; objective_revision: number; stale: boolean
 }
 type ObjectiveRevision = { revision: number; title: string; description: string; created_at: string }
 type ObjectiveSummary = {
@@ -23,7 +26,7 @@ type ObjectiveDetail = ObjectiveSummary & { revisions: ObjectiveRevision[]; evid
 type AttemptDetail = {
   id: string; status: string; revision: number; correct?: number; total: number
   questions: { id: string }[]
-  result?: { feedback: { question_id: string; citations?: { source_id?: string | null }[] }[] }
+  result?: { feedback: { question_id: string; citations?: SourceCitation[] }[] }
 }
 type DeckDetail = { id: string; title: string; cards: { mastery: string }[] }
 type DeckStat = { id: string; title: string; total: number; rated: number }
@@ -33,6 +36,8 @@ type DeckStat = { id: string; title: string; total: number; rated: number }
 type ReviewQueueItem = {
   objective_id: string; title: string; state: string; next_action: string; due_at: number; due: boolean
   reason: string; policy_version: number; evidence_count: number; last_evidence_at: number
+  basis_evidence_id: string | null; basis_attempt_id: string | null; basis_question_id: string | null
+  basis_kind: string | null; basis_at_ms: number | null; basis_stale: boolean
 }
 type ReviewQueue = { policy_version: number; now_ms: number; items: ReviewQueueItem[] }
 
@@ -43,6 +48,10 @@ const reviewStateLabels: Record<string, string> = {
 const reviewActionLabels: Record<string, string> = {
   independent_check: '独立检验', review: '到期复习', review_source: '回原文复习',
 }
+// The server orders evidence by submission time, then outcome severity, then
+// the stable row ids; the panel mirrors that order when it must pick a row
+// itself and prefers the exact basis the queue named when one is given.
+const evidenceSeverity: Record<EvidenceKind, number> = { independent: 2, assisted: 3, unknown: 4, incorrect: 5 }
 
 const evidenceSections: { kind: EvidenceKind; label: string; title: string; hint: string }[] = [
   { kind: 'independent', label: '独立检验证据', title: '独立检验', hint: '未查看提示或答案的独立正确作答，作为独立通过证据。' },
@@ -75,6 +84,7 @@ function EvidenceRow({ item, number, quizzes, score, basisMissing }: {
     <span>目标修订 第 {item.objective_revision} 版</span>
     <span data-help-status={item.kind}>帮助状态 {item.kind}（{helpLabels[item.kind]}）</span>
     <small>记录于 {item.created_at}</small>
+    {item.submitted_at && <small>提交于 {item.submitted_at}</small>}
     {score && <span>作答得分 {score.correct ?? '—'} / {score.total}</span>}
     {item.stale && <strong role="status">当前依据已过期</strong>}
     {basisMissing && <strong role="status">当前依据的资料已移除，已过期</strong>}
@@ -83,13 +93,16 @@ function EvidenceRow({ item, number, quizzes, score, basisMissing }: {
 
 const noDecks: LearningDeckSummary[] = []
 
-export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks, sources, locked = false }: {
+export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks, sources, locked = false, onOpenQuiz, onOpenSourceEvidence, onOpenOverview }: {
   notebookId: string
   quizzes: QuizSummary[]
   overviews: LearningOverviewSummary[]
   decks: LearningDeckSummary[]
   sources: Source[]
   locked?: boolean
+  onOpenQuiz?: (quizId: string) => void
+  onOpenSourceEvidence?: (citation: SourceCitation, resolution: SavedCitationResolution) => void
+  onOpenOverview?: (overviewId: string, chapterId?: string) => void
 }) {
   const base = `/api/notebooks/${notebookId}/learning-objectives`
   const queueBase = `/api/notebooks/${notebookId}/review-queue`
@@ -116,6 +129,9 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
   const [attemptsLoading, setAttemptsLoading] = useState(false)
   const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null)
   const [queueBusy, setQueueBusy] = useState(false)
+  // Bumped after every mutation that changes the graph, a revision or the
+  // evidence behind a step, so the path panel re-reads the server projection.
+  const [pathToken, setPathToken] = useState(0)
 
   useEffect(() => () => { alive.current = false }, [])
   useEffect(() => {
@@ -202,6 +218,59 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
     finally { if (alive.current) setQueueBusy(false) }
   }
 
+  // The queue names the objective, the policy action and the exact basis row.
+  // The fallback mirrors the server order (submission time, severity, then the
+  // stable ids) so a suggestion never follows the binding time.
+  function latestEvidence(data: ObjectiveDetail, kind?: EvidenceKind) {
+    return [...data.evidence]
+      .filter(item => !kind || item.kind === kind)
+      .sort((a, b) => (a.submitted_at ?? '').localeCompare(b.submitted_at ?? '')
+        || evidenceSeverity[a.kind] - evidenceSeverity[b.kind]
+        || a.question_id.localeCompare(b.question_id) || a.attempt_id.localeCompare(b.attempt_id))
+      .at(-1) ?? null
+  }
+
+  async function openSuggestion(item: ReviewQueueItem) {
+    setQueueBusy(true); setError(''); setNotice('')
+    try {
+      const data = selectedId === item.objective_id && detail
+        ? detail
+        : await request<ObjectiveDetail>('GET', `${base}/${item.objective_id}`)
+      const basis = item.basis_evidence_id
+        ? data.evidence.find(row => row.id === item.basis_evidence_id) ?? null
+        : null
+      if (item.next_action === 'independent_check') {
+        const linked = basis ?? latestEvidence(data)
+        if (!linked || !onOpenQuiz) {
+          setNotice(`${item.title}：还没有可继续的测验证据，请先在下方关联测验并绑定作答。`)
+          if (selectedId !== item.objective_id) selectObjective(item.objective_id)
+          return
+        }
+        onOpenQuiz(linked.quiz_id)
+        return
+      }
+      if (item.next_action === 'review_source') {
+        const wrong = basis ?? latestEvidence(data, 'incorrect') ?? latestEvidence(data)
+        if (!wrong || !onOpenSourceEvidence) {
+          setNotice(`${item.title}：这条目标还没有可定位的错误证据。`)
+          return
+        }
+        const attempt = await request<AttemptDetail>('GET',
+          `/api/notebooks/${notebookId}/quizzes/${wrong.quiz_id}/attempts/${wrong.attempt_id}`)
+        const citation = (attempt.result?.feedback ?? []).find(entry => entry.question_id === wrong.question_id)?.citations?.[0]
+        if (!citation) { setNotice(`${item.title}：这条证据没有可打开的原句引用。`); return }
+        const resolution = await request<SavedCitationResolution & { citation: SourceCitation }>('GET',
+          `/api/notebooks/${notebookId}/quizzes/${wrong.quiz_id}/attempts/${wrong.attempt_id}/questions/${wrong.question_id}/citations/${citation.label}/resolve`)
+        if (!alive.current) return
+        onOpenSourceEvidence(citation, resolution)
+      }
+    } catch (cause) {
+      if (alive.current) setError(errorMessage(cause))
+    } finally {
+      if (alive.current) setQueueBusy(false)
+    }
+  }
+
   // Skip and defer append one review_action row; neither changes the policy
   // state, and the panel never presents them as completion.
   async function reviewAction(objectiveId: string, action: 'skip' | 'defer') {
@@ -234,6 +303,7 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
       setSelectedId(created.id)
       await loadDetail(created.id)
       void refreshQueue()
+      setPathToken(token => token + 1)
     } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
     finally { if (alive.current) setBusy(false) }
   }
@@ -250,6 +320,7 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
       setObjectives(previous => previous.map(item => item.id === updated.id ? { ...item, ...updated } : item))
       setNotice(`已保存学习目标第 ${updated.revision} 版；旧证据保留并标记为过期。`)
       await loadDetail(updated.id)
+      setPathToken(token => token + 1)
     } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
     finally { if (alive.current) setBusy(false) }
   }
@@ -277,6 +348,7 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
       await loadDetail(detail.id)
       await refreshList()
       void refreshQueue()
+      setPathToken(token => token + 1)
     } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
     finally { if (alive.current) setBusy(false) }
   }
@@ -326,11 +398,20 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
               style={{ display: 'grid', gap: 3, border: '1px solid #e3eadd', borderRadius: 7, padding: '9px 11px' }}>
               <strong>{item.title}</strong>
               <span data-review-state={item.state}>状态 {item.state}（{reviewStateLabels[item.state] ?? item.state}）</span>
-              <span data-review-next-action={item.next_action}>建议动作 {item.next_action}（{reviewActionLabels[item.next_action] ?? item.next_action}）</span>
+              <span data-review-next-action={item.next_action}>建议动作 {item.next_action}（{item.next_action === 'review_source' && item.basis_stale ? '先核对原文' : reviewActionLabels[item.next_action] ?? item.next_action}）</span>
               <span>到期时间 {new Date(item.due_at).toISOString()}（{item.due ? '已到期' : '未到期'}）</span>
               <span>原因 {item.reason}</span>
+              <span data-basis-evidence={item.basis_evidence_id ?? ''} data-basis-attempt={item.basis_attempt_id ?? ''} data-basis-kind={item.basis_kind ?? ''}>
+                决策依据 {item.basis_evidence_id
+                  ? `证据 ${item.basis_evidence_id} · 作答 ${item.basis_attempt_id} · 题目 ${item.basis_question_id} · ${item.basis_kind}`
+                  : '暂无作答证据'}
+              </span>
               <span>策略版本 v{item.policy_version} · 依据事件 {item.evidence_count} 条 · 最近依据 {item.last_evidence_at > 0 ? new Date(item.last_evidence_at).toISOString() : '无'}</span>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {item.next_action === 'independent_check' && <button type="button" className="button primary" disabled={disabled || queueBusy}
+                  aria-label={`独立检验 ${item.title}`} onClick={() => void openSuggestion(item)}>开始独立检验</button>}
+                {item.next_action === 'review_source' && <button type="button" className="button primary" disabled={disabled || queueBusy}
+                  aria-label={`回原文复习 ${item.title}`} onClick={() => void openSuggestion(item)}>回原文复习</button>}
                 <button type="button" className="text-button" disabled={disabled || queueBusy}
                   aria-label={`跳过 ${item.title}`} onClick={() => void reviewAction(item.objective_id, 'skip')}>跳过</button>
                 <button type="button" className="text-button" disabled={disabled || queueBusy}
@@ -339,6 +420,9 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
             </li>)}
           </ul>}
     </section>
+
+    <LearningPath notebookId={notebookId} locked={locked} reloadToken={pathToken}
+      onOpenQuiz={onOpenQuiz} onOpenSourceEvidence={onOpenSourceEvidence} onOpenOverview={onOpenOverview} />
 
     <section aria-label="阅读完成证据" style={{ display: 'grid', gap: 6 }}>
       <h4>阅读完成</h4>
@@ -442,5 +526,7 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
           </>}
       </section>
     </section>}
+
+    <LearningJournal notebookId={notebookId} locked={locked} onOpenQuiz={onOpenQuiz} onOpenSourceEvidence={onOpenSourceEvidence} />
   </section>
 }

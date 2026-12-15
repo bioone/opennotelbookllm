@@ -1,0 +1,23 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (368.1538ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (264.5101ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (300.0923ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (287.1763ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (244.5625ms)
+✔ R3-T13/T29: quiz tasks publish and meter only the revision they generated (359.7788ms)
+✔ Studio quizzes grade three formats against the attempted revision and retain scoped source feedback (566.1314ms)
+✔ quiz generation rejects an invalid key and an unsupported quotation before publication (222.1834ms)
+✔ quiz publication rechecks the selected associations after generation (189.3937ms)
+✔ phase3-quiz: wrong answers are collected once per attempt and question, notes stay editable, and help steps are separate records (223.1545ms)
+✔ phase3-quiz: re-practice keeps the original attempt, an independent pass resolves without self-rating, and two windows cannot double-collect (244.539ms)
+✔ phase3-quiz: the wrong-answer note and the re-practice scope survive export and restore (372.0215ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (414.9651ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (306.8495ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (363.7969ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2289.0389

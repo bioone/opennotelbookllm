@@ -1,0 +1,5 @@
+{"cmd":"node tests/eval/lexical-bench.mjs --size 100000 --cold-runs 3 --require-background --out perf/lexical-three-100000.json","exit":0,"log":"lexical-three-100000.log"}
+{"cmd":"node tests/eval/perf-guard.mjs --replay perf/lexical-three-100000.json --out perf/guard-three.json","exit":1,"log":"guard-three.log"}
+{"cmd":"node tests/eval/lexical-bench.mjs --size 10000 --cold-runs 1 --require-background --out perf/lexical-10000.json","exit":0,"log":"lexical-10000.log"}
+{"cmd":"node tests/eval/lexical-bench.mjs --size 50000 --cold-runs 1 --require-background --out perf/lexical-50000.json","exit":0,"log":"lexical-50000.log"}
+{"cmd":"python perf/summarize.py lexical-10000.json lexical-50000.json lexical-three-100000.json","exit":0,"log":"summary.txt"}

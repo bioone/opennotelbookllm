@@ -1,0 +1,18 @@
+✔ Studio documents: background requests share the same task, usage and immutable result (588.7928ms)
+✔ T09-A: a generated report keeps untouched sections and evidence when one section is edited (209.3314ms)
+✔ T09-A: generation failure publishes nothing and a legacy markdown note round-trips with its citation (176.4047ms)
+✔ T09-A: artifact versions survive notebook export and import (180.5398ms)
+✔ Studio cancellation discards a successful reply for a new artifact received after the cancellation receipt (180.3011ms)
+✔ Studio cancellation discards a successful reply for a new revision received after the cancellation receipt (199.1985ms)
+✔ Studio cancellation discards a failed reply received after the cancellation receipt (179.2746ms)
+✔ R2-T21: a structured creation sees only the chosen sources, and an empty scope is refused (208.5467ms)
+✔ T26: deleting an artifact removes it from the notebook library and its detail (174.2932ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2214.5089
+EXIT=0

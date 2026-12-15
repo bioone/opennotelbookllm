@@ -1,0 +1,30 @@
+== cargo build ==
+
+warning: `open-notebook-core` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 54.54s
+EXIT=0
+
+== learning-deck-budget + studio + flashcards ==
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2064.0103
+EXIT=0
+
+== observe --check (T20 lines) ==
+PASS T15-version-control
+FAIL T15-conversion
+FAIL T15-duplicate
+FAIL T15-missing
+FAIL T16-invalid-facts
+FAIL T17-unlinked
+FAIL T17-tail
+PASS T20-cap-control
+PASS T20-budget
+FAIL T18-identity
+FAIL T19-stale
+EXIT=1

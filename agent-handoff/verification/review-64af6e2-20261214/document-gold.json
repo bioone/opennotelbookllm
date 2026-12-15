@@ -1,0 +1,1826 @@
+{
+  "schema": "document-gold-report/v1",
+  "ticket": "R3-T14",
+  "generated_by": "tests/eval/document-gold/report.mjs",
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v26.13.1",
+    "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+    "head": "64af6e2b023bcd13d70b737462607632f3d2f976",
+    "core_binary": "E:\\electron\\notebook\\open-notebook-rust\\target\\debug\\open-notebook-core.exe",
+    "core_sha256": "05d4c54e8c0502f229937a0a36f8d42115019006699697443d4b1b35fcdd4495",
+    "gold_file": "tests/eval/document-gold/gold-cases.json",
+    "gold_sha256": "57770eb9bf1e1227de434a0008be7ce5ce65b3e0527e5e022eed498e66fa71ff"
+  },
+  "totals": {
+    "cases": 7,
+    "pass": 7,
+    "fail": 0,
+    "error": 0,
+    "not_run": 0,
+    "checks": 187,
+    "checks_passed": 187,
+    "suite_tests": 16,
+    "suite_tests_passed": 16,
+    "human_review_not_run": 7
+  },
+  "cases": [
+    {
+      "case_id": "two-column-01",
+      "fixture_class": "two_column_paper",
+      "sample_ref": "tests/doc-block-fixture.mjs#twoColumnPdf",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "two-column-study",
+      "forbidden": [
+        "interleaved_column_order",
+        "summary_cut_into_columns"
+      ],
+      "status": "pass",
+      "duration_ms": 194,
+      "observed_summary": {
+        "sample_sha256": "cc6e4afa7126a4244608e7a6c90d4386e525ea3b26eeda6aad822d6c5909f3f2",
+        "source_id": "bd60d6fe-d751-473e-84bd-ad8960056cb8",
+        "version_id": "275ef35a-8a0c-4e32-91e1-37b025895965"
+      },
+      "metrics": {
+        "text_recovery": null,
+        "anchor_abs_error": null,
+        "box_overlap": "not_applicable"
+      },
+      "checks": [
+        {
+          "path": "blocks.count",
+          "expected": 4,
+          "observed": 4,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].text",
+          "expected": "TWO COLUMN STUDY OF BLOCK READING ORDER",
+          "observed": "TWO COLUMN STUDY OF BLOCK READING ORDER",
+          "pass": true
+        },
+        {
+          "path": "blocks[0].kind",
+          "expected": "title",
+          "observed": "title",
+          "pass": true
+        },
+        {
+          "path": "blocks[0].ordinal",
+          "expected": 0,
+          "observed": 0,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].line_count",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].column",
+          "expected": 0,
+          "observed": 0,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].column_index",
+          "expected": -1,
+          "observed": -1,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].quality",
+          "expected": "text_layer",
+          "observed": "text_layer",
+          "pass": true
+        },
+        {
+          "path": "blocks[1].text",
+          "expected": "Left column first line. Left column second line.",
+          "observed": "Left column first line. Left column second line.",
+          "pass": true
+        },
+        {
+          "path": "blocks[1].kind",
+          "expected": "paragraph",
+          "observed": "paragraph",
+          "pass": true
+        },
+        {
+          "path": "blocks[1].ordinal",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[1].line_count",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[1].column",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[1].column_index",
+          "expected": 0,
+          "observed": 0,
+          "pass": true
+        },
+        {
+          "path": "blocks[1].quality",
+          "expected": "text_layer",
+          "observed": "text_layer",
+          "pass": true
+        },
+        {
+          "path": "blocks[2].text",
+          "expected": "Right column first line. Right column second line.",
+          "observed": "Right column first line. Right column second line.",
+          "pass": true
+        },
+        {
+          "path": "blocks[2].kind",
+          "expected": "paragraph",
+          "observed": "paragraph",
+          "pass": true
+        },
+        {
+          "path": "blocks[2].ordinal",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[2].line_count",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[2].column",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[2].column_index",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[2].quality",
+          "expected": "text_layer",
+          "observed": "text_layer",
+          "pass": true
+        },
+        {
+          "path": "blocks[3].text",
+          "expected": "SUMMARY: both columns end with one shared paragraph line.",
+          "observed": "SUMMARY: both columns end with one shared paragraph line.",
+          "pass": true
+        },
+        {
+          "path": "blocks[3].kind",
+          "expected": "paragraph",
+          "observed": "paragraph",
+          "pass": true
+        },
+        {
+          "path": "blocks[3].ordinal",
+          "expected": 3,
+          "observed": 3,
+          "pass": true
+        },
+        {
+          "path": "blocks[3].line_count",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[3].column",
+          "expected": 0,
+          "observed": 0,
+          "pass": true
+        },
+        {
+          "path": "blocks[3].column_index",
+          "expected": -1,
+          "observed": -1,
+          "pass": true
+        },
+        {
+          "path": "blocks[3].quality",
+          "expected": "text_layer",
+          "observed": "text_layer",
+          "pass": true
+        },
+        {
+          "path": "title_crosses_gutter",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "summary_crosses_gutter",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "left_starts_left_of_right",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "boxes_valid",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        }
+      ],
+      "diffs": [],
+      "error": null,
+      "registered_suite_tests": [
+        {
+          "name": "T04-B: a two column page is read band by band, not half by half",
+          "status": "pass",
+          "case_ids": [
+            "two-column-01"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "table-continuation-01",
+      "fixture_class": "cross_page_table",
+      "sample_ref": "tests/eval/document-gold/layout.mjs#multiPageTable",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "sensor-trials",
+      "forbidden": [
+        "wrong_page",
+        "wrong_unit",
+        "header_as_data",
+        "non_adjacent_join"
+      ],
+      "status": "pass",
+      "duration_ms": 264,
+      "observed_summary": {
+        "sample_sha256": "5108c4cc2b9cf384f04951688a883646067b0f0dcbd13399d9342fd799fca083",
+        "source_id": "976ee050-a75a-4045-84d8-6be54a4839ca",
+        "version_id": "444c5493-8120-419b-8659-61171f9d933f"
+      },
+      "metrics": {
+        "text_recovery": "12/12",
+        "anchor_abs_error": {
+          "x": 0,
+          "y": 0
+        },
+        "box_overlap": "not_applicable"
+      },
+      "checks": [
+        {
+          "path": "blocks.count",
+          "expected": 12,
+          "observed": 12,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].kind",
+          "expected": "caption",
+          "observed": "caption",
+          "pass": true
+        },
+        {
+          "path": "blocks[0].text",
+          "expected": "Table 3. Sensor trials",
+          "observed": "Table 3. Sensor trials",
+          "pass": true
+        },
+        {
+          "path": "blocks[1].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[1].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[1].text",
+          "expected": "Sample Delay Voltage",
+          "observed": "Sample Delay Voltage",
+          "pass": true
+        },
+        {
+          "path": "blocks[2].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[2].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[2].text",
+          "expected": "Alpha 42 ms 3.2 V",
+          "observed": "Alpha 42 ms 3.2 V",
+          "pass": true
+        },
+        {
+          "path": "blocks[3].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[3].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[3].text",
+          "expected": "Beta 18 ms 3.1 V",
+          "observed": "Beta 18 ms 3.1 V",
+          "pass": true
+        },
+        {
+          "path": "blocks[4].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[4].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[4].text",
+          "expected": "Sample Delay Voltage",
+          "observed": "Sample Delay Voltage",
+          "pass": true
+        },
+        {
+          "path": "blocks[5].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[5].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[5].text",
+          "expected": "Gamma 900 ms 4.8 V",
+          "observed": "Gamma 900 ms 4.8 V",
+          "pass": true
+        },
+        {
+          "path": "blocks[6].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[6].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[6].text",
+          "expected": "Delta 7 ms 4.9 V",
+          "observed": "Delta 7 ms 4.9 V",
+          "pass": true
+        },
+        {
+          "path": "blocks[7].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[7].kind",
+          "expected": "caption",
+          "observed": "caption",
+          "pass": true
+        },
+        {
+          "path": "blocks[7].text",
+          "expected": "Fig.3: Sampling window",
+          "observed": "Fig.3: Sampling window",
+          "pass": true
+        },
+        {
+          "path": "blocks[8].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[8].kind",
+          "expected": "equation",
+          "observed": "equation",
+          "pass": true
+        },
+        {
+          "path": "blocks[8].text",
+          "expected": "f(x) = x^2 + 1 (7)",
+          "observed": "f(x) = x^2 + 1 (7)",
+          "pass": true
+        },
+        {
+          "path": "blocks[9].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[9].kind",
+          "expected": "paragraph",
+          "observed": "paragraph",
+          "pass": true
+        },
+        {
+          "path": "blocks[9].text",
+          "expected": "Figure 4 shows the next trial.",
+          "observed": "Figure 4 shows the next trial.",
+          "pass": true
+        },
+        {
+          "path": "blocks[10].page",
+          "expected": 3,
+          "observed": 3,
+          "pass": true
+        },
+        {
+          "path": "blocks[10].kind",
+          "expected": "paragraph",
+          "observed": "paragraph",
+          "pass": true
+        },
+        {
+          "path": "blocks[10].text",
+          "expected": "Left trial took 42 ms. The next run took 11 ms.",
+          "observed": "Left trial took 42 ms. The next run took 11 ms.",
+          "pass": true
+        },
+        {
+          "path": "blocks[11].page",
+          "expected": 3,
+          "observed": 3,
+          "pass": true
+        },
+        {
+          "path": "blocks[11].kind",
+          "expected": "paragraph",
+          "observed": "paragraph",
+          "pass": true
+        },
+        {
+          "path": "blocks[11].text",
+          "expected": "Right trial took 90 ms. The next run took 13 ms.",
+          "observed": "Right trial took 90 ms. The next run took 13 ms.",
+          "pass": true
+        },
+        {
+          "path": "table_continuations[0].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[0].continued",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[0].repeated_header",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[1].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[1].continued",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[1].repeated_header",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[2].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[2].continued",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[2].repeated_header",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[3].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[3].continued",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[3].repeated_header",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[4].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[4].continued",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[4].repeated_header",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[5].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[5].continued",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "table_continuations[5].repeated_header",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "column_index_tail[0]",
+          "expected": 0,
+          "observed": 0,
+          "pass": true
+        },
+        {
+          "path": "column_index_tail[1]",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "units[0].tokens[0]",
+          "expected": "42 ms",
+          "observed": "Alpha 42 ms 3.2 V",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[0].tokens[1]",
+          "expected": "3.2 V",
+          "observed": "Alpha 42 ms 3.2 V",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[1].tokens[0]",
+          "expected": "900 ms",
+          "observed": "Gamma 900 ms 4.8 V",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[1].tokens[1]",
+          "expected": "4.8 V",
+          "observed": "Gamma 900 ms 4.8 V",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[2].tokens[0]",
+          "expected": "7 ms",
+          "observed": "Delta 7 ms 4.9 V",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[2].tokens[1]",
+          "expected": "4.9 V",
+          "observed": "Delta 7 ms 4.9 V",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "anchor.status",
+          "expected": 200,
+          "observed": 200,
+          "pass": true
+        },
+        {
+          "path": "anchor.x",
+          "expected": 0.37254901960784315,
+          "observed": 0.37254901960784315,
+          "pass": true,
+          "tolerance": 0.001,
+          "abs_error": 0
+        },
+        {
+          "path": "anchor.y",
+          "expected": 0.08838383838383838,
+          "observed": 0.08838383838383838,
+          "pass": true,
+          "tolerance": 0.001,
+          "abs_error": 0
+        },
+        {
+          "path": "anchor.within_block",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[0]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[1]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[2]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[3]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[4]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[5]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[6]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[7]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[8]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[9]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[10]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "text_recovery[11]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "boxes_valid",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "duplicate.version_preserved",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "duplicate.blocks_preserved",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "duplicate.reimport_blocks_preserved",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        }
+      ],
+      "diffs": [],
+      "error": null,
+      "registered_suite_tests": [
+        {
+          "name": "R3-T14: table rows, captions and equations retain physical page positions and units",
+          "status": "pass",
+          "case_ids": [
+            "table-continuation-01",
+            "caption-formula-01"
+          ]
+        },
+        {
+          "name": "R3-T14: borderless rows continue across physical pages without interleaving prose columns",
+          "status": "pass",
+          "case_ids": [
+            "table-continuation-01"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "caption-formula-01",
+      "fixture_class": "captions_and_formulas",
+      "sample_ref": "tests/eval/document-gold/report.mjs#captionFormulaPdf",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "sensor-response",
+      "forbidden": [
+        "figure_mention_as_caption",
+        "prose_equals_as_equation",
+        "formula_superscript_lost"
+      ],
+      "status": "pass",
+      "duration_ms": 94,
+      "observed_summary": {
+        "sample_sha256": "1e1c652fa4bffa7ca4d8cc95c58b87f9b849bf26fe85e75c9c06b4379d66bcac",
+        "source_id": "b2068f58-9612-49dc-b3a9-6a8efafe0e57",
+        "version_id": "f73e3d3b-4337-4677-90c6-5c36ce78bb34"
+      },
+      "metrics": {
+        "text_recovery": null,
+        "anchor_abs_error": null,
+        "box_overlap": "not_applicable"
+      },
+      "checks": [
+        {
+          "path": "blocks.count",
+          "expected": 9,
+          "observed": 9,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[0].kind",
+          "expected": "caption",
+          "observed": "caption",
+          "pass": true
+        },
+        {
+          "path": "blocks[0].text",
+          "expected": "Table 1. Sensor response",
+          "observed": "Table 1. Sensor response",
+          "pass": true
+        },
+        {
+          "path": "blocks[1].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[1].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[1].text",
+          "expected": "Sample | Delay | Temperature",
+          "observed": "Sample | Delay | Temperature",
+          "pass": true
+        },
+        {
+          "path": "blocks[2].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[2].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[2].text",
+          "expected": "Alpha | 42 ms | 20 C",
+          "observed": "Alpha | 42 ms | 20 C",
+          "pass": true
+        },
+        {
+          "path": "blocks[3].page",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "blocks[3].kind",
+          "expected": "paragraph",
+          "observed": "paragraph",
+          "pass": true
+        },
+        {
+          "path": "blocks[3].text",
+          "expected": "The ratio = 4 - 2 for the control.",
+          "observed": "The ratio = 4 - 2 for the control.",
+          "pass": true
+        },
+        {
+          "path": "blocks[4].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[4].kind",
+          "expected": "caption",
+          "observed": "caption",
+          "pass": true
+        },
+        {
+          "path": "blocks[4].text",
+          "expected": "Table 1. Sensor response continued",
+          "observed": "Table 1. Sensor response continued",
+          "pass": true
+        },
+        {
+          "path": "blocks[5].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[5].kind",
+          "expected": "table_row",
+          "observed": "table_row",
+          "pass": true
+        },
+        {
+          "path": "blocks[5].text",
+          "expected": "Beta | 900 ms | 35 C",
+          "observed": "Beta | 900 ms | 35 C",
+          "pass": true
+        },
+        {
+          "path": "blocks[6].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[6].kind",
+          "expected": "caption",
+          "observed": "caption",
+          "pass": true
+        },
+        {
+          "path": "blocks[6].text",
+          "expected": "Figure 2: Sensor schematic",
+          "observed": "Figure 2: Sensor schematic",
+          "pass": true
+        },
+        {
+          "path": "blocks[7].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[7].kind",
+          "expected": "equation",
+          "observed": "equation",
+          "pass": true
+        },
+        {
+          "path": "blocks[7].text",
+          "expected": "E = m c^2",
+          "observed": "E = m c^2",
+          "pass": true
+        },
+        {
+          "path": "blocks[8].page",
+          "expected": 2,
+          "observed": 2,
+          "pass": true
+        },
+        {
+          "path": "blocks[8].kind",
+          "expected": "paragraph",
+          "observed": "paragraph",
+          "pass": true
+        },
+        {
+          "path": "blocks[8].text",
+          "expected": "Figure out the calibration before use.",
+          "observed": "Figure out the calibration before use.",
+          "pass": true
+        },
+        {
+          "path": "units[0].tokens[0]",
+          "expected": "42 ms",
+          "observed": "Alpha | 42 ms | 20 C",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[0].tokens[1]",
+          "expected": "20 C",
+          "observed": "Alpha | 42 ms | 20 C",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[1].tokens[0]",
+          "expected": "900 ms",
+          "observed": "Beta | 900 ms | 35 C",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[1].tokens[1]",
+          "expected": "35 C",
+          "observed": "Beta | 900 ms | 35 C",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "y_monotonic_within_page",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "inferred_role_non_paragraph",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "boxes_valid",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "forbidden.figure_mention_as_caption",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        },
+        {
+          "path": "forbidden.prose_equals_as_equation",
+          "expected": false,
+          "observed": false,
+          "pass": true
+        }
+      ],
+      "diffs": [],
+      "error": null,
+      "registered_suite_tests": [
+        {
+          "name": "R3-T14: table rows, captions and equations retain physical page positions and units",
+          "status": "pass",
+          "case_ids": [
+            "table-continuation-01",
+            "caption-formula-01"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "scanned-mixed-01",
+      "fixture_class": "scanned_and_mixed_page",
+      "sample_ref": "tests/ocr-fixture.mjs#scanFixtures",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "mixed-scan-header",
+      "forbidden": [
+        "body_inherits_header_box",
+        "ocr_failure_reported_as_complete",
+        "blank_page_as_full_text"
+      ],
+      "status": "pass",
+      "duration_ms": 619,
+      "observed_summary": {
+        "sample_sha256": "78b8c0341d48e9d98bc1f7cf7ea8f41296d703b6e58b693c67f94736e71fccad",
+        "source_id": "7fca02be-faa0-4640-872a-6c6f6e451ad8",
+        "version_id": "51d2053d-1490-412b-9e96-1dc1fed0218d"
+      },
+      "metrics": {
+        "text_recovery": null,
+        "anchor_abs_error": null,
+        "box_overlap": "not_applicable"
+      },
+      "checks": [
+        {
+          "path": "content_includes[0]",
+          "expected": "OFFLINE SCAN CHECK",
+          "observed": "Native text stays on page one.\n\nDIGITAL PAGE HEADER\nOFFLINE SCAN CHECK\nLocal text recognition works.",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "content_includes[1]",
+          "expected": "Local text recognition works.",
+          "observed": "Native text stays on page one.\n\nDIGITAL PAGE HEADER\nOFFLINE SCAN CHECK\nLocal text recognition works.",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "content_includes[2]",
+          "expected": "Native text stays on page one.",
+          "observed": "Native text stays on page one.\n\nDIGITAL PAGE HEADER\nOFFLINE SCAN CHECK\nLocal text recognition works.",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "page1_block_texts[0]",
+          "expected": "Native text stays on page one.",
+          "observed": "Native text stays on page one.",
+          "pass": true
+        },
+        {
+          "path": "page2_block_texts[0]",
+          "expected": "DIGITAL PAGE HEADER",
+          "observed": "DIGITAL PAGE HEADER",
+          "pass": true
+        },
+        {
+          "path": "page2_block_count",
+          "expected": 1,
+          "observed": 1,
+          "pass": true
+        },
+        {
+          "path": "page2_includes_ocr",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "page2_quality",
+          "expected": "text_layer",
+          "observed": "text_layer",
+          "pass": true
+        },
+        {
+          "path": "page2_heading_has_box",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "ocr_anchor_status",
+          "expected": 404,
+          "observed": 404,
+          "pass": true
+        }
+      ],
+      "diffs": [],
+      "error": null,
+      "registered_suite_tests": [
+        {
+          "name": "R3-T14: OCR supplements do not inherit the native running header locator",
+          "status": "pass",
+          "case_ids": [
+            "scanned-mixed-01"
+          ]
+        },
+        {
+          "name": "OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone",
+          "status": "pass",
+          "case_ids": [
+            "scanned-mixed-01"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "chinese-epub-01",
+      "fixture_class": "chinese_epub",
+      "sample_ref": "tests/eval/document-gold/chinese-epub.mjs#chineseBook",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "中文现场记录",
+      "forbidden": [
+        "zip_order_as_spine",
+        "parent_section_dropped",
+        "non_bmp_drift"
+      ],
+      "status": "pass",
+      "duration_ms": 122,
+      "observed_summary": {
+        "sample_sha256": "f82b92a8ec3e740d2babce3f18fd38d20674349e39fbea76d923e3ecdd24af9f",
+        "source_id": "766b9f26-c1a0-4e46-af60-40a5ed14a02d",
+        "version_id": "01adc816-72e5-4621-98f2-a10db60417fa"
+      },
+      "metrics": {
+        "text_recovery": null,
+        "anchor_abs_error": null,
+        "box_overlap": "not_applicable"
+      },
+      "checks": [
+        {
+          "path": "chapter_titles[0]",
+          "expected": "开机检查",
+          "observed": "开机检查",
+          "pass": true
+        },
+        {
+          "path": "chapter_titles[1]",
+          "expected": "校准流程",
+          "observed": "校准流程",
+          "pass": true
+        },
+        {
+          "path": "chapter_titles[2]",
+          "expected": "现场复核",
+          "observed": "现场复核",
+          "pass": true
+        },
+        {
+          "path": "chapter_texts[0]",
+          "expected": "第一章🧪\n\n预热。",
+          "observed": "第一章🧪\n\n预热。",
+          "pass": true
+        },
+        {
+          "path": "chapter_texts[1]",
+          "expected": "校准\n\n样本🌊为 42 ms。",
+          "observed": "校准\n\n样本🌊为 42 ms。",
+          "pass": true
+        },
+        {
+          "path": "chapter_texts[2]",
+          "expected": "第二章\n\n复核为 900 ms。",
+          "observed": "第二章\n\n复核为 900 ms。",
+          "pass": true
+        },
+        {
+          "path": "chunk_count",
+          "expected": 3,
+          "observed": 3,
+          "pass": true
+        },
+        {
+          "path": "digest_matches",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "units[0]",
+          "expected": "42 ms",
+          "observed": "第一章🧪\n\n预热。\n\n校准\n\n样本🌊为 42 ms。\n\n第二章\n\n复核为 900 ms。",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "units[1]",
+          "expected": "900 ms",
+          "observed": "第一章🧪\n\n预热。\n\n校准\n\n样本🌊为 42 ms。\n\n第二章\n\n复核为 900 ms。",
+          "pass": true,
+          "op": "contains"
+        },
+        {
+          "path": "zip_order_first_forbidden",
+          "expected": "第二章",
+          "observed": "开机检查",
+          "pass": true,
+          "op": "not_equals"
+        },
+        {
+          "path": "chunk_contains[0]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "chunk_contains[1]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "chunk_contains[2]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "chunk_absent[0]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "chunk_absent[1]",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "chunks[0].reconstructed",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "chunks[1].reconstructed",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "chunks[2].reconstructed",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        }
+      ],
+      "diffs": [],
+      "error": null,
+      "registered_suite_tests": [
+        {
+          "name": "R3-T14: Chinese EPUB nested contents use spine order and scalar offsets in saved chunks",
+          "status": "pass",
+          "case_ids": [
+            "chinese-epub-01"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "version-01",
+      "fixture_class": "version_identity",
+      "sample_ref": "tests/eval/document-gold/report.mjs#twoColumnVariantPdf",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "version-identity",
+      "forbidden": [
+        "duplicate_as_reparse",
+        "silent_overwrite"
+      ],
+      "status": "pass",
+      "duration_ms": 254,
+      "observed_summary": {
+        "sample_sha256": "cc6e4afa7126a4244608e7a6c90d4386e525ea3b26eeda6aad822d6c5909f3f2",
+        "source_id": null,
+        "version_id": null
+      },
+      "metrics": {
+        "text_recovery": null,
+        "anchor_abs_error": null,
+        "box_overlap": "not_applicable"
+      },
+      "checks": [
+        {
+          "path": "duplicate_version_preserved",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "duplicate_blocks_preserved",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "revised_new_source",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "revised_new_version",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        },
+        {
+          "path": "old_source_content_unchanged",
+          "expected": true,
+          "observed": true,
+          "pass": true
+        }
+      ],
+      "diffs": [],
+      "error": null,
+      "registered_suite_tests": [
+        {
+          "name": "R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes",
+          "status": "pass",
+          "case_ids": [
+            "version-01"
+          ]
+        },
+        {
+          "name": "EPUB navigation follows the spine and splits two headings in the same XHTML without text or Unicode drift",
+          "status": "pass",
+          "case_ids": [
+            "version-01"
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "cancel-01",
+      "fixture_class": "extraction_limits_cancel",
+      "sample_ref": "tests/eval/document-gold/cancellation.mjs",
+      "rights": "repo_authored_local_test_only",
+      "human_review": "not_run",
+      "source_alias": "extraction-cancel",
+      "forbidden": [
+        "cancel_adjacent_job",
+        "publish_partial_extraction",
+        "unbounded_large_file"
+      ],
+      "status": "pass",
+      "duration_ms": null,
+      "checks": [],
+      "diffs": [],
+      "error": null,
+      "registered_suite_tests": [
+        {
+          "name": "R3-T14: PDF workers stop before and after spawn and discard late messages",
+          "status": "pass",
+          "case_ids": [
+            "cancel-01"
+          ]
+        },
+        {
+          "name": "R3-T14: oversize and malformed PDF inputs fail without producing pages",
+          "status": "pass",
+          "case_ids": [
+            "cancel-01"
+          ]
+        },
+        {
+          "name": "R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue",
+          "status": "pass",
+          "case_ids": [
+            "cancel-01"
+          ]
+        }
+      ]
+    }
+  ],
+  "suites": {
+    "command": "node --test --test-reporter=tap tests/doc-blocks.test.mjs tests/epub-chapters.test.mjs tests/ocr.test.mjs",
+    "argv": [
+      "--test",
+      "--test-reporter=tap",
+      "tests/doc-blocks.test.mjs",
+      "tests/epub-chapters.test.mjs",
+      "tests/ocr.test.mjs"
+    ],
+    "exit_code": 0,
+    "tests": [
+      {
+        "name": "R3-T14: table rows, captions and equations retain physical page positions and units",
+        "status": "pass"
+      },
+      {
+        "name": "R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes",
+        "status": "pass"
+      },
+      {
+        "name": "R3-T14: borderless rows continue across physical pages without interleaving prose columns",
+        "status": "pass"
+      },
+      {
+        "name": "R3-T14: OCR supplements do not inherit the native running header locator",
+        "status": "pass"
+      },
+      {
+        "name": "T04-B: a two column page is read band by band, not half by half",
+        "status": "pass"
+      },
+      {
+        "name": "the existing EPUB fixture retains its flattened text and gains contiguous chapter ranges",
+        "status": "pass"
+      },
+      {
+        "name": "R3-T14: Chinese EPUB nested contents use spine order and scalar offsets in saved chunks",
+        "status": "pass"
+      },
+      {
+        "name": "EPUB navigation follows the spine and splits two headings in the same XHTML without text or Unicode drift",
+        "status": "pass"
+      },
+      {
+        "name": "EPUB ingestion uses the same chapter chunks for embedding, portable restore and physical file identity",
+        "status": "pass"
+      },
+      {
+        "name": "a changed EPUB snapshot or invalid chapter offsets never publish a source or call a model",
+        "status": "pass"
+      },
+      {
+        "name": "R2-T05: a detached EPUB with historical citations round-trips without re-attaching the source",
+        "status": "pass"
+      },
+      {
+        "name": "R3-T14: PDF workers stop before and after spawn and discard late messages",
+        "status": "pass"
+      },
+      {
+        "name": "R3-T14: oversize and malformed PDF inputs fail without producing pages",
+        "status": "pass"
+      },
+      {
+        "name": "R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue",
+        "status": "pass"
+      },
+      {
+        "name": "extracts scanned PDF pages and images with local OCR and preserves native PDF text",
+        "status": "pass"
+      },
+      {
+        "name": "OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone",
+        "status": "pass"
+      }
+    ],
+    "mapped": [
+      {
+        "name": "R3-T14: table rows, captions and equations retain physical page positions and units",
+        "status": "pass",
+        "case_ids": [
+          "table-continuation-01",
+          "caption-formula-01"
+        ]
+      },
+      {
+        "name": "R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes",
+        "status": "pass",
+        "case_ids": [
+          "version-01"
+        ]
+      },
+      {
+        "name": "R3-T14: borderless rows continue across physical pages without interleaving prose columns",
+        "status": "pass",
+        "case_ids": [
+          "table-continuation-01"
+        ]
+      },
+      {
+        "name": "R3-T14: OCR supplements do not inherit the native running header locator",
+        "status": "pass",
+        "case_ids": [
+          "scanned-mixed-01"
+        ]
+      },
+      {
+        "name": "T04-B: a two column page is read band by band, not half by half",
+        "status": "pass",
+        "case_ids": [
+          "two-column-01"
+        ]
+      },
+      {
+        "name": "the existing EPUB fixture retains its flattened text and gains contiguous chapter ranges",
+        "status": "pass",
+        "case_ids": []
+      },
+      {
+        "name": "R3-T14: Chinese EPUB nested contents use spine order and scalar offsets in saved chunks",
+        "status": "pass",
+        "case_ids": [
+          "chinese-epub-01"
+        ]
+      },
+      {
+        "name": "EPUB navigation follows the spine and splits two headings in the same XHTML without text or Unicode drift",
+        "status": "pass",
+        "case_ids": [
+          "version-01"
+        ]
+      },
+      {
+        "name": "EPUB ingestion uses the same chapter chunks for embedding, portable restore and physical file identity",
+        "status": "pass",
+        "case_ids": []
+      },
+      {
+        "name": "a changed EPUB snapshot or invalid chapter offsets never publish a source or call a model",
+        "status": "pass",
+        "case_ids": []
+      },
+      {
+        "name": "R2-T05: a detached EPUB with historical citations round-trips without re-attaching the source",
+        "status": "pass",
+        "case_ids": []
+      },
+      {
+        "name": "R3-T14: PDF workers stop before and after spawn and discard late messages",
+        "status": "pass",
+        "case_ids": [
+          "cancel-01"
+        ]
+      },
+      {
+        "name": "R3-T14: oversize and malformed PDF inputs fail without producing pages",
+        "status": "pass",
+        "case_ids": [
+          "cancel-01"
+        ]
+      },
+      {
+        "name": "R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue",
+        "status": "pass",
+        "case_ids": [
+          "cancel-01"
+        ]
+      },
+      {
+        "name": "extracts scanned PDF pages and images with local OCR and preserves native PDF text",
+        "status": "pass",
+        "case_ids": []
+      },
+      {
+        "name": "OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone",
+        "status": "pass",
+        "case_ids": [
+          "scanned-mixed-01"
+        ]
+      }
+    ]
+  },
+  "self_check": {
+    "checks": [
+      {
+        "case_id": "two-column-01",
+        "mutation": {
+          "path": "blocks[3].text",
+          "value": "SUMMARY: mutated expectation"
+        },
+        "detected": [
+          "blocks[3].text"
+        ],
+        "expected_detection": [
+          "blocks[3].text"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "two-column-01",
+        "mutation": {
+          "path": "blocks[0].kind",
+          "value": "caption"
+        },
+        "detected": [
+          "blocks[0].kind"
+        ],
+        "expected_detection": [
+          "blocks[0].kind"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "table-continuation-01",
+        "mutation": {
+          "path": "blocks[5].text",
+          "value": "Gamma 90 ms 4.8 V"
+        },
+        "detected": [
+          "blocks[5].text"
+        ],
+        "expected_detection": [
+          "blocks[5].text"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "table-continuation-01",
+        "mutation": {
+          "path": "table_continuations[4].continued",
+          "value": false
+        },
+        "detected": [
+          "table_continuations[4].continued"
+        ],
+        "expected_detection": [
+          "table_continuations[4].continued"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "table-continuation-01",
+        "mutation": {
+          "path": "anchor.x",
+          "value": 0.9
+        },
+        "detected": [
+          "anchor.x"
+        ],
+        "expected_detection": [
+          "anchor.x"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "caption-formula-01",
+        "mutation": {
+          "path": "blocks[3].kind",
+          "value": "equation"
+        },
+        "detected": [
+          "blocks[3].kind"
+        ],
+        "expected_detection": [
+          "blocks[3].kind"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "caption-formula-01",
+        "mutation": {
+          "path": "units[0].tokens[0]",
+          "value": "42 s"
+        },
+        "detected": [
+          "units[0].tokens[0]"
+        ],
+        "expected_detection": [
+          "units[0].tokens[0]"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "scanned-mixed-01",
+        "mutation": {
+          "path": "page2_block_texts[0]",
+          "value": "WRONG HEADING"
+        },
+        "detected": [
+          "page2_block_texts[0]"
+        ],
+        "expected_detection": [
+          "page2_block_texts[0]"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "chinese-epub-01",
+        "mutation": {
+          "path": "chapter_titles[0]",
+          "value": "第二章"
+        },
+        "detected": [
+          "chapter_titles[0]"
+        ],
+        "expected_detection": [
+          "chapter_titles[0]"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "chinese-epub-01",
+        "mutation": {
+          "path": "chunk_count",
+          "value": 4
+        },
+        "detected": [
+          "chunk_count"
+        ],
+        "expected_detection": [
+          "chunk_count"
+        ],
+        "status": "pass",
+        "reason": null
+      },
+      {
+        "case_id": "version-01",
+        "mutation": {
+          "path": "duplicate_version_preserved",
+          "value": false
+        },
+        "detected": [
+          "duplicate_version_preserved"
+        ],
+        "expected_detection": [
+          "duplicate_version_preserved"
+        ],
+        "status": "pass",
+        "reason": null
+      }
+    ],
+    "gold_unchanged": true,
+    "pass": true
+  },
+  "not_run": [
+    "independent human annotation of the controlled document samples (human_review=not_run on every case)",
+    "real licensed two-column / scanned / cross-page-table / caption / formula / Chinese-EPUB documents",
+    "real model quality on document questions (tracked by R3-T23)",
+    "macOS / Linux reader verification (no such environment on this machine)"
+  ],
+  "note": "Repo-authored controlled samples only. This report cannot extrapolate real-world recognition rates and is not a substitute for independent human gold."
+}

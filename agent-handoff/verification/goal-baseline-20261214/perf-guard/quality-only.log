@@ -1,0 +1,61 @@
+== perf-guard (quality-only) ==
+baseline: agent-handoff\verification\goal-baseline-20261214
+PASS bench.exit_code                                harness exit=0 signal=none error=none (1067 ms)
+PASS structure.task                                 task=R3-T12 evaluation=R3-E12
+PASS structure.status                               status=relevance_scored (expected relevance_scored) exit_code=0 error=none
+PASS structure.mode_flag                            argv includes --quality-only: true
+PASS structure.quality_dataset                      quality-only receipt dataset=null
+PASS structure.cold_runs                            quality-only must not run cold trials: runs=0
+PASS structure.module_sha256.metrics.mjs            unchanged
+PASS structure.module_sha256.readiness.mjs          unchanged
+PASS structure.module_sha256.relevance.mjs          unchanged
+PASS structure.module_sha256.workload.mjs           unchanged
+PASS structure.module_sha256.trial.mjs              unchanged
+PASS structure.module_sha256.judgments.json         unchanged
+PASS structure.source_sha256                        unchanged
+PASS quality.harness_kind                           status=scored kind=synthetic_bilingual_fixed_judgments
+PASS quality.judge_documents                        documents=25/25 passages=50/50
+PASS quality.judgments_sha256                       dataset=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea frozen=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea
+PASS quality.samples                                samples=100/100 exhaustive_parity_cases=100/100
+PASS quality.exhaustive_parity_cases                cases=100/100
+PASS quality.rank_domain                            every sample has rank/source_rank in 0..5 and source rank is not before the evidence rank
+PASS quality.unique_queries                         unique=100/100
+PASS quality.aggregate_recomputed                   reported top1=98 top5=100 mrr=0.9867 source=1.0000
+PASS quality.overall.count                          count=100/100
+PASS quality.overall.top1                           top1=98 floor=98
+PASS quality.overall.top5                           top5=100 floor=100
+PASS quality.overall.recall_at_5                    recall_at_5=1 floor=1
+PASS quality.overall.mrr_at_5                       mrr@5=0.9867 floor=0.98
+PASS quality.overall.source_recall_at_5             source_recall@5=1.0000 floor=1
+PASS quality.per_sample_source                      sources found for 100/100 samples
+PASS quality.by_language.zh.count                   count=50/50
+PASS quality.by_language.zh.top5                    top5=50/50
+PASS quality.by_language.zh.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_language.zh.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_language.zh.top1                    top1=49 floor=49
+PASS quality.by_language.zh.aggregate_recomputed    reported top1=49 top5=50 mrr=0.9867
+PASS quality.by_language.en.count                   count=50/50
+PASS quality.by_language.en.top5                    top5=50/50
+PASS quality.by_language.en.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_language.en.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_language.en.top1                    top1=49 floor=49
+PASS quality.by_language.en.aggregate_recomputed    reported top1=49 top5=50 mrr=0.9867
+PASS quality.by_form.lookup.count                   count=50/50
+PASS quality.by_form.lookup.top5                    top5=50/50
+PASS quality.by_form.lookup.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_form.lookup.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_form.lookup.top1                    top1=50 floor=50
+PASS quality.by_form.lookup.aggregate_recomputed    reported top1=50 top5=50 mrr=1.0000
+PASS quality.by_form.question.count                 count=50/50
+PASS quality.by_form.question.top5                  top5=50/50
+PASS quality.by_form.question.recall_at_5           recall_at_5=1 floor=1
+PASS quality.by_form.question.source_recall_at_5    source_recall@5=1.0000 floor=1
+PASS quality.by_form.question.top1                  top1=48 floor=48
+PASS quality.by_form.question.aggregate_recomputed  reported top1=48 top5=50 mrr=0.9733
+INFO scope.markers                                  quality-only mode does not run marker/scope probes; use the default smoke run for those
+PASS envelope.relevance_p50                         fresh=3.248 ms vs recorded 3.057 (1.06x), delta=0.191 ms, class=warm floor=50 ms
+PASS baseline.quality_consistent                    receipt top1=98 top5=100 mrr=0.9867 | compare top1=98 top5=100 mrr=0.9867
+INFO baseline.documented                            BENCHMARK-COMPARISON.md documents smoke and 100k final runs; no envelope rows for this mode/size
+summary: 54 pass, 0 warn, 0 fail, 2 info
+bench log: agent-handoff\verification\goal-baseline-20261214\perf-guard\quality-only.bench.log
+report: agent-handoff\verification\goal-baseline-20261214\perf-guard\quality-only.report.json (exit 0)

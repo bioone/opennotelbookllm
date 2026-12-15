@@ -1,0 +1,22 @@
+# phase-3 task-lessons command receipt (2026-12-14, repo 64af6e2)
+# Baseline
+node --test tests/learning-objectives.test.mjs tests/review-queue.test.mjs tests/learning-overviews.test.mjs tests/learning.test.mjs   # exit 0 (20 pass) -> baseline-node-learning.log
+node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check                                                          # exit 0           -> baseline-observe.log
+# RED
+node --test tests/learning-relations.test.mjs                 # exit 1 (0 pass / 6 fail) -> red-learning-relations.log
+node --test tests/learning-overviews.test.mjs                 # exit 1 (5 pass / 1 fail) -> red-learning-overviews.log
+node tests/ui-learning-path.mjs                               # exit 1 (timeout: panel absent) -> red-ui-learning-path.log
+# GREEN (final)
+CARGO_BUILD_JOBS=5 cargo build --locked -p open-notebook-core # exit 0 -> green-cargo-build.log
+node --test tests/learning-relations.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs tests/learning-overviews.test.mjs tests/learning.test.mjs  # exit 0 (27 pass) -> green-node-tests.log
+npm run typecheck                                             # exit 0 -> green-typecheck.log
+npm run build:web                                             # exit 0 -> green-build-web.log
+node tests/ui-learning-path.mjs                               # exit 0 (6 PASS) -> green-ui-learning-path.log
+node tests/ui-learning-overviews.mjs                          # exit 0 -> green-ui-learning-overviews.log
+node tests/ui-review-queue.mjs                                # exit 0 -> green-ui-review-queue.log
+node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check  # exit 0 -> green-observe.log
+# Extra regression
+node tests/ui-learning-objectives.mjs                         # exit 0 -> green-ui-learning-objectives.log
+node tests/ui-learning-journal.mjs                            # exit 0 -> green-ui-learning-journal.log
+node --test tests/route-parity.test.mjs tests/core-freshness.test.mjs tests/gate-coverage.test.mjs tests/toolchain-pin.test.mjs tests/job-phase-contract.test.mjs  # exit 0 (20 pass) -> green-guards.log
+npm run test:integration                                      # exit 0 (544 pass) -> green-integration-full.log

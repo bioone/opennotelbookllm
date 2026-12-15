@@ -7,6 +7,9 @@ import { createRequire } from 'node:module'
 import { EventEmitter } from 'node:events'
 import { extractFile } from '../apps/desktop/electron/extract.mjs'
 import { pdfFixture } from './pdf-fixture.mjs'
+import { spawnSync } from 'node:child_process'
+import { DatabaseSync } from 'node:sqlite'
+import { binary, startCore } from './fixtures.mjs'
 const require = createRequire(import.meta.url)
 const policy = require('../apps/desktop/electron/policy.cjs')
 const { validateRequest, trustedRenderer } = policy
@@ -571,4 +574,61 @@ test('document importer preserves UTF-8 text and actual one-based PDF pages', as
     await writeFile(invalid,Buffer.from([0xff,0xfe,0xfd]))
     await assert.rejects(extractFile(invalid),/UTF-8/)
   } finally {await rm(dir,{recursive:true,force:true})}
+})
+
+test('workspace backup round-trip keeps learning progress and passes integrity checks', { timeout: 90_000 }, async () => {
+  const area = await mkdtemp(path.join(tmpdir(), 'on-workspace-backup-'))
+  const dataDir = path.join(area, 'workspace')
+  const archive = path.join(area, 'backup.zip')
+  const staging = path.join(area, 'staging')
+  let cardId
+  try {
+    // Seed a real workspace through HTTP: a notebook, a source, a card deck
+    // with a recorded review event, and a learning objective.
+    const seed = await startCore(dataDir)
+    try {
+      const call = seed.core.request.bind(seed.core)
+      const book = await call('POST', '/api/notebooks', { name: '备份验收本' })
+      const source = await call('POST', '/api/sources', { notebook_id: book.id, title: '测量记录', kind: 'text', content: '甲地海拔 800 米，乙地海拔 920 米。' })
+      const deck = await call('POST', `/api/notebooks/${book.id}/learning-decks`, {
+        title: '测量卡组',
+        cards: [
+          { prompt: '甲地读数', answer: '800', citation: '甲地海拔 800 米', source_id: source.id },
+          { prompt: '乙地读数', answer: '920', citation: '乙地海拔 920 米', source_id: source.id },
+          { prompt: '测量单位', answer: '米', citation: '甲地海拔 800 米', source_id: source.id },
+        ],
+      })
+      cardId = deck.cards[0].id
+      await call('POST', `/api/learning-cards/${cardId}/review-events`, { grade: 'known', request_id: 'backup-roundtrip-1', card_revision: deck.cards[0].revision })
+      await call('POST', `/api/notebooks/${book.id}/learning-objectives`, { title: '解释海拔读数' })
+    } finally { await seed.cleanup() }
+
+    // Back up through the same CLI the desktop uses, then unpack into an
+    // empty staging directory the way installWorkspace expects it.
+    const backup = spawnSync(binary, ['--workspace-backup', dataDir, archive])
+    assert.equal(backup.status, 0, backup.stderr?.toString())
+    await mkdir(staging)
+    const unpack = spawnSync(binary, ['--workspace-unpack', archive, staging])
+    assert.equal(unpack.status, 0, unpack.stderr?.toString())
+
+    // The unpacked copy is a complete workspace: integrity first, then the
+    // learning progress has to be readable through the normal routes.
+    const db = new DatabaseSync(path.join(staging, 'notebook.sqlite3'), { readOnly: true })
+    try { assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok') } finally { db.close() }
+    const restored = await startCore(staging)
+    try {
+      const call = restored.core.request.bind(restored.core)
+      const [book] = await call('GET', '/api/notebooks')
+      assert.equal(book.name, '备份验收本')
+      const goals = await call('GET', `/api/notebooks/${book.id}/learning-objectives`)
+      assert.equal(goals.length, 1, 'the restored workspace keeps its learning objective')
+      assert.equal(goals[0].title, '解释海拔读数')
+      const workspace = await call('GET', `/api/notebooks/${book.id}/workspace`)
+      assert.equal(workspace.decks.length, 1, 'the restored workspace keeps its card deck')
+      assert.equal(workspace.decks[0].title, '测量卡组')
+      const events = await call('GET', `/api/learning-cards/${cardId}/review-events`)
+      assert.equal(events.events.length, 1, 'the recorded review event survives the round trip')
+      assert.equal(events.events[0].grade, 'known')
+    } finally { await restored.cleanup() }
+  } finally { await rm(area, { recursive: true, force: true }) }
 })

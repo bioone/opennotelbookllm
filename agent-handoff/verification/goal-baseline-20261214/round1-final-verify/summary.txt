@@ -1,0 +1,14 @@
+run started 2026-12-14T15:43:14Z
+64af6e2b023bcd13d70b737462607632f3d2f976
+observe exit=0
+learning-invariants exit=0
+minimal-regression exit=0
+typecheck exit=0
+guards exit=0
+build-web exit=0
+ui-ui-comparisons exit=0
+ui-ui-quizzes exit=0
+ui-ui-learning-overviews exit=0
+ui-ui-slide-plans exit=0
+ui-ui-podcast-lines exit=0
+ui-ui-portable-copy exit=0

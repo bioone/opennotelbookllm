@@ -1,0 +1,161 @@
+== 1. check-handoff-consistency ==
+PASS 交接台账一致：唯一 R3 队列、编号互引、CSV 投影、STATE 投影、入口文档与版本标记全部符合
+EXIT=0
+
+== 2. check-handoff-consistency --self-test ==
+PASS self-test baseline：干净副本通过
+PASS self-test checkpoint-conflict：被拒绝（STATE.json 的 checkpoint.receipt 没有指向当前任务回执）
+PASS self-test conflicting-queue：被拒绝（活动队列必须唯一且为 agent-handoff/review/development_backlog.json；实际 ['agent-handoff\\review\\development_backlog.json', 'agent-handoff\\review2\\development_backlog.json']）
+PASS self-test first-task-conflict：被拒绝（development_backlog.first_code_task 应为 R3-T02：R3-T99）
+PASS self-test duplicate-task-id：被拒绝（R3 任务必须恰好为 R3-T01–R3-T35 且唯一：实际 35 张）
+PASS self-test state-conflict：被拒绝（STATE.json.first_product_task 应为 R3-T02：R3-T99）
+PASS self-test version-drift：被拒绝（STATE.json.database_schema=51 与代码 schema v52 不一致）
+PASS self-test stale-doc：被拒绝（README.md 仍含过期声明：SQLite v40）
+PASS self-test false-issue-closure：被拒绝（问题 R3-I01 标 open，但其全部任务已 verified：应闭合或说明残留）
+
+PASS self-test：注入的 8 类冲突全部被拒绝，干净副本通过
+EXIT=0
+
+== 3. cargo build --locked -p open-notebook-core ==
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:13:5
+   |
+12 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+13 |     ReadingDone,
+   |     ^^^^^^^^^^^
+14 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.04s
+EXIT=0
+
+== 4. observe.mjs --check ==
+{
+  "comparison": {
+    "incorrect_conversion": [
+      "comparable"
+    ],
+    "duplicate": [
+      "comparable"
+    ],
+    "only_one_value": [
+      "comparable"
+    ],
+    "wrong_version_control": {
+      "status": 404,
+      "code": "not_found"
+    }
+  },
+  "slides": {
+    "plan": "reviewed",
+    "pages": 5,
+    "export_received": true
+  },
+  "podcast_omitted": {
+    "stored_sources": 0,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": true,
+    "extra_sent": true,
+    "state": "needs_review",
+    "stale": false,
+    "lines": 2
+  },
+  "podcast_unlink": {
+    "stored_sources": 1,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": true,
+    "extra_sent": false,
+    "state": "needs_review",
+    "stale": false,
+    "lines": 2
+  },
+  "podcast_tail": {
+    "stored_sources": 1,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "needs_review",
+    "stale": false,
+    "lines": 2
+  },
+  "cards": {
+    "control_status": 409,
+    "control_code": "usage_budget_exhausted",
+    "calls_before": 0,
+    "model_calls": 1,
+    "request_limit": 0,
+    "counted": 0,
+    "decks": 1,
+    "cards": 3,
+    "changed_grade_retry": {
+      "same_event": true,
+      "idempotent": true
+    }
+  },
+  "learning": {
+    "before": "developing",
+    "after": "developing",
+    "total": 3,
+    "stale": 3,
+    "listed_independent": 3,
+    "notebook_id_correct": false,
+    "notebook_id_equals_goal": true,
+    "copied_goals": 0
+  }
+}
+PASS T15-version-control
+FAIL T15-conversion
+FAIL T15-duplicate
+FAIL T15-missing
+FAIL T16-invalid-facts
+FAIL T17-unlinked
+FAIL T17-tail
+PASS T20-cap-control
+FAIL T20-budget
+FAIL T18-identity
+FAIL T19-stale
+EXIT=1
+
+== 5. learning-invariants.mjs --check ==
+{
+  "observation": {
+    "empty_goal": {
+      "different_due_dates": 3,
+      "decision_row_counts": [
+        1,
+        2,
+        3
+      ]
+    },
+    "defer": {
+      "past_accepted": true,
+      "future_accepted": true
+    },
+    "revisions": {
+      "old_revision": 1,
+      "after_edit": 2,
+      "after_edit_self_rating": "known",
+      "previous_event_revision": 1,
+      "stale_review_accepted": true,
+      "stale_review_saved_as_revision": 2,
+      "events_after": 2
+    }
+  },
+  "tests": {
+    "T19-read-does-not-shift-due-or-append": false,
+    "T19-past-defer-rejected": false,
+    "T19-future-control": true,
+    "T20-idempotent-control": true,
+    "T20-history-control": true,
+    "T20-stale-view-cannot-grade-new-revision": false
+  }
+}
+EXIT=1

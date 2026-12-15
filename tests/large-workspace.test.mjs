@@ -1,14 +1,41 @@
 // R3-T31: a large workspace (100 notebooks, 1000 sources, duplicates, an
 // archived half, a shared source and an empty notebook) stays findable, scoped
 // and restorable, with first-screen and search latency recorded.
+//
+// R3-T31 UI: the same workspace is then driven through the real Electron app:
+// the notebook list keeps focus across switches (ArrowUp/ArrowDown + Enter),
+// the notebook search never surfaces a marker from another notebook, and the
+// citation-return path keeps the reading position and the unsent draft. The
+// multi-window draft-isolation variant is recorded Not Run: the product opens
+// exactly one window (main.cjs:332) and the harness forces the single-instance
+// lock, so there is no second window to exercise.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { startCore } from './fixtures.mjs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { _electron as electron } from 'playwright'
+import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.mjs'
+import { citationReturnRespond, exerciseCitationReturn } from './ui-citation-return.mjs'
 
-test('R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorable', { timeout: 240_000 }, async t => {
-  const app = await startCore()
-  t.after(app.cleanup)
-  const request = app.core.request.bind(app.core)
+const require = createRequire(import.meta.url)
+
+test('R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorable', { timeout: 480_000 }, async t => {
+  const area = await mkdtemp(path.join(tmpdir(), 'on-large-workspace-'))
+  const dataDir = path.join(area, 'workspace')
+  const output = path.join(root, 'test-output')
+  await mkdir(output, { recursive: true })
+  const uiReport = { multi_window: null, environment: null }
+
+  const core = await startCore(dataDir)
+  let coreStopped = false
+  const stopCore = async () => { if (!coreStopped) { coreStopped = true; await core.cleanup() } }
+  t.after(async () => {
+    await stopCore()
+    await rm(area, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  })
+  const request = core.core.request.bind(core.core)
 
   const importStarted = Date.now()
   const books = []
@@ -67,4 +94,100 @@ test('R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorabl
   assert.equal(afterRestore[0].id, books[50].id)
 
   console.log('T31 metrics', JSON.stringify({ import_ms: importMs, list_ms: listMs, workspace_ms: workspaceMs, search_ms: searchMs, notebooks: notebooks.length, sources: sources.length }))
+
+  // -------------------------------------------------------------------------
+  // R3-T31 UI: the same workspace through the real desktop app.
+  // -------------------------------------------------------------------------
+  await stopCore()
+  const provider = await mockProvider({ stream: citationReturnRespond })
+  let application
+  try {
+    const args = [path.join(root, 'tests/electron-harness.cjs')]
+    if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
+    if (process.getuid?.() === 0) args.unshift('--no-sandbox')
+    application = await electron.launch({
+      executablePath: require('electron'), args,
+      env: electronEnv({ ON_DATA_DIR: dataDir, ON_TEST_PROFILE_DIR: path.join(area, 'profile'), ON_CORE_BIN: binary }),
+      timeout: 30_000,
+    })
+    const page = await application.firstWindow({ timeout: 30_000 })
+    page.setDefaultTimeout(15_000)
+    await page.waitForURL('notebook://app/index.html')
+    // Read from the running process; never hardcoded.
+    const electronWindow = await application.browserWindow(page)
+    uiReport.environment = {
+      platform: process.platform,
+      architecture: process.arch,
+      electron: await electronWindow.evaluate(win => process.versions.electron),
+      window_visible: await electronWindow.evaluate(win => win.isVisible()),
+      document_hidden: await page.evaluate(() => document.hidden),
+      headless: process.platform === 'linux' && !process.env.DISPLAY,
+      display: process.env.DISPLAY ?? null,
+    }
+    await page.locator('.sidebar').waitFor()
+    await page.getByTitle(books[0].name, { exact: true }).waitFor()
+    uiReport.headless_variant = uiReport.environment.headless
+      ? { status: 'passed', mode: 'offscreen' }
+      : { status: 'not_run', reason: 'tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome' }
+    await page.getByTitle(books[0].name, { exact: true }).click()
+    await page.getByRole('heading', { name: books[0].name, exact: true }).waitFor()
+
+    // A. UI search must never surface a marker from another notebook. The
+    // relevance search may still list local sources, so the check is that no
+    // result carries the foreign marker or the foreign source title.
+    await page.keyboard.press('Control+K')
+    const searchDialog = page.getByRole('dialog', { name: '搜索当前笔记本' })
+    await searchDialog.waitFor()
+    await searchDialog.getByRole('checkbox', { name: /仅搜索已选资料/ }).uncheck()
+    const searchInput = searchDialog.getByRole('textbox', { name: '搜索关键词' })
+    const searchButton = searchDialog.getByRole('button', { name: '搜索', exact: true })
+    await searchInput.fill(sources[999].marker)
+    await searchButton.click()
+    await searchDialog.locator('.search-summary').waitFor()
+    const foreignResults = await searchDialog.locator('.search-result').allInnerTexts()
+    assert.equal(foreignResults.some(text => text.includes(sources[999].marker)), false, `a marker from another notebook must not surface: ${JSON.stringify(foreignResults)}`)
+    assert.equal(foreignResults.some(text => text.includes('资料 99-9')), false, 'a source from another notebook must not surface')
+    await searchInput.fill(sources[3].marker)
+    await searchButton.click()
+    const inScope = searchDialog.locator('.search-result').filter({ hasText: sources[3].marker }).first()
+    await inScope.waitFor()
+    uiReport.out_of_scope = { status: 'passed', foreign_marker: sources[999].marker, in_scope_marker: sources[3].marker, foreign_hits: 0, result_count: foreignResults.length }
+    await page.keyboard.press('Escape')
+    await searchDialog.waitFor({ state: 'hidden' })
+
+    // B. Notebook list focus return after switching (the handler is on the nav).
+    // The list is newest-first, so the neighbours are read from DOM order.
+    const navItems = page.locator('.notebook-nav-item')
+    const titles = await navItems.evaluateAll(items => items.map(item => item.getAttribute('title')))
+    await navItems.nth(0).focus()
+    await page.keyboard.press('ArrowDown')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('title')), titles[1], `ArrowDown must move focus to the next notebook entry in list order: ${titles[0]} -> ${titles[1]}`)
+    await page.keyboard.press('ArrowUp')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('title')), titles[0], 'ArrowUp must move focus back')
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await page.getByRole('heading', { name: titles[1], exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('title')), titles[1], 'focus must stay on the entry that switched the notebook')
+    uiReport.notebook_focus_return = { status: 'passed', switched: [titles[0], titles[1]], list_size: titles.length }
+
+    // C. Reading return: the real citation path keeps the thread anchor, the
+    // unsent draft and the caret (the shared T20-A scenario owns the details).
+    await exerciseCitationReturn(page, application, provider.base_url)
+    uiReport.reading_return = { status: 'passed', via: 'tests/ui-citation-return.mjs exerciseCitationReturn', retained: ['thread scroll anchor', 'unsent draft', 'composer focus'] }
+
+    uiReport.multi_window = {
+      status: 'not_run',
+      reason: 'product multi-window is not open: apps/desktop/electron/main.cjs:332 creates one BrowserWindow and tests/electron-harness.cjs forces requestSingleInstanceLock to true, so two unsent drafts / independent source selection cannot be exercised',
+    }
+    uiReport.status = 'passed'
+    console.log('T31 UI', JSON.stringify({ environment: uiReport.environment, out_of_scope: uiReport.out_of_scope, notebook_focus_return: uiReport.notebook_focus_return, reading_return: uiReport.reading_return.status, multi_window: uiReport.multi_window.status }))
+  } catch (error) {
+    uiReport.status = 'failed'
+    uiReport.error = error.message
+    throw error
+  } finally {
+    await writeFile(path.join(output, 'large-workspace-ui.json'), JSON.stringify(uiReport, null, 2) + '\n').catch(() => {})
+    await application?.close().catch(() => {})
+    await provider.close()
+  }
 })

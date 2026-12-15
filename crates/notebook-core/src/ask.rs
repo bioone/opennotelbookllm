@@ -672,8 +672,24 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
             FORMAT
         );
         let synthesis = ModelStage::new("汇总", &models.final_answer, &synthesis_system);
+        // Learning memory is per notebook, so it is injected only when the
+        // caller scoped exactly one notebook. A library-wide or multi-notebook
+        // Ask has no single owner and carries no memory block.
+        let memory = match input.notebook_ids.iter().next() {
+            Some(notebook_id) if input.notebook_ids.len() == 1 => {
+                let notebook_id = notebook_id.clone();
+                state
+                    .db_read(move |db| crate::memory::injection_block(db, &notebook_id))
+                    .await?
+            }
+            _ => None,
+        };
+        let mut request = json!({"question":input.question,"answers":answers});
+        if let Some(block) = memory {
+            request["learning_memory"] = json!(block);
+        }
         let raw = synthesis
-            .complete(state, json!({"question":input.question,"answers":answers}))
+            .complete(state, request)
             .await?;
         let mut reply = grounding::Synthesis::parse(&raw, &allowed, &evidence)?;
         if reply.blocks.is_empty() && reply.conflicts.is_empty() && reply.filtered_conflicts {

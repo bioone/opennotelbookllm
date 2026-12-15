@@ -1,0 +1,10 @@
+RED (pre-fix) transcript excerpt, `node tests/ui-sidebar-accessibility.mjs`, before the App.tsx focus fallback:
+
+AssertionError [ERR_ASSERTION]: width 1000: focus must return to 新建笔记本 after the dialog closes
+false !== true
+    at checkWidths (file:///E:/electron/notebook/open-notebook-rust/tests/ui-sidebar-accessibility.mjs:149:12)
+
+Probe (test-output/tmp-focus-probe2 output, recorded before the fix):
+A open { tag: 'INPUT', cls: '', aria: null }
+A after escape { tag: 'BODY', cls: '', aria: null }
+Root cause: NotebookDialog's field uses autoFocus, so Modal's effect captured the input (not the invoking button) as the element to restore; Escape then focused the removed input and the browser fell back to <body>.

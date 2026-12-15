@@ -1,0 +1,16 @@
+✔ R3-T13/T29: quiz tasks publish and meter only the revision they generated (537.8912ms)
+✔ Studio quizzes grade three formats against the attempted revision and retain scoped source feedback (1026.7811ms)
+✔ quiz generation rejects an invalid key and an unsupported quotation before publication (378.467ms)
+✔ quiz publication rechecks the selected associations after generation (395.7488ms)
+✔ phase3-quiz: wrong answers are collected once per attempt and question, notes stay editable, and help steps are separate records (489.8926ms)
+✔ phase3-quiz: re-practice keeps the original attempt, an independent pass resolves without self-rating, and two windows cannot double-collect (524.3366ms)
+✔ phase3-quiz: the wrong-answer note and the re-practice scope survive export and restore (744.3228ms)
+✔ phase3-quiz: deleting a notebook removes only its own wrong-answer rows and help records (471.9137ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4755.8217

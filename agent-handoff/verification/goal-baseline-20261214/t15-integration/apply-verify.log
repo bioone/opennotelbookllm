@@ -1,0 +1,68 @@
+== updated comparison assertions (review) ==
++                    Some("unit mismatch")
+-            Group::NotComparable(_) => Some("unit mismatch"),
+-            "reason": "condition mismatch|unit mismatch|value conflict|missing value|null",
++            "reason": "condition mismatch|unit mismatch|value conflict|missing value|insufficient evidence|null",
+-        assert_eq!(group("响应时间", &items).reason(), Some("unit mismatch"));
++        assert_eq!(group("转速", &items).reason(), Some("unit mismatch"));
+-// recorded conversion are a unit mismatch; conflicting values under one
+-  // Rule 2: different units without a recorded conversion are a unit mismatch;
+-  assert.equal(mismatch.comparisons[0].reason, 'unit mismatch')
+-  assert.equal(mismatch.comparisons[0].reason, 'unit mismatch')
+--- diff hunks in tests/comparison.test.mjs ---
+-// recorded conversion are a unit mismatch; conflicting values under one
++// is the authority: the server parses the original value and unit (locator
+-  // Rule 2: different units without a recorded conversion are a unit mismatch;
+-  // with the conversion recorded, the items are comparable and the original
+-  const mismatch = await compare(request, book.id, [
++  // condition rather than a mismatched pair, and both normalized items and
++  // their source originals stay visible.
+-  assert.equal(mismatch.comparisons[0].verdict, 'not_comparable')
+-  assert.equal(mismatch.comparisons[0].reason, 'unit mismatch')
+-  assert.equal(mismatch.comparisons[0].items.length, 2, 'both items survive the mismatch')
++  assert.equal(normalized.comparisons[0].verdict, 'conflict')
++  assert.equal(normalized.comparisons[0].reason, 'value conflict')
++  assert.deepEqual(normalized.comparisons[0].items.map(entry => [entry.original_value, entry.original_unit]), [
++  // unit and reports the rule it applied, not the client's conversion path.
+-  assert.equal(converted.comparisons[0].items[0].conversion_path, 'ms -> s: /1000')
++  assert.equal(converted.comparisons[0].items[0].conversion_path, null)
++  assert.equal(converted.comparisons[0].items[0].original_unit, 'ms')
+-  // current value/unit of the table cell and the original value/unit its
++  // automatic conversion: 42,000 µM is what the rule computes.
+-    conversion_path: null, original_value: null,
+-  const mismatch = await compare(request, book.id, [
+-  assert.equal(mismatch.comparisons[0].verdict, 'not_comparable')
+-  assert.equal(mismatch.comparisons[0].reason, 'unit mismatch')
+-  assert.deepEqual(mismatch.comparisons[0].items.map(entry => [entry.value, entry.unit]), [
+-    [originalValue, originalUnit], [currentValue, currentUnit],
++    'the manually edited 9 µM cannot pass as the automatic conversion of 42 mM',
+-      conversion_path: `${originalUnit} -> ${currentUnit}: *1000`, original_value: originalValue,
++  assert.equal(recorded.value, 42000)
++  assert.equal(recorded.unit, 'µM')
+-  assert.equal(recorded.conversion_path, `${originalUnit} -> ${currentUnit}: *1000`)
+
+== apply t15 ==
+APPLY_EXIT=0
+
+== rebuild ==
+
+warning: `open-notebook-core` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 46.53s
+BUILD_EXIT=0
+
+== observe ==
+PASS T15-version-control
+PASS T15-conversion
+PASS T15-duplicate
+PASS T15-missing
+PASS T16-invalid-facts
+FAIL T17-unlinked
+FAIL T17-tail
+PASS T20-cap-control
+PASS T20-budget
+PASS T18-identity
+PASS T19-stale
+OBSERVE_EXIT=1
+
+== invariants ==
+INVARIANTS_EXIT=0

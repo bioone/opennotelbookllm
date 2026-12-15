@@ -74,7 +74,7 @@ test('v52: preserve the existing research ledger, cap and index on a failed and 
     await assert.rejects(call('POST', base + '/artifacts', { kind: 'faq' }), error => error.code === 'usage_budget_exhausted')
     assert.equal(provider.calls.filter(x => x.path.endsWith('/chat/completions')).length, 2)
     inspect(dir, db => {
-      assert.equal(schema(db), 52)
+      assert.equal(schema(db), 53)
       assert.equal(db.prepare('SELECT format FROM lexical_meta').get().format, 2)
       assert.deepEqual(original(db), saved)
       assert.equal(db.prepare('SELECT count(*) n FROM research_usage').get().n, 2)

@@ -1,0 +1,7 @@
+{"cmd":"cargo build --locked -p open-notebook-core","exit":0,"log":"baseline build before RED capture (pre-fix source)"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/continuity.mjs","exit":0,"log":"agent-handoff/verification/pi-round-20261215/republish-race/red-continuity.log"}
+{"cmd":"node --test tests/artifact-dependencies.test.mjs","exit":0,"log":"agent-handoff/verification/pi-round-20261215/republish-race/red-tests.log"}
+{"cmd":"cargo build --locked -p open-notebook-core","exit":0,"log":"post-fix build (reuse.rs revalidation)"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/continuity.mjs --check","exit":0,"log":"agent-handoff/verification/pi-round-20261215/republish-race/green-continuity.log"}
+{"cmd":"cargo build --locked -p open-notebook-core","exit":0,"log":"build before green test capture (freshness check satisfied)"}
+{"cmd":"node --test tests/artifact-dependencies.test.mjs","exit":0,"log":"agent-handoff/verification/pi-round-20261215/republish-race/green-tests.log"}

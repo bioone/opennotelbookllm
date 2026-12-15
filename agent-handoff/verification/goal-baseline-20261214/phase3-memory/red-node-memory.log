@@ -1,0 +1,75 @@
+✖ memory is opt-in and off by default; entries enter and leave the real request without a restart (245.4569ms)
+✖ input validation and the injection cap are enforced (166.0854ms)
+✖ another notebook never leaks in, and foreign ids are rejected (154.9238ms)
+✖ derived entries follow their source and everything survives a restart (154.9214ms)
+✖ Ask carries the block only when exactly one notebook is scoped and memory is on (171.4693ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1011.5212
+
+✖ failing tests:
+
+test at tests\memory.test.mjs:98:1
+✖ memory is opt-in and off by default; entries enter and leave the real request without a restart (245.4569ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:101:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\memory.test.mjs:176:1
+✖ input validation and the injection cap are enforced (166.0854ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:178:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\memory.test.mjs:211:1
+✖ another notebook never leaks in, and foreign ids are rejected (154.9238ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:213:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\memory.test.mjs:243:1
+✖ derived entries follow their source and everything survives a restart (154.9214ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:245:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\memory.test.mjs:301:1
+✖ Ask carries the block only when exactly one notebook is scoped and memory is on (171.4693ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:306:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }

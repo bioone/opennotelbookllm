@@ -1,0 +1,13 @@
+✔ T10-A: a killed digest reuses the finished local step and publishes exactly once (5410.6931ms)
+✔ T10-A: an unknown remote step stays paused until the user confirms it (311.6912ms)
+✔ T10-A: deferred jobs wait for their clock, survive restart, and never run after cancel (605.3721ms)
+✔ T26: the latest published digest is readable with its stored sources and summary (231.9018ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6646.14
+EXIT=0

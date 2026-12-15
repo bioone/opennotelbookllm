@@ -50,7 +50,12 @@ impl Drop for BuildGuard {
     }
 }
 
-pub(crate) fn schedule(state: &AppState, selection: Option<String>, kinds: HashSet<Kind>) {
+pub(crate) fn schedule(
+    state: &AppState,
+    selection: Option<String>,
+    kinds: HashSet<Kind>,
+    resume: bool,
+) {
     let Ok(runtime) = Handle::try_current() else {
         return;
     };
@@ -61,7 +66,7 @@ pub(crate) fn schedule(state: &AppState, selection: Option<String>, kinds: HashS
     let state = state.clone();
     runtime.spawn(async move {
         let _guard = guard;
-        let mut progress = Maintenance::default();
+        let mut progress = Maintenance::start(resume);
         while !progress.done() {
             let scope = selection.clone();
             let selected = kinds.clone();
@@ -73,9 +78,17 @@ pub(crate) fn schedule(state: &AppState, selection: Option<String>, kinds: HashS
                 .await;
             match result {
                 Ok(next) => progress = next,
-                Err(_) => {
-                    // Dirty keys stayed in the rolled-back transaction.
-                    // Retry only on another explicit request or import.
+                Err(error) => {
+                    // Dirty keys stayed in the rolled-back transaction and the
+                    // durable phase keeps the reason visible to the panel.
+                    let reason = format!("词法索引维护失败：{error}");
+                    if state
+                        .db(move |db| super::status::record_failure(db, &reason))
+                        .await
+                        .is_err()
+                    {
+                        eprintln!("could not record lexical maintenance failure");
+                    }
                     eprintln!("lexical maintenance deferred after a failed batch");
                     return;
                 }
@@ -87,6 +100,17 @@ pub(crate) fn schedule(state: &AppState, selection: Option<String>, kinds: HashS
 
 /// AppState::open also runs outside a Tokio runtime during restore checks.
 pub(crate) fn prebuild(state: &AppState) {
+    // A fresh process owns no live builder, so a stored running phase belongs
+    // to a previous process and a stored cancellation does not outlive it.
+    if Handle::try_current().is_ok()
+        && let Ok(db) = state.connection.lock()
+    {
+        let _ = super::status::recover(&db);
+    }
+    kick(state);
+}
+
+fn kick(state: &AppState) {
     let Ok(runtime) = Handle::try_current() else {
         return;
     };
@@ -96,7 +120,7 @@ pub(crate) fn prebuild(state: &AppState) {
             .db_read(|db| large(db, None, &HashSet::from(Kind::ALL)))
             .await;
         if matches!(large_queue, Ok(true)) {
-            schedule(&state, None, HashSet::from(Kind::ALL));
+            schedule(&state, None, HashSet::from(Kind::ALL), false);
         }
     });
 }
@@ -125,7 +149,7 @@ pub(crate) fn after_import(state: &AppState) {
                 .compare_exchange(seen, 0, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
             {
-                prebuild(&state);
+                kick(&state);
                 return;
             }
         }

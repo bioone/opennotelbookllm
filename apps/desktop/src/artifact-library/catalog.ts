@@ -48,6 +48,11 @@ export function taskLink(job: Job): TaskLink | null {
       type: 'podcast', episodeId: result.episode_id, timelineId: result.timeline_id,
     } }
   }
+  // A generated deck travels through the job ticket like any other Studio
+  // result; its own result_ref names the deck this job published.
+  if (job.kind === 'learning_deck' && result.result_ref?.kind === 'learning_deck' && result.result_ref.id) {
+    return { notebookId, label: '打开卡组', target: { type: 'study', deckId: result.result_ref.id } }
+  }
   return null
 }
 

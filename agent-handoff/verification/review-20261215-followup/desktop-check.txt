@@ -1,0 +1,14 @@
+> node agent-handoff/verification/review-20261215-followup/desktop-flow.mjs --check
+exit_code=1
+{
+  "comparison": {
+    "verdict": "comparable",
+    "text": "可比"
+  },
+  "refresh_returned_initial_text": true,
+  "checks": {
+    "saved_control": true,
+    "refresh_preserves_draft": false,
+    "uncertainty_not_compared": false
+  }
+}

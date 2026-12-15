@@ -27,6 +27,10 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 const UNIT_BOX_EMU: i64 = 18_000 * 16;
 
 mod content_plan;
+mod draft;
+mod export_evidence;
+mod page_sync;
+mod plan_check;
 
 /// The rendered shape of an outline entry. A change here means the stored hashes
 /// of untouched pages are no longer comparable, so it travels in the hash input.
@@ -52,10 +56,12 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/api/slides/{id}/pptx", get(export_pptx))
         .route("/api/notebooks/{notebook_id}/slide-plans", post(create_plan))
+        .route("/api/notebooks/{notebook_id}/slide-plans/draft", post(draft::draft_plan))
         .route("/api/slides/{deck_id}/plan", patch(edit_plan))
         .route("/api/slides/{deck_id}/plan/review", post(review_plan))
         .route("/api/slides/{deck_id}/generate", post(generate_deck))
         .route("/api/slides/{deck_id}/pages/order", patch(reorder_pages))
+        .route("/api/slides/{deck_id}/pages/{page_id}/restore", post(restore_page))
 }
 
 pub(crate) fn migrate(tx: &Connection) -> Result<()> {
@@ -556,7 +562,7 @@ pub(crate) fn reconcile_source(db: &Connection, source_id: &str) -> Result<usize
 /// Render one outline entry into the page's objects, then store the page's new
 /// content hash and review state. Objects keep their identity per kind, so a
 /// reader who followed an object ID still lands on the same object.
-fn write_page(db: &Connection, source_id: &str, page_id: &str, page: &Value) -> Result<String> {
+fn write_page(db: &Connection, source_id: &str, page_id: &str, page: &Value) -> Result<(String, String)> {
     let planned = render_objects(page);
     let existing = {
         let mut stmt = db.prepare("SELECT id, kind FROM slide_objects WHERE page_id=?1 ORDER BY rowid")?;
@@ -601,7 +607,7 @@ fn write_page(db: &Connection, source_id: &str, page_id: &str, page: &Value) -> 
     let state = if evidence_review(db, source_id, &evidence)?.is_none() { READY } else { NEEDS_REVIEW };
     let hash = page_content_hash(page, &planned)?;
     db.execute("UPDATE slide_pages SET content_hash=?1, review_state=?2 WHERE id=?3", params![hash, state, page_id])?;
-    Ok(hash)
+    Ok((hash, state.to_owned()))
 }
 
 fn create_page(db: &Connection, deck_id: &str, source_id: &str, position: i64, page: &Value) -> Result<Value> {
@@ -609,7 +615,12 @@ fn create_page(db: &Connection, deck_id: &str, source_id: &str, position: i64, p
     db.execute("INSERT INTO slide_pages(id, deck_id, position) VALUES(?1,?2,?3)", params![page_id, deck_id, position])?;
     let mut page = page.clone();
     page["page_id"] = json!(page_id);
-    write_page(db, source_id, &page_id, &page)?;
+    let (hash, state) = write_page(db, source_id, &page_id, &page)?;
+    // The generated revision carries the review conclusion and the fingerprint
+    // of the page as it was rendered, so a pinned export can judge history from
+    // its own record instead of the current source.
+    page["content_hash"] = json!(hash);
+    page["review_state"] = json!(state);
     Ok(page)
 }
 
@@ -975,7 +986,101 @@ fn remove_page(tx: &Connection, deck_id: &str, page_id: &str) -> Result<()> {
             }
         }
     }
+    // Remember the deletion so a later generate cannot resurrect the page. The
+    // plan binding stays, which is what a manual restore re-materialises from.
+    let mut deleted = outline["deleted_pages"].as_array().cloned().unwrap_or_default();
+    if !deleted.iter().any(|existing| existing.as_str() == Some(page_id)) {
+        deleted.push(json!(page_id));
+    }
+    outline["deleted_pages"] = json!(deleted);
     save_outline(tx, deck_id, &outline)
+}
+
+/// Persist one page order without touching identity, hashes or review state.
+/// Callers park the existing rows outside the assigned range first; this
+/// assigns the final 1..n positions and renumbers the stored summaries so the
+/// plan view, the rendered list and their position fields stay in step.
+fn apply_page_order(tx: &Connection, deck_id: &str, outline: &mut Value, order: &[String]) -> Result<()> {
+    for (index, page_id) in order.iter().enumerate() {
+        tx.execute(
+            "UPDATE slide_pages SET position=?1 WHERE id=?2 AND deck_id=?3",
+            params![index as i64 + 1, page_id, deck_id],
+        )?;
+    }
+    if let Some(pages) = outline["pages"].as_array_mut() {
+        pages.sort_by_key(|page| {
+            order
+                .iter()
+                .position(|page_id| page["page_id"].as_str() == Some(page_id.as_str()))
+                .unwrap_or(usize::MAX)
+        });
+        for (index, page) in pages.iter_mut().enumerate() {
+            page["position"] = json!(index as i64 + 1);
+        }
+    }
+    Ok(())
+}
+
+/// Bring a deleted page back under its original identity: the plan entry it
+/// was generated from is re-materialised at its plan position. Deletion,
+/// overwrite and restore stay three distinct operations — a generate can never
+/// resurrect by itself, and only this route clears a tombstone.
+async fn restore_page(State(state): State<AppState>, Path((deck_id, page_id)): Path<(String, String)>) -> Result<Json<Value>> {
+    let deck = state.db(move |db| {
+        let tx = db.transaction()?;
+        let mut outline = load_outline(&tx, &deck_id)?;
+        if outline["plan"].is_null() {
+            return Err(ApiError::validation("只有内容计划模式的幻灯片可以恢复页面"));
+        }
+        let mut deleted = outline["deleted_pages"].as_array().cloned().unwrap_or_default();
+        if !deleted.iter().any(|existing| existing.as_str() == Some(page_id.as_str())) {
+            return Err(ApiError::validation("这一页没有被删除，不需要恢复"));
+        }
+        let plan_pages = outline["plan"]["pages"].as_array().cloned().unwrap_or_default();
+        let index = plan_pages
+            .iter()
+            .position(|page| page["page_id"].as_str() == Some(page_id.as_str()))
+            .ok_or_else(|| ApiError::validation("计划的这一页已经不存在，无法恢复"))?;
+        let (_, deck_source_id, _) = deck_head(&tx, &deck_id)?;
+        // Park the rendered pages, insert the restored one under its original
+        // id, then hand the plan order to the shared renumbering.
+        tx.execute("UPDATE slide_pages SET position = position + 100000 WHERE deck_id=?1", [&deck_id])?;
+        tx.execute(
+            "INSERT INTO slide_pages(id, deck_id, position) VALUES(?1,?2,-1)",
+            params![page_id, deck_id],
+        )?;
+        let mut page = materialize_plan_page(&tx, &deck_source_id, index as i64 + 1, &plan_pages[index])?;
+        page["page_id"] = json!(page_id);
+        let (hash, state) = write_page(&tx, &deck_source_id, &page_id, &page)?;
+        page["content_hash"] = json!(hash);
+        page["review_state"] = json!(state);
+        let mut summaries = outline["pages"].as_array().cloned().unwrap_or_default();
+        summaries.retain(|entry| entry["page_id"].as_str() != Some(page_id.as_str()));
+        summaries.push(page);
+        outline["pages"] = json!(summaries);
+        deleted.retain(|existing| existing.as_str() != Some(page_id.as_str()));
+        outline["deleted_pages"] = json!(deleted);
+        let head_ids = page_rows(&tx, &deck_id)?.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        let mut order = Vec::new();
+        for plan_page in &plan_pages {
+            if let Some(binding) = plan_page["page_id"].as_str()
+                && head_ids.iter().any(|id| id == binding)
+            {
+                order.push(binding.to_owned());
+            }
+        }
+        for id in &head_ids {
+            if !order.contains(id) {
+                order.push(id.clone());
+            }
+        }
+        apply_page_order(&tx, &deck_id, &mut outline, &order)?;
+        tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
+        let deck = load_deck(&tx, &deck_id)?;
+        tx.commit()?;
+        Ok(deck)
+    }).await?;
+    Ok(Json(deck))
 }
 
 async fn delete_page(State(state): State<AppState>, Path((deck_id, page_id)): Path<(String, String)>) -> Result<Json<Value>> {
@@ -1019,6 +1124,36 @@ async fn export_pptx(
                 })
                 .collect::<Vec<_>>();
             let (_, _, title) = deck_head(db, &id)?;
+            // History is judged from its own record: the review conclusion saved
+            // with the revision and the evidence each page was rendered from.
+            // The current source is never consulted for eligibility, so a cell
+            // repaired later cannot legitimise an old unverified revision.
+            for page in &pages {
+                if let Some(state) = page["review_state"].as_str()
+                    && state != READY
+                {
+                    return Err(crate::jobs::conflict("历史修订里有页面在生成时未通过来源核对，不能导出"));
+                }
+                let objects = page["objects"].as_array().cloned().unwrap_or_default();
+                if !export_evidence::numbers_admissible(&objects) {
+                    return Err(crate::jobs::conflict("历史修订的数值缺少生成时核实过的来源单元格，不能作为已核验事实导出"));
+                }
+            }
+            // A pinned revision is history, but its facts still have to exist
+            // in the parse they cited: an old snapshot must not smuggle the
+            // same invented evidence out through the back door.
+            if !outline["plan"].is_null() {
+                let scope = plan_check::scopes_of_pages(&outline["plan"], &pages);
+                let materials = plan_check::load_materials(db, &scope)?;
+                let snapshot_plan = json!({
+                    "source_ids": outline["plan"]["source_ids"],
+                    "sources": outline["plan"]["sources"],
+                    "pages": &pages,
+                });
+                if let Err(error) = plan_check::validate(snapshot_plan, &materials) {
+                    return Err(crate::jobs::conflict(&format!("历史修订的证据无法在资料中核对：{}", error.message)));
+                }
+            }
             return Ok(json!({"title": title, "pages": pages}));
         }
         let deck = load_deck(db, &id)?;
@@ -1048,19 +1183,40 @@ fn notebook_scope(db: &Connection, notebook_id: &str) -> Result<Vec<content_plan
     Ok(rows)
 }
 
-/// Current parse versions of the sources one plan selected.
-fn plan_scope(db: &Connection, plan: &Value) -> Result<Vec<content_plan::SourceScope>> {
+/// Current parse versions of the sources one plan selected, for the notebook
+/// that owns the deck. A source that is missing or was unlinked is left out, so
+/// `scope_moved` reports the plan's evidence as moved instead of trusting it.
+fn plan_scope(db: &Connection, notebook_id: &str, plan: &Value) -> Result<Vec<content_plan::SourceScope>> {
     let mut scope = Vec::new();
     for source_id in plan["source_ids"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         let version: Option<Option<String>> = db
-            .query_row("SELECT version_id FROM sources WHERE id=?1", [source_id], |row| row.get(0))
+            .query_row(
+                "SELECT s.version_id FROM sources s
+                 JOIN notebook_sources ns ON ns.source_id=s.id
+                 WHERE ns.notebook_id=?1 AND s.id=?2",
+                params![notebook_id, source_id],
+                |row| row.get(0),
+            )
             .optional()?;
-        match version {
-            None => return Err(ApiError::missing("资料")),
-            Some(version) => scope.push(content_plan::SourceScope::new(source_id, version)),
+        if let Some(version) = version {
+            scope.push(content_plan::SourceScope::new(source_id, version));
         }
     }
     Ok(scope)
+}
+
+/// The pinned materials a plan cites, loaded from the parse each fact recorded.
+fn plan_materials(db: &Connection, plan: &Value) -> Result<Vec<plan_check::SourceMaterial>> {
+    plan_check::load_materials(db, &plan_check::scopes_of_plan(plan))
+}
+
+/// Content-check a stored plan against the parse its facts recorded. A failure
+/// at creation is a validation error; at approval or export it becomes a
+/// conflict, because the plan already exists and must not be stamped as read.
+fn plan_evidence_error(db: &Connection, plan: &Value) -> Option<ApiError> {
+    plan_materials(db, plan)
+        .and_then(|materials| plan_check::validate(plan.clone(), &materials).map(|_| ()))
+        .err()
 }
 
 fn notebook_of(db: &Connection, deck_id: &str) -> Result<String> {
@@ -1077,14 +1233,24 @@ fn annotated_plan(plan: Value, revision: i64, review_state: &str, reviewed_revis
     plan
 }
 
-/// Recompute the plan's review state against the sources it recorded. Saves the
-/// outline only when the scope moved, so reading a healthy plan writes nothing.
+/// Recompute the plan's review state against the sources it recorded. A plan
+/// whose evidence cannot be checked against the pinned parse is stale too: an
+/// approval must not survive its own facts going missing. Saves the outline only
+/// when the state moved, so reading a healthy plan writes nothing.
 fn mark_plan_stale(db: &Connection, deck_id: &str, outline: &mut Value) -> Result<bool> {
     if outline["plan"].is_null() {
         return Ok(false);
     }
-    let scope = plan_scope(db, &outline["plan"])?;
-    if content_plan::scope_moved(&outline["plan"], &scope) {
+    // Once stale, only a fresh review can clear it; re-checking would rewrite
+    // the same state on every read.
+    if outline["plan"]["review_state"].as_str() == Some("stale") {
+        return Ok(false);
+    }
+    let (notebook_id, _, _) = deck_head(db, deck_id)?;
+    let scope = plan_scope(db, &notebook_id, &outline["plan"])?;
+    let invalid = content_plan::scope_moved(&outline["plan"], &scope)
+        || plan_evidence_error(db, &outline["plan"]).is_some();
+    if invalid {
         outline["plan"]["review_state"] = json!("stale");
         save_outline(db, deck_id, outline)?;
         return Ok(true);
@@ -1107,9 +1273,14 @@ fn gate_export(db: &Connection, outline: &Value, deck: &Value) -> Result<()> {
     let plan = &outline["plan"];
     // A reparsed source is the more specific reason: report it before the
     // generic "not reviewed" state, which a stale plan also carries.
-    let scope = plan_scope(db, plan)?;
+    let scope = plan_scope(db, deck["notebook_id"].as_str().unwrap_or_default(), plan)?;
     if content_plan::scope_moved(plan, &scope) {
         return Err(crate::jobs::conflict("来源资料版本已变化，请重新核对后再导出"));
+    }
+    // Facts are checked against the parse they recorded, so a plan approved
+    // before content checks existed cannot export invented evidence.
+    if let Some(error) = plan_evidence_error(db, plan) {
+        return Err(crate::jobs::conflict(&format!("内容计划的证据无法在资料中核对：{}", error.message)));
     }
     if plan["review_state"].as_str() != Some("reviewed") {
         return Err(crate::jobs::conflict("内容计划尚未审核通过，暂不生成最终媒体"));
@@ -1129,6 +1300,12 @@ fn gate_export(db: &Connection, outline: &Value, deck: &Value) -> Result<()> {
     for page in deck["pages"].as_array().into_iter().flatten() {
         if page["review_state"].as_str() != Some(READY) {
             return Err(crate::jobs::conflict("有页面需要重新核对来源后才能导出"));
+        }
+        // The head export checks the evidence the rendered objects hold now;
+        // a pinned revision checks the same rule against its own snapshot.
+        let objects = page["objects"].as_array().cloned().unwrap_or_default();
+        if !export_evidence::numbers_admissible(&objects) {
+            return Err(crate::jobs::conflict("有数值没有当时核实过的来源单元格，不能作为已核验事实导出"));
         }
     }
     Ok(())
@@ -1168,6 +1345,7 @@ fn materialize_plan_page(db: &Connection, deck_source_id: &str, position: i64, p
         "title": plan_page["title"],
         "bullets": plan_page["bullets"],
         "instruction": plan_page["instruction"],
+        "creative": plan_page["creative"].as_bool().unwrap_or(false),
         "numbers": numbers,
         "facts": plan_page["facts"],
         "evidence": evidence,
@@ -1183,6 +1361,8 @@ async fn create_plan(State(state): State<AppState>, Path(notebook_id): Path<Stri
         let scope = notebook_scope(&tx, &notebook_id)?;
         let plan_body = if body["plan"].is_null() { body.clone() } else { body["plan"].clone() };
         let plan = content_plan::validate(&plan_body, &scope)?;
+        let materials = plan_check::load_materials(&tx, &plan_check::scopes_of_plan(&plan))?;
+        let plan = plan_check::validate(plan, &materials)?;
         let source_id = plan["source_ids"][0].as_str().unwrap_or_default().to_owned();
         let title = body["title"]
             .as_str()
@@ -1224,6 +1404,8 @@ async fn edit_plan(State(state): State<AppState>, Path(deck_id): Path<String>, J
         let notebook_id = notebook_of(&tx, &deck_id)?;
         let scope = notebook_scope(&tx, &notebook_id)?;
         let plan = content_plan::validate(&body, &scope)?;
+        let materials = plan_check::load_materials(&tx, &plan_check::scopes_of_plan(&plan))?;
+        let plan = plan_check::validate(plan, &materials)?;
         outline["plan"] = annotated_plan(plan, current + 1, "draft", Value::Null);
         save_outline(&tx, &deck_id, &outline)?;
         tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
@@ -1234,23 +1416,53 @@ async fn edit_plan(State(state): State<AppState>, Path(deck_id): Path<String>, J
     Ok(Json(deck))
 }
 
-/// Approve one exact plan revision. A source whose parse moved makes the review
-/// fail with a conflict and records `stale` instead of silently approving it.
-async fn review_plan(State(state): State<AppState>, Path(deck_id): Path<String>) -> Result<Json<Value>> {
+/// Approve one exact plan revision. Approval names the revision the reviewer
+/// saw: a window that was open when someone else saved gets a conflict instead
+/// of stamping their revision. A source whose parse moved makes the review fail
+/// with a conflict and records `stale` instead of silently approving it, and a
+/// plan whose facts cannot be found in the pinned parse cannot be approved at
+/// all.
+async fn review_plan(State(state): State<AppState>, Path(deck_id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
     let deck = state.db(move |db| {
         let tx = db.transaction()?;
         let mut outline = load_outline(&tx, &deck_id)?;
         if outline["plan"].is_null() {
             return Err(ApiError::validation("这张幻灯片不是内容计划模式"));
         }
-        let scope = plan_scope(&tx, &outline["plan"])?;
+        let base = body["base_revision"]
+            .as_i64()
+            .ok_or_else(|| ApiError::validation("缺少 base_revision：审核必须说明用户看到的计划修订"))?;
+        let revision = outline["plan"]["plan_revision"].as_i64().unwrap_or(0);
+        if base != revision {
+            return Err(crate::jobs::conflict("内容计划已有新修订，请刷新后重新审核"));
+        }
+        let notebook_id = notebook_of(&tx, &deck_id)?;
+        let scope = plan_scope(&tx, &notebook_id, &outline["plan"])?;
         if content_plan::scope_moved(&outline["plan"], &scope) {
             outline["plan"]["review_state"] = json!("stale");
             save_outline(&tx, &deck_id, &outline)?;
             tx.commit()?;
             return Err(crate::jobs::conflict("来源资料版本已变化，请刷新并重新引用后再审核"));
         }
-        let revision = outline["plan"]["plan_revision"].as_i64().unwrap_or(1);
+        if let Some(error) = plan_evidence_error(&tx, &outline["plan"]) {
+            return Err(crate::jobs::conflict(&format!("内容计划的证据与资料不符，不能审核：{}", error.message)));
+        }
+        // A drafted page with no evidence stays a template until a person
+        // edits and confirms it; an unfilled template never passes review.
+        let placeholders = outline["plan"]["pages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter(|(_, page)| page["placeholder"].as_bool() == Some(true))
+            .map(|(index, _)| (index + 1).to_string())
+            .collect::<Vec<_>>();
+        if !placeholders.is_empty() {
+            return Err(crate::jobs::conflict(&format!(
+                "第 {} 页仍是未填写的模板；请逐页编辑并保存，补充引用或确认保留创作说明后再确认计划。",
+                placeholders.join("、")
+            )));
+        }
         outline["plan"]["review_state"] = json!("reviewed");
         outline["plan"]["reviewed_revision"] = json!(revision);
         save_outline(&tx, &deck_id, &outline)?;
@@ -1275,12 +1487,15 @@ async fn generate_deck(State(state): State<AppState>, Path(deck_id): Path<String
         if !reviewed {
             return Err(crate::jobs::conflict("内容计划尚未审核通过，暂不生成页面"));
         }
-        let scope = plan_scope(&tx, &outline["plan"])?;
+        let scope = plan_scope(&tx, &notebook_of(&tx, &deck_id)?, &outline["plan"])?;
         if content_plan::scope_moved(&outline["plan"], &scope) {
             outline["plan"]["review_state"] = json!("stale");
             save_outline(&tx, &deck_id, &outline)?;
             tx.commit()?;
             return Err(crate::jobs::conflict("来源资料版本已变化，请重新引用后再生成"));
+        }
+        if let Some(error) = plan_evidence_error(&tx, &outline["plan"]) {
+            return Err(crate::jobs::conflict(&format!("内容计划的证据与资料不符，不能生成页面：{}", error.message)));
         }
         let revision = outline["plan"]["plan_revision"].as_i64().unwrap_or(1);
         // Re-generating an already generated revision is a read, not a new
@@ -1296,23 +1511,167 @@ async fn generate_deck(State(state): State<AppState>, Path(deck_id): Path<String
             tx.commit()?;
             return Ok(deck);
         }
-        let (_, deck_source_id, _) = deck_head(&tx, &deck_id)?;
-        tx.execute("DELETE FROM slide_pages WHERE deck_id=?1", [&deck_id])?;
-        let plan_pages = outline["plan"]["pages"].as_array().cloned().unwrap_or_default();
-        let mut stored = Vec::new();
-        for (index, plan_page) in plan_pages.iter().enumerate() {
-            let page = materialize_plan_page(&tx, &deck_source_id, index as i64 + 1, plan_page)?;
-            stored.push(create_page(&tx, &deck_id, &deck_source_id, index as i64 + 1, &page)?);
+        let (_, deck_source_id, deck_title) = deck_head(&tx, &deck_id)?;
+        // Merge by stable page identity instead of rebuilding the deck. The
+        // page ids the plan bound at its last generation are the join key: a
+        // rendered edit or deletion is kept, an unrelated plan change is
+        // applied, and a page edited on both sides becomes a shown conflict.
+        let head_rows: Vec<(String, Option<String>, Option<String>)> = {
+            let mut stmt = tx.prepare("SELECT id, content_hash, review_state FROM slide_pages WHERE deck_id=?1 ORDER BY position")?;
+            stmt.query_map([&deck_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        let head_summaries = outline["pages"].as_array().cloned().unwrap_or_default();
+        let mut deleted: Vec<String> = outline["deleted_pages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        let latest_snapshot = outline["revisions"]
+            .as_array()
+            .and_then(|revisions| revisions.iter().max_by_key(|item| item["revision"].as_i64().unwrap_or(0)))
+            .cloned();
+        let mut plan_pages = outline["plan"]["pages"].as_array().cloned().unwrap_or_default();
+        let mut output: Vec<Value> = Vec::new();
+        let mut conflicts: Vec<Value> = Vec::new();
+        // Park every rendered page outside the positive range so new pages can
+        // be inserted before the merged order is assigned.
+        tx.execute("UPDATE slide_pages SET position = position + 100000 WHERE deck_id=?1", [&deck_id])?;
+        for (index, plan_page) in plan_pages.iter_mut().enumerate() {
+            let Some(page_id) = plan_page["page_id"].as_str().map(str::to_owned) else {
+                // A plan page that never generated: render it under a fresh id.
+                let page = materialize_plan_page(&tx, &deck_source_id, index as i64 + 1, plan_page)?;
+                let created = create_page(&tx, &deck_id, &deck_source_id, -(output.len() as i64) - 1, &page)?;
+                plan_page["page_id"] = created["page_id"].clone();
+                output.push(created);
+                continue;
+            };
+            if deleted.iter().any(|existing| existing == &page_id) {
+                // A deleted page stays deleted; a later plan edit must not revive it.
+                continue;
+            }
+            let Some((_, head_hash, head_state)) = head_rows.iter().find(|(id, _, _)| id == &page_id) else {
+                // Bound to a page that is not in the head (deleted before
+                // tombstones existed): record the deletion, never resurrect it.
+                deleted.push(page_id.clone());
+                continue;
+            };
+            let head_summary = match head_summaries.iter().find(|page| page["page_id"].as_str() == Some(page_id.as_str())) {
+                Some(page) if !page.is_null() => page.clone(),
+                _ => {
+                    let objects = object_rows(&tx, &page_id)?;
+                    outline_page_from_objects(&tx, &deck_source_id, &deck_title, &page_id, index as i64 + 1, &objects)?
+                }
+            };
+            let snapshot = latest_snapshot
+                .as_ref()
+                .and_then(|item| item["pages"].as_array())
+                .and_then(|pages| pages.iter().find(|page| page["page_id"].as_str() == Some(page_id.as_str())));
+            let plan_hash = page_sync::plan_hash(plan_page)?;
+            let mut carry = |page: &mut Value| {
+                page["page_id"] = json!(page_id);
+                page["content_hash"] = json!(head_hash);
+                page["review_state"] = json!(head_state);
+                page["plan_hash"] = json!(plan_hash.as_str());
+            };
+            match snapshot {
+                None => {
+                    // No recorded baseline: keep the head, so no local work is
+                    // overwritten on a guess. Recording the fingerprint now lets
+                    // later plan edits be detected exactly.
+                    let mut page = head_summary;
+                    carry(&mut page);
+                    output.push(page);
+                }
+                Some(snapshot) => {
+                    let plan_moved = page_sync::plan_drifted(plan_page, snapshot);
+                    let local_moved = page_sync::locally_changed(head_hash.as_deref(), snapshot);
+                    if plan_moved && local_moved {
+                        conflicts.push(page_sync::conflict_note(index as i64 + 1, plan_page, &head_summary));
+                    } else if plan_moved {
+                        // Only the plan moved: overwrite this page in place, the
+                        // identity and the narration binding stay.
+                        let page = materialize_plan_page(&tx, &deck_source_id, index as i64 + 1, plan_page)?;
+                        let (hash, state) = write_page(&tx, &deck_source_id, &page_id, &page)?;
+                        let mut stored = page;
+                        stored["page_id"] = json!(page_id);
+                        stored["content_hash"] = json!(hash);
+                        stored["review_state"] = json!(state);
+                        stored["plan_hash"] = json!(plan_hash);
+                        output.push(stored);
+                    } else {
+                        // The plan did not move: whatever the person edited on
+                        // the rendered page stays.
+                        let mut page = head_summary;
+                        carry(&mut page);
+                        output.push(page);
+                    }
+                }
+            }
         }
+        if !conflicts.is_empty() {
+            let notes = conflicts
+                .iter()
+                .map(|conflict| {
+                    format!(
+                        "第 {} 页（计划“{}” / 本地“{}”）",
+                        conflict["position"].as_i64().unwrap_or(0),
+                        conflict["plan_title"].as_str().unwrap_or_default(),
+                        conflict["local_title"].as_str().unwrap_or_default(),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("；");
+            return Err(crate::jobs::conflict(&format!(
+                "有 {} 页被计划与本地同时修改，未生成任何页面：{}。请先核对差异：把计划改回原样可以保留本地修改，或手动恢复被删的页面后再生成。",
+                conflicts.len(),
+                notes,
+            )));
+        }
+        if output.is_empty() {
+            return Err(ApiError::validation("所有页面都已被删除；请先恢复至少一页再生成"));
+        }
+        // Rendered pages the current plan no longer binds (a client dropped the
+        // binding, or the plan list shrank) are carried over unchanged instead
+        // of deleted: a generate must never remove a page by omission.
+        for (page_id, head_hash, head_state) in &head_rows {
+            if output.iter().any(|page| page["page_id"].as_str() == Some(page_id.as_str())) {
+                continue;
+            }
+            if deleted.iter().any(|existing| existing == page_id) {
+                continue;
+            }
+            let summary = match head_summaries.iter().find(|page| page["page_id"].as_str() == Some(page_id.as_str())) {
+                Some(page) if !page.is_null() => page.clone(),
+                _ => {
+                    let objects = object_rows(&tx, page_id)?;
+                    outline_page_from_objects(&tx, &deck_source_id, &deck_title, page_id, 0, &objects)?
+                }
+            };
+            let mut page = summary;
+            page["page_id"] = json!(page_id);
+            page["content_hash"] = json!(head_hash);
+            page["review_state"] = json!(head_state);
+            output.push(page);
+        }
+        outline["plan"]["pages"] = json!(plan_pages);
+        outline["deleted_pages"] = json!(deleted);
+        outline["pages"] = json!(output);
+        let order = outline["pages"]
+            .as_array()
+            .map(|pages| pages.iter().filter_map(|page| page["page_id"].as_str().map(str::to_owned)).collect::<Vec<_>>())
+            .unwrap_or_default();
+        apply_page_order(&tx, &deck_id, &mut outline, &order)?;
         let mut revisions = outline["revisions"].as_array().cloned().unwrap_or_default();
         revisions.retain(|item| item["revision"].as_i64() != Some(revision));
-        revisions.push(json!({"revision": revision, "saved_at": now(), "pages": stored.clone()}));
+        revisions.push(json!({"revision": revision, "saved_at": now(), "pages": outline["pages"].clone()}));
         if revisions.len() > 20 {
             let excess = revisions.len() - 20;
             revisions.drain(0..excess);
         }
         outline["revisions"] = json!(revisions);
-        outline["pages"] = json!(stored);
         save_outline(&tx, &deck_id, &outline)?;
         tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
         let deck = load_deck(&tx, &deck_id)?;
@@ -1348,6 +1707,28 @@ async fn reorder_pages(State(state): State<AppState>, Path(deck_id): Path<String
             )?;
         }
         let mut outline = load_outline(&tx, &deck_id)?;
+        // The plan view must move with the rendered pages, or page N of the
+        // plan would point at the page that used to sit at position N. Plan
+        // pages carry the page id they generated; a plan written before that
+        // binding existed can only be reordered positionally, which is valid
+        // while the two lists were never moved apart.
+        let current_order = current.iter().map(|(page_id, _)| page_id.as_str()).collect::<Vec<_>>();
+        if let Some(plan_pages) = outline["plan"]["pages"].as_array_mut() {
+            for (index, page) in plan_pages.iter_mut().enumerate() {
+                if page["page_id"].is_null() && current_order.get(index).is_some() {
+                    page["page_id"] = json!(current_order[index]);
+                }
+            }
+            plan_pages.sort_by_key(|page| {
+                order
+                    .iter()
+                    .position(|page_id| page["page_id"].as_str() == Some(page_id.as_str()))
+                    .unwrap_or(usize::MAX)
+            });
+            for (index, page) in plan_pages.iter_mut().enumerate() {
+                page["position"] = json!(index as i64 + 1);
+            }
+        }
         if let Some(pages) = outline["pages"].as_array_mut() {
             pages.sort_by_key(|page| {
                 order

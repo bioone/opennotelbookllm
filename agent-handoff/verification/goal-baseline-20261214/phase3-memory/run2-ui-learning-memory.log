@@ -1,0 +1,97 @@
+PASS the panel starts off, states the default, and enables through the keyboard
+[
+  '学习记忆\n' +
+    '\n' +
+    '仅在明确启用后使用；关闭时不会记录，也不会发送记忆。\n' +
+    '\n' +
+    '已添加一条学习记忆；下一次提问会包含它。\n' +
+    '\n' +
+    '学习记忆已启用。启用的条目会随本笔记本的提问一起发送给模型；Ask 只在使用本笔记本单独提问时使用。\n' +
+    '\n' +
+    '学习记忆只属于本笔记本。它作为独立的参考块发送，不是资料证据，也不能替代引用。\n' +
+    '\n' +
+    '停用学习记忆\n' +
+    '添加条目\n' +
+    '\n' +
+    '内容最多 500 字；发送时只包含条目文字和类型。\n' +
+    '\n' +
+    '内容\n' +
+    '类型\n' +
+    '偏好\n' +
+    '目标\n' +
+    '事实\n' +
+    '添加记忆\n' +
+    '条目（1）\n' +
+    '清空全部\n' +
+    '\n' +
+    '规则：绑定笔记或学习目标的条目会跟随来源；来源删除后会标记“来源已删除”，不再发送给模型，也不会被静默清除。\n' +
+    '\n' +
+    'MEMORY_UI_ALPHA 偏好用表格比较\n' +
+    '偏好 · 手动输入\n' +
+    '停用\n' +
+    '编辑\n' +
+    '删除'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 15000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: '发送问题' })[22m
+[2m    - locator resolved to <button title="发送问题" type="submit" aria-label="发送问题" class="send-button">…</button>[22m
+[2m  - attempting click action[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is visible, enabled and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <div class="modal-backdrop">…</div> intercepts pointer events[22m
+[2m    - retrying click action[22m
+[2m    - waiting 20ms[22m
+[2m    2 × waiting for element to be visible, enabled and stable[22m
+[2m      - element is visible, enabled and stable[22m
+[2m      - scrolling into view if needed[22m
+[2m      - done scrolling[22m
+[2m      - <div class="modal-backdrop">…</div> intercepts pointer events[22m
+[2m    - retrying click action[22m
+[2m      - waiting 100ms[22m
+[2m    29 × waiting for element to be visible, enabled and stable[22m
+[2m       - element is visible, enabled and stable[22m
+[2m       - scrolling into view if needed[22m
+[2m       - done scrolling[22m
+[2m       - <div class="modal-backdrop">…</div> intercepts pointer events[22m
+[2m     - retrying click action[22m
+[2m       - waiting 500ms[22m
+
+    at ask (E:\electron\notebook\open-notebook-rust\tests\ui-learning-memory.mjs:97:54)
+    at async file:///E:/electron/notebook/open-notebook-rust/tests/ui-learning-memory.mjs:142:16 {
+  log: [
+    "  - waiting for getByRole('button', { name: '发送问题' })",
+    '    - locator resolved to <button title="发送问题" type="submit" aria-label="发送问题" class="send-button">…</button>',
+    '  - attempting click action',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is visible, enabled and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <div class="modal-backdrop">…</div> intercepts pointer events',
+    '    - retrying click action',
+    '    - waiting 20ms',
+    '    2 × waiting for element to be visible, enabled and stable',
+    '      - element is visible, enabled and stable',
+    '      - scrolling into view if needed',
+    '      - done scrolling',
+    '      - <div class="modal-backdrop">…</div> intercepts pointer events',
+    '    - retrying click action',
+    '      - waiting 100ms',
+    '    29 × waiting for element to be visible, enabled and stable',
+    '       - element is visible, enabled and stable',
+    '       - scrolling into view if needed',
+    '       - done scrolling',
+    '       - <div class="modal-backdrop">…</div> intercepts pointer events',
+    '     - retrying click action',
+    '       - waiting 500ms'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

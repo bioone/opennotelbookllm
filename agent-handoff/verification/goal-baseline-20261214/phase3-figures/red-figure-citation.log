@@ -1,0 +1,64 @@
+✖ R3-FIG-1: two files both named 图 2 resolve to their own caption and version, and never to each other (444.3494ms)
+✖ R3-FIG-2: a figure group resolves to its own region, not to one arbitrary panel (213.5993ms)
+✖ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (221.3915ms)
+✖ R3-FIG-4: a table citation carries its header unit and footnote, and a disagreeing value is a conflict (212.3289ms)
+✖ R3-FIG-5: a missing figure says "not in this version", and a re-parsed source keeps its snapshot (267.7024ms)
+✖ R3-FIG-6: a caption cue citation carries its [start_ms,end_ms) range and degrades with a label (168.8966ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1652.3673
+
+✖ failing tests:
+
+test at tests\figure-citation.test.mjs:103:1
+✖ R3-FIG-1: two files both named 图 2 resolve to their own caption and version, and never to each other (444.3494ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'kind')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:132:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\figure-citation.test.mjs:164:1
+✖ R3-FIG-2: a figure group resolves to its own region, not to one arbitrary panel (213.5993ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'status')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:183:30)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\figure-citation.test.mjs:202:1
+✖ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (221.3915ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'status')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:215:35)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\figure-citation.test.mjs:251:1
+✖ R3-FIG-4: a table citation carries its header unit and footnote, and a disagreeing value is a conflict (212.3289ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'kind')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:279:30)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\figure-citation.test.mjs:334:1
+✖ R3-FIG-5: a missing figure says "not in this version", and a re-parsed source keeps its snapshot (267.7024ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'status')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:344:30)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\figure-citation.test.mjs:381:1
+✖ R3-FIG-6: a caption cue citation carries its [start_ms,end_ms) range and degrades with a label (168.8966ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'status')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:402:38)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

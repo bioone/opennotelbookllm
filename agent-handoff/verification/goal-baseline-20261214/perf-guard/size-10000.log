@@ -1,0 +1,97 @@
+== perf-guard (size:10000) ==
+baseline: agent-handoff\verification\goal-baseline-20261214
+PASS bench.exit_code                                harness exit=0 signal=none error=none (6771 ms)
+PASS structure.task                                 task=R3-T12 evaluation=R3-E12
+PASS structure.status                               status=marker_checks_passed (expected marker_checks_passed) exit_code=0 error=none
+PASS structure.mode_flag                            argv includes --size: true
+PASS structure.require_background_flag              argv includes --require-background: true
+PASS structure.dataset                              passages=10000/10000 sources=100/100 pages_per_source=100 selected=5/5
+PASS structure.cold_runs                            runs=1 declared=1
+PASS structure.module_sha256.metrics.mjs            unchanged
+PASS structure.module_sha256.readiness.mjs          unchanged
+PASS structure.module_sha256.relevance.mjs          unchanged
+PASS structure.module_sha256.workload.mjs           unchanged
+PASS structure.module_sha256.trial.mjs              unchanged
+PASS structure.module_sha256.judgments.json         unchanged
+PASS structure.source_sha256                        unchanged
+PASS quality.harness_kind                           status=scored kind=synthetic_bilingual_fixed_judgments
+PASS quality.judge_documents                        documents=25/25 passages=50/50
+PASS quality.judgments_sha256                       dataset=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea frozen=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea
+PASS quality.samples                                samples=100/100 exhaustive_parity_cases=100/100
+PASS quality.exhaustive_parity_cases                cases=100/100
+PASS quality.rank_domain                            every sample has rank/source_rank in 0..5 and source rank is not before the evidence rank
+PASS quality.unique_queries                         unique=100/100
+PASS quality.aggregate_recomputed                   reported top1=98 top5=100 mrr=0.9867 source=1.0000
+PASS quality.overall.count                          count=100/100
+PASS quality.overall.top1                           top1=98 floor=98
+PASS quality.overall.top5                           top5=100 floor=100
+PASS quality.overall.recall_at_5                    recall_at_5=1 floor=1
+PASS quality.overall.mrr_at_5                       mrr@5=0.9867 floor=0.98
+PASS quality.overall.source_recall_at_5             source_recall@5=1.0000 floor=1
+PASS quality.per_sample_source                      sources found for 100/100 samples
+PASS quality.by_language.zh.count                   count=50/50
+PASS quality.by_language.zh.top5                    top5=50/50
+PASS quality.by_language.zh.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_language.zh.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_language.zh.top1                    top1=49 floor=49
+PASS quality.by_language.zh.aggregate_recomputed    reported top1=49 top5=50 mrr=0.9867
+PASS quality.by_language.en.count                   count=50/50
+PASS quality.by_language.en.top5                    top5=50/50
+PASS quality.by_language.en.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_language.en.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_language.en.top1                    top1=49 floor=49
+PASS quality.by_language.en.aggregate_recomputed    reported top1=49 top5=50 mrr=0.9867
+PASS quality.by_form.lookup.count                   count=50/50
+PASS quality.by_form.lookup.top5                    top5=50/50
+PASS quality.by_form.lookup.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_form.lookup.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_form.lookup.top1                    top1=50 floor=50
+PASS quality.by_form.lookup.aggregate_recomputed    reported top1=50 top5=50 mrr=1.0000
+PASS quality.by_form.question.count                 count=50/50
+PASS quality.by_form.question.top5                  top5=50/50
+PASS quality.by_form.question.recall_at_5           recall_at_5=1 floor=1
+PASS quality.by_form.question.source_recall_at_5    source_recall@5=1.0000 floor=1
+PASS quality.by_form.question.top1                  top1=48 floor=48
+PASS quality.by_form.question.aggregate_recomputed  reported top1=48 top5=50 mrr=0.9733
+PASS run[0].warm_global_markers                     markers=12/12 top1_exact=12 samples=12 passages=10000/10000
+PASS run[0].warm_selected_markers                   markers=12/12 top1_exact=12 samples=12 passages=500/500
+PASS run[0].warm_global_hits                        every exact marker probe returns exactly 1 hit
+PASS run[0].warm_selected_hits                      every scoped exact marker probe returns exactly 1 hit
+PASS run[0].frequent_global                         samples=3/3 passages=10000/10000 hits=100,100,100
+PASS run[0].frequent_selected                       samples=3/3 passages=500/500 hits=5,5,5
+PASS run[0].warm_rows_read                          rows_read identity holds for 24 warm samples
+PASS run[0].out_of_scope_zero                       excluded hits=0 chunks=0 read_total=0
+PASS run[0].out_of_scope_scope                      corpus_passages=500/500 maintenance_rows=0
+PASS run[0].exhaustive_parity                       parity=true grouped_records=5
+PASS run[0].after_restart                           hits=1 chunks=1
+PASS run[0].counts                                  chunks=10000/10000 documents=10000 pending=0
+PASS run[0].input_sha256                            input=daeab4a8b5b57eb98db4a95a6049ac1bd7debc1d5e7337535fe56cadf3694667 frozen=daeab4a8b5b57eb98db4a95a6049ac1bd7debc1d5e7337535fe56cadf3694667
+PASS run[0].readiness_counts                        initial=0+10000 final=10000 pending=0
+PASS run[0].require_background                      foreground_rows=0 <= 512 (--require-background), cold maintenance_rows=0
+PASS run[0].foreground_rows_zero                    foreground_rows=0; >0 means wait moved into the first request within the 512-row contract
+PASS run[0].import_did_not_index                    documents already indexed before first dispatch=0; >0 means import waited for part of the index
+PASS run[0].background_after_dispatch               remaining_nonforeground_rows=10000; <=0 means background indexing beat the first dispatch
+PASS run[0].cold_marker_found                       cold hits=1
+PASS run[0].cold_background_build                   path=scan fallback=background_build
+PASS envelope.import_ms                             fresh=1541.735 ms vs recorded 1451.002 (1.06x), delta=90.733 ms, class=readiness floor=150 ms
+PASS envelope.cold_http_p50                         fresh=171.950 ms vs recorded 176.836 (0.97x), delta=-4.886 ms, class=warm floor=50 ms
+PASS envelope.first_usable_p50                      fresh=175.518 ms vs recorded 180.883 (0.97x), delta=-5.365 ms, class=readiness floor=150 ms
+PASS envelope.index_ready_p50                       fresh=1228.310 ms vs recorded 1175.184 (1.05x), delta=53.126 ms, class=readiness floor=150 ms
+PASS envelope.postings_confirmed_p50                fresh=1242.129 ms vs recorded 1182.835 (1.05x), delta=59.294 ms, class=readiness floor=150 ms
+PASS envelope.warm_global_p50                       fresh=4.044 ms vs recorded 4.082 (0.99x), delta=-0.038 ms, class=warm floor=50 ms
+WARN envelope.warm_global_p95                       fresh=12.592 ms vs recorded 7.726 (1.63x), delta=4.866 ms, class=warm floor=50 ms
+PASS envelope.warm_selected_p50                     fresh=2.748 ms vs recorded 2.841 (0.97x), delta=-0.093 ms, class=warm floor=50 ms
+PASS envelope.warm_selected_p95                     fresh=3.096 ms vs recorded 3.408 (0.91x), delta=-0.312 ms, class=warm floor=50 ms
+PASS envelope.frequent_global_p50                   fresh=194.815 ms vs recorded 207.581 (0.94x), delta=-12.766 ms, class=frequent floor=100 ms
+PASS envelope.frequent_global_p95                   fresh=195.156 ms vs recorded 225.492 (0.87x), delta=-30.336 ms, class=frequent floor=100 ms
+PASS envelope.frequent_selected_p50                 fresh=53.803 ms vs recorded 56.378 (0.95x), delta=-2.575 ms, class=frequent floor=100 ms
+PASS envelope.frequent_selected_p95                 fresh=57.975 ms vs recorded 72.779 (0.80x), delta=-14.804 ms, class=frequent floor=100 ms
+PASS envelope.relevance_p50                         fresh=2.874 ms vs recorded 2.743 (1.05x), delta=0.131 ms, class=warm floor=50 ms
+PASS envelope.relevance_p95                         fresh=3.923 ms vs recorded 3.640 (1.08x), delta=0.283 ms, class=warm floor=50 ms
+PASS envelope.rss_after_index_ready                 fresh=33128448 baseline=32964608 ratio=1.00x (warn only above 2x)
+PASS envelope.rss_after_frequent                    fresh=34385920 baseline=34136064 ratio=1.01x (warn only above 2x)
+PASS baseline.quality_consistent                    receipt top1=98 top5=100 mrr=0.9867 | compare top1=98 top5=100 mrr=0.9867
+INFO baseline.documented                            BENCHMARK-COMPARISON.md documents smoke and 100k final runs; no envelope rows for this mode/size
+summary: 90 pass, 1 warn, 0 fail, 1 info
+bench log: agent-handoff\verification\goal-baseline-20261214\perf-guard\size-10000.bench.log
+report: agent-handoff\verification\goal-baseline-20261214\perf-guard\size-10000.report.json (exit 0)

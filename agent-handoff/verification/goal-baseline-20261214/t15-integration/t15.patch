@@ -1,0 +1,1407 @@
+diff --git a/crates/notebook-core/src/research_reports.rs b/crates/notebook-core/src/research_reports.rs
+index 045a72f..3d0185c 100644
+--- a/crates/notebook-core/src/research_reports.rs
++++ b/crates/notebook-core/src/research_reports.rs
+@@ -23,6 +23,7 @@ use serde_json::Value;
+ mod candidates;
+ mod comparison;
+ mod gaps;
++mod measurements;
+ mod publication;
+ mod runtime;
+ mod search;
+diff --git a/crates/notebook-core/src/research_reports/comparison.rs b/crates/notebook-core/src/research_reports/comparison.rs
+index 19a5e3c..f394d9b 100644
+--- a/crates/notebook-core/src/research_reports/comparison.rs
++++ b/crates/notebook-core/src/research_reports/comparison.rs
+@@ -1,14 +1,20 @@
+ //! Cross-source comparison (R3-T15): the shipped HTTP entry behind
+ //! `/api/notebooks/{notebook_id}/comparisons`.
+ //!
+-//! The rules are deliberately conservative. Two measurements of the same metric
+-//! are only compared when they were taken under the same condition and in the
+-//! same unit; a conversion that reconciled units records its path and keeps the
+-//! original value queryable. A conflicting value under one condition keeps both
+-//! items, and a missing value is `Unknown` rather than zero. Every item names
+-//! the source and the immutable parse version it came from, and the entry
+-//! refuses (404) any item whose source is not currently linked to the notebook
+-//! and ready at exactly that version — before it produces a result.
++//! The rules are deliberately conservative. The linked source version is the
++//! authority for value and unit: the entry parses the original measurement
++//! (narrowed by a page+character range or a sheet+cell locator when one is
++//! given) and never accepts a client `value` or `original_value` as verified.
++//! Only the two controlled pairs registered in `measurements` may convert
++//! units; a client claim that disagrees with that computation is refused
++//! (400), while an explicitly marked manual override keeps its own value and
++//! reason next to the original it was edited away from. Grouping happens by
++//! metric and then by condition, repeated locators collapse to one
++//! observation, and a group only compares when at least two distinct
++//! independent observations carry values. Conflicts keep both items, a missing
++//! value stays Unknown, and a source that is not currently linked at exactly
++//! the named version is refused (404) before any result is produced.
++use super::measurements::{self, Measurement, UnitRule};
+ use crate::{ApiError, AppState, Result, store};
+ use axum::{
+     Json,
+@@ -18,9 +24,50 @@ use rusqlite::{Connection, OptionalExtension, params};
+ use serde::{Deserialize, Serialize};
+ use serde_json::{Value, json};
+ 
++/// Where in the source an observation came from: a page plus character range,
++/// or a sheet plus cell. Whichever the server can resolve travels back with the
++/// item so a reader can follow it to the original.
++#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub(crate) struct Locator {
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) page: Option<i64>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) start: Option<i64>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) end: Option<i64>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) sheet: Option<String>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) cell: Option<String>,
++}
++
++impl Locator {
++    fn key(&self) -> String {
++        format!(
++            "{}|{}|{}|{}|{}",
++            self.page.map_or(String::new(), |value| value.to_string()),
++            self.start.map_or(String::new(), |value| value.to_string()),
++            self.end.map_or(String::new(), |value| value.to_string()),
++            self.sheet.as_deref().unwrap_or_default(),
++            self.cell.as_deref().unwrap_or_default(),
++        )
++    }
++}
++
++/// A person's explicit edit of a displayed value: the value, its reason and
++/// nothing that claims an automatic conversion.
++#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
++#[serde(deny_unknown_fields)]
++pub(crate) struct ManualOverride {
++    pub(crate) value: f64,
++    pub(crate) reason: String,
++}
++
+ /// One measurement offered for comparison, together with the evidence it came
+-/// from. The fields are the wire contract; a response always carries them back
+-/// unchanged so a reader can follow an item to its source.
++/// from. On the way in the client may name a locator and, for an edit, a manual
++/// override; on the way out the entry fills `value`/`unit` with what it
++/// computed itself and keeps the source original queryable.
+ #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+ #[serde(deny_unknown_fields)]
+ pub(crate) struct ComparisonItem {
+@@ -29,25 +76,28 @@ pub(crate) struct ComparisonItem {
+     #[serde(default)]
+     pub(crate) value: Option<f64>,
+     pub(crate) unit: String,
+-    /// The path a unit conversion took, when one happened. `None` means the
+-    /// item's unit is the one its source published.
++    /// The registered rule the server applied, when the source unit was not
++    /// already canonical. `None` means no conversion was needed.
+     #[serde(default)]
+     pub(crate) conversion_path: Option<String>,
+-    /// The value before `conversion_path` was applied, kept queryable.
++    /// The value as published by the source (or re-read from a cell).
+     #[serde(default)]
+     pub(crate) original_value: Option<f64>,
++    /// The unit as published by the source.
++    #[serde(default)]
++    pub(crate) original_unit: Option<String>,
+     pub(crate) source_id: String,
+     pub(crate) source_version_id: String,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) locator: Option<Locator>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub(crate) manual: Option<ManualOverride>,
+ }
+ 
+-/// Record a unit conversion on an item: the value is converted and the path
+-/// plus the original value stay queryable. A missing value is not converted and
+-/// reports `false` without fabricating a path or an original.
+-///
+-/// The desktop records conversions before submitting an item; this function is
+-/// that record's contract and is exercised by the module tests. Remove the
+-/// `allow` once a caller inside the router needs it directly.
+-#[allow(dead_code)]
++/// Record a registered conversion on an item: the value is converted and the
++/// path plus the original value stay queryable. A missing value is not
++/// converted and reports `false` without fabricating a path or an original.
++/// Only `measurements::registered` rules reach this function.
+ pub(crate) fn convert(item: &mut ComparisonItem, to_unit: &str, path: &str, factor: f64) -> bool {
+     let Some(value) = item.value else {
+         return false;
+@@ -81,16 +131,33 @@ impl Group {
+     }
+ 
+     /// Why the items may not be read together, for a reader who needs to know
+-    /// whether the obstruction was the experiment or the arithmetic.
++    /// whether the obstruction was the experiment or the evidence.
+     pub(crate) fn reason(&self) -> Option<&'static str> {
+         match self {
+             Group::Comparable(_) => None,
+             Group::Unknown(_) => Some("missing value"),
+             Group::Conflict(_) => Some("value conflict"),
+-            Group::NotComparable(items) if differs(items, |item| &item.condition) => {
+-                Some("condition mismatch")
++            Group::NotComparable(items) => {
++                if items
++                    .iter()
++                    .map(|item| item.condition.as_str())
++                    .collect::<std::collections::HashSet<_>>()
++                    .len()
++                    > 1
++                {
++                    return Some("condition mismatch");
++                }
++                let valued: Vec<&ComparisonItem> =
++                    items.iter().filter(|item| item.value.is_some()).collect();
++                let Some(first) = valued.first() else {
++                    return Some("missing value");
++                };
++                if valued.iter().any(|item| item.unit != first.unit) {
++                    Some("unit mismatch")
++                } else {
++                    Some("insufficient evidence")
++                }
+             }
+-            Group::NotComparable(_) => Some("unit mismatch"),
+         }
+     }
+ 
+@@ -104,37 +171,90 @@ impl Group {
+     }
+ }
+ 
+-fn differs(items: &[ComparisonItem], field: impl Fn(&ComparisonItem) -> &str) -> bool {
+-    items
+-        .windows(2)
+-        .any(|pair| field(&pair[0]) != field(&pair[1]))
++fn same_observation(left: &ComparisonItem, right: &ComparisonItem) -> bool {
++    left.source_id == right.source_id
++        && left.source_version_id == right.source_version_id
++        && left.locator.as_ref().map(Locator::key) == right.locator.as_ref().map(Locator::key)
++}
++
++/// Collapse repeated evidence: the same source and version at the same locator
++/// is one observation, no matter how many times it was submitted. A manual
++/// override supersedes the automatic read of that same locator.
++fn dedupe(items: &[ComparisonItem]) -> Vec<ComparisonItem> {
++    let mut rows: Vec<ComparisonItem> = Vec::new();
++    for item in items {
++        match rows.iter().position(|seen| same_observation(seen, item)) {
++            Some(index) => {
++                if item.manual.is_some() && rows[index].manual.is_none() {
++                    rows[index] = item.clone();
++                }
++            }
++            None => rows.push(item.clone()),
++        }
++    }
++    rows
+ }
+ 
+ /// Group the items of one metric.
+ ///
+-/// * different conditions ⇒ `NotComparable` (nothing is compared);
+-/// * different units at the same condition ⇒ `NotComparable` (a direct
+-///   comparison would add milliseconds to seconds);
++/// * at least two distinct independent observations with values are required
++///   before a group may be comparable;
++/// * different conditions ⇒ `NotComparable` (nothing is ranked together), even
++///   when one condition's value is missing;
++/// * different units that no registered rule reconciled ⇒ `NotComparable`;
+ /// * the same condition with conflicting values ⇒ `Conflict` (both kept);
+ /// * every value missing ⇒ `Unknown`.
+ pub(crate) fn group(metric: &str, items: &[ComparisonItem]) -> Group {
+-    let rows: Vec<ComparisonItem> = items
+-        .iter()
+-        .filter(|item| item.metric == metric)
+-        .cloned()
+-        .collect();
+-    if rows.iter().all(|item| item.value.is_none()) {
+-        return Group::Unknown(rows);
++    let rows = dedupe(
++        &items
++            .iter()
++            .filter(|item| item.metric == metric)
++            .cloned()
++            .collect::<Vec<_>>(),
++    );
++    let mut conditions: Vec<&str> = Vec::new();
++    for row in &rows {
++        if !conditions.contains(&row.condition.as_str()) {
++            conditions.push(&row.condition);
++        }
++    }
++    let mut conflict = false;
++    let mut unit_mismatch = false;
++    let mut value_count = 0usize;
++    for condition in &conditions {
++        let valued: Vec<&ComparisonItem> = rows
++            .iter()
++            .filter(|row| row.condition == *condition && row.value.is_some())
++            .collect();
++        if valued.is_empty() {
++            continue;
++        }
++        value_count += valued.len();
++        if valued.iter().any(|row| row.unit != valued[0].unit) {
++            unit_mismatch = true;
++            continue;
++        }
++        if valued
++            .windows(2)
++            .any(|pair| !measurements::close(pair[0].value.unwrap(), pair[1].value.unwrap()))
++        {
++            conflict = true;
++        }
++    }
++    if conflict {
++        return Group::Conflict(rows);
+     }
+-    if differs(&rows, |item| &item.condition) {
++    if unit_mismatch {
+         return Group::NotComparable(rows);
+     }
+-    if differs(&rows, |item| &item.unit) {
++    if conditions.len() > 1 {
+         return Group::NotComparable(rows);
+     }
+-    let values: Vec<f64> = rows.iter().filter_map(|item| item.value).collect();
+-    if values.windows(2).any(|pair| pair[0] != pair[1]) {
+-        return Group::Conflict(rows);
++    if value_count == 0 {
++        return Group::Unknown(rows);
++    }
++    if value_count < 2 {
++        return Group::NotComparable(rows);
+     }
+     Group::Comparable(rows)
+ }
+@@ -193,6 +313,363 @@ fn require_linked_ready(db: &Connection, notebook_id: &str, item: &ComparisonIte
+     }
+ }
+ 
++fn validate_locator(locator: &Locator) -> Result<()> {
++    let cell = locator.sheet.is_some() || locator.cell.is_some();
++    let range = locator.page.is_some() || locator.start.is_some() || locator.end.is_some();
++    if cell && range {
++        return Err(ApiError::validation("定位信息不能同时指向工作表和文字区间"));
++    }
++    if locator.sheet.is_some() != locator.cell.is_some() {
++        return Err(ApiError::validation("工作表定位需要同时给出工作表和单元格"));
++    }
++    if locator.start.is_some() != locator.end.is_some() {
++        return Err(ApiError::validation("文字定位需要同时给出起始和结束字符"));
++    }
++    if let (Some(start), Some(end)) = (locator.start, locator.end)
++        && (start < 0 || end < start)
++    {
++        return Err(ApiError::validation("文字定位区间无效"));
++    }
++    if !cell && !range {
++        return Err(ApiError::validation("定位信息为空"));
++    }
++    Ok(())
++}
++
++fn validate_item(item: &ComparisonItem) -> Result<()> {
++    if item.metric.trim().is_empty()
++        || item.condition.trim().is_empty()
++        || item.source_id.trim().is_empty()
++    {
++        return Err(ApiError::validation("比较项缺少指标、条件或来源"));
++    }
++    if let Some(locator) = &item.locator {
++        validate_locator(locator)?;
++    }
++    if let Some(manual) = &item.manual {
++        if manual.reason.trim().is_empty() {
++            return Err(ApiError::validation("人工值必须说明修改原因"));
++        }
++        if manual.reason.chars().count() > 300 {
++            return Err(ApiError::validation("人工值的修改原因过长"));
++        }
++        if !manual.value.is_finite() {
++            return Err(ApiError::validation("人工值必须是有限数字"));
++        }
++        if let Some(claimed) = item.value
++            && !measurements::close(claimed, manual.value)
++        {
++            return Err(ApiError::validation("人工值与提交的显示值不一致"));
++        }
++    }
++    Ok(())
++}
++
++/// The evidence the server itself read from the named source version.
++struct Evidence {
++    measurement: Option<Measurement>,
++    locator: Option<Locator>,
++}
++
++fn load_pages(db: &Connection, item: &ComparisonItem) -> Result<Vec<(Option<i64>, String)>> {
++    let raw: Option<String> = db
++        .query_row(
++            "SELECT pages FROM source_versions WHERE id=?1 AND source_id=?2",
++            params![item.source_version_id, item.source_id],
++            |row| row.get(0),
++        )
++        .optional()?;
++    let Some(raw) = raw else { return Ok(Vec::new()) };
++    let pages: Vec<Value> = serde_json::from_str(&raw).unwrap_or_default();
++    Ok(pages
++        .iter()
++        .filter_map(|page| Some((page["page"].as_i64(), page["text"].as_str()?.to_owned())))
++        .collect())
++}
++
++fn page_index(pages: &[(Option<i64>, String)], page: Option<i64>) -> Result<Option<usize>> {
++    match page {
++        Some(number) => Ok(pages.iter().position(|(candidate, _)| *candidate == Some(number))),
++        None if pages.len() == 1 => Ok(Some(0)),
++        None if pages.is_empty() => Ok(None),
++        None => Err(ApiError::validation("文字定位需要页码")),
++    }
++}
++
++fn cell_measurement(raw: &str, unit: Option<&str>) -> Option<Measurement> {
++    match unit.map(str::trim).filter(|unit| !unit.is_empty()) {
++        Some(unit) => Some(Measurement {
++            value: measurements::number_prefix(raw)?,
++            unit: unit.to_owned(),
++            start: 0,
++            end: 0,
++        }),
++        None => measurements::find(raw, 0..raw.chars().count()),
++    }
++}
++
++fn evidence_at_cell(
++    db: &Connection,
++    item: &ComparisonItem,
++    locator: &Locator,
++) -> Result<Evidence> {
++    let sheet = locator.sheet.as_deref().unwrap_or_default();
++    let cell = locator.cell.as_deref().unwrap_or_default();
++    let row: Option<(String, Option<String>, bool)> = db
++        .query_row(
++            "SELECT raw_value,unit,missing FROM source_cells
++             WHERE source_id=?1 AND sheet=?2 AND coordinate=?3",
++            params![item.source_id, sheet, cell],
++            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
++        )
++        .optional()?;
++    let measurement = row
++        .filter(|row| !row.2)
++        .and_then(|(raw, unit, _)| cell_measurement(&raw, unit.as_deref()));
++    Ok(Evidence {
++        measurement,
++        locator: Some(locator.clone()),
++    })
++}
++
++/// Pick the measurement a claim is about when no locator narrows the page.
++fn select_candidate(
++    candidates: &[(usize, Measurement)],
++    claimed_unit: Option<&str>,
++) -> Option<(usize, Measurement)> {
++    if let Some(unit) = claimed_unit {
++        let dimension = measurements::registered(unit).map(|rule| rule.dimension);
++        if let Some(dimension) = dimension
++            && let Some(found) = candidates.iter().find(|(_, measurement)| {
++                measurements::registered(&measurement.unit).map(|rule| rule.dimension)
++                    == Some(dimension)
++            })
++        {
++            return Some(found.clone());
++        }
++        if let Some(found) = candidates
++            .iter()
++            .find(|(_, measurement)| measurement.unit == unit)
++        {
++            return Some(found.clone());
++        }
++    }
++    candidates
++        .iter()
++        .find(|(_, measurement)| measurements::registered(&measurement.unit).is_some())
++        .or_else(|| candidates.first())
++        .cloned()
++}
++
++fn evidence_in_text(
++    db: &Connection,
++    item: &ComparisonItem,
++    locator: Option<&Locator>,
++) -> Result<Evidence> {
++    let pages = load_pages(db, item)?;
++    if let Some(locator) = locator {
++        let Some(index) = page_index(&pages, locator.page)? else {
++            return Ok(Evidence {
++                measurement: None,
++                locator: Some(locator.clone()),
++            });
++        };
++        let text = &pages[index].1;
++        let found = match (locator.start, locator.end) {
++            (Some(start), Some(end)) => {
++                let Some(slice) = measurements::slice_chars(text, start as usize, end as usize) else {
++                    return Err(ApiError::validation("文字定位区间超出资料范围"));
++                };
++                let length = end as usize - start as usize;
++                measurements::find(slice, 0..length).map(|measurement| Measurement {
++                    start: measurement.start + start as usize,
++                    end: measurement.end + start as usize,
++                    ..measurement
++                })
++            }
++            _ => measurements::find(text, 0..text.chars().count()),
++        };
++        let resolved = found.as_ref().map(|measurement| Locator {
++            page: pages[index].0,
++            start: Some(measurement.start as i64),
++            end: Some(measurement.end as i64),
++            ..Locator::default()
++        });
++        return Ok(Evidence {
++            measurement: found,
++            locator: resolved.or_else(|| Some(locator.clone())),
++        });
++    }
++    let mut candidates: Vec<(usize, Measurement)> = Vec::new();
++    for (index, (_, text)) in pages.iter().enumerate() {
++        for measurement in measurements::find_all(text, 0..text.chars().count()) {
++            candidates.push((index, measurement));
++        }
++    }
++    let Some((index, found)) =
++        select_candidate(&candidates, item.value.is_some().then_some(item.unit.trim()))
++    else {
++        return Ok(Evidence {
++            measurement: None,
++            locator: None,
++        });
++    };
++    let resolved = Locator {
++        page: pages[index].0,
++        start: Some(found.start as i64),
++        end: Some(found.end as i64),
++        ..Locator::default()
++    };
++    Ok(Evidence {
++        measurement: Some(found),
++        locator: Some(resolved),
++    })
++}
++
++fn parse_evidence(db: &Connection, item: &ComparisonItem) -> Result<Evidence> {
++    match item.locator.as_ref() {
++        Some(locator) if locator.cell.is_some() || locator.sheet.is_some() => {
++            evidence_at_cell(db, item, locator)
++        }
++        locator => evidence_in_text(db, item, locator),
++    }
++}
++
++/// Check a client claim against the parsed original. Only the registered rules
++/// are applied; an unregistered unit must match the original exactly.
++fn verified_rule(
++    measurement: &Measurement,
++    claimed: f64,
++    claimed_unit: &str,
++) -> Result<Option<UnitRule>> {
++    let claimed_unit = claimed_unit.trim();
++    match measurements::registered(&measurement.unit) {
++        Some(rule) => {
++            let Some(claim) = measurements::registered(claimed_unit) else {
++                return Err(ApiError::validation(format!(
++                    "资料原文的单位“{}”与提交的单位“{}”之间没有已注册的换算规则",
++                    measurement.unit, claimed_unit
++                )));
++            };
++            if claim.dimension != rule.dimension {
++                return Err(ApiError::validation(format!(
++                    "资料原文的“{}”与提交的“{}”不是同一种量，不能比较",
++                    measurement.unit, claimed_unit
++                )));
++            }
++            let expected = measurement.value * rule.factor;
++            let observed = claimed * claim.factor;
++            if !measurements::close(expected, observed) {
++                return Err(ApiError::validation(format!(
++                    "提交的数值与资料原文不一致：{} {} 按已注册规则应为 {} {}",
++                    measurement.value, measurement.unit, expected, rule.canonical
++                )));
++            }
++            Ok(Some(rule))
++        }
++        None => {
++            if claimed_unit == measurement.unit.as_str()
++                && measurements::close(claimed, measurement.value)
++            {
++                Ok(None)
++            } else {
++                Err(ApiError::validation(
++                    "提交的数值或单位与资料原文不一致，且没有已注册的换算规则",
++                ))
++            }
++        }
++    }
++}
++
++fn observation(
++    item: &ComparisonItem,
++    value: Option<f64>,
++    unit: String,
++    original: Option<&Measurement>,
++    locator: Option<Locator>,
++    manual: Option<ManualOverride>,
++) -> ComparisonItem {
++    ComparisonItem {
++        metric: item.metric.clone(),
++        condition: item.condition.clone(),
++        value,
++        unit,
++        conversion_path: None,
++        original_value: original.map(|measurement| measurement.value),
++        original_unit: original.map(|measurement| measurement.unit.clone()),
++        source_id: item.source_id.clone(),
++        source_version_id: item.source_version_id.clone(),
++        locator,
++        manual,
++    }
++}
++
++fn verified(
++    item: &ComparisonItem,
++    measurement: &Measurement,
++    rule: Option<UnitRule>,
++    locator: Option<Locator>,
++) -> ComparisonItem {
++    let mut resolved = observation(
++        item,
++        Some(measurement.value),
++        rule.map_or_else(|| measurement.unit.clone(), |rule| rule.canonical.to_owned()),
++        Some(measurement),
++        locator,
++        None,
++    );
++    if let Some(rule) = rule
++        && rule.factor != 1.0
++    {
++        let path = format!(
++            "{} -> {}: *{}",
++            measurement.unit, rule.canonical, rule.factor as i64
++        );
++        convert(&mut resolved, rule.canonical, &path, rule.factor);
++    }
++    resolved
++}
++
++fn manual_observation(item: &ComparisonItem, evidence: Evidence, manual: &ManualOverride) -> ComparisonItem {
++    let (value, unit) = match measurements::registered(item.unit.trim()) {
++        Some(rule) => (manual.value * rule.factor, rule.canonical.to_owned()),
++        None => (manual.value, item.unit.trim().to_owned()),
++    };
++    observation(
++        item,
++        Some(value),
++        unit,
++        evidence.measurement.as_ref(),
++        evidence.locator,
++        Some(manual.clone()),
++    )
++}
++
++/// Resolve one request item into the evidence the server is willing to show.
++fn resolve_item(db: &Connection, item: &ComparisonItem) -> Result<ComparisonItem> {
++    let evidence = parse_evidence(db, item)?;
++    if let Some(manual) = &item.manual {
++        return Ok(manual_observation(item, evidence, manual));
++    }
++    match (item.value, evidence.measurement.as_ref()) {
++        (None, _) => Ok(observation(
++            item,
++            None,
++            item.unit.trim().to_owned(),
++            evidence.measurement.as_ref(),
++            evidence.locator,
++            None,
++        )),
++        (Some(claimed), Some(measurement)) => {
++            let rule = verified_rule(measurement, claimed, &item.unit)?;
++            Ok(verified(item, measurement, rule, evidence.locator))
++        }
++        (Some(_), None) => Err(ApiError::validation(
++            "提交的数值无法从所选资料的原文中定位；请补充定位或改用人工值",
++        )),
++    }
++}
++
+ const MAX_ITEMS: usize = 200;
+ 
+ #[derive(Deserialize)]
+@@ -215,12 +692,7 @@ pub(crate) async fn compare_items(
+         return Err(ApiError::validation("一次比较最多 200 条"));
+     }
+     for item in &body.items {
+-        if item.metric.trim().is_empty()
+-            || item.condition.trim().is_empty()
+-            || item.source_id.trim().is_empty()
+-        {
+-            return Err(ApiError::validation("比较项缺少指标、条件或来源"));
+-        }
++        validate_item(item)?;
+     }
+     let comparisons = state
+         .db_read({
+@@ -231,7 +703,11 @@ pub(crate) async fn compare_items(
+                 for item in &items {
+                     require_linked_ready(db, &notebook_id, item)?;
+                 }
+-                Ok(by_metric(&items))
++                let resolved = items
++                    .iter()
++                    .map(|item| resolve_item(db, item))
++                    .collect::<Result<Vec<_>>>()?;
++                Ok(by_metric(&resolved))
+             }
+         })
+         .await?;
+@@ -255,14 +731,21 @@ pub(crate) async fn comparison_info(
+         "method": "POST",
+         "request": {"items": [{
+             "metric": "响应时间", "condition": "干燥", "value": 42.0, "unit": "ms",
+-            "conversion_path": null, "original_value": null,
++            "locator": {"page": null, "start": 0, "end": 9},
++            "manual": null,
+             "source_id": "…", "source_version_id": "…"
+         }]},
+         "response": {"comparisons": [{
+             "metric": "响应时间",
+             "verdict": "comparable|not_comparable|conflict|unknown",
+-            "reason": "condition mismatch|unit mismatch|value conflict|missing value|null",
+-            "items": []
++            "reason": "condition mismatch|unit mismatch|value conflict|missing value|insufficient evidence|null",
++            "items": [{
++                "metric": "响应时间", "condition": "干燥",
++                "value": 42.0, "unit": "ms",
++                "conversion_path": null, "original_value": 42.0, "original_unit": "ms",
++                "locator": {"page": null, "start": 0, "end": 9}, "manual": null,
++                "source_id": "…", "source_version_id": "…"
++            }]
+         }]}
+     })))
+ }
+@@ -279,8 +762,11 @@ mod tests {
+             unit: "ms".into(),
+             conversion_path: None,
+             original_value: None,
++            original_unit: None,
+             source_id: source.into(),
+             source_version_id: format!("{source}-v1"),
++            locator: None,
++            manual: None,
+         }
+     }
+ 
+@@ -288,24 +774,6 @@ mod tests {
+         items.iter().map(|item| item.value).collect()
+     }
+ 
+-    #[test]
+-    fn different_conditions_are_not_compared_directly() {
+-        let items = vec![
+-            item("响应时间", "干燥", Some(42.0), "src-a"),
+-            item("响应时间", "湿润", Some(58.0), "src-b"),
+-        ];
+-        let Group::NotComparable(rows) = group("响应时间", &items) else {
+-            panic!("different conditions must not be compared");
+-        };
+-        assert_eq!(
+-            group("响应时间", &items).reason(),
+-            Some("condition mismatch")
+-        );
+-        assert_eq!(values(&rows), vec![Some(42.0), Some(58.0)]);
+-        assert_eq!(rows[0].source_id, "src-a");
+-        assert_eq!(rows[1].source_version_id, "src-b-v1");
+-    }
+-
+     #[test]
+     fn conversion_records_its_path_and_keeps_the_original_queryable() {
+         let mut converted = item("响应时间", "干燥", Some(42.0), "src-a");
+@@ -324,39 +792,40 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn different_units_without_a_conversion_are_a_unit_mismatch() {
++    fn different_conditions_are_not_compared_directly() {
+         let items = vec![
+             item("响应时间", "干燥", Some(42.0), "src-a"),
+-            ComparisonItem {
+-                unit: "s".into(),
+-                value: Some(0.058),
+-                ..item("响应时间", "干燥", None, "src-b")
+-            },
++            item("响应时间", "湿润", Some(58.0), "src-b"),
+         ];
+         let Group::NotComparable(rows) = group("响应时间", &items) else {
+-            panic!("milliseconds and seconds must not be compared directly");
++            panic!("different conditions must not be compared");
+         };
+-        assert_eq!(group("响应时间", &items).reason(), Some("unit mismatch"));
+-        assert_eq!(values(&rows), vec![Some(42.0), Some(0.058)]);
++        assert_eq!(
++            group("响应时间", &items).reason(),
++            Some("condition mismatch")
++        );
++        assert_eq!(values(&rows), vec![Some(42.0), Some(58.0)]);
++        assert_eq!(rows[0].source_id, "src-a");
++        assert_eq!(rows[1].source_version_id, "src-b-v1");
++    }
+ 
+-        // With the conversion recorded against a common unit, the same
+-        // measurements become comparable and the original stays readable.
+-        let mut converted = item("响应时间", "干燥", Some(42.0), "src-a");
+-        assert!(convert(&mut converted, "s", "ms -> s: /1000", 0.001));
+-        let converted = vec![
+-            converted,
++    #[test]
++    fn unregistered_units_under_one_condition_are_a_unit_mismatch() {
++        let items = vec![
++            ComparisonItem {
++                unit: "rpm".into(),
++                ..item("转速", "干燥", Some(42.0), "src-a")
++            },
+             ComparisonItem {
+-                unit: "s".into(),
+-                value: Some(0.042),
+-                ..item("响应时间", "干燥", None, "src-b")
++                unit: "Hz".into(),
++                ..item("转速", "干燥", Some(0.7), "src-b")
+             },
+         ];
+-        let Group::Comparable(rows) = group("响应时间", &converted) else {
+-            panic!("converted units must be comparable");
++        let Group::NotComparable(rows) = group("转速", &items) else {
++            panic!("units without a registered rule must not be compared directly");
+         };
+-        assert_eq!(group("响应时间", &converted).reason(), None);
+-        assert_eq!(rows[0].original_value, Some(42.0));
+-        assert_eq!(rows[0].conversion_path.as_deref(), Some("ms -> s: /1000"));
++        assert_eq!(group("转速", &items).reason(), Some("unit mismatch"));
++        assert_eq!(values(&rows), vec![Some(42.0), Some(0.7)]);
+     }
+ 
+     #[test]
+@@ -383,6 +852,82 @@ mod tests {
+         assert_eq!(values(&rows), vec![None]);
+     }
+ 
++    #[test]
++    fn one_value_and_one_missing_value_is_not_comparable() {
++        let items = vec![
++            item("响应时间", "干燥", Some(42.0), "src-a"),
++            item("响应时间", "干燥", None, "src-b"),
++        ];
++        let Group::NotComparable(rows) = group("响应时间", &items) else {
++            panic!("one-sided evidence must not be comparable");
++        };
++        assert_eq!(group("响应时间", &items).reason(), Some("insufficient evidence"));
++        assert_eq!(values(&rows), vec![Some(42.0), None]);
++    }
++
++    #[test]
++    fn a_single_observation_is_not_comparable() {
++        let items = vec![item("响应时间", "干燥", Some(42.0), "src-a")];
++        let Group::NotComparable(rows) = group("响应时间", &items) else {
++            panic!("a single observation must not be comparable");
++        };
++        assert_eq!(group("响应时间", &items).reason(), Some("insufficient evidence"));
++        assert_eq!(rows.len(), 1);
++        assert_eq!(values(&rows), vec![Some(42.0)]);
++    }
++
++    #[test]
++    fn repeated_locators_collapse_but_distinct_cells_stay_two_observations() {
++        let locator = |start: i64| Locator {
++            start: Some(start),
++            end: Some(start + 5),
++            ..Locator::default()
++        };
++        let repeated = vec![
++            ComparisonItem {
++                locator: Some(locator(9)),
++                ..item("响应时间", "干燥", Some(42.0), "src-a")
++            },
++            ComparisonItem {
++                locator: Some(locator(9)),
++                ..item("响应时间", "干燥", Some(42.0), "src-a")
++            },
++        ];
++        let Group::NotComparable(rows) = group("响应时间", &repeated) else {
++            panic!("the same locator repeated is one observation");
++        };
++        assert_eq!(rows.len(), 1);
++
++        let distinct = vec![
++            ComparisonItem {
++                locator: Some(locator(9)),
++                ..item("响应时间", "干燥", Some(42.0), "src-a")
++            },
++            ComparisonItem {
++                locator: Some(locator(24)),
++                ..item("响应时间", "干燥", Some(42.0), "src-a")
++            },
++        ];
++        let Group::Comparable(rows) = group("响应时间", &distinct) else {
++            panic!("two real cells in one source are two observations");
++        };
++        assert_eq!(rows.len(), 2);
++    }
++
++    #[test]
++    fn a_second_condition_keeps_a_comparable_pair_apart_from_a_missing_value() {
++        let items = vec![
++            item("响应时间", "干燥", Some(42.0), "src-a"),
++            item("响应时间", "干燥", Some(42.0), "src-b"),
++            item("响应时间", "湿润", None, "src-c"),
++        ];
++        let Group::NotComparable(rows) = group("响应时间", &items) else {
++            panic!("a second condition must not rank with the dry pair");
++        };
++        assert_eq!(group("响应时间", &items).reason(), Some("condition mismatch"));
++        assert_eq!(rows.len(), 3);
++    }
++
+     #[test]
+     fn every_grouped_item_echoes_its_source_and_version() {
+         let items = vec![
+@@ -392,7 +937,7 @@ mod tests {
+         let groups = by_metric(&items);
+         assert_eq!(groups.len(), 2);
+         assert_eq!(groups[0]["metric"], "响应时间");
+-        assert_eq!(groups[0]["verdict"], "comparable");
++        assert_eq!(groups[0]["verdict"], "not_comparable");
+         assert_eq!(groups[1]["metric"], "published_weight");
+         assert_eq!(groups[1]["items"][0]["source_id"], "src-b");
+         assert_eq!(groups[1]["items"][0]["source_version_id"], "src-b-v1");
+diff --git a/crates/notebook-core/src/research_reports/measurements.rs b/crates/notebook-core/src/research_reports/measurements.rs
+new file mode 100644
+index 0000000..cd1ea52
+--- /dev/null
++++ b/crates/notebook-core/src/research_reports/measurements.rs
+@@ -0,0 +1,188 @@
++//! Registered unit rules and the narrow original-text scanner for R3-T15.
++//!
++//! The comparison entry may only report conversions it can compute itself, so
++//! exactly two pairs are registered — millimolar↔micromolar and
++//! seconds↔milliseconds, both ×1000 — each with one canonical unit. The
++//! scanner reads an explicit number followed by an ASCII unit token; a bare
++//! number, a label, a date or a list index never becomes a measurement.
++use regex::Regex;
++use std::sync::LazyLock;
++
++/// One measurement read from a source page or cell: the value, its unit and
++/// its character span inside the text it came from.
++#[derive(Clone, Debug, PartialEq)]
++pub(crate) struct Measurement {
++    pub(crate) value: f64,
++    pub(crate) unit: String,
++    pub(crate) start: usize,
++    pub(crate) end: usize,
++}
++
++/// A registered unit and the conversion into its pair's canonical unit.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(crate) struct UnitRule {
++    pub(crate) dimension: &'static str,
++    pub(crate) canonical: &'static str,
++    /// Multiplier from this unit to `canonical`.
++    pub(crate) factor: f64,
++}
++
++/// The only conversions this entry trusts: two controlled pairs, both ×1000.
++pub(crate) fn registered(unit: &str) -> Option<UnitRule> {
++    let rule = |dimension, canonical, factor| UnitRule { dimension, canonical, factor };
++    Some(match unit {
++        "ms" | "msec" => rule("time", "ms", 1.0),
++        "s" | "sec" => rule("time", "ms", 1000.0),
++        "mM" => rule("molarity", "µM", 1000.0),
++        "µM" | "μM" | "uM" => rule("molarity", "µM", 1.0),
++        _ => return None,
++    })
++}
++
++static MEASURE: LazyLock<Regex> = LazyLock::new(|| {
++    Regex::new(
++        r"(?P<n>[+±−-]?(?:[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?|\.[0-9]+))[\x20\t\u{00a0}\u{202f}]*(?P<u>[A-Za-zµμ]+)",
++    )
++    .expect("explicit number and ascii unit")
++});
++
++static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
++    Regex::new(r"^[+±−-]?(?:[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?|\.[0-9]+)")
++        .expect("leading number")
++});
++
++fn number(raw: &str) -> Option<f64> {
++    let cleaned: String = raw
++        .chars()
++        .filter_map(|c| match c {
++            ',' | '±' | '+' => None,
++            '−' => Some('-'),
++            other => Some(other),
++        })
++        .collect();
++    cleaned.parse().ok()
++}
++
++/// The numeric value at the start of a table cell's saved text, ignoring a
++/// trailing unit that the cell may have embedded in the same string.
++pub(crate) fn number_prefix(raw: &str) -> Option<f64> {
++    let trimmed = raw.trim_start();
++    number(NUMBER.find(trimmed)?.as_str())
++}
++
++fn boundary_char(c: char) -> bool {
++    c.is_ascii_alphanumeric() || c == '_' || c == 'µ' || c == 'μ'
++}
++
++/// Every explicit number+unit pair whose span lies inside `within`, in text
++/// order. `within` and the returned spans are character offsets.
++pub(crate) fn find_all(text: &str, within: std::ops::Range<usize>) -> Vec<Measurement> {
++    let mut found = Vec::new();
++    for cap in MEASURE.captures_iter(text) {
++        let span = cap.get(0).expect("entire measurement");
++        let start = text[..span.start()].chars().count();
++        let end = text[..span.end()].chars().count();
++        if start < within.start || end > within.end {
++            continue;
++        }
++        if text[..span.start()].chars().next_back().is_some_and(boundary_char)
++            || text[span.end()..].chars().next().is_some_and(boundary_char)
++        {
++            continue;
++        }
++        let Some(value) = number(&cap["n"]) else { continue };
++        found.push(Measurement {
++            value,
++            unit: cap["u"].to_owned(),
++            start,
++            end,
++        });
++    }
++    found
++}
++
++/// The first explicit measurement inside `within`.
++pub(crate) fn find(text: &str, within: std::ops::Range<usize>) -> Option<Measurement> {
++    find_all(text, within).into_iter().next()
++}
++
++/// Slice a character range out of a text, refusing an out-of-bounds range.
++pub(crate) fn slice_chars(text: &str, start: usize, end: usize) -> Option<&str> {
++    if start > end || end > text.chars().count() {
++        return None;
++    }
++    let byte = |char_index: usize| {
++        if char_index == text.chars().count() {
++            Some(text.len())
++        } else {
++            text.char_indices().nth(char_index).map(|(byte, _)| byte)
++        }
++    };
++    Some(&text[byte(start)?..byte(end)?])
++}
++
++/// Decimal-safe equality for values that went through a registered rule.
++pub(crate) fn close(a: f64, b: f64) -> bool {
++    if a == b {
++        return true;
++    }
++    let scale = a.abs().max(b.abs());
++    (a - b).abs() <= scale * 1e-9
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_the_two_controlled_pairs_are_registered() {
++        assert_eq!(registered("mM").map(|r| (r.canonical, r.factor)), Some(("µM", 1000.0)));
++        assert_eq!(registered("µM").map(|r| (r.canonical, r.factor)), Some(("µM", 1.0)));
++        assert_eq!(registered("s").map(|r| (r.canonical, r.factor)), Some(("ms", 1000.0)));
++        assert_eq!(registered("ms").map(|r| (r.canonical, r.factor)), Some(("ms", 1.0)));
++        for unregistered in ["M", "ns", "rpm", "Hz", "", "m"] {
++            assert!(registered(unregistered).is_none(), "{unregistered} must stay unregistered");
++        }
++    }
++
++    #[test]
++    fn the_scanner_reads_an_explicit_number_and_ascii_unit() {
++        let text = "常温条件，浓度为 42 mM。";
++        let found = find(text, 0..text.chars().count()).expect("42 mM");
++        assert_eq!(found.value, 42.0);
++        assert_eq!(found.unit, "mM");
++        assert_eq!(text.chars().nth(found.start), Some('4'));
++        assert_eq!((found.start, found.end), (9, 14));
++
++        let grouped = find("样本 42,000 µM", 0.."样本 42,000 µM".chars().count()).expect("grouped number");
++        assert_eq!(grouped.value, 42000.0);
++        assert_eq!(grouped.unit, "µM");
++        assert!(find("浓度未测", 0.."浓度未测".chars().count()).is_none());
++        assert!(find("编号 A42 mM", 0.."编号 A42 mM".chars().count()).is_none(), "an id suffix is not a measurement");
++    }
++
++    #[test]
++    fn registered_rules_normalize_and_compare_their_pair() {
++        let rule = registered("mM").expect("mM");
++        let expected = 42.0 * rule.factor;
++        assert_eq!(expected, 42000.0);
++        assert!(close(expected, 42000.0));
++        assert!(close(0.042 * 1000.0, 42.0), "floating point must not hide the same measurement");
++        assert!(!close(9.0, expected), "9 µM is not 42,000 µM");
++    }
++
++    #[test]
++    fn cell_text_numbers_ignore_a_trailing_unit() {
++        assert_eq!(number_prefix("42"), Some(42.0));
++        assert_eq!(number_prefix(" 42000 mM"), Some(42000.0));
++        assert_eq!(number_prefix("未测"), None);
++    }
++
++    #[test]
++    fn char_slices_refuse_an_out_of_bounds_range() {
++        let text = "浓度为 42 mM。";
++        assert_eq!(slice_chars(text, 4, 9), Some("42 mM"));
++        assert_eq!(slice_chars(text, 4, 100), None);
++        assert_eq!(slice_chars(text, 9, 4), None);
++    }
++}
+diff --git a/tests/comparison.test.mjs b/tests/comparison.test.mjs
+index 76dac54..3f2529c 100644
+--- a/tests/comparison.test.mjs
++++ b/tests/comparison.test.mjs
+@@ -1,9 +1,12 @@
+-// R3-T15: the shipped cross-source comparison entry. Same metric under
+-// different conditions is never compared directly; different units without a
+-// recorded conversion are a unit mismatch; conflicting values under one
+-// condition are both kept; a missing value is Unknown. Every item echoes the
+-// source and the parse version it came from, and a source that is not linked to
+-// the notebook (or is at another version) is refused before any result.
++// R3-T15: the shipped cross-source comparison entry. The linked source version
++// is the authority: the server parses the original value and unit (locator
++// first), applies only the registered rules (mM↔µM and ms↔s, both ×1000),
++// refuses a client claim that contradicts that computation, dedupes repeated
++// locators into one observation, and only compares when two distinct
++// independent observations carry values. Different conditions are never ranked
++// together, conflicting values under one condition are both kept, a missing
++// value is Unknown, and a source that is not linked to the notebook (or is at
++// another version) is refused before any result.
+ import assert from 'node:assert/strict'
+ import { spawnSync } from 'node:child_process'
+ import { randomUUID } from 'node:crypto'
+@@ -92,11 +95,14 @@ test('R3-T15: comparison keeps conditions, units, conflicts and evidence apart',
+ 
+   const sourceA = await textSource(request, app.dataDir, book.id, '干燥组.txt', '干燥条件：响应时间 42 ms')
+   const sourceB = await textSource(request, app.dataDir, book.id, '湿润组.txt', '湿润条件：响应时间 58 ms')
++  const sourceD = await textSource(request, app.dataDir, book.id, '干燥组乙.txt', '干燥条件：复核响应时间 42 ms')
+   const sourceC = await textSource(request, app.dataDir, other.id, '外部组.txt', '外部条件：响应时间 61 ms')
++  assert.notEqual(sourceD, sourceA, 'an independent second observation needs its own source')
+   const versionA = (await request('GET', `/api/sources/${sourceA}`)).source.version_id
+   const versionB = (await request('GET', `/api/sources/${sourceB}`)).source.version_id
++  const versionD = (await request('GET', `/api/sources/${sourceD}`)).source.version_id
+   const versionC = (await request('GET', `/api/sources/${sourceC}`)).source.version_id
+-  for (const version of [versionA, versionB, versionC]) assert.ok(version, 'a ready source names its parse version')
++  for (const version of [versionA, versionB, versionD, versionC]) assert.ok(version, 'a ready source names its parse version')
+ 
+   // Rule 1: the same metric under different conditions is not compared
+   // directly, and both measurements stay visible with their attribution.
+@@ -132,31 +138,41 @@ test('R3-T15: comparison keeps conditions, units, conflicts and evidence apart',
+     [[null, sourceA, versionA]],
+   )
+ 
+-  // Rule 2: different units without a recorded conversion are a unit mismatch;
+-  // with the conversion recorded, the items are comparable and the original
+-  // value and path survive the round trip.
+-  const mismatch = await compare(request, book.id, [
++  // Rule 2: the registered ms↔s and mM↔µM rules reconcile units on the
++  // server. 0.058 s is 58 ms, so the pair is a value conflict under one
++  // condition rather than a mismatched pair, and both normalized items and
++  // their source originals stay visible.
++  const normalized = await compare(request, book.id, [
+     item(sourceA, versionA, { value: 42, unit: 'ms' }),
+     item(sourceB, versionB, { value: 0.058, unit: 's' }),
+   ])
+-  assert.equal(mismatch.comparisons[0].verdict, 'not_comparable')
+-  assert.equal(mismatch.comparisons[0].reason, 'unit mismatch')
+-  assert.equal(mismatch.comparisons[0].items.length, 2, 'both items survive the mismatch')
++  assert.equal(normalized.comparisons[0].verdict, 'conflict')
++  assert.equal(normalized.comparisons[0].reason, 'value conflict')
++  assert.deepEqual(normalized.comparisons[0].items.map(entry => [entry.value, entry.unit]), [
++    [42, 'ms'], [58, 'ms'],
++  ])
++  assert.deepEqual(normalized.comparisons[0].items.map(entry => [entry.original_value, entry.original_unit]), [
++    [42, 'ms'], [58, 'ms'],
++  ])
+ 
++  // Two independent 42 ms measurements asked for in seconds still compare: the
++  // server verifies each against its own source, normalizes to its canonical
++  // unit and reports the rule it applied, not the client's conversion path.
+   const converted = await compare(request, book.id, [
+     item(sourceA, versionA, {
+       value: 0.042, unit: 's', conversion_path: 'ms -> s: /1000', original_value: 42,
+     }),
+-    item(sourceB, versionB, { value: 0.042, unit: 's' }),
++    item(sourceD, versionD, { value: 0.042, unit: 's' }),
+   ])
+   assert.equal(converted.comparisons[0].verdict, 'comparable')
+   assert.equal(converted.comparisons[0].reason, null)
+   assert.deepEqual(converted.comparisons[0].items.map(entry => [entry.value, entry.unit]), [
+-    [0.042, 's'], [0.042, 's'],
++    [42, 'ms'], [42, 'ms'],
+   ])
+-  assert.equal(converted.comparisons[0].items[0].conversion_path, 'ms -> s: /1000')
++  assert.equal(converted.comparisons[0].items[0].conversion_path, null)
+   assert.equal(converted.comparisons[0].items[0].original_value, 42)
+-  assert.deepEqual(converted.comparisons[0].items.map(entry => entry.source_version_id), [versionA, versionB])
++  assert.equal(converted.comparisons[0].items[0].original_unit, 'ms')
++  assert.deepEqual(converted.comparisons[0].items.map(entry => entry.source_version_id), [versionA, versionD])
+ 
+   // Rule 5: a source from another notebook, an unknown source and a stale
+   // version are refused (404) even when a valid item travels with them.
+@@ -251,52 +267,195 @@ test('R3-T15: the comparison entry is cross-checked against an independently unp
+   assert.equal(evidenceAt(current, currentRow, 'G').raw, 'mM')
+   assert.equal(edited.rows[0][1].citation.raw, evidenceAt(current, currentRow, 'F').raw)
+ 
+-  // The comparison entry is fed exactly what the unpacked export says: the
+-  // current value/unit of the table cell and the original value/unit its
+-  // evidence kept, plus the source identity the import assigned.
++  // The comparison entry cites the real source cell. The server reads 测量!E4
++  // itself (42 mM) and only accepts the registered mM→µM rule, so a client
++  // that hands it the manually edited 9 µM cannot pass that off as the
++  // automatic conversion: 42,000 µM is what the rule computes.
+   const originalValue = Number(cellAt(original, '数据', 'B1').raw)
+   const originalUnit = evidenceAt(original, originalRow, 'D').raw
+   const currentValue = Number(cellAt(current, '数据', 'B1').raw)
+   const currentUnit = evidenceAt(current, currentRow, 'D').raw
++  const locator = { sheet: '测量', cell: 'E4' }
++  const sourceE = await textSource(request, app.dataDir, book.id, '换算对照.txt', '常温条件，浓度为 42000 µM。')
++  const versionE = (await request('GET', `/api/sources/${sourceE}`)).source.version_id
++  assert.ok(versionE, 'a ready source names its parse version')
+   const itemFrom = overrides => ({
+     metric: '浓度', condition: '测量', value: originalValue, unit: originalUnit,
+-    conversion_path: null, original_value: null,
+-    source_id: sourceId, source_version_id: versionId, ...overrides,
++    source_id: sourceId, source_version_id: versionId, locator, ...overrides,
++  })
++  const observationFrom = overrides => ({
++    metric: '浓度', condition: '测量', value: 42000, unit: 'µM',
++    source_id: sourceE, source_version_id: versionE, ...overrides,
+   })
+ 
+-  const mismatch = await compare(request, book.id, [
+-    itemFrom(),
+-    itemFrom({ value: currentValue, unit: currentUnit }),
+-  ])
+-  assert.equal(mismatch.comparisons[0].verdict, 'not_comparable')
+-  assert.equal(mismatch.comparisons[0].reason, 'unit mismatch')
+-  assert.deepEqual(mismatch.comparisons[0].items.map(entry => [entry.value, entry.unit]), [
+-    [originalValue, originalUnit], [currentValue, currentUnit],
+-  ])
++  await assert.rejects(
++    compare(request, book.id, [
++      itemFrom({ value: currentValue, unit: currentUnit }),
++      observationFrom(),
++    ]),
++    error => [400, 422].includes(error.status),
++    'the manually edited 9 µM cannot pass as the automatic conversion of 42 mM',
++  )
+ 
+-  const converted = await compare(request, book.id, [
+-    itemFrom({
+-      value: currentValue, unit: currentUnit,
+-      conversion_path: `${originalUnit} -> ${currentUnit}: *1000`, original_value: originalValue,
+-    }),
+-    itemFrom({ value: currentValue, unit: currentUnit }),
+-  ])
++  // The workbook cell and the second source are two independent observations of
++  // the same measurement; the server records the rule and keeps 42 mM visible.
++  const converted = await compare(request, book.id, [itemFrom(), observationFrom()])
+   assert.equal(converted.comparisons[0].verdict, 'comparable')
+   assert.equal(converted.comparisons[0].reason, null)
+   const [recorded, observed] = converted.comparisons[0].items
++  assert.equal(recorded.value, 42000)
++  assert.equal(recorded.unit, 'µM')
+   assert.equal(recorded.original_value, originalValue, 'original_value echoes the unpacked original cell')
+-  assert.equal(recorded.conversion_path, `${originalUnit} -> ${currentUnit}: *1000`)
+-  assert.deepEqual(converted.comparisons[0].items.map(entry => [entry.value, entry.unit]), [
+-    [currentValue, currentUnit], [currentValue, currentUnit],
+-  ])
+-  assert.deepEqual(converted.comparisons[0].items.map(entry => [entry.source_id, entry.source_version_id]), [
+-    [sourceId, versionId], [sourceId, versionId],
+-  ], 'every item echoes the imported source and its parse version')
++  assert.equal(recorded.original_unit, originalUnit)
++  assert.equal(recorded.conversion_path, `${originalUnit} -> µM: *1000`)
++  assert.deepEqual(recorded.locator, locator)
+   assert.equal(
+     `${recorded.original_value} ${evidenceAt(original, originalRow, 'G').raw}`,
+     evidenceAt(original, originalRow, 'F').raw,
+     'the item original is checkable against the unpacked raw text',
+   )
+-  assert.equal(observed.value, Number(cellAt(current, '数据', 'B1').raw))
+-  assert.equal(observed.unit, evidenceAt(current, currentRow, 'D').raw)
++  assert.equal(observed.value, 42000)
++  assert.equal(observed.unit, 'µM')
++  assert.equal(observed.original_value, 42000)
++  assert.equal(observed.conversion_path, null)
++  assert.deepEqual(converted.comparisons[0].items.map(entry => [entry.source_id, entry.source_version_id]), [
++    [sourceId, versionId], [sourceE, versionE],
++  ], 'every item echoes its imported source and parse version')
++
++  // The same cell edited to 9 µM can be submitted as an explicit manual
++  // override: it stays marked with its reason and keeps the 42 mM original,
++  // while the automatic 42,000 µM observation is not erased.
++  const manual = await compare(request, book.id, [
++    itemFrom({
++      value: currentValue, unit: currentUnit,
++      manual: { value: currentValue, reason: '人工复核修正' },
++    }),
++    observationFrom(),
++  ])
++  assert.equal(manual.comparisons[0].verdict, 'conflict')
++  const [manualItem] = manual.comparisons[0].items
++  assert.deepEqual(manualItem.manual, { value: currentValue, reason: '人工复核修正' })
++  assert.equal(manualItem.value, currentValue)
++  assert.equal(manualItem.unit, currentUnit)
++  assert.equal(manualItem.conversion_path, null, 'a manual value is not automatic conversion evidence')
++  assert.equal(manualItem.original_value, originalValue)
++  assert.equal(manualItem.original_unit, originalUnit)
++  assert.deepEqual(manualItem.locator, locator)
++})
++
++// The linked source is the authority for value and unit. The server parses the
++// original measurement (locator first), applies only the registered rules
++// (mM↔µM ×1000, ms↔s ×1000), refuses a client claim that disagrees with that
++// computation, dedupes repeated locators so one observation cannot stack, and
++// only calls a group comparable when two distinct independent observations
++// carry values. A manual override is marked with its reason and never becomes
++// automatic conversion evidence.
++test('R3-T15: the server recomputes values from the source and refuses unsupported comparisons', { timeout: 30_000 }, async t => {
++  const app = await startCore()
++  t.after(app.cleanup)
++  const request = app.core.request.bind(app.core)
++  const book = await request('POST', '/api/notebooks', { name: '换算核对本' })
++  const sourceA = await textSource(request, app.dataDir, book.id, 'A.txt', '常温条件，浓度为 42 mM。')
++  const sourceB = await textSource(request, app.dataDir, book.id, 'B.txt', '常温条件，浓度为 9 µM。')
++  const sourceB2 = await textSource(request, app.dataDir, book.id, 'B2.txt', '常温条件，浓度为 42000 µM。')
++  const sourceC = await textSource(request, app.dataDir, book.id, 'C.txt', '常温条件，浓度未测。')
++  const version = async id => {
++    const value = (await request('GET', `/api/sources/${id}`)).source.version_id
++    assert.ok(value, 'a ready source names its parse version')
++    return value
++  }
++  const versionA = await version(sourceA)
++  const versionB = await version(sourceB)
++  const versionB2 = await version(sourceB2)
++  const versionC = await version(sourceC)
++  const molar = (sourceId, sourceVersionId, overrides = {}) => ({
++    metric: '浓度', condition: '常温', value: 42, unit: 'mM',
++    source_id: sourceId, source_version_id: sourceVersionId, ...overrides,
++  })
++
++  // A client conversion claiming the 42 mM original became 9 µM is refused:
++  // the registered mM→µM rule computes 42,000 µM, so the claim disagrees.
++  await assert.rejects(
++    compare(request, book.id, [
++      molar(sourceA, versionA, {
++        value: 9, unit: 'µM', conversion_path: 'mM -> µM: *1000', original_value: 42,
++      }),
++      molar(sourceB, versionB, { value: 9, unit: 'µM' }),
++    ]),
++    error => [400, 422].includes(error.status),
++    'a claimed value that contradicts the registered conversion must be refused',
++  )
++
++  // A correct pair still compares, and the server reports the original value,
++  // its unit, the registered rule and the normalized value it grouped.
++  const converted = await compare(request, book.id, [
++    molar(sourceA, versionA, { value: 42, unit: 'mM' }),
++    molar(sourceB2, versionB2, { value: 42000, unit: 'µM' }),
++  ])
++  assert.equal(converted.comparisons.length, 1)
++  assert.equal(converted.comparisons[0].verdict, 'comparable')
++  assert.deepEqual(converted.comparisons[0].items.map(entry => [entry.value, entry.unit]), [
++    [42000, 'µM'], [42000, 'µM'],
++  ])
++  const [authored, observed] = converted.comparisons[0].items
++  assert.equal(authored.original_value, 42)
++  assert.equal(authored.original_unit, 'mM')
++  assert.equal(authored.conversion_path, 'mM -> µM: *1000')
++  assert.equal(observed.original_value, 42000)
++  assert.equal(observed.original_unit, 'µM')
++  assert.equal(observed.conversion_path, null)
++  assert.deepEqual(authored.locator, { start: 9, end: 14 })
++  assert.deepEqual(converted.comparisons[0].items.map(entry => entry.source_version_id), [versionA, versionB2])
++
++  // The same observation sent twice is one observation, so there is nothing
++  // to compare against: not comparable, never comparable.
++  const duplicate = await compare(request, book.id, [
++    molar(sourceB, versionB, { value: 9, unit: 'µM' }),
++    molar(sourceB, versionB, { value: 9, unit: 'µM' }),
++  ])
++  assert.equal(duplicate.comparisons.length, 1)
++  assert.equal(duplicate.comparisons[0].items.length, 1, 'the repeated locator collapses to one observation')
++  assert.equal(duplicate.comparisons[0].verdict, 'not_comparable')
++
++  // One measured source plus one explicitly missing source is one-sided: it
++  // stays not comparable and the missing value stays null.
++  const oneSided = await compare(request, book.id, [
++    molar(sourceB, versionB, { value: 9, unit: 'µM' }),
++    molar(sourceC, versionC, { value: null }),
++  ])
++  assert.equal(oneSided.comparisons.length, 1)
++  assert.equal(oneSided.comparisons[0].verdict, 'not_comparable')
++  assert.deepEqual(oneSided.comparisons[0].items.map(entry => entry.value), [9, null])
++
++  // A manual override keeps its own value and reason, and the 42 mM original it
++  // was edited away from. It does not carry a conversion rule, and it does not
++  // erase the automatic observation: the two stay side by side as a conflict.
++  const manual = await compare(request, book.id, [
++    molar(sourceA, versionA, { value: 9, unit: 'µM', manual: { value: 9, reason: '人工复核修正' } }),
++    molar(sourceB2, versionB2, { value: 42000, unit: 'µM' }),
++  ])
++  assert.equal(manual.comparisons[0].verdict, 'conflict')
++  const [edited, automatic] = manual.comparisons[0].items
++  assert.deepEqual(edited.manual, { value: 9, reason: '人工复核修正' })
++  assert.equal(edited.value, 9)
++  assert.equal(edited.unit, 'µM')
++  assert.equal(edited.conversion_path, null, 'a manual value is not automatic conversion evidence')
++  assert.equal(edited.original_value, 42)
++  assert.equal(edited.original_unit, 'mM')
++  assert.equal(automatic.value, 42000)
++  assert.equal(automatic.original_unit, 'µM')
++  assert.equal(automatic.conversion_path, null, 'an already-canonical source needs no rule')
++
++  // Registered rules are the only conversions that make units comparable.
++  // Two different unregistered units under one condition stay a mismatch.
++  const sourceRpm = await textSource(request, app.dataDir, book.id, '转速.txt', '干燥条件：转速 42 rpm。')
++  const sourceHz = await textSource(request, app.dataDir, book.id, '频率.txt', '干燥条件：转速 0.7 Hz。')
++  const unregistered = await compare(request, book.id, [
++    { metric: '转速', condition: '干燥', value: 42, unit: 'rpm',
++      source_id: sourceRpm, source_version_id: await version(sourceRpm) },
++    { metric: '转速', condition: '干燥', value: 0.7, unit: 'Hz',
++      source_id: sourceHz, source_version_id: await version(sourceHz) },
++  ])
++  assert.equal(unregistered.comparisons[0].verdict, 'not_comparable')
++  assert.equal(unregistered.comparisons[0].reason, 'unit mismatch')
+ })

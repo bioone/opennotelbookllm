@@ -1,0 +1,12 @@
+✔ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (689.445ms)
+✔ R3-T15: the comparison entry is cross-checked against an independently unpacked exported table (631.5411ms)
+✔ R3-T15: the server recomputes values from the source and refuses unsupported comparisons (800.2368ms)
+✔ R3-T15: a partial locator or a non-point structure is not a single observation (1368.7503ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3700.1339

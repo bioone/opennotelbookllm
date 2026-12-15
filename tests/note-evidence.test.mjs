@@ -712,3 +712,166 @@ test('FIX: a version ID borrowed from another source is refused', { timeout: 200
   assert.equal(resolved.open_version, false, 'a version from another source must not be opened')
   assert.equal(resolved.source_id, source.id)
 })
+
+// ---------------------------------------------------------------------------
+// Phase-3 task-links, first slice: a reading selection is first-class evidence.
+// A note saved from a PDF or flat-text selection carries the exact excerpt, the
+// pinned parse and a server-checked locator, and an edit never rewrites it.
+// ---------------------------------------------------------------------------
+
+const pdfPageOne = '校准要求是正午核对。\n第二行：样本为 42 ms。'
+const pdfPageTwo = '第二页：复核为 900 ms。'
+
+async function selectionWorkspace(t) {
+  const app = await startCore()
+  t.after(app.cleanup)
+  const request = (method, url, body) => app.core.request(method, url, body)
+  const book = await request('POST', '/api/notebooks', { name: '选段笔记本' })
+  const other = await request('POST', '/api/notebooks', { name: '无关笔记本' })
+  const source = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: 'PDF 选段资料', kind: 'pdf',
+    pages: [{ page: 1, text: pdfPageOne }, { page: 2, text: pdfPageTwo }],
+  })
+  const detail = await request('GET', `/api/sources/${source.id}`)
+  return { app, request, book, other, source, detail }
+}
+
+const saveSelection = (request, notebookId, fields) =>
+  request('POST', '/api/notes', { notebook_id: notebookId, kind: 'manual', request_id: crypto.randomUUID(), ...fields })
+
+test('R3-T21: a PDF selection saves a note whose origin pins page, chunk and quote, and later edits keep it', { timeout: 20000 }, async t => {
+  const { request, book, source, detail } = await selectionWorkspace(t)
+  const quote = '样本为 42 ms。'
+  const box = { x: 0.1, y: 0.2, width: 0.3, height: 0.05 }
+  const selection = {
+    kind: 'pdf', source_id: source.id, version_id: detail.source.version_id, quote, page: 1, box,
+  }
+  const note = await saveSelection(request, book.id, { title: '选段笔记', content: `摘录：${quote}`, selection })
+  assert.equal(note.kind, 'manual')
+  assert.equal(note.has_origin, true)
+  const origin = note.origin
+  assert.equal(origin.original_answer, quote, 'the origin keeps the exact selected quote')
+  assert.equal(origin.snapshots.length, 1)
+  const [snapshot] = origin.snapshots
+  assert.equal(snapshot.kind, 'source', 'the snapshot names the chunk the quote really stands in')
+  assert.equal(snapshot.source_id, source.id)
+  assert.equal(snapshot.version_id, detail.source.version_id, 'the parse version is pinned')
+  assert.equal(snapshot.page, 1)
+  assert.equal(snapshot.content, quote)
+  assert.equal(snapshot.content_hash, createHash('sha256').update(quote).digest('hex'))
+  assert.equal(snapshot.reading_selection, true)
+  assert.ok(Number.isSafeInteger(snapshot.excerpt_anchor.start_char), 'the chunk-local char range is recorded')
+  assert.deepEqual(snapshot.selection_box, box, 'the measured page box travels with the snapshot')
+
+  const resolve = async label => request('GET', `/api/notebooks/${book.id}/notes/${note.id}/citations/${label}/resolve`)
+  const resolved = await resolve(1)
+  assert.equal(resolved.status, 'current_text_match')
+  assert.equal(resolved.open_current, true)
+  assert.equal(resolved.source_id, source.id)
+  assert.equal(resolved.chunk_id, snapshot.chunk_id)
+  assert.equal(resolved.locator.page, 1)
+  // Without page geometry the box cannot be claimed; the page itself is real.
+  assert.equal(resolved.locator.exact, false)
+
+  // An edit appends a revision but never rewrites the excerpt that was saved.
+  await request('PATCH', `/api/notes/${note.id}`, { content: '编辑后的正文，只留下我的结论。' })
+  const after = await request('GET', `/api/notes/${note.id}`)
+  assert.equal(after.origin.original_answer, quote)
+  assert.deepEqual(after.origin.snapshots, origin.snapshots)
+  assert.equal((await resolve(1)).open_current, true, 'the saved locator still opens after an edit')
+
+  // A retried save with the same request ID replays; a different body conflicts.
+  const requestId = crypto.randomUUID()
+  const fields = { title: '幂等选段', content: '摘录', selection }
+  const first = await request('POST', '/api/notes', { notebook_id: book.id, kind: 'manual', request_id: requestId, ...fields })
+  const again = await request('POST', '/api/notes', { notebook_id: book.id, kind: 'manual', request_id: requestId, ...fields })
+  assert.equal(again.id, first.id, 'the same request ID and content must not create a second note')
+  await assert.rejects(
+    request('POST', '/api/notes', { notebook_id: book.id, kind: 'manual', request_id: requestId, title: '别的标题', content: '摘录', selection }),
+    error => error.status === 409,
+  )
+})
+
+test('R3-T21: a selection from another notebook or another parse is refused before a note exists', { timeout: 20000 }, async t => {
+  const { request, book, other, source, detail } = await selectionWorkspace(t)
+  const selection = { kind: 'pdf', source_id: source.id, version_id: detail.source.version_id, quote: '校准要求是正午核对。', page: 1 }
+  const before = (await request('GET', `/api/notebooks/${other.id}/workspace`)).notes.length
+  await assert.rejects(
+    saveSelection(request, other.id, { title: '越界选段', content: '摘录', selection }),
+    error => [400, 404].includes(error.status),
+  )
+  assert.equal((await request('GET', `/api/notebooks/${other.id}/workspace`)).notes.length, before, 'no note may leak into the other notebook')
+
+  // A selection pinned to a parse that is not current cannot be presented as
+  // today's text; the save is refused instead of storing a stale claim.
+  await assert.rejects(
+    saveSelection(request, book.id, {
+      title: '过期选段', content: '摘录',
+      selection: { ...selection, version_id: crypto.randomUUID() },
+    }),
+    error => error.status === 409 && /解析版本|重新解析/.test(error.message),
+  )
+  assert.equal((await request('GET', `/api/notebooks/${book.id}/workspace`)).notes.length, 0)
+})
+
+test('R3-T21: a quote without a unique position degrades to a page or whole-source locator instead of inventing one', { timeout: 20000 }, async t => {
+  const { request, book } = await selectionWorkspace(t)
+  // The same sentence twice on one page: the geometry alone cannot say which
+  // occurrence was chosen, so no box or anchor may be invented.
+  const ambiguous = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: '重复句页', kind: 'pdf',
+    pages: [{ page: 1, text: '同一句测量记录。\n中间一行。\n同一句测量记录。' }],
+  })
+  const ambiguousDetail = await request('GET', `/api/sources/${ambiguous.id}`)
+  const repeated = '同一句测量记录。'
+  const degraded = await saveSelection(request, book.id, {
+    title: '重复句选段', content: repeated,
+    selection: { kind: 'pdf', source_id: ambiguous.id, version_id: ambiguousDetail.source.version_id, quote: repeated, page: 1 },
+  })
+  const [snapshot] = degraded.origin.snapshots
+  assert.equal(snapshot.kind, 'reading_selection', 'no chunk may be claimed for an ambiguous quote')
+  assert.equal(snapshot.page, 1, 'the page is real and stays')
+  assert.equal(snapshot.selection_degraded, 'page_only')
+  assert.ok(!('chunk_id' in snapshot), 'no invented chunk')
+  assert.ok(!('start_ms' in snapshot) && !('excerpt_anchor' in snapshot), 'no invented time or char anchor')
+  const resolved = await request('GET', `/api/notebooks/${book.id}/notes/${degraded.id}/citations/1/resolve`)
+  assert.equal(resolved.open_current, false, 'a degraded locator must not promise a precise return')
+  assert.equal(resolved.status, 'snapshot_only')
+  assert.equal(resolved.citation.content, repeated, 'the excerpt is still readable')
+
+  // A flat transcript has no page and no timecode. A unique quote is pinned to
+  // its chunk; a repeated one keeps only the verified char range, and neither
+  // invents a page or a millisecond value.
+  const transcript = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: '无时间码转写', kind: 'text',
+    content: '开场介绍。\n校准记录：样本为 42 ms。\n结束语。',
+  })
+  const transcriptDetail = await request('GET', `/api/sources/${transcript.id}`)
+  const charOnly = await saveSelection(request, book.id, {
+    title: '转写选段', content: '开场介绍。',
+    selection: { kind: 'text', source_id: transcript.id, version_id: transcriptDetail.source.version_id, quote: '开场介绍。', source_start_char: 0, page: null, media_timecode: null },
+  })
+  const [flat] = charOnly.origin.snapshots
+  assert.equal(flat.kind, 'source', 'a unique transcript quote maps to one chunk')
+  assert.equal(flat.page, null)
+  assert.ok(!('start_ms' in flat))
+  const flatResolved = await request('GET', `/api/notebooks/${book.id}/notes/${charOnly.id}/citations/1/resolve`)
+  assert.equal(flatResolved.open_current, true)
+  assert.equal(flatResolved.locator.exact, false, 'a transcript has no page geometry to highlight')
+
+  const repeatedText = await request('POST', '/api/sources', {
+    notebook_id: book.id, title: '重复转写', kind: 'text',
+    content: '同一句话。\n中间。\n同一句话。',
+  })
+  const repeatedDetail = await request('GET', `/api/sources/${repeatedText.id}`)
+  const whole = await saveSelection(request, book.id, {
+    title: '重复转写选段', content: '同一句话。',
+    selection: { kind: 'text', source_id: repeatedText.id, version_id: repeatedDetail.source.version_id, quote: '同一句话。', source_start_char: 0, page: null },
+  })
+  const [wholeSource] = whole.origin.snapshots
+  assert.equal(wholeSource.kind, 'reading_selection')
+  assert.equal(wholeSource.selection_degraded, 'char_only')
+  assert.equal(wholeSource.source_start_char, 0, 'the verified char range stays, no page or timecode is invented')
+  assert.ok(!('page' in wholeSource) || wholeSource.page === null)
+  assert.ok(!('start_ms' in wholeSource))
+})

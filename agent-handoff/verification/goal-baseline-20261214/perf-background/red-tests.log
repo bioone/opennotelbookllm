@@ -1,0 +1,66 @@
+✖ full rebuild indexes every eligible kind; semantic results use current scope and invalidation (219.2816ms)
+✔ records edited during rebuild are skipped and retries keep the admitted model and pending records (258.4978ms)
+✔ termination leaves the committed index usable and does not replay paid rebuild requests (293.3687ms)
+✔ retry rejects a changed vector dimension without replacing a valid index (320.251ms)
+✔ cancelling a rebuild keeps completed records and discards its late reply (343.6088ms)
+✖ lexical index status is reported next to the semantic rebuild job and cancellation is explicit (165.7234ms)
+✔ v9 workspaces retain source vectors and note/insight data through the v10 migration (500.1442ms)
+✔ large lexical searches answer from the live scope while background work is pending (339.1128ms)
+✔ large imports and reopen prebuild the lexical index without a query (1117.8587ms)
+✔ lexical refresh commits short batches and falls back after a later batch fails (203.8998ms)
+✔ lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure (286.1809ms)
+✔ persisted lexical candidates read only matching bodies in scope and repair stale postings (363.063ms)
+✔ library search scopes parent records before relevance ranking and exact pagination (378.3052ms)
+✔ vector pages use only current in-scope indexed sources and send only the query (259.175ms)
+✔ equal scores have stable identities across pages past legacy candidate limits and after reopening (371.8845ms)
+✔ staged and failed batch imports cannot enter search before atomic publication (266.6501ms)
+✔ lexical maintenance applies edits incrementally and keeps the last published index intact while a batch fails (218.3411ms)
+✔ an interrupted background build resumes from its checkpoint and never serves a half-built index (3005.864ms)
+✖ a failed background maintenance batch stays pending and observable until a retry completes it (669.2072ms)
+✖ cancelling lexical maintenance stops the work, keeps the previous state queryable and reports why (848.3464ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 16
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8436.0702
+
+✖ failing tests:
+
+test at tests\library-index.test.mjs:39:1
+✖ full rebuild indexes every eligible kind; semantic results use current scope and invalidation (219.2816ms)
+  TypeError [Error]: Cannot read properties of null (reading 'job')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/library-index.test.mjs:54:44)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\library-index.test.mjs:250:1
+✖ lexical index status is reported next to the semantic rebuild job and cancellation is explicit (165.7234ms)
+  TypeError [Error]: Cannot read properties of null (reading 'job')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/library-index.test.mjs:255:22)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\library-search.test.mjs:585:1
+✖ a failed background maintenance batch stays pending and observable until a retry completes it (669.2072ms)
+  TypeError [Error]: Cannot read properties of null (reading 'lexical')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/library-search.test.mjs:598:39)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\library-search.test.mjs:633:1
+✖ cancelling lexical maintenance stops the work, keeps the previous state queryable and reports why (848.3464ms)
+  Error: 全量重建只使用当前默认向量模型，不接受参数
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/library-search.test.mjs:640:23)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 400,
+    code: 'validation'
+  }

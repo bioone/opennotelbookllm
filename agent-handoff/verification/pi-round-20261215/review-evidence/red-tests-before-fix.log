@@ -1,0 +1,23 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (396.5151ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (241.8217ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (256.1246ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (272.2821ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (250.3346ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (313.0561ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (366.2293ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (331.1838ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (313.6361ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (426.8053ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (327.2041ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (391.751ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (449.7191ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (338.9598ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (254.4917ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2194.6281

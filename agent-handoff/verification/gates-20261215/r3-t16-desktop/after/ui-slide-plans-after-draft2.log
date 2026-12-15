@@ -1,0 +1,3 @@
+PASS the plan is created through the desktop editor
+PASS a deleted page is restored by hand under its original identity
+PASS slide plans: UI plan creation, boundaries, single-page edit, review gate, confirm, regenerate hash

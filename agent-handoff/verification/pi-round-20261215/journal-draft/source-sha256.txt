@@ -1,0 +1,3 @@
+d1f338b78c498474a46dac1d1203ca8db983b5b36bb036bf4293bba7ec5429ab *apps/desktop/src/LearningJournal.tsx
+660ac861bc74a2e5318b85f8835e722e176bd9c1b0232acc91378587503eaa33 *apps/desktop/src/learning-journal/journal-draft.ts
+a4c862b7eac9885d92b48f74d8276f3fddf229a70ae2f2f1b6d50ae9fc04005e *tests/ui-learning-journal.mjs

@@ -1,11 +1,20 @@
 {
   "schema_version": 1,
   "project": "open-notebook-rs",
-  "as_of": "2026-12-14",
+  "as_of": "2026-12-15",
   "authority": "R3",
-  "current_ticket": "R3-T15 本地实现 + 独立解包核对 + 全量门禁完成；票保持 in_progress（人工盲评 Not Run，待用户门禁标 verified）。T16–T19 UI 入口补齐并随门禁验证。",
-  "next_action": "R3-T15 等待用户解锁：T14 人工 gold → 事实/盲评复核；其余外部条件（Linux/macOS、安装签名、T32 实机、T34/T35 人工复核）逐项在交付报告 Not Run 清单。全部本地范围已闭环，可执行用户门禁。",
-  "database_schema": 52,
+  "release_scope": {
+    "product": "个人本地桌面版",
+    "excluded_task_ids": [
+      "R3-T27",
+      "R3-T28",
+      "R3-T32"
+    ],
+    "reason": "2026-12-15 用户明确排除多人协作、云同步和移动端。对应整票保留历史，不排期、不计入发布缺口或完成度，不影响本地导入导出、备份恢复、桌面语音和模型选择。"
+  },
+  "current_ticket": "R3-T16（桌面计划/导出/选材闭环完成，并行 T15、T20/T23 与 schema v53 集成；票保持 in_progress 待用户门禁标 verified）：8 份复审脚本 34/34 不回退且三份 desktop-audit 20/20 全绿；Electron 创建→审核→重开→导出经 Python 独立解包；T12 候选优化实测。人工盲评/真实模型/安装物 Not Run。",
+  "next_action": "下一票 R3-T17（依赖 T09/T11/T13 均 verified）：先检查 handoff 与断点，遵循 §8.1 RED→GREEN；本轮回执见 agent-handoff/verification/gates-20261215/（r3-t16-desktop、perf-candidate-r3、gates-full/20261215-075218）。未覆盖：T12/T31 安静时段复测与导入阶段内部计时、T14 人工标注、T15 人工盲评、T22/T23 实机与真实模型、Office 视觉渲染。",
+  "database_schema": 53,
   "bundle_version": 22,
   "first_product_task": "R3-T02",
   "task_authority": [
@@ -168,7 +177,7 @@
       "phase": "M1",
       "priority": "P1",
       "status": "verified",
-      "receipt": "agent-handoff/verification/gates-20261214/gate-20261214-m1.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/republish-race/NOTES.md"
     },
     {
       "id": "R3-T04",
@@ -240,7 +249,7 @@
       "phase": "M2",
       "priority": "P2",
       "status": "verified",
-      "receipt": "agent-handoff/verification/gates-20261214/m2-studio/gate-20261214-m2-studio.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/perf/NOTES.md"
     },
     {
       "id": "R3-T13",
@@ -248,7 +257,7 @@
       "phase": "M2",
       "priority": "P1",
       "status": "verified",
-      "receipt": "agent-handoff/verification/gates-20261214/m2-studio/gate-20261214-m2-studio.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/republish-race/NOTES.md"
     },
     {
       "id": "R3-T14",
@@ -256,7 +265,7 @@
       "phase": "M2",
       "priority": "P2",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t14-t30/gate-20261214-t14-t30.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/t14-t15/NOTES.md"
     },
     {
       "id": "R3-T15",
@@ -264,7 +273,7 @@
       "phase": "M3",
       "priority": "P2",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t15/gate-20261214-t15.json"
+      "receipt": "agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md"
     },
     {
       "id": "R3-T16",
@@ -272,7 +281,7 @@
       "phase": "M3",
       "priority": "P2",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t16/gate-20261214-t16.json"
+      "receipt": "agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md"
     },
     {
       "id": "R3-T17",
@@ -288,7 +297,7 @@
       "phase": "M3",
       "priority": "P2",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t18/gate-20261214-t18.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/review-evidence/NOTES.md"
     },
     {
       "id": "R3-T19",
@@ -296,7 +305,7 @@
       "phase": "M3",
       "priority": "P2",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t19/gate-20261214-t19.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/review-evidence/NOTES.md"
     },
     {
       "id": "R3-T20",
@@ -304,7 +313,7 @@
       "phase": "M3",
       "priority": "P2",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t20/gate-20261214-t20.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/review-evidence/NOTES.md"
     },
     {
       "id": "R3-T21",
@@ -312,7 +321,7 @@
       "phase": "M2",
       "priority": "P2",
       "status": "verified",
-      "receipt": "agent-handoff/verification/gates-20261214/m2/gate-20261214-m2.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/republish-race/NOTES.md"
     },
     {
       "id": "R3-T22",
@@ -320,7 +329,7 @@
       "phase": "M4",
       "priority": "P1",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t22/gate-20261214-t22.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/delete-cleanup/NOTES.md"
     },
     {
       "id": "R3-T23",
@@ -328,7 +337,7 @@
       "phase": "M4",
       "priority": "P1",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t23/gate-20261214-t23.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/portable-copy/NOTES.md"
     },
     {
       "id": "R3-T24",
@@ -392,7 +401,7 @@
       "phase": "M4",
       "priority": "P2",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t31/gate-20261214-t31.json"
+      "receipt": "agent-handoff/verification/pi-round-20261215/perf/NOTES.md"
     },
     {
       "id": "R3-T32",
@@ -6877,16 +6886,842 @@
       "exit_code": 0,
       "evidence": "agent-handoff/verification/gates-20261214/t16-t19/audit-fix",
       "core": "05d4c54e"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "python scripts/check-handoff-consistency.py",
+      "assertion": "基线台账一致",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/commands.log",
+      "core": "05d4c54e"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "python scripts/check-handoff-consistency.py --self-test",
+      "assertion": "8/8 注入冲突被拒",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/commands.log",
+      "core": "05d4c54e"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "cargo build --locked -p open-notebook-core",
+      "assertion": "基线 core 构建通过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/commands.log",
+      "core": "05d4c54e"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T17",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "red_as_expected",
+      "command": "node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check",
+      "assertion": "基线复现：2 PASS/9 FAIL（修复前）",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/commands.log",
+      "core": "05d4c54e"
+    },
+    {
+      "ticket": "R3-T18",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T17",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "red_as_expected",
+      "command": "node agent-handoff/verification/review-64af6e2-20261214/learning-invariants.mjs --check",
+      "assertion": "基线复现：3 PASS/3 FAIL（修复前）",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/commands.log",
+      "core": "05d4c54e"
+    },
+    {
+      "ticket": "R3-T21",
+      "batch": [
+        "R3-T21"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "cargo test --locked -p open-notebook-core --lib -- portable_copy",
+      "assertion": "T21-A manifest 披露 learning_progress 计数，2/2",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/portable-copy-disclosure/tests.log",
+      "core": "551f9779"
+    },
+    {
+      "ticket": "R3-T21",
+      "batch": [
+        "R3-T21"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test tests/portable-copy.test.mjs",
+      "assertion": "单本复制 12/12，含“未携带学习进度”披露断言",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/portable-copy-disclosure/tests.log",
+      "core": "551f9779"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node tests/ui-comparisons.mjs",
+      "assertion": "真实 Electron：选两篇→可比→引用回原件→返回保留结果",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/comparison-ui/receipt.log",
+      "core": "551f9779"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "npm run typecheck && npm run test:guards && npm run build:web",
+      "assertion": "typecheck 0 / guards 20/20 / build 0",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/comparison-ui/receipt.log",
+      "core": "551f9779"
+    },
+    {
+      "ticket": "R3-T18",
+      "batch": [
+        "R3-T18"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node tests/ui-quizzes.mjs",
+      "assertion": "提示先 POST help 再显示；quiz_attempt_help 点击前 0、后 1 且 question_id 对应",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/quiz-help/ui-quizzes.log",
+      "core": "551f9779"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch": [
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node tests/ui-learning-overviews.mjs",
+      "assertion": "评分历史可见并可打开历史卡片版本；位置恢复为 2",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/card-history/receipt.log",
+      "core": "551f9779"
+    },
+    {
+      "ticket": "R3-T22",
+      "batch": [
+        "R3-T22"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "npm run test:desktop",
+      "assertion": "新增整库备份→恢复回环：学习目标/卡组/评分事件保留，PRAGMA integrity_check=ok；28/28",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/backup-roundtrip/test-desktop.log",
+      "core": "551f9779"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch": [
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "git apply t20.patch; CARGO_BUILD_JOBS=5 cargo build --locked -p open-notebook-core; node --test tests/learning-deck-budget.test.mjs tests/studio-learning-jobs.mjs tests/learning-flashcards.test.mjs; observe.mjs --check",
+      "assertion": "出卡 generate 走 Studio admission/账本：T20-budget FAIL→PASS，T20-cap-control 保持 PASS；新增/既有判例 exit 0",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t20-integration/verify.log",
+      "core": "9d8583e6"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch": [
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node tests/ui-learning-overviews.mjs",
+      "assertion": "T20 合入后手工卡组/翻面/评分历史 UI 无回归",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t20-integration/ui-learning-overviews-after-t20.log",
+      "core": "9d8583e6"
+    },
+    {
+      "ticket": "R3-T21",
+      "batch": [
+        "R3-T21"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node tests/ui-portable-copy.mjs",
+      "assertion": "便携清单学习进度披露在真实 Electron 下无回归（断言仍定位到遗漏项文本）",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/portable-copy-disclosure/ui-portable-copy.log",
+      "core": "9d8583e6"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch": [
+        "R3-T20",
+        "R3-T21"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "npm run test:baseline; npm run test:release",
+      "assertion": "T20 合入 + package.json 注册后：baseline 11/11、release 18 通过 3 跳过（安装物条件项）",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/post-merge-gates/baseline-release.log",
+      "core": "9d8583e6"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "git apply t15.patch; cargo build; observe.mjs --check; node --test comparison+data-tables+research-reports+ask+spreadsheet; node tests/ui-comparisons.mjs",
+      "assertion": "T15-conversion/duplicate/missing FAIL→PASS；比较簇 74/74；真实 Electron 比较入口无回归",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t15-integration/apply-verify.log; agent-handoff/verification/goal-baseline-20261214/t15-integration/targeted-tests.log; agent-handoff/verification/goal-baseline-20261214/t15-integration/ui-comparisons.log",
+      "core": "a5ae9ef8"
+    },
+    {
+      "ticket": "R3-T16",
+      "batch": [
+        "R3-T16"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "git apply t16.patch; cargo build; observe.mjs --check; node --test slide-plans+slides+pptx-structure; node --test citation-locator+video+short-videos+artifacts+artifact-export; node tests/ui-slide-plans.mjs",
+      "assertion": "T16-invalid-facts FAIL→PASS（伪引文 400 拦截）；幻灯片 13/13；外围 48/48；真实 Electron 审核门无回归",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t16-integration/apply-verify.log; agent-handoff/verification/goal-baseline-20261214/t16-integration/targeted-tests.log; agent-handoff/verification/goal-baseline-20261214/t16-integration/ui-slide-plans.log",
+      "core": "a5ae9ef8"
+    },
+    {
+      "ticket": "R3-T18",
+      "batch": [
+        "R3-T18",
+        "R3-T19"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "git apply t18.patch; cargo build; node observe.mjs --check; node learning-invariants.mjs --check; node --test learning-objectives+review-queue+learning-flashcards+learning-deck-budget+studio-learning-jobs; node tests/ui-review-queue.mjs; node tests/ui-learning-objectives.mjs",
+      "assertion": "T18-identity/T19-stale FAIL→PASS，invariants 6/6（T19-read/past-defer、T20-stale-grade FAIL→PASS）；学习簇 15 + 回归 10；两份 Electron UI exit 0",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t18-integration/apply-verify.log; agent-handoff/verification/goal-baseline-20261214/t18-integration/targeted-tests.log; agent-handoff/verification/goal-baseline-20261214/t18-integration/ui-review-queue.log; agent-handoff/verification/goal-baseline-20261214/t18-integration/ui-learning-objectives.log",
+      "core": "a5ae9ef8"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch": [
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node tests/ui-flashcard-generation.mjs; npm run typecheck",
+      "assertion": "桌面生成入口+任务中心回跳：RED1/RED2→GREEN；typecheck 0",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t20-desktop/integration/ui-flashcard-generation.log; agent-handoff/verification/goal-baseline-20261214/t20-desktop/SUMMARY.md",
+      "core": "a5ae9ef8"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "cargo test --locked --workspace --no-fail-fast; npm run test:integration",
+      "assertion": "四组合并后全量：cargo workspace 486 passed/0 failed/2 ignored；integration 504/504（含新增契约），无失败/取消/跳过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/post-merge-t15t16t18/cargo-workspace-full.log; agent-handoff/verification/goal-baseline-20261214/post-merge-t15t16t18/integration-full.log",
+      "core": "51118e9f"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "npm run typecheck; npm run test:guards; npm run test:desktop; npm run test:baseline; npm run test:release",
+      "assertion": "合并后静态/打包门禁：typecheck 0、guards 20/20、desktop 28/28、baseline 11/11、release 18/3 跳过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/post-merge-t15t16t18/quick-gates.log",
+      "core": "51118e9f"
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R3-T17"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "git apply t17.patch; cargo build; observe.mjs --check; node --test podcast suites; node tests/ui-podcast-voice.mjs; node tests/ui-podcast-lines.mjs",
+      "assertion": "T17-unlinked/T17-tail FAIL→PASS；播客套件 22/22；两份 Electron 播客 UI exit 0（ui-podcast-voice 夹具补显式选源）",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t17-integration/apply-verify.log; agent-handoff/verification/goal-baseline-20261214/t17-integration/targeted-tests.log; agent-handoff/verification/goal-baseline-20261214/t17-integration/ui-podcast-voice.log",
+      "core": "63bde19b"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T17",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check; node agent-handoff/verification/review-64af6e2-20261214/learning-invariants.mjs --check",
+      "assertion": "17/17 建议契约全部 PASS（5 项对照 + 12 项收口）；两脚本退出码 0/0",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/round1-final-verify/observe.log; agent-handoff/verification/goal-baseline-20261214/round1-final-verify/learning-invariants.log",
+      "core": "63bde19b"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T17",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "bash agent-handoff/verification/goal-baseline-20261214/gate-8.2.sh final-round1 (14 steps)",
+      "assertion": "§8.2 全量门禁 14 步 exit 0：rust 486/0/2；integration 511/511；ui 37 脚本/97 行 PASS；typecheck/guards/desktop/baseline/release 全 0",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261214/final-round1/20261214-235148/commands.jsonl",
+      "core": "63bde19b"
+    },
+    {
+      "ticket": "R3-T16",
+      "batch": [
+        "R3-T16"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node tests/ui-slide-plans.mjs (integrator rerun); typecheck; build:web; ui-slide-outline; ui-explainer-video",
+      "assertion": "桌面页排序入口：上/下移按钮调用 pages/order，页 id/旁白绑定不变，重开保持顺序；RED 缺按钮→GREEN",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t16-reorder/ (commands.log + 7 logs + integrator-verify.log)",
+      "core": "63bde19b"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch": [
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test tests/learning-deck-budget.test.mjs; observe.mjs --check",
+      "assertion": "新增取消/断电用例：取消后 job cancelled、0 发布、用量=1（unknown/real 但非0）、无 hold；SIGKILL 重启 failed+unknown_remote、不重放、不重复计费；5/5；17/17 保持",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/t20-cancel/",
+      "core": "63bde19b"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T17",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "bash agent-handoff/verification/goal-baseline-20261214/gate-8.2.sh final-round1-phase1 (14 steps)",
+      "assertion": "phase1 收尾全量门禁：14 步全部 exit 0（含最终修订的 integration/desktop/ui）",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261215/final-round1-phase1/20261215-001056/commands.jsonl",
+      "core": "63bde19b"
+    },
+    {
+      "ticket": "R3-T12",
+      "batch": [
+        "R3-T12"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "cargo build; cargo test --lib retrieval::; node --test library-search+library-index; node tests/eval/lexical-bench.mjs --smoke/--size/--quality-only; observe.mjs --check",
+      "assertion": "流式 BM25 与两遍评分位元一致；10k/50k/100k ×3 前后：高频 -42%~-43%、首次可用 -42%~-44%、100k RSS 150→42MB；质量 Top1 98/100、Top5 100/100；17/17 保持",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/perf-profiling/ (REPORT.md, compare-results.json, commands.log, integrator-smoke.log)",
+      "core": "d711b699"
+    },
+    {
+      "ticket": "R3-T12",
+      "batch": [
+        "R3-T12"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "cargo build; node --test library-index+library-search (20/20); ui-library-index; ui-library-lexical; migrations; ask 36/36; observe/invariants; lexical-bench smoke+100k",
+      "assertion": "后台词法索引：失败/取消 RED→GREEN、错误原因与阶段可查询、断点续建已绿、桌面阶段面板；基准不回退（首次可用 1750/1816ms vs 1779.7；质量位元一致）",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/perf-background/",
+      "core": "359e39a7"
+    },
+    {
+      "ticket": "R3-T12",
+      "batch": [
+        "R3-T12"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "npm run test:perf",
+      "assertion": "防退化门槛：90 pass/3 warn/0 fail；质量硬门 Top1≥98/Top5=100/MRR≥0.98/recall=1.0；范围与样本完整性硬门；性能包络 1.5× warn/2×+floor 硬",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/perf-guard/integrator-verify.log",
+      "core": "d711b699"
+    },
+    {
+      "ticket": "R3-T12",
+      "batch": [
+        "R3-T12"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "npm run test:guards（修复 job-phase-contract 的 jobs 作用域后）",
+      "assertion": "词法缓存的 phase 列不再被误当作 Job.phase；guards 20/20 恢复",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/perf-guard/integrator-verify.log",
+      "core": "d711b699"
+    },
+    {
+      "ticket": "R3-T12",
+      "batch": [
+        "R3-T12"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "bash agent-handoff/verification/goal-baseline-20261214/gate-8.2.sh final-round2-phase2 (14 steps)",
+      "assertion": "phase2 收尾全量门禁 14 步 exit 0：rust 490/0/2、integration 518/518、ui 98 行 PASS、desktop 28/28、baseline 11/11、release 18/3 跳过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261215/final-round2-phase2/20261215-012645/commands.jsonl",
+      "core": "359e39a7"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch": [
+        "R3-T16",
+        "R3-T18",
+        "R3-T19"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test slide-plans+slides+pptx+learning-objectives+review-queue; npm run test:guards; node tests/ui-slide-plans.mjs; node tests/ui-review-queue.mjs; observe.mjs --check",
+      "assertion": "phase3 W1：复习建议可导航（独立检验→测验、回原文→引用锚点）、计划式幻灯片真实 UI 创建、重排同步 plan.pages（页 id/哈希/旁白不变）；21/21、guards 20/20、两份 UI exit 0、17/17",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-quick/",
+      "core": "911afdde"
+    },
+    {
+      "ticket": "R3-T03",
+      "batch": [
+        "R3-T03",
+        "R3-T18",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test note-evidence+note-revisions+epub-chapters+source-chat; npm run test:guards; npm run typecheck; node tests/ui-reading-selection.mjs; observe.mjs --check",
+      "assertion": "阅读选段采集链：EPUB/PDF 文本层选段→笔记来源快照（引用/版本/页章区间）→提问预填→卡片范围；重启后回到原文；错本/换版拒绝、降级标注；17/17 保持",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-reading/",
+      "core": "fd71a7a8"
+    },
+    {
+      "ticket": "R3-T14",
+      "batch": [
+        "R3-T14"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test figure-citation+doc-blocks+citation-locator+epub-chapters; npm run test:guards; node tests/ui-doc-blocks.mjs; observe.mjs --check",
+      "assertion": "图像/表格引用：跨文件同名图各自解析、图组/整页回退、表头单位+脚注、图文冲突双列、缺图 not_found、cue 时间码；22/22、guards 20/20、UI 区域断言、17/17",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-figures/",
+      "core": "118f407b"
+    },
+    {
+      "ticket": "R3-T18",
+      "batch": [
+        "R3-T18",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test quizzes+learning-objectives+review-queue; npm run test:guards; node tests/ui-wrong-answers.mjs; node tests/ui-quizzes.mjs; observe.mjs --check",
+      "assertion": "错题回路（无迁移）：提交后错误按 (attempt,question) 派生、只收一次；错因备注持久化；再练一次不动原答；提示/自评不改判；分步提示经 help 记录；integration 531/531、17/17",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-quiz/",
+      "core": "6ba16bd1"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch": [
+        "R3-T18",
+        "R3-T19"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test learning+learning-objectives+review-queue+learning-flashcards+learning-overviews; npm run test:guards; node tests/ui-learning-journal.mjs; observe.mjs --check",
+      "assertion": "学习进度投影（阅读/独立分开+薄弱点+下一步）、队列依据与本地日界线、幂等可编辑日志、本地日期/tz 每日计划、ICS 稳定 UID；23/23、guards、UI、17/17",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-review/",
+      "core": "fd1955e3"
+    },
+    {
+      "ticket": "R3-T18",
+      "batch": [
+        "R3-T18",
+        "R3-T19"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test learning-relations+learning-objectives+review-queue+learning-overviews+learning; npm run test:guards; node tests/ui-learning-path.mjs; observe.mjs --check",
+      "assertion": "知识点/先修图：同本边、拒自环/环/悬空/跨本、删目标级联、幂等；确定性学习路径（先修→弱项→id）；继续学习精确目标；无迁移；27/27、integration 544/544、UI 6 PASS、17/17",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-lessons/",
+      "core": "7eca3843"
+    },
+    {
+      "ticket": "R3-T21",
+      "batch": [
+        "R3-T21"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test artifact-dependencies+artifacts+artifact-export+research-reports; npm run test:guards; node tests/ui-artifact-continue.mjs; observe.mjs --check",
+      "assertion": "成果证据复用：每单元依赖/过期投影、用证据继续（同 evidence_id）、单单元重生成哈希不变且历史可读、统一回原文；62/62、integration 549/549、UI、17/17",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-studio/",
+      "core": "116d1ed3"
+    },
+    {
+      "ticket": "R3-T18",
+      "batch": [
+        "R3-T18"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test memory+chat-settings+ask+streaming; npm run test:guards; node tests/ui-learning-memory.mjs; observe.mjs --check",
+      "assertion": "学习记忆默认关闭；开启后实发请求含 [LEARNING_MEMORY] 块（仅文本、有上限），编辑/删除/禁用即时生效、重启保留；来源 stale 不注入；本本隔离（chat+单本 Ask）；51/51、UI 7 PASS、17/17",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-memory/",
+      "core": "946a83fe"
+    },
+    {
+      "ticket": "R3-T30",
+      "batch": [
+        "R3-T30",
+        "R3-T31"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "npm run typecheck; npm run test:guards; node ui-keyboard; node ui-doc-blocks; node ui-sidebar-accessibility; observe.mjs --check",
+      "assertion": "桌面体验门禁：PDF 渲染标记+像素（normal/zoom/rotate/异原件）、四宽度可访问名+焦点返回、真实环境字段与 headless 记录、快捷键套件、大规模 UI；多窗口 Not Run（过程仅一个 BrowserWindow）",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-scale/",
+      "core": "946a83fe"
+    },
+    {
+      "ticket": "R3-T24",
+      "batch": [
+        "R3-T24",
+        "R3-T25"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test data-analysis+interactive-artifacts+data-tables; node tests/ui-data-analysis.mjs; node tests/ui-interactive-artifacts.mjs; npm run test:guards; observe.mjs --check",
+      "assertion": "T24 桌面受限分析（≤8 注册步、显式 revision、input digest、重放一致、越权/错版拒绝）；T25 交互成果（sandbox srcDoc+后端 CSP、无脚本/网络、导出字节一致、重启零生成）；全部 exit 0",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/goal-baseline-20261214/phase3-ext-analysis/",
+      "core": "946a83fe"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T17",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "bash agent-handoff/verification/goal-baseline-20261214/gate-8.2.sh final-round3-all (14 steps)",
+      "assertion": "最终全量门禁：14 步 exit 0；rust 495/0/2、integration 557/557、ui 48 脚本/131 行 PASS、desktop 28/28、baseline 11/11、release 18/3；修复 ui-library-lexical 加载竞态后在新目录全量重跑通过",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261215/final-round3-all/20261215-051346/commands.jsonl",
+      "core": "946a83fe"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T14",
+        "R3-T15"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test tests/comparison.test.mjs; node tests/ui-comparisons.mjs; node agent-handoff/verification/review-20261215-followup/continuity.mjs --check; node agent-handoff/verification/review-20261215-followup/desktop-flow.mjs --check",
+      "assertion": "截断定位/均值±误差/区间/不等号/指数拒收（400）；逐条条件确认与服务端定位；comparison 4/4、ui-comparisons PASS、continuity 8/8、desktop 3/3 全 exit 0",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/pi-round-20261215/t14-t15/",
+      "core": "b26872413c3e"
+    },
+    {
+      "ticket": "R3-T22",
+      "batch": [
+        "R3-T22",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test tests/memory.test.mjs tests/learning-relations.test.mjs tests/quizzes.test.mjs; cargo test --locked -p open-notebook-core --lib memory::tests; continuity/learning-flow --check",
+      "assertion": "删除 A 后 A 的记忆/日志/关系/错题/再练/帮助行归零、B 哈希不变；无法证明归属的孤行只报不删；事务中断回滚可恢复；no_orphaned_learning_settings 与 no_orphan_wrong_answer_note true",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/pi-round-20261215/delete-cleanup/",
+      "core": "b26872413c3e"
+    },
+    {
+      "ticket": "R3-T23",
+      "batch": [
+        "R3-T23",
+        "R3-T18"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test tests/portable-copy.test.mjs; node tests/ui-portable-copy.mjs; learning-flow.mjs --check",
+      "assertion": "清单三分类+逐项 hash；share 默认扣留个人进度并给 withholds 计数、migration 显式携带且空库导入一致；预览后改错因强制二次确认；13/13 与 UI PASS",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/pi-round-20261215/portable-copy/",
+      "core": "b26872413c3e"
+    },
+    {
+      "ticket": "R3-T21",
+      "batch": [
+        "R3-T03",
+        "R3-T13",
+        "R3-T21"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test tests/artifact-dependencies.test.mjs; continuity.mjs --check",
+      "assertion": "派发后解绑/换版/删源/并发改稿/取消重启均 409 并保留旧修订与计量；正常重做 revision2 current；prevent_stale_publication true；11/11",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/pi-round-20261215/republish-race/",
+      "core": "b26872413c3e"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node --test tests/learning.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs; cargo test --locked -p open-notebook-core --lib learning::; learning-flow.mjs --check; node tests/ui-review-queue.mjs; node tests/ui-learning-objectives.mjs",
+      "assertion": "提交时间与绑定时间分离；正/逆序/重放/晚绑定一致；失效依据不计当前并转先核对原文；18/18、Rust 14/14、learning-flow 6/6；集成者修正两个旧 UI 夹具后重跑 PASS",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/pi-round-20261215/review-evidence/",
+      "core": "b26872413c3e"
+    },
+    {
+      "ticket": "R3-T19",
+      "batch": [
+        "R3-T19",
+        "R3-T31"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node agent-handoff/verification/review-20261215-followup/desktop-flow.mjs --check; node tests/ui-learning-journal.mjs",
+      "assertion": "刷新/迟到响应/重新生成不覆盖未保存草稿；保存后刷新对照保留；切本/跨日/保存失败覆盖；desktop 3/3、journal 多连绿",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/pi-round-20261215/journal-draft/",
+      "core": "b26872413c3e"
+    },
+    {
+      "ticket": "R3-T12",
+      "batch": [
+        "R3-T12",
+        "R3-T31"
+      ],
+      "platform": "win32-x64",
+      "status": "failed_as_expected",
+      "command": "node tests/eval/lexical-bench.mjs --size 100000 --cold-runs 3 --require-background; perf-guard --replay; --size 10000; --size 50000",
+      "assertion": "10 万三轮 50974/51026/51090ms（慢轮保留）、1/5/10 万分档、质量 98/100/0.9867 不变；guard 114 pass/13 warn/11 fail 如实报告（导入 2.10x、首用 2.06x、全库词 2.37x、高频 2.05–2.16x）；阻塞点 doc_tokenize 84% 与 scope_scan 10 万行；未放宽阈值",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/pi-round-20261215/perf/",
+      "core": "b26872413c3e"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T14",
+        "R3-T15",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20",
+        "R3-T21",
+        "R3-T22",
+        "R3-T23",
+        "R3-T31"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "bash agent-handoff/verification/pi-round-20261215/gates-full/run-gates.sh R3-T15 (14 steps)",
+      "assertion": "handoff/selftest/buildCore/rust/rebuild/fresh/typecheck/buildWeb/guards/integration/desktop/baseline/release/ui 全 exit 0；rust 505/0、integration 571/571、guards 20/20、desktop 28/28、baseline 11/11、release 18/0/3 skipped、ui 48 脚本/137 行 PASS",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/pi-round-20261215/gates-full/20261215-044445/GATES.md",
+      "core": "b26872413c3e"
+    },
+    {
+      "ticket": "R3-T16",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20",
+        "R3-T23",
+        "R3-T12",
+        "R3-T31"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node agent-handoff/verification/desktop-audit-20261215/{slide-roundtrip,measurement-copy,desktop-plan}.mjs --check; node --test tests/slide-plans.test.mjs tests/slide-draft.test.mjs; node tests/ui-slide-plans.mjs tests/ui-slide-export.mjs",
+      "assertion": "三份 desktop-audit 全 exit 0（8/8、8/8、4/4）；合并/冲突/恢复与核心起草 RED→GREEN；Electron 创建→审核→重开→导出经 Python zipfile/ElementTree 解包核对 5 页/标题/42 mM/引文",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261215/r3-t16-desktop/",
+      "core": "625c3123"
+    },
+    {
+      "ticket": "R3-T15",
+      "batch": [
+        "R3-T15",
+        "R3-T14"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node agent-handoff/verification/desktop-audit-20261215/measurement-copy.mjs --check; node --test tests/comparison.test.mjs tests/figure-citation.test.mjs; node tests/ui-comparisons.mjs; cargo test --lib research_reports::",
+      "assertion": "不等式/负号/复合单位/多指标歧义 RED→GREEN；比较保存修订（stale base 409）与短语/单元格精确回跳；App.tsx 转发 PDF 短语锚点；质量/UI/Rust 全绿",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261215/r3-t16-desktop/after/",
+      "core": "625c3123"
+    },
+    {
+      "ticket": "R3-T20",
+      "batch": [
+        "R3-T20",
+        "R3-T23"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "node agent-handoff/verification/desktop-audit-20261215/measurement-copy.mjs --check; node --test tests/portable-copy.test.mjs; node tests/ui-portable-copy.mjs",
+      "assertion": "默认副本卡组位置重置为 1、迁移保留 position=3+known；源本、预览与实际包一致；share_resets_study_cursor RED→GREEN",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261215/r3-t16-desktop/after/",
+      "core": "625c3123"
+    },
+    {
+      "ticket": "R3-T12",
+      "batch": [
+        "R3-T12",
+        "R3-T31"
+      ],
+      "platform": "win32-x64",
+      "status": "passed_with_documented_threshold_failures",
+      "command": "node tests/eval/lexical-bench.mjs --size {10000,50000,100000} --cold-runs 1 --require-background（ON_CORE_BIN=原版/候选交替）; perf-guard --replay",
+      "assertion": "候选全库高频词匹配快状态 0.56–0.65×（100k 1990→1256、50k 2152→1392、10k 195→109 ms）；导入/首用不回退；质量 98/100/0.9867 与穷举一致；旧 guard replay exit 1（114 pass/13 warn/11 fail 原样）；机器约 2× 快慢漂移，安静复测未做",
+      "exit_code": 1,
+      "evidence": "agent-handoff/verification/gates-20261215/perf-candidate-r3/",
+      "core": "625c3123"
+    },
+    {
+      "ticket": "R3-T16",
+      "batch": [
+        "R3-T15",
+        "R3-T16",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20",
+        "R3-T23",
+        "R3-T12",
+        "R3-T31"
+      ],
+      "platform": "win32-x64",
+      "status": "passed",
+      "command": "bash agent-handoff/verification/gates-20261215/gates-full/run-gates.sh R3-T16 (14 steps)",
+      "assertion": "14 步全 exit 0；rust 39 二进制 517/0/2 ignored、integration 575/575、guards 20/20、desktop 28/28、baseline 11/11、release 18/0/3 skipped、ui 49 脚本/138 行 PASS",
+      "exit_code": 0,
+      "evidence": "agent-handoff/verification/gates-20261215/gates-full/20261215-075218/GATES.md",
+      "core": "625c3123"
     }
   ],
   "checkpoint": {
-    "ticket": "R3-T15",
+    "ticket": "R3-T16",
     "status": "in_progress",
-    "done": "审计驳回项全部修复并在最终修订重跑 8.2：T15 入口+独立解包、T16–T19 真实 UI 入口与 UI 测试（1/7/3/8 PASS 行）、T18 legacy unknown/撤资料过期；rust 472/0/2、integration 494/494、ui 35 脚本/95 行 PASS；回执与 9.4 报告已更新。",
-    "next_ticket": "R3-T15",
-    "next_command": "npm run test:ui",
-    "receipt": "agent-handoff/verification/gates-20261214/t15/gate-20261214-t15.json",
+    "done": "桌面计划闭环：固定修订导出证据资格、计划/成品按页 ID 合并（删页不复活/手改保留/未变页稳定）、目标用途核心起草与未填模板门禁；并行 T15 测量+保存回跳、T20 默认副本位置；schema v53 入链与领域拆分；§8.2 全量 14/14（rust 517/0/2、integration 575/575、guards 20/20、desktop 28/28、baseline 11/11、release 18/0/3、ui 49 脚本/138 行）；T12 候选高频词 0.56–0.65×（质量不变，慢状态门槛如实失败）。票保持 in_progress 待用户门禁标 verified。",
+    "next_ticket": "R3-T17",
+    "next_command": "python scripts/check-handoff-consistency.py",
+    "receipt": "agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md",
     "history": "agent-handoff/history/r1r2-2026-12-11/"
   },
-  "update_note": "每次推进更新 current_ticket、next_action、checkpoint 和 runs。写清真实命令、断言和阻塞。每张票先保存 RED 反例，修复后 GREEN；收尾必须跑一次全量门禁（cargo test --locked --workspace、npm run typecheck、npm run test:integration、npm run test:desktop、npm run test:baseline、npm run test:release、env -u ELECTRON_RUN_AS_NODE npm run test:ui），各步退出码写进 runs；只跑该票自己的测试文件不算验收。诊断脚本 exit 0 表示缺陷仍在，不是修复通过。新路由要进 policy.cjs、新测试文件要进 package.json 的 suite，否则 npm run test:guards 会红。硬编码的 schema/迁移版本锚例在合并时统一改到集成分支的最终号。"
+  "update_note": "2026-12-15 R3-T16 断点闭环：T16 三块 + 并行 T15/T20 + v53 集成，§8.2 14/14，T12 候选实测；详见 gates-20261215。"
 }

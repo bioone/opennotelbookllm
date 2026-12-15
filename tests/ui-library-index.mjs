@@ -17,7 +17,12 @@ export async function exerciseLibraryIndex(page, withCompactSidebar, setPause) {
     try {
       await catalog.getByRole('button', { name: '重建向量索引', exact: true }).click({ timeout: 4000 })
       await catalog.getByText(/将向默认向量模型发送全库/).waitFor()
-      assert.equal(await page.evaluate(() => window.notebook.request('GET', '/api/search/index')), null)
+      assert.equal((await page.evaluate(() => window.notebook.request('GET', '/api/search/index'))).job, null)
+      const lexical = catalog.getByRole('group', { name: '词法索引状态', exact: true })
+      await lexical.waitFor()
+      for (const label of ['原文可读', '可检索（词法）', '索引就绪', '失败原因', '是否在维护'])
+        await lexical.getByText(label, { exact: true }).waitFor()
+      assert.equal((await lexical.locator('dl > div', { hasText: '原文可读' }).locator('dd').innerText()).trim(), '是')
       await catalog.getByRole('button', { name: '确认全量重建', exact: true }).click()
       const progress = catalog.getByRole('progressbar', { name: '向量索引重建进度' })
       await progress.waitFor()

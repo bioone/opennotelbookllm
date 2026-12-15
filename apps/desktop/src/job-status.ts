@@ -4,7 +4,7 @@ export const isPendingJob = (job: Pick<Job, 'status'>) => job.status === 'queued
 const names: Record<string, string> = {
   embed: '语义索引', insight: '资料洞见', refresh: '网页刷新', classify: '自动标签',
   podcast_speech: '播客合成', podcast_outline: '播客提纲', notebook_digest: '资料清单', artifact_generate: '作品生成', research_report: '深入研究',
-  learning_overview: '学习概览', mind_map: '思维导图', quiz: '测验', infographic: '信息图',
+  learning_overview: '学习概览', mind_map: '思维导图', quiz: '测验', infographic: '信息图', learning_deck: '学习卡组',
   video: '讲解视频', short_video: '短视频', cinematic_video: '电影式视频', visual_answer: '视觉问答',
 }
 export const jobName = (job: Pick<Job, 'kind'>) => names[job.kind] ?? '资料处理'

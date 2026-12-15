@@ -1,0 +1,26 @@
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib test) generated 1 warning (run `cargo fix --lib -p open-notebook-core --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.68s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 8 tests
+test research_reports::measurements::tests::char_slices_refuse_an_out_of_bounds_range ... ok
+test research_reports::measurements::tests::only_the_two_controlled_pairs_are_registered ... ok
+test research_reports::measurements::tests::registered_rules_normalize_and_compare_their_pair ... ok
+test research_reports::measurements::tests::cell_text_numbers_ignore_a_trailing_unit ... ok
+test research_reports::measurements::tests::the_scanner_reads_an_explicit_number_and_ascii_unit ... ok
+test research_reports::measurements::tests::subscripted_units_do_not_become_plain_units ... ok
+test research_reports::measurements::tests::structures_are_read_whole_and_typed ... ok
+test research_reports::measurements::tests::plain_points_are_not_structures ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 292 filtered out; finished in 0.01s
+

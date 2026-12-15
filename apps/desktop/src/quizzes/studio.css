@@ -29,6 +29,8 @@
 .quiz-attempt-head > .text-button { margin-inline-start: auto; }
 .quiz-score { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
 .quiz-notice { font-size: 12px; color: var(--green); }
+.quiz-practice { color: #a13a2d !important; font-weight: 650; }
+[data-theme="dark"] .quiz-practice { color: #f1a193 !important; }
 .quiz-error, .quiz-citation [role="alert"] { font-size: 12px; color: var(--danger, #934a38); }
 .quiz-cites { display: flex; flex-wrap: wrap; gap: 5px; }
 .quiz-cites button { border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; color: inherit; background: var(--paper); }

@@ -1,0 +1,214 @@
+{
+  "scope": "Local desktop, synthetic inputs. --check exit 1 is the current observation, not a pass.",
+  "core": "b26872413c3ee22dc1c61d372bc6533cf6276fc2434d5d0f47b7f9b3dc15a301",
+  "cases": {
+    "slide-roundtrip": {
+      "exit": 1,
+      "seen": {
+        "missing_cell": {
+          "review": "needs_review",
+          "head_status": 409,
+          "pinned_status": 200,
+          "pinned_first_slide": "NUMBER-1 98765 ms Data!Z9 Station mean"
+        },
+        "valid": {
+          "initial_pages": 6,
+          "initial_first_slide": "NUMBER-1 42 ms Data!B1 Station mean"
+        },
+        "after_user_edit": {
+          "rendered": 5,
+          "plan": 6,
+          "head_titles": [
+            "NUMBER-1",
+            "PAGE-2",
+            "MY-EDIT-3",
+            "PAGE-4",
+            "PAGE-6"
+          ],
+          "plan_titles": [
+            "NUMBER-1",
+            "PAGE-2",
+            "PAGE-3",
+            "PAGE-4",
+            "PAGE-5",
+            "PAGE-6"
+          ],
+          "export_count": 5
+        },
+        "regenerated": {
+          "titles": [
+            "NUMBER-1",
+            "UPDATED-2",
+            "PAGE-3",
+            "PAGE-4",
+            "PAGE-5",
+            "PAGE-6"
+          ],
+          "export_count": 6,
+          "unchanged_kept": 0,
+          "inspected": 2
+        }
+      },
+      "checks": {
+        "valid_and_idempotent": true,
+        "missing_control": true,
+        "no_unverified_pinned_export": false,
+        "saved_page_control": true,
+        "historical_control": true,
+        "deleted_page_stays_deleted": false,
+        "unrelated_page_edit_survives": false,
+        "unchanged_page_identity_preserved": false
+      }
+    },
+    "measurement-copy": {
+      "exit": 1,
+      "readings": {
+        "negative_complete": {
+          "verdict": "conflict",
+          "value": -42,
+          "unit": "ms",
+          "locator": {
+            "start": 0,
+            "end": 6
+          }
+        },
+        "positive": {
+          "verdict": "comparable",
+          "value": 42,
+          "unit": "ms",
+          "locator": {
+            "start": 5,
+            "end": 12
+          }
+        },
+        "unicode_le": {
+          "status": 400,
+          "code": "validation"
+        },
+        "ascii_le": {
+          "verdict": "comparable",
+          "value": 42,
+          "unit": "ms",
+          "locator": {
+            "start": 7,
+            "end": 12
+          }
+        },
+        "sign_omitted": {
+          "verdict": "comparable",
+          "value": 42,
+          "unit": "ms",
+          "locator": {
+            "start": 1,
+            "end": 6
+          }
+        },
+        "rate": {
+          "verdict": "comparable",
+          "value": 42,
+          "unit": "ms",
+          "locator": {
+            "start": 5,
+            "end": 10
+          }
+        },
+        "second_measurement": {
+          "verdict": "comparable",
+          "value": 42,
+          "unit": "ms",
+          "locator": {
+            "start": 16,
+            "end": 21
+          }
+        }
+      },
+      "copies": {
+        "share": {
+          "personal_included": false,
+          "position_in_bundle": 3,
+          "position_restored": 3,
+          "first_rating": "new",
+          "visible_card_count": 3
+        },
+        "migration": {
+          "personal_included": true,
+          "position_in_bundle": 3,
+          "position_restored": 3,
+          "first_rating": "known",
+          "visible_card_count": 3
+        }
+      },
+      "checks": {
+        "point_control": true,
+        "inequality_control": true,
+        "inequality_forms_agree": false,
+        "no_lost_sign": false,
+        "no_truncated_unit": false,
+        "migration_control": true,
+        "share_rating_control": true,
+        "share_resets_study_cursor": false
+      }
+    },
+    "desktop-plan": {
+      "exit": 1,
+      "scenarios": [
+        {
+          "purpose": "faq",
+          "pages": 5,
+          "first_evidence_included": true,
+          "includes_calibration": false,
+          "includes_retest": false,
+          "unfinished": 0,
+          "headings": [
+            "第 1 / 5 页 · 第 1 页",
+            "第 2 / 5 页 · 第 2 页",
+            "第 3 / 5 页 · 第 3 页",
+            "第 4 / 5 页 · 第 4 页",
+            "第 5 / 5 页 · 第 5 页"
+          ],
+          "before_approval_blocked": true
+        },
+        {
+          "purpose": "report",
+          "pages": 5,
+          "first_evidence_included": true,
+          "includes_calibration": false,
+          "includes_retest": false,
+          "unfinished": 0,
+          "headings": [
+            "第 1 / 5 页 · 第 1 页",
+            "第 2 / 5 页 · 第 2 页",
+            "第 3 / 5 页 · 第 3 页",
+            "第 4 / 5 页 · 第 4 页",
+            "第 5 / 5 页 · 第 5 页"
+          ],
+          "before_approval_blocked": true
+        },
+        {
+          "purpose": "slides",
+          "pages": 5,
+          "first_evidence_included": false,
+          "includes_calibration": false,
+          "includes_retest": false,
+          "unfinished": 4,
+          "headings": [
+            "第 1 / 5 页 · 第 1 页",
+            "第 2 / 5 页 · 第 2 页",
+            "第 3 / 5 页 · 第 3 页",
+            "第 4 / 5 页 · 第 4 页",
+            "第 5 / 5 页 · 第 5 页"
+          ],
+          "before_approval_blocked": true,
+          "export_enabled": true
+        }
+      ],
+      "identical_page_content": true,
+      "checks": {
+        "review_gate_control": true,
+        "source_control": true,
+        "distinct_purposes": false,
+        "no_unfinished_template_export": false
+      }
+    }
+  }
+}

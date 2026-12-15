@@ -298,6 +298,362 @@ pub(crate) fn origin_snapshot(
     origin
 }
 
+// ---------------------------------------------------------------------------
+// Reading selections.
+//
+// A passage selected while reading is captured as a note whose origin is the
+// selection itself: the exact quote, the source, the pinned parse version and a
+// locator the server verified against the current parse before storing it. A
+// selection that cannot be pinned uniquely degrades to what is really known
+// (page, or whole-source char range) instead of inventing a position.
+// ---------------------------------------------------------------------------
+
+const SELECTION_KINDS: [&str; 3] = ["epub", "pdf", "text"];
+
+pub(crate) struct SelectionSave {
+    pub notebook_id: String,
+    pub title: String,
+    pub content: String,
+    pub request_id: String,
+    pub selection: Value,
+}
+
+/// A selection is stored as evidence, never as a client-supplied locator: the
+/// source must be in the notebook, the parse must still be current, and the
+/// quote must really stand where the selection says it does. Anything the
+/// server cannot verify degrades to the page or the whole source.
+fn selection_snapshot(
+    db: &Connection,
+    notebook_id: &str,
+    selection: &Value,
+    quote: &str,
+) -> Result<Value> {
+    let kind = selection["kind"]
+        .as_str()
+        .filter(|kind| SELECTION_KINDS.contains(kind))
+        .ok_or_else(|| ApiError::validation("选段类型无效"))?;
+    let source_id = selection["source_id"]
+        .as_str()
+        .filter(|value| !value.is_empty() && value.len() <= 80)
+        .ok_or_else(|| ApiError::validation("选段缺少资料 ID"))?;
+    let version_id = selection["version_id"]
+        .as_str()
+        .filter(|value| !value.is_empty() && value.len() <= 80)
+        .ok_or_else(|| ApiError::validation("选段缺少解析版本"))?;
+    let linked: Option<(String, Option<String>, String, String)> = db
+        .query_row(
+            "SELECT s.title,s.version_id,s.content_hash,s.content FROM sources s
+             JOIN notebook_sources ns ON ns.source_id=s.id
+             WHERE s.id=?1 AND ns.notebook_id=?2",
+            params![source_id, notebook_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .optional()?;
+    let Some((source_title, current_version, source_hash, _content)) = linked else {
+        return Err(ApiError::validation("所选资料不在当前笔记本里，未保存选段"));
+    };
+    if current_version.as_deref() != Some(version_id) {
+        return Err(conflict("资料已重新解析，选段没有保存"));
+    }
+    if quote.trim().is_empty() || quote.chars().count() > MAX_EXCERPT {
+        return Err(ApiError::validation("选段文字须为 1 至 1400 个字符"));
+    }
+    if kind == "epub" {
+        let chapter = selection
+            .get("chapter")
+            .filter(|value| value.is_object())
+            .ok_or_else(|| ApiError::validation("章节选段缺少章节位置"))?;
+        let chapter = crate::epub_chapters::decode_one(chapter)?;
+        let chapters = crate::epub_chapters::list(db, version_id)?;
+        if !chapters.contains(&chapter) {
+            return Err(ApiError::validation("选段章节与当前解析不一致，未保存"));
+        }
+        let start = usize::try_from(
+            selection["source_start_char"]
+                .as_u64()
+                .ok_or_else(|| ApiError::validation("章节选段缺少字符位置"))?,
+        )
+        .map_err(|_| ApiError::validation("章节选段位置超出范围"))?;
+        let length = quote.chars().count();
+        if start < chapter.start_char
+            || start
+                .checked_add(length)
+                .is_none_or(|end| end > chapter.end_char)
+        {
+            return Err(ApiError::validation("选段位置不在所选章节内，未保存"));
+        }
+        let standing: String = db.query_row(
+            "SELECT substr(content,?1,?2) FROM sources WHERE id=?3",
+            params![start as i64 + 1, length as i64, source_id],
+            |row| row.get(0),
+        )?;
+        if standing != quote {
+            return Err(ApiError::validation("选段与当前原文不一致，未保存"));
+        }
+        return Ok(json!({
+            "label": 1,
+            "kind": "source_excerpt",
+            "source_id": source_id,
+            "source_title": source_title,
+            "page": null,
+            "content": quote,
+            "content_hash": retrieval::hash(quote),
+            "source_content_hash": source_hash,
+            "version_id": version_id,
+            "epub_chapter": chapter.json(),
+            "source_start_char": start,
+            "reading_selection": true,
+            "selection_kind": kind,
+        }));
+    }
+    // A PDF selection names the page the reader was on; a flat document has no
+    // page at all and must not be handed one.
+    let page = if kind == "pdf" {
+        let page = selection["page"]
+            .as_i64()
+            .filter(|page| (1..=100_000).contains(page))
+            .ok_or_else(|| ApiError::validation("PDF 选段缺少有效页码"))?;
+        Some(page)
+    } else {
+        if selection["page"].as_i64().is_some() {
+            return Err(ApiError::validation("这段资料没有页码，选段不能带页码"));
+        }
+        None
+    };
+    let box_value = selection_box(selection);
+    // The quote must stand exactly once in one current chunk of the same page.
+    // Overlapping chunks make a repeated match ambiguous, and ambiguity is
+    // reported instead of guessed.
+    let mut found: Option<(String, String, usize, usize)> = None;
+    let mut matches = 0usize;
+    let mut statement = db.prepare(
+        "SELECT id,content,page FROM chunks WHERE source_id=?1 ORDER BY ordinal",
+    )?;
+    let rows = statement.query_map([source_id], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Option<i64>>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (chunk_id, chunk_content, chunk_page) = row?;
+        if chunk_page != page {
+            continue;
+        }
+        if let Some((start, end)) = squash_locate(&chunk_content, quote) {
+            matches += 1;
+            found = Some((chunk_id, chunk_content, start, end));
+        }
+    }
+    if matches == 1 {
+        let (chunk_id, chunk_content, start, end) = found.expect("one match exists");
+        let raw = slice_chars(&chunk_content, start, end)
+            .ok_or_else(|| ApiError::internal("选段位置无效"))?;
+        if raw.chars().count() <= MAX_EXCERPT {
+            let mut snapshot = json!({
+                "label": 1,
+                "kind": "source",
+                "chunk_id": chunk_id,
+                "source_id": source_id,
+                "source_title": source_title,
+                "page": page,
+                "content": raw,
+                "content_hash": retrieval::hash(raw),
+                "version_id": version_id,
+                "excerpt_anchor": {
+                    "start_char": start,
+                    "record_hash": retrieval::hash(&chunk_content),
+                },
+                "reading_selection": true,
+                "selection_kind": kind,
+            });
+            if let Some(value) = box_value {
+                snapshot["selection_box"] = value;
+            }
+            return Ok(snapshot);
+        }
+    }
+    // No unique chunk position: keep what is actually known. A page is real
+    // for a PDF; a verified char range is real for a flat document; nothing
+    // else is invented, and no timecode is ever made up.
+    let mut snapshot = json!({
+        "label": 1,
+        "kind": "reading_selection",
+        "source_id": source_id,
+        "source_title": source_title,
+        "page": if kind == "pdf" { json!(page) } else { Value::Null },
+        "content": quote,
+        "content_hash": retrieval::hash(quote),
+        "version_id": version_id,
+        "reading_selection": true,
+        "selection_kind": kind,
+    });
+    if let Some(value) = box_value {
+        snapshot["selection_box"] = value;
+    }
+    if kind == "pdf" {
+        snapshot["selection_degraded"] = json!("page_only");
+    } else if let Some(start) = selection["source_start_char"].as_u64().and_then(|start| usize::try_from(start).ok()) {
+        let length = quote.chars().count();
+        let standing: Option<String> = db
+            .query_row(
+                "SELECT substr(content,?1,?2) FROM sources WHERE id=?3",
+                params![start as i64 + 1, length as i64, source_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if standing.as_deref() == Some(quote) {
+            snapshot["source_start_char"] = json!(start);
+            snapshot["selection_degraded"] = json!("char_only");
+        } else {
+            snapshot["selection_degraded"] = json!("whole_source");
+        }
+    } else {
+        snapshot["selection_degraded"] = json!("whole_source");
+    }
+    Ok(snapshot)
+}
+
+/// A selected box is a client measurement. It is kept only when it is a real
+/// fraction of a page; an unreadable one is dropped rather than stored.
+fn selection_box(selection: &Value) -> Option<Value> {
+    let raw = selection.get("box")?.as_object()?;
+    let number = |key: &str| raw.get(key)?.as_f64().filter(|value| value.is_finite());
+    let (x, y) = (number("x")?, number("y")?);
+    let (width, height) = (number("width")?, number("height")?);
+    if !(0.0..=1.0).contains(&x)
+        || !(0.0..=1.0).contains(&y)
+        || width <= 0.0
+        || height <= 0.0
+        || x + width > 1.001
+        || y + height > 1.001
+    {
+        return None;
+    }
+    Some(json!({"x": x, "y": y, "width": width, "height": height}))
+}
+
+fn slice_chars(text: &str, start: usize, end: usize) -> Option<&str> {
+    if end < start {
+        return None;
+    }
+    let start_byte = text.char_indices().nth(start)?.0;
+    let end_byte = text.char_indices().nth(end).map_or(text.len(), |(at, _)| at);
+    text.get(start_byte..end_byte)
+}
+
+/// The `occurrence`-th consecutive run of `quote`'s non-whitespace characters
+/// in `record`, as a raw char range. Whitespace is not trustworthy across the
+/// extracted text and the selected text, so the comparison ignores it; two
+/// possible ranges make the answer ambiguous and return `None`.
+pub(crate) fn squash_locate(record: &str, quote: &str) -> Option<(usize, usize)> {
+    let needle = quote
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect::<Vec<_>>();
+    if needle.is_empty() {
+        return None;
+    }
+    let mut squashed = Vec::new();
+    let mut positions = Vec::new();
+    for (index, character) in record.chars().enumerate() {
+        if !character.is_whitespace() {
+            squashed.push(character);
+            positions.push(index);
+        }
+    }
+    if needle.len() > squashed.len() {
+        return None;
+    }
+    let mut found = None;
+    for start in 0..=squashed.len() - needle.len() {
+        if squashed[start..start + needle.len()] == needle[..] {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(start);
+        }
+    }
+    let start = found?;
+    Some((positions[start], positions[start + needle.len() - 1] + 1))
+}
+
+/// Saves one reading selection as its own note. The note body is the user's to
+/// edit; the excerpt, the parse and the locator are stored once and never
+/// rebuilt from the body. A retried request ID replays its saved note.
+pub(crate) fn save_selection(db: &Connection, request: SelectionSave) -> Result<Value> {
+    valid_request_id(&request.request_id)?;
+    let title = request.title.trim();
+    if title.is_empty() || title.chars().count() > MAX_TITLE {
+        return Err(ApiError::validation("笔记标题须为 1 至 500 个字符"));
+    }
+    if request.content.trim().is_empty() || request.content.chars().count() > MAX_ANSWER {
+        return Err(ApiError::validation("笔记正文须为 1 至 1000000 个字符"));
+    }
+    let quote = request.selection["quote"]
+        .as_str()
+        .ok_or_else(|| ApiError::validation("选段缺少引文"))?;
+    if let Some((note_id, stored_title, stored_body, original_answer, stored_notebook)) = db
+        .query_row(
+            "SELECT o.note_id,n.title,n.content,o.original_answer,n.notebook_id
+             FROM note_origins o JOIN notes n ON n.id=o.note_id WHERE o.save_request_id=?1",
+            [&request.request_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            },
+        )
+        .optional()?
+    {
+        let same = stored_notebook == request.notebook_id
+            && stored_title == title
+            && stored_body == request.content
+            && original_answer == quote;
+        if !same {
+            return Err(conflict("该保存请求已用于不同的内容；请重新保存并使用新的 request_id"));
+        }
+        return store::note_detail(db, &note_id);
+    }
+    let snapshot = selection_snapshot(db, &request.notebook_id, &request.selection, quote)?;
+    validate_snapshots(std::slice::from_ref(&snapshot))?;
+    let note_id = id();
+    let timestamp = now();
+    db.execute(
+        "INSERT INTO notes(id,notebook_id,title,content,kind,created_at,updated_at)
+         VALUES(?1,?2,?3,?4,'manual',?5,?5)",
+        params![note_id, request.notebook_id, title, request.content, timestamp],
+    )?;
+    db.execute(
+        "INSERT INTO note_origins(note_id,origin_message_id,original_answer,original_answer_hash,snapshots,save_request_id,created_at,saved_body_hash)
+         VALUES(?1,NULL,?2,?3,?4,?5,?6,NULL)",
+        params![
+            note_id,
+            quote,
+            retrieval::hash(quote),
+            serde_json::to_string(&vec![snapshot.clone()])?,
+            request.request_id,
+            timestamp
+        ],
+    )?;
+    // The note's first revision records the selection as its provenance, so an
+    // edit inherits the excerpt instead of losing it.
+    crate::note_revisions::record(db, &note_id)?;
+    crate::note_revisions::attach_origin(
+        db,
+        &note_id,
+        crate::note_revisions::ORIGIN_USER,
+        &origin_snapshot(quote, std::slice::from_ref(&snapshot), &request.request_id, None),
+    )?;
+    store::touch(db, &request.notebook_id)?;
+    store::note_detail(db, &note_id)
+}
+
 pub(crate) fn validate_snapshots(citations: &[Value]) -> Result<()> {
     if citations.len() > MAX_SNAPSHOTS {
         return Err(ApiError::validation("导入的引用快照数量超出本版上限"));
@@ -322,6 +678,16 @@ mod tests {
 
     fn snapshot(kind: &str, text: &str) -> Value {
         json!({"kind":kind,"label":1,"page":null,"content":text,"content_hash":retrieval::hash(text)})
+    }
+
+    #[test]
+    fn a_quote_is_located_by_its_non_whitespace_characters_but_only_uniquely() {
+        assert_eq!(squash_locate("甲 乙\n丙", "乙丙"), Some((2, 5)));
+        // Two possible spans mean no span: ambiguity is reported, not guessed.
+        assert_eq!(squash_locate("同一句。中间。同一句。", "同一句。"), None);
+        assert_eq!(squash_locate("🧪 测量", "测量"), Some((2, 4)));
+        assert_eq!(squash_locate("text", "   "), None);
+        assert_eq!(squash_locate("短", "更长的引文"), None);
     }
 
     #[test]

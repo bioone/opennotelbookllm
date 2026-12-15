@@ -259,3 +259,103 @@ test('R2-T05: a detached EPUB with historical citations round-trips without re-a
     assert.deepEqual(parsed.map(item => item.source_id), [null, null])
   } finally { moved.close() }
 })
+
+// Phase-3 task-links, first slice: an EPUB selection is evidence. Saving it
+// pins the chapter and the parse, an edit keeps the snapshot, and a re-parse
+// downgrades the return path instead of pointing at changed text.
+test('R3-T21: an EPUB selection saves a chapter-pinned note that survives an edit and a re-parse', { timeout: 30000 }, async t => {
+  const f = await testCore(t)
+  const book = await addBook(f.request, '选段与章节')
+  const raw = makeEpub()
+  const imported = await sendFile(f, book.id, '选段手册', raw)
+  assert.equal(imported.status, 'completed', imported.error)
+  const detail = await f.request('GET', `/api/sources/${imported.source_id}`)
+  const chapter = detail.chapters[1]
+  const slice = chapterText(detail, chapter)
+  const local = slice.indexOf(sharedPhrase)
+  assert.ok(local >= 0)
+  // DOM offsets are UTF-16; the source counts Unicode scalars.
+  const start = chapter.start_char + Array.from(slice.slice(0, local)).length
+
+  const save = (notebookId, selection) => f.request('POST', '/api/notes', {
+    notebook_id: notebookId, kind: 'manual', title: '东门选段', content: sharedPhrase,
+    request_id: randomUUID(), selection,
+  })
+  const selection = {
+    kind: 'epub', source_id: imported.source_id, version_id: detail.source.version_id,
+    quote: sharedPhrase, chapter, source_start_char: start,
+  }
+  const note = await save(book.id, selection)
+  assert.equal(note.has_origin, true)
+  const [snapshot] = note.origin.snapshots
+  assert.equal(snapshot.kind, 'source_excerpt')
+  assert.equal(snapshot.epub_chapter.ordinal, 1)
+  assert.equal(snapshot.epub_chapter.title, chapterTitles[1])
+  assert.equal(snapshot.source_start_char, start)
+  assert.equal(snapshot.version_id, detail.source.version_id)
+  assert.equal(snapshot.source_content_hash, detail.source.content_hash, 'the note can prove the live book text still matches')
+  assert.equal(snapshot.content, sharedPhrase)
+
+  const resolve = () => f.request('GET', `/api/notebooks/${book.id}/notes/${note.id}/citations/1/resolve`)
+  const live = await resolve()
+  assert.equal(live.open_current, true)
+  assert.equal(live.status, 'current_text_match')
+  assert.equal(live.epub_chapter.ordinal, 1)
+  assert.equal(live.source_start_char, start)
+
+  // An edit appends history; the snapshot itself is never rebuilt from the body.
+  await f.request('PATCH', `/api/notes/${note.id}`, { content: '改成我自己的结论。' })
+  const edited = await f.request('GET', `/api/notes/${note.id}`)
+  assert.equal(edited.origin.original_answer, sharedPhrase)
+  assert.deepEqual(edited.origin.snapshots, note.origin.snapshots)
+  assert.equal((await resolve()).open_current, true)
+
+  // Another notebook may not claim this source as its own selection.
+  const other = await addBook(f.request, '别的书')
+  await assert.rejects(save(other.id, selection), error => [400, 404].includes(error.status))
+
+  // The excerpt travels with a notebook bundle. Parse IDs are workspace-local,
+  // so the imported copy keeps the snapshot readable but does not pretend the
+  // moved parse is the one the selection was made in.
+  const bundle = await f.request('GET', `/api/notebooks/${book.id}/export`)
+  const target = await testCore(t)
+  const restored = await target.request('POST', '/api/import', { bundle })
+  const restoredWork = await target.request('GET', `/api/notebooks/${restored.id}/workspace`)
+  const restoredSource = restoredWork.sources.find(item => item.title === '选段手册')
+  const restoredNote = restoredWork.notes.find(item => item.title === note.title)
+  const restoredDetail = await target.request('GET', `/api/notes/${restoredNote.id}`)
+  assert.equal(restoredDetail.origin.original_answer, sharedPhrase)
+  const [restoredSnapshot] = restoredDetail.origin.snapshots
+  assert.equal(restoredSnapshot.kind, 'source_excerpt')
+  assert.equal(restoredSnapshot.content, sharedPhrase)
+  assert.equal(restoredSnapshot.content_hash, snapshot.content_hash)
+  assert.deepEqual(restoredSnapshot.epub_chapter, snapshot.epub_chapter)
+  assert.equal(restoredSnapshot.source_start_char, start)
+  assert.equal(restoredSnapshot.source_id, restoredSource.id)
+  assert.equal(restoredSnapshot.version_id, undefined, 'a parse ID never travels between workspaces')
+  const restoredResolve = await target.request('GET', `/api/notebooks/${restored.id}/notes/${restoredNote.id}/citations/1/resolve`)
+  assert.equal(restoredResolve.status, 'snapshot_only')
+  assert.equal(restoredResolve.open_current, false)
+  assert.equal(restoredResolve.citation.content, sharedPhrase)
+
+  // Re-parse the book behind the same ID. The snapshot stays readable, but the
+  // return path must say the parse moved instead of highlighting changed text.
+  const db = new DatabaseSync(path.join(f.app.dataDir, 'notebook.sqlite3'))
+  try {
+    const prior = db.prepare('SELECT kind,content_hash,pages,chunks FROM source_versions WHERE id=?').get(detail.source.version_id)
+    const next = randomUUID()
+    db.prepare('INSERT INTO source_versions(id,source_id,kind,content_hash,pages,chunks,created_at) VALUES(?,?,?,?,?,?,?)')
+      .run(next, imported.source_id, prior.kind, 'f'.repeat(64), prior.pages, prior.chunks, new Date().toISOString())
+    db.prepare('UPDATE sources SET version_id=? WHERE id=?').run(next, imported.source_id)
+  } finally { db.close() }
+  const stale = await resolve()
+  assert.equal(stale.open_current, false)
+  assert.equal(stale.status, 'snapshot_only')
+  assert.match(stale.reason, /解析版本/)
+  assert.equal(stale.citation.content, sharedPhrase, 'the saved excerpt is still readable')
+  const kept = await f.request('GET', `/api/notes/${note.id}`)
+  assert.deepEqual(kept.origin.snapshots, note.origin.snapshots, 'a re-parse never rewrites the saved snapshot')
+
+  // Saving a selection pinned to the old parse is refused for the same reason.
+  await assert.rejects(save(book.id, selection), error => error.status === 409 && /解析版本|重新解析/.test(error.message))
+})

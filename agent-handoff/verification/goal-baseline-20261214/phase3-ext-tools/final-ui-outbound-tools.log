@@ -1,0 +1,2 @@
+PASS granted, previewed, executed and revoked an outbound tool with audit counts matching the core; started a digest and reopened its stored publication; deleted an artifact from the editor with confirmation and saw the library refresh
+EXIT=0

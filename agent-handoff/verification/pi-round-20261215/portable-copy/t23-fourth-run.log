@@ -1,0 +1,30 @@
+✖ T23: the manifest discloses personal progress and the mode chooses what travels (473.8016ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 565.1437
+
+✖ failing tests:
+
+test at tests\portable-copy.test.mjs:393:1
+✖ T23: the manifest discloses personal progress and the mode chooses what travels (473.8016ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  null !== '1'
+  
+      at publishedStudioJob (file:///E:/electron/notebook/open-notebook-rust/tests/studio-learning-jobs.mjs:16:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/portable-copy.test.mjs:450:22)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: '1',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

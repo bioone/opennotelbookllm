@@ -1,0 +1,26 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (677.209ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (444.1277ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (449.2349ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (464.339ms)
+✔ R3-T19: the decision follows the attempt submission time, so binding order and a later binding agree (658.1093ms)
+✔ R3-T19: removing, relinking and re-versioning a cited source change current credit but keep history (521.8888ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (461.2001ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (508.4592ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (636.9994ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (540.7863ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (545.6698ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (693.8167ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (497.2869ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (656.3155ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (528.6551ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (523.9052ms)
+✔ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (528.2329ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (448.5398ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3901.9439

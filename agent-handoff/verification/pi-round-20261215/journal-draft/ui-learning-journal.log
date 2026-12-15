@@ -1,0 +1,14 @@
+PASS the desktop shows the server plan, the weak point and separate reading/independent counters
+PASS refreshing today's plan keeps an unsaved journal draft
+PASS saving the journal keeps exactly one entry for the local day
+PASS refreshing after an explicit save still shows the saved text
+PASS switching notebooks never leaks the unsaved draft
+PASS crossing to another day never leaks the draft
+PASS regeneration with a dirty draft keeps it
+PASS a failed save keeps the draft and shows the error
+NOTE the host did not emit a download event; the route content was still checked through the bridge
+PASS the ICS export is reachable, local and byte-identical when repeated
+PASS restart keeps the edited entry, and regeneration adds no duplicate
+PASS the daily plan's next step opens the cited source
+PASS phase-3 learning-journal UI: plan + weak points + separate counters, editable idempotent journal, restart persistence, duplicate-free export
+ui-test exit=0

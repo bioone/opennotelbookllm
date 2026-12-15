@@ -619,3 +619,254 @@ Rust 417 通过、2 忽略，集成 434 通过。桌面 24、工程约束 20、�
 - 最终修订全量 8.2：14 步 exit 0（rust 472/0/2、integration 494/494、desktop 27/27、baseline 11/11、release 18/3、guards 20/20、ui 35 脚本/95 行 PASS）；回执 `gates-20261214/final2-audit-fix/`。
 - 9.4 交付报告按最终修订重写（消除“比较入口未实现/460/492”陈旧矛盾）；台账同步；两条一致性检查 exit 0。
 - 票保持 in_progress（人工/外部条件 Not Run），由用户门禁后标 verified。
+
+## 2026-12-14 · Goal round 1：基线复现 + 单本复制学习进度披露
+
+- 基线：`64af6e2`，35 票 16 verified/19 in_progress，断点 R3-T15；`check-handoff-consistency`（含 --self-test）exit 0，core build exit 0；两套复审诊断 exit 1，**17 项建议契约 5 PASS / 12 FAIL**，与复审逐项一致。证据 `verification/goal-baseline-20261214/`（commands.log、BASELINE.md）。
+- 单本复制披露（T21-A/G03）：`portable_copy.rs` 的 manifest 新增 `learning_progress` 遗漏项，从实时库统计目标/目标修订/证据/复习决策/复习操作数量，并写明测验作答随包携带、换机迁移用整库备份；`PortableCopyDialog.tsx` 显示非零数量。判例：tests/portable-copy.test.mjs 12/12（含新断言：1 个目标 0 条证据时披露目标计数=1）、unit 2/2、typecheck exit 0。回执 `verification/goal-baseline-20261214/portable-copy-disclosure/tests.log`。
+- 并行：5 个隔离 worktree 正在收口 12 项诊断（T15 comparison、T17 podcast、T20 deck budget、T18/T19 learning、T16 slides）；主树另有只读桌面可达性审计。
+- Not Run：T14 人工 gold、真实模型/安装物/其他平台（沿用原边界）。
+
+## 2026-12-14 · Goal round 2：比较桌面入口 + 测验提示落库 + 可达性审计
+
+- 桌面可达性审计（只读，82 行能力矩阵）报告 `verification/goal-baseline-20261214/desktop-reachability.md`：reachable 65 / reachable(main) 2 / backend-only 11 / UI-without-backend 1 / intentional 3。P0 = 结构比较表无任何 React 调用（本轮修复）；P1 = 测验提示未落库（本轮修复）、幻灯片页排序缺失、学习卡历史读取缺失。
+- 比较桌面入口（T15 / G26+G30）：新增 `ComparisonStudio.tsx`、`ArtifactLibrary` 的「新建比较」、App 模态接线（`policy.cjs:129-130` 早已放行）；`tests/ui-comparisons.mjs` 真实 Electron 流程：选两篇 → 指标/条件/单位/值 → 显示「可比」→ 点结果回原件 → 返回保留结果。判例：typecheck 0、guards 20/20、build:web 0、UI exit 0。回执 `verification/goal-baseline-20261214/comparison-ui/receipt.log`。
+- 测验提示先落库再显示（T18 / G47+G48）：`AttemptQuestions.tsx` 点击「显示提示」先 POST `attempts/{id}/help`（kind=hint），失败不显示且由 QuizStudio 报错；`tests/ui-quizzes.mjs` 新增 SQLite 断言：点击前 `quiz_attempt_help` 为 0，点击后恰 1 条且 question_id 对应首题。判例：typecheck 0、build:web 0、ui-quizzes exit 0。回执 `verification/goal-baseline-20261214/quiz-help/ui-quizzes.log`。
+- 仍未收口：5 个修复 worktree 在跑（12 项诊断）；T24/T25/T26 UI、幻灯片排序、卡片历史读取按 P1/P2 排期。
+
+## 2026-12-14 · Goal round 3：卡片评分历史可见 + 评分携带所见修订
+
+- 学习卡历史（T20 / G47+G49，审计 P1）：`StudySession.tsx` 新增「评分历史（N 次）」折叠区，从 `GET /api/learning-cards/{id}/review-events` 读取历次评分（时间/等级/卡片版本），并可「查看该版本」调 `GET .../revisions/{revision}` 展示当时题干/答案/引文；切换卡片自动重取。评分写好 `card_revision: current.revision`（配合 T20 旧窗口拒评契约）。
+- 判例：tests/ui-learning-overviews.mjs 新增断言：退出练习→上一张→展开「评分历史（1 次）」→断言“卡片第 1 版”→查看该版本→断言历史答案可见，随后回下一张保持位置为 2。typecheck 0、build:web 0、UI exit 0。回执 `verification/goal-baseline-20261214/card-history/receipt.log`。
+- 审计 P1 剩余：幻灯片页排序（等 T16 worktree 落地后做，避免同文件冲突）；T24/T25/T26 UI 按 P2 排期。
+
+## 2026-12-14 · Goal round 4：整库备份→恢复学习进度回环测试
+
+- 新增 `tests/desktop.test.mjs` 判例「workspace backup round-trip keeps learning progress and passes integrity checks」：真实 HTTP 播种（笔记本/资料/三卡卡组/一条 review 事件/学习目标）→ 桌面同款 CLI `--workspace-backup` 打包 → `--workspace-unpack` 到空暂存 → `PRAGMA integrity_check=ok` → 在恢复后的工作区启动 core，经正常路由读回目标、卡组与评分事件。证明“学习进度用整库备份迁移”的声明有可重跑证据（单本复制则显式披露不携带）。
+- 判例：npm run test:desktop 28/28（原 27 + 新 1）exit 0。回执 `verification/goal-baseline-20261214/backup-roundtrip/test-desktop.log`。
+
+## 2026-12-14 · Goal round 5：T20 出卡预算 worktree 合入主树
+
+- 从 `.tmp/wt/t20` 抽取并审阅补丁：`learning.rs`（generate 改走 `studio_jobs::submit("learning_deck")`，`store_deck` 单事务写入并 `Ticket::publish`；手工三卡路径保持本地不变）、`studio_jobs.rs`（新增 learning_deck kind）、新增 `tests/learning-deck-budget.test.mjs`；`package.json` 注册与 ui-comparisons 同文件，手写合并。
+- 主树复验：`cargo build` 0；`learning-deck-budget + studio-learning-jobs + learning-flashcards` exit 0；`observe.mjs --check` 中 **T20-budget FAIL→PASS**、T20-cap-control 保持 PASS（其余 5 组仍待对应 worktree）。回执 `verification/goal-baseline-20261214/t20-integration/verify.log`，core `9d8583e6`。
+- Agent 报告遗留（记入 T20 未收口）：发布时未重新核对源快照版本；deck 的取消/断电 unknown 状态未演练；桌面仍无 generate 入口。补充发现：`learning_deck` 在 `job-status.ts` 无名称、`catalog.ts::taskLink` 无映射，任务中心完成项无法回到卡组；wave-2 应连同 generate 入口和 Electron 判例一起做（engines node>=22.16，不能直接 import .ts，需 Electron 级测试）。
+
+## 2026-12-14 · Goal round 6：T20 桌面生成入口 wave-2 agent（并行）
+
+- 启动 `t20-desktop-generate`（主树，独占 StudySession.tsx / job-status.ts / catalog.ts / 新 tests/ui-flashcard-generation.mjs / package.json 的 test:ui 一行）：任务中心 learning_deck 映射 + 从资料生成入口 + Electron 判例（提交后台任务→轮询→打开卡组→任务中心回跳）。
+- 保护规则：该 agent 运行期间不应用其他 worktree 的 Rust 补丁、不重编 core（避免 `assertCoreFresh` 失效）；其余 4 个 worktree 完成时先抽取补丁并审阅，待其结束后统一应用再重编。
+- 接口文档同步（本轮完成）：`docs/contract.md` 更新 learning-decks（章节生成计量 job、409、background/幂等、result_ref）与 portable-manifest（learning_progress 遗漏项与实时计数；help/revisions/review-events 行核对无变化，review-events 的 CAS 语义待 T18 worktree 合入时再改）。
+- 合入后门禁：baseline 11/11、release 18 通过/3 跳过（安装物条件项）、guards 20/20、test:desktop 28/28；回执 `verification/goal-baseline-20261214/post-merge-gates/baseline-release.log`。
+
+## 2026-12-14 · Goal round 7：T18/T19 worktree 完成（补丁已排队，待 UI agent 释放后应用）
+
+- `t18` agent 完成：objectives.rs/policy.rs/review_queue.rs/review_events.rs + 3 份测试；5 项检查 全绿（T18-identity、T19-stale、T19-read、T19-past-defer、T20-stale-grade），controls 保持；RED 证据完整。补丁 `verification/goal-baseline-20261214/t18-integration/t18.patch`（git apply --check 干净，不含 package.json），报告 `t18-integration/agent-report.md`。
+- 审阅要点：唯一一处既有测试重排（regenerate 移到 binding 之前，使 24h 对在同一当前修订上评分；既有断言全保留）+ 新增空目标稳定到期锚点测试；未减弱任何断言。
+- Not Run（由主树补跑）：ui-review-queue.mjs、ui-learning-objectives.mjs。
+- 继续等待 t15/t17/t16 与 UI agent；保持不应用补丁/不重编 core 的保护规则。
+
+## 2026-12-14 · Goal round 8：T20UI/T18/T16/T15 全部合入；17 项诊断 15/17
+
+- **T20 桌面 UI（wave-2）**：StudySession 增加手工/从资料生成两种模式（后台 job+轮询+可停止），job-status 加 `学习卡组`，catalog 加 `taskLink → study/deckId`；新 `tests/ui-flashcard-generation.mjs`。主树复跑：RED 已被 agent 存档，GREEN 后 `ui-flashcard-generation` 0、`typecheck` 0、`ui-learning-overviews` 0、`gate-coverage` 0。App.tsx 无需改动。
+- **T18/T19 合入**：observe 中 T18-identity/T19-stale FAIL→PASS，learning-invariants 6/6（T19-read/past-defer、T20-stale-grade 齐绿）；学习簇 15 + 回归 10 exit 0；`ui-review-queue`/`ui-learning-objectives`/`ui-learning-overviews` 均 exit 0。唯一既有测试重排已审阅（regenerate 先于 binding，断言未减弱）。
+- **T15 合入**：T15-conversion/duplicate/missing FAIL→PASS；比较簇 74/74；`ui-comparisons` 在真实 Electron 下 exit 0；两处被新契约取代的断言（注册单位归一后差异→conflict；服务端重算）已连同新测试审阅。
+- **T16 合入**：T16-invalid-facts FAIL→PASS（伪引文 400）；幻灯片 13/13；citation/video/artifacts 48/48；`ui-slide-plans` exit 0。
+- 主树 diagnostics：observe **15/17 PASS**（仅 T17-unlinked/T17-tail 未满足，t17 worktree 进行中，已 steer 环境 workaround）；invariants 6/6。core `a5ae9ef8`；STATE runs 616；一致性 exit 0。
+- 文档同步：`docs/contract.md` 已更新 comparisons（服务端取值/注册单位/去重/最少观测/手工值）、slide-plans（事实校验/base_revision/409 stale）与 review-events（可选 card_revision CAS）。Agent 报告归档 `verification/goal-baseline-20261214/round1-agent-reports.md`。
+
+## 2026-12-14 · Goal round 9：T17 合入 → 17/17 全绿 + §8.2 全量门禁 14 步 exit 0
+
+- T17 补丁合入（scope.rs 冻结选源/实发片段引用校验/版本保护 + 显式选源 UI）；主树 diagnostics：**observe 11/11 exit 0、learning-invariants 6/6 exit 0 → 17/17 建议契约全部 PASS**。播客套件 22/22。
+- 全量 `verify-round1.sh`：observe/invariants/minimal-regression/typecheck/guards/buildWeb + 6 份 Electron 套件，全部 exit 0。
+- 第一次 §8.2：13/14 步绿，`test:ui` 因 `ui-podcast-voice.mjs` 仍依赖已移除的隐式整本回退失败（期望 chunk 引用得到 briefing）——夹具补「仅所选资料 + 两来源」显式选源后单测 exit 0；按指南换新目录重跑 **14 步全绿**：rust 486/0/2、integration 511/511、ui 37 脚本/97 行 PASS、其余全 0。回执 `gates-20261214/final-round1/20261214-235148/commands.jsonl`。
+- `task-contract` 达到完成条件（17/17 + 新增断言入正式套件 + 全量门禁）；下一步：phase1 任务收口、审计 P1 幻灯片排序（wave-3）、按用户门禁维持票 in_progress。
+
+## 2026-12-14 · Goal round 10：wave-3 页排序合入；task-t16/task-desktop 完成；wave-4 启动
+
+- wave-3（页排序）：SliderEditor 增加上/下移按钮（aria-label 明确、首末禁用）调用 `PATCH /api/slides/{id}/pages/order`，失败重读不变更本地；`ui-slide-plans.mjs` 扩展草稿旁白+重排+重开保持顺序。主树复跑 exit 0；typecheck/build:web/ui-slide-outline/ui-explainer-video 均 exit 0。回执 `verification/goal-baseline-20261214/t16-reorder/`。
+- 任务树：`task-t16`、`task-desktop` 完成（8/28）；剩余 phase1 仅 `task-t20`。
+- wave-4 启动（主树）：T20 取消/断电恢复用例（provider barrier 取消后不得发布、用量/hold 真实；进程中断重启不重放不重复卡组；幂等重试保持），必要时在 learning.rs 最小修复。
+- 遗留记录：页排序只改 `outline.pages` 位置，`outline.plan.pages` 保持计划顺序（后端行为，待产品确认是否同步）；409 拒绝路径有防御代码但未自动化。
+
+## 2026-12-14 · Goal round 11：wave-4 完成；phase1 全子项完成；phase2 启动
+
+- wave-4（t20-cancel-recovery）：新增 2 个卡组专属用例（取消后不发布/诚实用量、SIGKILL 中断重启 unknown_remote 不重放），**无需生产修改**；5/5 + jobs/artifacts 18 + observe 0（17/17 保持）。回执 `verification/goal-baseline-20261214/t20-cancel/`。
+- 任务树：`task-t20` 完成 → **`task-phase1` 全部子项完成**；开始 `task-phase2`（索引与检索性能，先剖析后优化，基准单跑）。
+- phase1 收尾：在最终修订上重跑 §8.2 全量门禁作为阶段回执。
+
+## 2026-12-14 · Goal round 12：phase1 收尾门禁全绿；phase2 剖析/优化启动
+
+- phase1 收尾 §8.2（最终修订）：14 步 exit 0 —— rust 486/0/2、integration **513/513**、ui 97 行 PASS、desktop 28/28、baseline 11/11、release 18/3 跳过。回执 `gates-20261215/final-round1-phase1/20261215-001056/commands.jsonl`。
+- 任务树 10/28：phase1 全部完成，开始 `task-phase2`；启动 `perf-profile-optimize`（主树，独占 retrieval*/library_search*/tests/eval/lexical*）：先插桩（查询分词/每文档分词/词频构建/评分/排序/拷贝/SQL 分相计时，行为不变）→ 1万/5万/10万×3 冷启动 before → 实施最高收益安全优化（不改评分公式/并列序）→ after + 质量（Top1/Top5/判定集）→ REPORT。基准期间主 Agent 不跑重命令。
+
+## 2026-12-14 · Goal round 13：检索流式 BM25 合入；perf-prof/bench 完成；背景索引启动
+
+- perf-profile-optimize 完成：流式 BM25（一次遍历统计文档长度/查询词频/df，IDF 预计算；与两遍评分**位元一致**，含冻结分词器与穷举对齐单测）；附带 `Bm25Timings` 分相计时入 receipt。
+- 前后（中位）：高频全库 10k/50k/100k = 365.6→207.6 / 1810→1045 / 3576→2083 ms（-42%~-43%）；首次可用 P95 323.9→219.9 / 1610→884 / 3122→1807 ms；100k RSS 150→42 MB；exact 小幅改善；质量 Top1 98/100、Top5 100/100、MRR@5 0.9867、source-recall 1.0 全不变（慢 trial 保留）。回执 `perf-profiling/REPORT.md`。
+- 任务树：`task-perf-prof`、`task-perf-bench` 完成（12/28）；启动 `perf-background-index`（增量/断点/重试/取消/状态可视化 + smoke/100k 基准不回退）。
+
+## 2026-12-14 · Goal round 14：后台索引合入；perf-guard 启动
+
+- perf-background-index 完成：`retrieval/lexical_index.rs` 维护取消/续跑门、`background.rs` resume+失败记录+启动恢复、`schema.rs` lexical_meta 增加 phase/reason（就地升级既有 format‑2 缓存）、新 `status.rs`（status/cancel/record_failure/recover）、`library_search/lexical.rs` 续跑与失败记录、`index_rebuild.rs` GET 返回 `{job,lexical}` 且 POST 接受 `{lexical:'cancel'}`；桌面 `LibraryIndex.tsx` 词法阶段面板（原文可读/可检索/就绪/失败原因/维护中+取消）。
+- 判例：增量与断点续建为已绿回归；失败重试与取消 **RED→GREEN**；桌面面板 **UI RED→GREEN**；library 20/20、两份 UI exit 0、migrations 2、ask 36/36、retrieval 6/6、诊断 17/17；smoke/100k 基准不回退（首次可用 1750.1/1816.3 vs 1779.7 P50；质量位元一致）。回执 `perf-background/`。
+- `docs/contract.md` 同步 `/api/search/index` 新形态（`{job,lexical}`、phase/reason/index_ready、`{lexical:'cancel'}`）。
+- 任务树 13/28；启动 `perf-guard`（质量/范围硬门 + 性能包络报告 + `docs/performance-guard.md` + `npm run test:perf`，含故意毒化 RED）。
+
+## 2026-12-14 · Goal round 15：phase2 收尾；phase3 启动（feature-matrix 基线审计）
+
+- perf-guard 完成：`tests/eval/perf-guard.mjs` + `npm run test:perf`（90 pass/3 warn/0 fail，<5 分钟）+ `docs/performance-guard.md`；毒化 RED 分别 19/12 硬失败；真实 judgments.json 未动。
+- 主 Agent 修复回归：`job-phase-contract` 的 SQL 抽取改为仅 `UPDATE jobs`（词法缓存的 phase 列不再误入 Job.phase 并集），guards 20/20 恢复。
+- phase2 收尾 §8.2（最终修订）：14 步 exit 0 —— rust 490/0/2、integration 518/518、ui 98 行 PASS、desktop 28/28、baseline 11/11、release 18/3 跳过。回执 `gates-20261215/final-round2-phase2/20261215-012645/`。
+- 任务树 15/28：phase2 全部完成；开始 `task-phase3`，先跑只读 `feature-matrix-audit`（G01–G67/G68/GX01 逐项证据行 + P0/P1/P2 缺口表）。
+
+## 2026-12-14 · Goal round 16：feature-matrix 审计完成；phase3 W1（三个快缺口）启动
+
+- `feature-matrix-audit` 完成（169 行/69 行）：已闭环 14·部分 15·未实现 8·Not Run 31；**P0 无**。P1 排序：①复习队列建议不可启动 ②计划式幻灯片桌面创建缺失 ③重排只改 outline.pages ④T30 PDF 像素门禁 ⑤digest 无入口/读取路由 ⑥T30/T31 体验门禁 ⑦G13 公式/派生值。未实现 8 项均为 ADR/cfg(test) 扩展（协作/同步/动画/移动/漫画），条件入 P2。报告 `feature-matrix-audit.md`。
+- 任务树 16/28：`task-feature-matrix` 完成（按审计证据行核销）；启动 W1 `phase3-quick-gaps`（主树，独占 LearningGoals/SlideEditor/App 少量接线/slides.rs 排序处理 + 对应测试）：复习建议可导航、计划式创建真实 UI、重排同步 plan.pages（integrator 决定）。
+
+## 2026-12-14 · Goal round 17：W1 完成；W2 阅读选段采集启动
+
+- W1（phase3-quick-gaps）完成：①复习队列 `independent_check`→加载目标最新证据并开测、`review_source`→解析引用锤点并开原文；②计划式幻灯片真实创建（模式选择+目标/用途/来源，短缺口显式 creative）；③重排按页身份同步 plan.pages，页 id/哈希/旁白不变（旧未绑定计划用位置回退）。RED 三条存档；主树复查：21/21、guards 20/20、build:web 0、ui-slide-plans/ui-review-queue/observe 全 0。回执 `phase3-quick/`。
+- 启动 W2 `phase3-reading-capture`（主树）：PDF/EPUB 选段统一采集（保存笔记/提问/出题），存原句+来源版本+页码/章节/字符区间，跨重启保持；无可靠时间码降级。
+
+## 2026-12-14 · Goal round 18：W2 阅读选段完成；W3 图像/表格引用精度启动
+
+- W2（phase3-reading-capture）完成：新 `SelectionActions.tsx`；EPUB DOM 选区 + PDF.js TextLayer 真选区 + 全文视图；`note_origins::save_selection/selection_snapshot/squash_locate` 服务端核验（错本 400/换版 409/重复与无定位诚实降级 page_only/char_only）；`POST /api/notes` 可带 `selection`（不新增路由）；提问预填入既有资料对话；重启后“回到原文”命中保存位置。判例：54/54 node、typecheck/build/guards 0、新 `ui-reading-selection` PASS，17/17 保持。回执 `phase3-reading/`。
+- 任务树：`task-links` 完成（17/28）；`task-research` 以本地固定语料套件（research/research-reports/ask/grounded-refusals + citation-locator 门禁）完成（18/28），真实模型盲评 T23/T15 Not Run。
+- 启动 W3 `phase3-figure-citation`（主树）：跨文件同名图消歧、图组/整页回退、表头单位与脚注、图文冲突双列、缺图诚实提示、区域定位端到端。
+
+## 2026-12-14 · Goal round 19：W3 图像/表格引用完成；W4 错题/题库启动
+
+- W3（phase3-figure-citation）完成：新 `anchors/figures.rs`（引用解析/图注键/组与面板/整页回退/表头单位+脚注，511 行+4 单测）；`citation_resolve` 增加 `figure_resolution`/`media_timecode`；PdfViewer 图注区域标签；新 `figure-citation.test.mjs` 6/6（RED 6/6 失败先存）与 ui-doc-blocks 区域断言。判例：22/22、guards 20/20、typecheck/build 0、17/17；残余：组/整页的 UI 打开接线、XLSX 脚注未加。回执 `phase3-figures/`。
+- 任务树：`task-reading` 完成（19/28）；启动 W4 `phase3-quiz-loop`（题库/错题本/错因/重试/渐进提示；优先派生投影不新建表，需迁移则报告）。
+
+## 2026-12-14 · Goal round 20：W4 错题回路完成；W5 复习/日志/每日安排启动
+
+- W4（phase3-quiz-loop）完成：新 `quizzes/wrong.rs`（已提交作答的错题派生投影，`(attempt,question)` 幂等）、错因备注存 app_settings（≤500 字、可清）、再练一次不动原答、提示/自评与独立通过分离、分步提示（hint→关键证据→推理）均走既有 help 记录；新 `WrongAnswers.tsx` + 新 `ui-wrong-answers.mjs`；两条 policy 白名单行（agent 标注）。判例：node 15/15、guards 20/20、typecheck/build 0、两份 UI PASS、**integration 531/531**、17/17。回执 `phase3-quiz/`。
+- 任务树：`task-quiz` 完成（20/28）；残余：浏览式全题库未做、笔记本删除不回收备注行、旧 bundle 提示未知保守处理。
+- 启动 W5 `phase3-review-plan`：进度/薄弱点派生重算、复习理由与到期直达、学习日志（可编辑/幂等）、每日安排（本地日界线）；优先复用既有存储、不新建迁移。
+
+## 2026-12-14 · Goal round 21：W5 复习/日志/计划完成；W6 知识点/先修/路径启动
+
+- W5（phase3-review-plan）完成：新 `learning/projection.rs`/`journal.rs`；`GET learning-progress`（阅读完成与独立通过分开、薄弱点、下一步）；队列行带 basis（evidence/attempt/question）且本地日界线不漂移；按本地日期的每日计划；ICS 稳定 UID；日志存 app_settings（幂等、可编辑、重启保留）；新 `LearningJournal.tsx` + `ui-learning-journal.mjs`。判例：23/23、typecheck/build、3 份 UI、17/17、guards。回执 `phase3-review/`。
+- 任务树：`task-review` 完成（21/28）；残余：DST 未建模、日志不入便携副本、ICS 下载事件未触发。
+- 启动 W6 `phase3-lessons`：先修关系到目标（同本、拒自环/环/悬空）、稳定 ID、删除级联；基于先修+掌握度的确定性学习路径；继续学习（最近位置+下一步）；先修编辑器与路径视图 E2E；优先 app_settings 不改迁移。
+
+## 2026-12-14 · Goal round 22：W6 知识点/路径完成；W7 Studio 证据复用启动
+
+- W6（phase3-lessons）完成：新 `learning/relations.rs`/`path.rs`；关系 CRUD（同本/拒自环环悬空跨本、删目标事务内剪边、幂等）、`learning-path`（Kahn 先修优先 + needs_practice 优先 + id 稳定序，无模型）、`learning-continue`（现有行派生最近位置+精确目标）、`LearningPath.tsx` 面板与编辑器。判例：27/27、typecheck/build、ui-learning-path 6 PASS、integration 544/544、17/17、guards。回执 `phase3-lessons/`。
+- 任务树：`task-lessons` 完成（22/28）；残余：关系文档不入便携副本、损坏文档显式报错。
+- 启动 W7 `phase3-studio-reuse`：成果证据依赖与受影响单元投影、用证据继续制作（承载证据/版本）、局部重生成不破坏历史、统一返回；无迁移优先。
+
+## 2026-12-14 · Goal round 23：W7 证据复用完成；W8 学习记忆启动
+
+- W7（phase3-studio-reuse）完成：新 `artifacts/reuse.rs`（依赖/过期投影、`artifacts/continue`、`sections/{id}/regenerate`）；ArtifactEditor 单元状态/继续制作/按证据重做此节/打开原文；投影只标记依赖单元，未动单元内容哈希不变；继续制作保持同一 evidence_id；单单元重生成走 jobs+job_steps+usage_ledger+事务发布，旧修订可读；统一回原文复用 resolve。判例：62/62、typecheck/build、ui-artifact-continue/history、integration 549/549、17/17。回执 `phase3-studio/`。
+- 任务树：`task-studio-reuse` 完成（23/28）；残余：重生成同步（无后台 ticket）、全量 UI 链未跑。
+- 启动 W8 `phase3-memory`：可检查/编辑/删除的个性化学习记忆（默认关闭、按本隔离、禁用/删除即时生效、来源溯源），请求实发内容为证；无迁移。
+
+## 2026-12-14 · Goal round 24：W8 学习记忆完成；W9 规模/无障碍/快捷键启动
+
+- W8（phase3-memory）完成：新 `memory.rs` + `LearningMemory.tsx`；默认关闭；条目 CRUD+启用/禁用+清空，provenance（user/objective/note）与 stale 标记（源删除不静默）；开启后 chat（及单本 Ask）实发 `[LEARNING_MEMORY]` 块（≤12 条/1600B，仅文本），删除/禁用即时生效、重启保留、跨本隔离；API 级 + 7 PASS E2E。判例：51/51、typecheck/build、guards 20/20、desktop policy 20/20、17/17。回执 `phase3-memory/`。
+- 任务树：`task-memory` 完成（24/28）；残余：派生条目仅 API 可建、记忆不入便携副本、资料对话未接入。
+- 启动 W9 `phase3-scale-ui`（仅 UI/测试，无 Rust）：PDF 像素门禁、窄窗可访问名/焦点返回、headless 实环境记录、快捷键清单与实测、大规模场景 UI（多窗口未开放则 Not Run）。
+
+## 2026-12-14 · Goal round 25/26：W9、W10a 完成；W10b 启动
+
+- W9（phase3-scale-ui）完成：PDF 渲染标记+像素门禁（normal/zoom/rotate/异原件）、1000/1190/1191/1280 可访问名唯一+Tab/Enter+焦点返回、环境字段实报（visible/headless 分栏）、新 `ui-keyboard.mjs`、大规模 UI 焦点/草稿；多窗口 Not Run（单 BrowserWindow）；`docs/desktop-accessibility.md`。判例全 0。回执 `phase3-scale/`。
+- W10a（phase3-ext-analysis）完成：T24 `AnalysisPanel.tsx`（≤8 注册步、显式 revision、digest/步骤可见、重放一致、错版/越权拒绝）、T25 `InteractivePreview.tsx`（sandbox srcDoc+后端 CSP、无脚本/外链、导出字节一致、重启零生成、资料库重开）；两份新 UI 三连绿。判例：5/5、guards 20/20、typecheck/build、17/17。回执 `phase3-ext-analysis/`。
+- 任务树 25/28；启动 W10b（最后一组）：T26 出站工具授权/审计 UI、digest 读取+桌面入口、作品删除 UI、协作/同步/移动/动画/漫画 Not Run 清单。
+
+## 2026-12-14 · Goal round 27：三阶段闭环 —— 最终全量门禁 14/14；交付报告完成
+
+- W10b（phase3-ext-tools）完成：T26 工具授权/预览/调用/审计 UI（无授权与撤权 0 执行、文档声称无权、未知工具 4xx）、`GET …/digest` 读取+桌面入口（重开同一记录）、作品删除确认+库刷新；`docs/extensions-status.md` Not Run 清单。判例 21/21、3 份 UI、guards、17/17。
+- 最终 §8.2：首次 ui 步因 `ui-library-lexical.mjs:70` 在重载后立即读值（读到“读取中”）而 flake —— 主 Agent 改为对四字段有界 `waitForText` 轮询（断言不变），单测三连绿后在新目录全量重跑：**14 步全部 exit 0**（rust 495/0/2、integration 557/557、ui 48 脚本/131 行 PASS、desktop 28/28、baseline 11/11、release 18/3）。
+- 最终交付报告：`review/delivery-report-final-20261214.md`（三阶段成果、指标、证据索引、Not Run、复现与恢复指针）。
+
+## 2026-12-15 · R3 复审本地闭环（PI_REVIEW_20261215）：T14/T15 测量识别、删除清理、副本披露、发布竞态、复习证据、草稿保护、性能实测
+
+### 任务与原始问题
+
+按 `agent-handoff/PI_REVIEW_20261215.md` 在现有未提交工作树上继续 R3：先跑一致性门禁、core 构建与二进制摘要，再按复审复现节依次运行旧两套 + review-20261215-followup 三套检查。基线为旧 17/17 通过、新 17 条断言 6 通过 11 未满足（映射见 `agent-handoff/verification/pi-round-20261215/baseline/BASELINE.md`）。本轮修复复审 P0/P1：T14/T15 完整数字与误差/区间、T22/T18–20 删除清理、T23/T18–20 副本披露、T03/T13/T21 发布竞态、T18/T19/T20 复习证据、T19/T31 日志草稿，并完成 T12/T31 十万片段实测。
+
+### 修改文件与设计决定
+
+- **T14/T15**（`research_reports/measurements.rs`、`comparison.rs`、`ComparisonStudio.tsx`、`App.tsx`、`tests/comparison.test.mjs`、`tests/ui-comparisons.mjs`）：`structure_at` 识别均值±误差、区间、不等号/约等号、指数并返回整段跨度；定位切片截断数字/单位直接 400；`select_candidate` 先选能精确验证声明值的候选；非点结构按整段拒收并指名结构。桌面逐条确认条件、显示服务端定位、携带定位打开原文。
+- **T22/T18–20 删除清理**（`memory.rs`、`learning/journal.rs`、`learning/relations.rs`、`quizzes/wrong.rs`、`learning/objectives.rs` 末尾、`api.rs` 删除事务、三个测试）：各模块按本 `purge_notebook`/`count_notebook`/孤行清点；错题备注与再练按所属 attempt/quiz 先枚举再删；帮助行按 attempt 所属本删；全部同事务，无法证明归属的行只报不删。
+- **T23/T18–20 副本披露**（`portable_copy.rs`、`PortableCopyDialog.tsx`、两个测试）：清单三分类（content/personal/omitted）+ 逐项 sha256；share 默认剔除个人进度并给 withholds 计数，migration 明确选择后携带；桌面预览摘要变化强制二次确认。
+- **T03/T13/T21 发布竞态**（`artifacts/reuse.rs`、`tests/artifact-dependencies.test.mjs`）：派发前与发布事务内用与 `current` 投影相同的谓词复核成员/版本/chunk 哈希；失效返回 409、保留旧修订与已计量用量；复用既有 job 生命周期，单次派发。
+- **T18/T19/T20 复习证据**（`learning/objectives.rs`、`review_queue.rs`、`policy.rs`、`projection.rs`、`path.rs`、`LearningGoals.tsx`、三个测试）：提交时间与绑定时间分离；排序 `(提交时刻, 严重度, 题目 id, 作答 id)`，缺失提交时间标未知；依据来源移除/换版时失效行不计入当前、历史保留并转“先核对原文”。集成者另修正两个旧 UI 夹具（`ui-review-queue` 钉 `quiz_attempts.updated_at`、`ui-learning-journal` 时间与今日活动期望）。
+- **T19/T31 草稿保护**（`LearningJournal.tsx`、新 `learning-journal/journal-draft.ts`、`tests/ui-learning-journal.mjs`）：计划刷新与日志加载分离，按本+日保存基线/草稿/脏标记，迟到响应与重新生成不覆盖未保存输入。
+
+### 改动前 RED 反例
+
+- 复审三套检查（观察模式）：`continuity` 3/5、`learning-flow` 2/4、`desktop-flow` 1/2，共 6 通过 11 未满足；原始输出存 `baseline/new-*.log`。
+- 各票独立 RED、原始值与修复前测试基线存 `pi-round-20261215/{t14-t15,delete-cleanup,portable-copy,republish-race,journal-draft,review-evidence}/`。
+
+### 改动后 GREEN 与全量门禁
+
+- 复审五套复现脚本全部 exit 0：旧 observe 11/11、learning-invariants 6/6；`continuity` 8/8、`learning-flow` 6/6、`desktop-flow` 3/3（`pi-round-20261215/final-checks/`）。
+- 分票正式测试：comparison 4/4、artifact-dependencies 11/11、memory/learning-relations/quizzes 全过、portable-copy 13/13、learning 三件套 18/18、Rust learning 14/14、ui-comparisons/ui-portable-copy/ui-learning-journal/ui-review-queue/ui-learning-objectives PASS。
+- **§8.2 全量门禁 14/14 exit 0**（`pi-round-20261215/gates-full/20261215-044445/`，逐项计数见同目录 `GATES.md`）：rust 505/0、integration 571/571、guards 20/20、desktop 28/28、baseline 11/11、release 18/0/3 skipped、ui 48 脚本/137 行 PASS；core `b26872413c3e`。
+- **T12/T31 性能实测**（`pi-round-20261215/perf/`）：10 万 3 轮导入 50974/51026/51090 ms（慢轮保留）、首用 3.6 s、索引就绪 36.2 s；1/5/10 万分档已存；guard replay 114 pass/13 warn/11 fail exit 1（未放宽阈值）。拆分显示冷查 84% 耗在 `doc_tokenize_us`、全库高频词走 `scope_scan` 读 10 万行；检索质量 98/100/0.9867 三档不变。性能包络约 2× 记录基线，阻塞点已定位，本轮未改检索实现。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时库真实 core HTTP、真实 Electron、复审五套脚本、各票正式契约测试与回归、全量门禁 14 步。
+- Not Run：T14 人工标注、T15 人工盲评、真实付费模型与真实外发、安装物/Linux/macOS/实机、真实 PDF 解析耗时、与旧基线二进制的交错对照。
+- release_scope 排除：R3-T27 协作、R3-T28 云同步、R3-T32 移动端（不排期、不计缺口）。
+
+### 数据兼容/回滚
+
+- 无新增 SQLite 迁移、无 bundle 版本升级；旧工作区与旧单本包继续可读。删除清理只删可证明归属的行；发布竞态保留旧修订可读；share 剔除不改变迁移包结构；复习证据失效只影响“当前计入”，历史行仍可读。
+
+### 剩余问题与下一票、下一命令
+
+- 已知产品缺口（本轮未做）：比较结果的保存修订/导出、短语级精确定位（现为页级跳转+字符区间展示）；检索性能包络待按“复用文档长度/词频”方向优化后复测；T14/T15 人工评测待授权。
+- 下一票：`R3-T16`（`checkpoint.next_ticket`；先读任务卡与依赖图，遵循 §8.1 RED→GREEN）；`R3-T15` 保持 in_progress 待用户门禁标 verified。
+- 下一命令：`python scripts/check-handoff-consistency.py`。
+
+## 2026-12-15 · R3-T16 断点闭环（导出资格、页同步、选材门禁；并行 T15/T20；集成 v53）
+
+### 任务与原始问题
+
+- 从 R3-T16 断点继续：desktop-audit-20261215 三份脚本 20 条断言中 10 条未满足（固定修订导出未核实数值、计划/成品页双写、目标用途未参与选材）。
+- 并行独立模块：T15 测量边界与比较保存回跳；T20/T23 默认副本重置卡组学习位置、迁移保留原位置。
+- 集成：共享路由/类型/迁移/任务注册与回执；迁移号 v53；领域拆分。
+- T12/T31 性能基准独占运行（单独回执）。
+
+### 修改文件与设计决定
+
+- 幻灯片：`slides/export_evidence.rs`（普通与固定修订共用 `numbers_admissible`；revision 快照记录每页审阅结论）、`slides/page_sync.rs`（plan_hash/漂移/本地改动判定）、`slides/draft.rs`（复用 `context_plan::studio::Goal`；purpose 角色；placeholder）、`slides.rs`（合并生成、restore 路由、placeholder 审核门禁）、`content_plan.rs`（保留 placeholder）、`SlideEditor.tsx`（核心起草、模板门禁、恢复入口）、`App.tsx`（PDF 短语锚点转发）。
+- 比较：T15 模块改 `research_reports/measurements.rs` 与 `comparison.rs`；保存账本拆到 `research_reports/comparison_saved.rs`。
+- 迁移：`store/schema_v53.rs` 把比较保存表纳入正式链；`store.rs` 版本范围 2..=53。
+- 便携副本：`portable_copy.rs` 默认副本位置重置为 1。
+- 测试：`tests/slide-plans.test.mjs`（合并/冲突/恢复）、`tests/slide-draft.test.mjs`（新注册）、`tests/ui-slide-plans.mjs`（删除→恢复）、`tests/ui-slide-export.mjs`（新注册，Electron 导出 + Python 解包）、`tests/comparison.test.mjs`、`tests/ui-comparisons.mjs`、`tests/portable-copy.test.mjs`。
+- 集成同步：STATE/docs（README/CHANGELOG/validation/feature-parity/architecture/AGENT_START_HERE）、`scripts/check-handoff-consistency.py` 夹具、`policy.cjs` 路由、`docs/contract.md`、各 schema 断言测试。
+
+### 改动前 RED 反例
+
+- `test-output/pi/r3-t16-baseline/20261215-135135/`：8 份脚本前五 34/34 exit 0；三份 desktop-audit exit 1，10 通过/10 未满足，名称与 `observations.json` 一致；pinned 导出 200 且 XML 含 `98765 ms Data!Z9`。
+- 形式化 RED：`tests/slide-plans.test.mjs` 合并测试 RED（删页复活、pinned 200）；`tests/slide-draft.test.mjs` RED（起草路由 404）。
+
+### 改动后 GREEN 与全量门禁
+
+- `slide-roundtrip --check` 8/8 exit 0；`measurement-copy --check` 8/8 exit 0；`desktop-plan --check` 4/4 exit 0。
+- `slide-plans+slide-draft+slides+pptx` 16/16；Rust `slides` 24/24；comparison+portable 18/18；`ui-slide-plans`/`ui-comparisons`/`ui-portable-copy`/`ui-slide-export` PASS。
+- 集成：handoff + self-test exit 0；guards 20/20；typecheck 0；`cargo test -p open-notebook-core` 全绿；迁移/比较/便携 30/30。
+- **T12/T31 性能**（独占，[perf 回执](verification/gates-20261215/perf-candidate-r3/RECEIPT.md)）：原版 `cccccd14…`、候选 `625c3123…`；旧 guard replay exit 1（114 pass/13 warn/11 fail，原样保留）。匹配“快状态”下全库高频词 P50：100k 1990→1256 ms（0.63×）、50k 2152→1392 ms（0.65×）、10k 195→109 ms（0.56×）；导入/首用不回退（24788/1801 → 24998/1746 ms）；`index_ready` 快状态 19585→22328（1.14×）、慢状态 36466→34718/24674（更快）；warm 在噪声内。机制：候选 `sparse` 120–340 ms（`doc_tokenize_us=0`）但索引读取升至 755–2722 ms。质量 98/100/0.9867、marker、穷举一致不变；`cargo test --lib retrieval` 7/7、library-search/library-index 20/20。导入阶段内部（accept/parse/chunk/write/enqueue/commit）未暴露 → Not Run；机器存在约 2× 快慢漂移，安静时段复测未做。
+- **§8.2 全量门禁 14/14 exit 0**（[GATES.md](verification/gates-20261215/gates-full/20261215-075218/GATES.md)）：rust 39 二进制 517/0/2 ignored、integration 575/575、guards 20/20、desktop 28/28、baseline 11/11、release 18/0/3 skipped、ui 49 脚本/138 行 PASS；core `625c3123…`。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时库真实 core HTTP、真实 Electron、8 份复审脚本、新增桌面导出解包、各票正式测试、迁移夹具与自测。
+- Not Run：真实付费模型、真实安装包、Linux/macOS/实机、人工盲评、Office 视觉渲染；未用保留的生产 v52 库回放升级。
+- 范围外：R3-T27/T28/T32。
+
+### 数据兼容/回滚
+
+- 新增 schema v53（仅新增两张比较保存表，`IF NOT EXISTS` 兼容旧 lazy 建表）；旧工作区 v1–v52 可事务升级；未改 bundle v22；旧 JSON 不变。
+
+### 剩余问题与下一票、下一命令
+
+- T15/T16 实现完成、维持 in_progress 待用户门禁标 verified；T14/T15 人工标注与盲评、T22/T23 实机与真实模型仍待授权。
+- 下一票：`R3-T17`（依赖 T09/T11/T13 均 verified）；下一命令：`python scripts/check-handoff-consistency.py`。

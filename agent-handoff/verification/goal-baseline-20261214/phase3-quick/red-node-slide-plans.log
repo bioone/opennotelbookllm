@@ -1,0 +1,47 @@
+✔ R3-T16: repeated review and generate are idempotent, and a missing cell blocks export until repaired (300.9064ms)
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (219.5254ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (253.7255ms)
+✖ R3-T16: reordering and editing one page keep every other page identity and hash (202.4388ms)
+✔ R3-T16: facts must exist in the pinned source; page 999 and absent quotes are rejected (185.996ms)
+✔ R3-T16: approval names the seen revision, is idempotent and refuses stale or unlinked reviews (215.5713ms)
+✔ R3-T16: a stored plan whose facts are not in the source can never be approved or exported (172.8452ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 6
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1643.97
+
+✖ failing tests:
+
+test at tests\slide-plans.test.mjs:232:1
+✖ R3-T16: reordering and editing one page keep every other page identity and hash (202.4388ms)
+  AssertionError [ERR_ASSERTION]: plan pages follow the reordered pages by identity
+  + actual - expected
+  
+    [
+  +   null,
+  +   null,
+  +   null,
+  +   null,
+  +   null
+  -   '0f411f8c-3a36-4254-8c7c-5c25a46f067f',
+  -   '55ed1290-a1e4-43e4-bb8d-01e1c7de4f22',
+  -   '9b3b9f9b-6298-4956-bcf7-c4d80b084d9a',
+  -   '4e1e704d-ed97-4646-b818-246ad8d0e349',
+  -   '5d7167c8-9ac8-4062-a7a6-35662f943f19'
+    ]
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/slide-plans.test.mjs:251:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ null, null, null, null, null ],
+    expected: [ '0f411f8c-3a36-4254-8c7c-5c25a46f067f', '55ed1290-a1e4-43e4-bb8d-01e1c7de4f22', '9b3b9f9b-6298-4956-bcf7-c4d80b084d9a', '4e1e704d-ed97-4646-b818-246ad8d0e349', '5d7167c8-9ac8-4062-a7a6-35662f943f19' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

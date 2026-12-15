@@ -1,0 +1,26 @@
+✔ Studio documents: background requests share the same task, usage and immutable result (474.7884ms)
+✔ T09-A: a generated report keeps untouched sections and evidence when one section is edited (243.0832ms)
+✔ T09-A: generation failure publishes nothing and a legacy markdown note round-trips with its citation (178.5954ms)
+✔ T09-A: artifact versions survive notebook export and import (179.8292ms)
+✔ Studio cancellation discards a successful reply for a new artifact received after the cancellation receipt (178.3355ms)
+✔ Studio cancellation discards a successful reply for a new revision received after the cancellation receipt (176.5383ms)
+✔ Studio cancellation discards a failed reply received after the cancellation receipt (182.1774ms)
+✔ R2-T21: a structured creation sees only the chosen sources, and an empty scope is refused (208.5782ms)
+✔ T10-A: a killed digest reuses the finished local step and publishes exactly once (4342.7488ms)
+✔ T10-A: an unknown remote step stays paused until the user confirms it (261.4271ms)
+✔ T10-A: deferred jobs wait for their clock, survive restart, and never run after cancel (616.2979ms)
+✔ failed embedding retains progress without replacing an earlier index; retry is explicit and deduplicated (304.8067ms)
+✔ failed multi-template command retries the same templates and provider without publishing the first output (251.5428ms)
+✔ retry rejects a failed job after its original membership was removed and recreated (217.2036ms)
+✔ queued cancellation and unlink during a batch stop subsequent batches and publish no vectors (262.6397ms)
+✔ core termination after a partial paid job fails explicitly on restart without replay (289.5544ms)
+✔ a publish transaction that rejects the second vector does not expose the first or mark the job complete (196.3144ms)
+✔ v7 jobs reopen with their original IDs and no fabricated retry options (333.8899ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5333.7318

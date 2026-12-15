@@ -14,9 +14,12 @@ pub(crate) fn routes() -> Router<AppState> {
     Router::new().route("/api/search/index", get(latest).post(start))
 }
 
-async fn latest(State(state): State<AppState>) -> Result<Json<Option<Value>>> {
+async fn latest(State(state): State<AppState>) -> Result<Json<Value>> {
+    let building = state
+        .lexical_build
+        .load(std::sync::atomic::Ordering::Acquire);
     state
-        .db(|db| {
+        .db(move |db| {
             let id: Option<String> = db
                 .query_row(
                     "SELECT id FROM jobs WHERE kind=?1 ORDER BY rowid DESC LIMIT 1",
@@ -24,18 +27,32 @@ async fn latest(State(state): State<AppState>) -> Result<Json<Option<Value>>> {
                     |row| row.get(0),
                 )
                 .optional()?;
-            id.map(|id| store::job(db, &id)).transpose().map(Json)
+            let job = id.map(|id| store::job(db, &id)).transpose()?;
+            let lexical = crate::retrieval::lexical_index::status(db, building)?;
+            Ok(json!({"job": job, "lexical": lexical}))
         })
         .await
+        .map(Json)
 }
 
 async fn start(State(state): State<AppState>, Json(body): Json<Value>) -> Result<Accepted> {
-    if !body.as_object().is_some_and(serde_json::Map::is_empty) {
-        return Err(ApiError::validation(
-            "全量重建只使用当前默认向量模型，不接受参数",
-        ));
+    if body.as_object().is_some_and(serde_json::Map::is_empty) {
+        return submit(state, None).await;
     }
-    submit(state, None).await
+    if body.as_object().is_some_and(|fields| {
+        fields.len() == 1 && fields.get("lexical").and_then(Value::as_str) == Some("cancel")
+    }) {
+        let building = state
+            .lexical_build
+            .load(std::sync::atomic::Ordering::Acquire);
+        let cancelled = state
+            .db(move |db| crate::retrieval::lexical_index::cancel(db, building))
+            .await?;
+        return Ok((StatusCode::OK, Json(cancelled)));
+    }
+    Err(ApiError::validation(
+        "全量重建只使用当前默认向量模型，不接受参数",
+    ))
 }
 
 pub(crate) async fn retry(state: AppState, id: String) -> Result<Accepted> {

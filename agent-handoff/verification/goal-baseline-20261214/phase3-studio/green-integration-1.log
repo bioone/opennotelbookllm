@@ -1,0 +1,53 @@
+✔ phase3-studio: a unit dependency projection is deterministic, flags only the moved source, and leaves untouched unit hashes exact (1605.8347ms)
+✖ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (195.6821ms)
+✔ phase3-studio: regenerating one unit appends a revision, keeps the other unit byte-identical, and keeps history readable (204.2618ms)
+✔ phase3-studio: a stale unit regenerates against the current parse and only that unit moves (211.5735ms)
+✖ phase3-studio: a failed or cancelled regeneration publishes no revision (371.2437ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 3
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2697.7334
+
+✖ failing tests:
+
+test at tests\artifact-dependencies.test.mjs:117:1
+✖ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (195.6821ms)
+  Error: 本地数据库操作失败；请重试或检查数据目录是否可写
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/artifact-dependencies.test.mjs:124:23)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 500,
+    code: 'internal'
+  }
+
+test at tests\artifact-dependencies.test.mjs:278:1
+✖ phase3-studio: a failed or cancelled regeneration publishes no revision (371.2437ms)
+  AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+  
+  Caught error:
+  
+  Error: 模型服务 HTTP 400：服务拒绝了请求，请检查模型名称、上下文长度及接口兼容性
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/artifact-dependencies.test.mjs:313:7)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: Error: 模型服务 HTTP 400：服务拒绝了请求，请检查模型名称、上下文长度及接口兼容性
+        at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async waitForActual (node:assert:615:5)
+        at async strict.rejects (node:assert:738:25)
+        at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/artifact-dependencies.test.mjs:313:7)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:974:7),
+    operator: 'rejects',
+    diff: 'simple'
+  }
+EXIT=1

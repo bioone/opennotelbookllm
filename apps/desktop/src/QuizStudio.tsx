@@ -7,8 +7,9 @@ import { StudioSourceCitation } from './StudioSourceCitation'
 import { AttemptQuestions } from './quizzes/AttemptQuestions'
 import { QuizGeneration, type QuizGenerationInput } from './quizzes/QuizGeneration'
 import { QuizOverview } from './quizzes/QuizOverview'
+import { WrongAnswers } from './quizzes/WrongAnswers'
 import type { StudioPreset } from './StudioGenerationInputs'
-import type { Provider, QuizAnswer, QuizAttempt, QuizAttemptSummary, QuizDetail as Quiz, QuizFeedback, SavedCitationResolution, Source, SourceCitation } from './types'
+import type { Provider, QuizAnswer, QuizAttempt, QuizAttemptSummary, QuizDetail as Quiz, QuizFeedback, QuizHelpResult, SavedCitationResolution, Source, SourceCitation, WrongAnswerEntry } from './types'
 import './quizzes/studio.css'
 
 type QuizDetail = WithContextPlan<Quiz>
@@ -36,6 +37,7 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [book, setBook] = useState(false)
   const [retry, setRetry] = useState(0)
   const feedbackRef = useRef<HTMLDivElement>(null)
   const returning = useRef(false)
@@ -91,6 +93,23 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
   }
   function start() {
     void run(() => request<QuizAttempt>('POST', `${path}/attempts`, {}), showAttempt)
+  }
+  /// 再练一次 from the wrong-answer book. It starts one labeled attempt that
+  /// keeps the collected question keys; the source attempt is never touched.
+  /// Two windows asking at once receive the same attempt with the same scope.
+  function practice(entry: WrongAnswerEntry) {
+    void run(async () => {
+      const detail = quiz && quiz.id === entry.quiz_id
+        ? quiz
+        : await request<QuizDetail>('GET', `${base}/${entry.quiz_id}`)
+      const attempt = await request<QuizAttempt>('POST', `${base}/${entry.quiz_id}/attempts`,
+        { re_practice: { attempt_id: entry.attempt_id, question_ids: [entry.question_id] } })
+      return { detail, attempt }
+    }, ({ detail, attempt }) => {
+      setQuiz(detail)
+      setBook(false)
+      showAttempt(attempt)
+    })
   }
   function openAttempt(id: string) {
     void run(() => request<QuizAttempt>('GET', `${path}/attempts/${id}`), showAttempt)
@@ -148,17 +167,32 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
         title={regenerating ? quiz?.title : undefined} previousFocus={regenerating ? quiz?.context_plan?.focus : undefined}
         preset={preset} onGenerate={generate}
         onCancel={regenerating ? () => { setRegenerating(false); setError('') } : undefined} />}
-    {quiz && !regenerating && !attempt && <>
+    {quiz && !regenerating && book && <WrongAnswers notebookId={notebookId} busy={busy}
+      onPractice={practice} onClose={() => { setBook(false); setError(''); setNotice('') }}
+      onOpenCitation={(citation, resolution) => setReading({ citation, resolution })} />}
+    {quiz && !regenerating && !book && !attempt && <>
       <QuizOverview quiz={quiz} busy={busy} onStart={start}
-        onRegenerate={() => { setRegenerating(true); setError(''); setNotice('') }} onOpen={openAttempt} />
+        onRegenerate={() => { setRegenerating(true); setError(''); setNotice('') }} onOpen={openAttempt}
+        onOpenBook={() => { setBook(true); setError(''); setNotice('') }} />
       <ContextCoverage plan={quiz.context_plan} />
     </>}
-    {quiz && attempt && <><header className="quiz-attempt-head"><div><h3>{quiz.title}</h3>
-      <p>第 {attempt.revision} 版 · {attempt.total} 题 · {answering ? '作答中' : '已交卷'}</p></div>
+    {quiz && attempt && !book && <><header className="quiz-attempt-head"><div><h3>{quiz.title}</h3>
+      <p>第 {attempt.revision} 版 · {attempt.total} 题 · {answering ? '作答中' : '已交卷'}</p>
+      {attempt.practice && <p className="quiz-practice" role="status">错题再练 · 重点 {attempt.practice.question_ids.length} 题</p>}</div>
       {attempt.status === 'submitted' && attempt.result && <strong className="quiz-score">得分 {attempt.result.correct} / {attempt.result.total}</strong>}
+      <button type="button" className="text-button" disabled={busy} onClick={() => setBook(true)}>错题本</button>
       <button type="button" className="text-button" disabled={busy} onClick={overview}>{dirty ? '保存并返回概览' : '返回测验概览'}</button>
     </header>
-    <AttemptQuestions key={attempt.id} attempt={attempt} answers={answers} onAnswer={changeAnswer} busy={busy} renderEvidence={feedbackEvidence} />
+    <AttemptQuestions key={attempt.id} attempt={attempt} answers={answers} onAnswer={changeAnswer}
+      onHelp={async (questionId, kind) => {
+        try {
+          return await request<QuizHelpResult>('POST', `/api/notebooks/${attempt.notebook_id}/quizzes/${attempt.quiz_id}/attempts/${attempt.id}/help`, { question_id: questionId, kind })
+        } catch (cause) {
+          setError(errorMessage(cause))
+          throw cause
+        }
+      }}
+      busy={busy} renderEvidence={feedbackEvidence} />
     <footer className="quiz-actions">{answering ? <>
       <span aria-live="polite">已答 {answers.length} / {attempt.total}{dirty ? ' · 尚未保存' : ''}</span>
       {dirty && <button type="button" className="text-button" disabled={busy} onClick={() => { setAnswers(attempt.answers); setError(''); setNotice('') }}>撤销未保存的修改</button>}

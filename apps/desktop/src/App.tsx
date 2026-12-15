@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   Archive, ArrowUp, Bell, BookOpen, BookMarked, CheckCircle2, ChevronDown, ChevronRight,
-  Circle, Copy, Download, FileText, FolderOpen, Globe, Layers, Link2, ListChecks, Loader2,
+  Circle, Copy, Download, FileText, FolderOpen, Globe, GraduationCap, Layers, Link2, ListChecks, Loader2,
   MessageSquare, Monitor, Moon, Notebook as NotebookIcon, Pencil, Plus, Radio, Search, Settings2, Sparkles,
   Sun, Trash2, Upload, X, AlertCircle, RotateCw, KeyRound, Save,
 } from 'lucide-react'
@@ -37,19 +37,24 @@ import { SourceGuide } from './SourceGuide'
 import { notificationArtifact, useJobNotifications } from './useJobNotifications'
 import { TableSheet, type SheetCell } from './TableSheet'
 import { DataTableEditor } from './DataTableEditor'
+import { ComparisonStudio } from './ComparisonStudio'
 import { MindMapStudio } from './MindMapStudio'
 import { QuizStudio } from './QuizStudio'
 import { LearningOverviewStudio } from './LearningOverviewStudio'
 import { LearningGoals } from './LearningGoals'
+import { LearningMemory } from './LearningMemory'
 import { ShortVideoStudio } from './ShortVideoStudio'
 import { CinematicVideoStudio } from './CinematicVideoStudio'
 import { InfographicStudio } from './InfographicStudio'
 import { VisualAnswerStudio } from './VisualAnswerStudio'
 import { EmbeddedActivity, overviewActivityItems } from './learning-overviews/EmbeddedActivity'
 import { VersionPassage } from './VersionPassage'
+import { selectionPrefill, selectionCharRange, SelectionActions, type ReadingSelection, type SelectionAction } from './SelectionActions'
 import { SlideEditor } from './SlideEditor'
 import { StudySession } from './StudySession'
 import { ArtifactEditor } from './ArtifactEditor'
+import { DigestPanel, OutboundTools } from './OutboundTools'
+import { InteractivePreview } from './InteractivePreview'
 import { PortableCopyDialog } from './PortableCopyDialog'
 import { ConnectorsDialog } from './ConnectorsDialog'
 import type { CellCitation, Citation, ContextPlan, EmbeddingMode, ImportSettings, InsightCitation, Job, JobNotification, Message, Note, NoteCitation, Notebook, Provider, Runtime, SavedCitation, SavedCitationResolution, SearchHit, Session, Source, SourceCitation, SourceContextLevel, SourceDetail, SourceExcerptCitation, SourceInsight, Transformation, Workspace, NoteDetail } from './types'
@@ -58,6 +63,21 @@ import { ChatPreferences, sameChatSettings } from './ChatPreferences'
 import type { ChatSettings, EpubChapter } from './types'
 
 type CitationScope = { notebookId: string; sessionId: string }
+// The shape a source reader is opened with. It is a named type so a note modal
+// can remember the reader it came from and return there after saving.
+type SourceReturn = {
+  type: 'source'
+  sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId?: string }
+  libraryResult?: boolean; returnTo?: EvidenceReturn; scope?: CitationScope
+  anchorPhrase?: string; anchorOccurrence?: number; anchorPage?: number
+  epubChapter?: EpubChapter; chapterStart?: number; chapterVersionId?: string
+  savedExcerpt?: SourceExcerptCitation; savedReturn?: { notebookId: string; noteId: string; citation: SavedCitation }
+  // Set when the artifact editor opened this reader. Closing it returns to
+  // that editor instead of dropping to the notebook, so there is one path
+  // from an artifact unit to its evidence and back.
+  artifactReturn?: Extract<ModalState, { type: 'artifact' }>
+}
+type NoteModal = { type: 'note'; returnToSource?: SourceReturn } & NoteDraft
 type ModalState =
   | { type: 'notebook'; notebook?: Notebook }
   | { type: 'import' }
@@ -67,14 +87,13 @@ type ModalState =
   | { type: 'web-refresh'; source: Source }
   | { type: 'message-citation'; scope: CitationScope; messageId: string; citation: SourceCitation; returnTo?: EvidenceReturn; resolution?: SavedCitationResolution; error?: string }
   | { type: 'provider' }
-  | ({ type: 'note' } & NoteDraft)
+  | NoteModal
   | { type: 'note-origin'; noteId: string }
   | { type: 'saved-citation'; noteId: string; label: number; citation: SavedCitation }
   | { type: 'search-note'; target: SearchNoteTarget }
   | { type: 'note-citation'; citation: NoteCitation }
   | { type: 'insight-citation'; citation: InsightCitation; notebookId: string }
-  | { type: 'source'; sourceId: string; citation?: SourceCitation; chunkId?: string; insight?: { id: string; notebookId?: string }; libraryResult?: boolean; returnTo?: EvidenceReturn; scope?: CitationScope; anchorPhrase?: string; anchorOccurrence?: number; anchorPage?: number; epubChapter?: EpubChapter; chapterStart?: number; chapterVersionId?: string;
-  savedExcerpt?: SourceExcerptCitation; savedReturn?: { notebookId: string; noteId: string; citation: SavedCitation } }
+  | SourceReturn
   | { type: 'search' }
   | { type: 'template' }
   | { type: 'session-rename'; session: Session }
@@ -83,13 +102,18 @@ type ModalState =
   | { type: 'task-center'; jobId?: string; fromNotification?: boolean }
   | { type: 'job-notifications' }
   | { type: 'connectors' }
+  | { type: 'outbound-tools' }
+  | { type: 'digest'; notebookId: string }
   | { type: 'artifact'; artifactId?: string; notebookId?: string; revisionId?: string; notificationId?: string }
   | { type: 'portable-copy'; notebookId?: string }
   | { type: 'slides'; deckId?: string; videoId?: string }
   | { type: 'data-table'; notebookId: string; tableId?: string }
+  | { type: 'interactive-artifact'; notebookId: string; artifactId: string }
+  | { type: 'comparison'; notebookId: string }
   | { type: 'mind-map'; notebookId: string; mapId?: string }
   | { type: 'quiz'; notebookId: string; quizId?: string }
-  | { type: 'learning-overview'; notebookId: string; overviewId?: string }
+  | { type: 'learning-overview'; notebookId: string; overviewId?: string; chapterId?: string }
+  | { type: 'learning-memory'; notebookId: string }
   | { type: 'short-video'; notebookId: string; videoId?: string; deck?: { id: string; sourceId: string; pages: { id: string; position: number }[] } }
   | { type: 'cinematic-video'; notebookId: string; videoId?: string }
   | { type: 'infographic'; notebookId: string; infographicId?: string }
@@ -227,6 +251,11 @@ export default function App() {
   const threadRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const focusDraftIn = useRef<string | null>(null)
+  // R3-T30: the element that had focus before the current modal opened. A
+  // dialog with an autoFocus field moves focus before Modal can remember its
+  // trigger, so the trigger is remembered here on the last focus outside a
+  // dialog and restored after the modal closes if nothing else claimed focus.
+  const lastOutsideFocus = useRef<HTMLElement | null>(null)
   const sessionRequest = useRef(0)
   const sessionRef = useRef<string | null>(null)
   sessionRef.current = sessionId
@@ -562,6 +591,23 @@ export default function App() {
     }
   }, [activeId, library, modal])
 
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      const target = event.target
+      if (target instanceof HTMLElement && target !== document.body && !target.closest('[role="dialog"]')) {
+        lastOutsideFocus.current = target
+      }
+    }
+    document.addEventListener('focusin', remember)
+    return () => document.removeEventListener('focusin', remember)
+  }, [])
+
+  useEffect(() => {
+    if (modal || library) return
+    const target = lastOutsideFocus.current
+    if (target?.isConnected && document.activeElement === document.body) target.focus()
+  }, [modal, library])
+
   function returnFromEvidence(target?: EvidenceReturn) {
     // Restore before the inspector unmounts: the conversation keeps its layout
     // under an overlay, and a deferred restore would race the next frame.
@@ -700,6 +746,34 @@ export default function App() {
     setModal({ type: 'note', initial: committedAnswer(message.content, message.citations.length, message.answer_outcome), title: '对话摘录', kind: 'answer', originMessageId: message.id })
   }
 
+  /// One place decides where a server-verified saved citation opens, so the
+  /// note-origin dialog and the citation dialog cannot disagree.
+  function openResolvedCitation(noteId: string, citation: SavedCitation, resolved: SavedCitationResolution) {
+    const savedReturn = activeId ? { notebookId: activeId, noteId, citation } : undefined
+    if (citation.kind === 'source_excerpt') {
+      if (savedReturn && citation.source_id && resolved.open_current && resolved.source_id === citation.source_id && resolved.epub_chapter) {
+        setModal({ type: 'source', sourceId: citation.source_id, savedExcerpt: citation, epubChapter: resolved.epub_chapter, savedReturn })
+      }
+      return
+    }
+    if (citation.kind === 'note') {
+      const target = workspace?.notes.find(item => item.id === citation.note_id)
+      if (target) setModal({ type: 'note', note: target })
+      return
+    }
+    if (citation.kind === 'insight') {
+      if (activeId && citation.source_id && citation.insight_id) {
+        setModal({ type: 'source', sourceId: citation.source_id, insight: { id: citation.insight_id, notebookId: activeId } })
+      }
+      return
+    }
+    // T08-B. When the server proved where the cited words sit on the page, the
+    // reader is handed that phrase and occurrence and asks the anchor endpoint
+    // itself: an in-page box is never taken from the client's guess.
+    const reader = resolvedSource(citation, resolved)
+    if (reader) setModal({ ...reader, savedReturn: reader.epubChapter ? savedReturn : undefined })
+  }
+
   const libraryTarget = library?.kind === 'sources' ? library.target : undefined
   function noteCommitted(note: Note, message: string, deleted = false) {
     recordNote(note, deleted)
@@ -711,12 +785,13 @@ export default function App() {
       if (activeRef.current === note.notebook_id) notify(`${message} 工作区刷新失败，重新打开笔记本可刷新列表。`, true)
     })
   }
-  function renderNote(notebookId: string, fields: NoteDraft) {
-    return <NoteDialog key={`${notebookId}:${fields.note?.id ?? fields.originMessageId ?? 'draft'}`}
+  function renderNote(notebookId: string, fields: NoteModal) {
+    return <NoteDialog key={`${notebookId}:${fields.note?.id ?? fields.originMessageId ?? (fields.selection ? `selection:${fields.selection.source_id}:${fields.selection.source_start_char ?? fields.selection.page ?? 'x'}` : 'draft')}`}
       notebookId={notebookId} draft={fields} onClose={closeModal}
       onInvalidate={() => refreshWorkspace(notebookId)}
       onCommitted={(note, action) => {
-        if (action === 'save') setModal(current => current === modal ? null : current)
+        // A note saved from a passage returns to the reader it was selected in.
+        if (action === 'save') setModal(current => current === modal ? fields.returnToSource ?? null : current)
         noteCommitted(note, action === 'save' ? '笔记已保存。' : '已恢复并保存为新版本。')
       }}
       onDelete={note => setModal({ type: 'confirm', title: '删除这条笔记？', description: `“${note.title}”将永久删除。`, action: async () => {
@@ -761,11 +836,21 @@ export default function App() {
       <button className={`sidebar-action library-nav ${library?.kind === 'sources' ? 'active' : ''}`} aria-label="打开全局资料库" aria-current={library?.kind === 'sources' ? 'page' : undefined} onClick={() => setLibrary({ kind: 'sources' })} disabled={Boolean(fatal) || booting}><FolderOpen size={17} /><span>全局资料库</span></button>
       <button className={`sidebar-action ${library?.kind === 'search' ? 'active' : ''}`} aria-label="全库搜索" title="全库搜索" aria-current={library?.kind === 'search' ? 'page' : undefined} onClick={() => setLibrary({ kind: 'search' })} disabled={Boolean(fatal) || booting}><Search size={17} /><span>全库搜索</span></button>
       <div className="nav-section-heading"><span>{showArchived ? '已归档' : '我的笔记本'}</span><span>{visibleNotebooks.length}</span></div>
-      <nav className="notebook-nav">{visibleNotebooks.map(notebook => <button key={notebook.id} title={notebook.name} className={`notebook-nav-item ${!library && notebook.id === activeId ? 'active' : ''}`} onClick={() => { setActiveId(notebook.id); setLibrary(null) }} aria-current={!library && notebook.id === activeId ? 'page' : undefined}>
+      <nav className="notebook-nav" onKeyDown={event => {
+        // R3-T30/T31: ArrowUp/ArrowDown walk the notebook list without leaving
+        // the focused item, so a keyboard user can switch notebooks directly.
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('.notebook-nav-item'))
+        const index = items.indexOf(document.activeElement as HTMLElement)
+        if (index === -1) return
+        event.preventDefault()
+        const next = event.key === 'ArrowDown' ? Math.min(items.length - 1, index + 1) : Math.max(0, index - 1)
+        items[next]?.focus()
+      }}>{visibleNotebooks.map(notebook => <button key={notebook.id} title={notebook.name} aria-label={`打开笔记本 ${notebook.name}`} className={`notebook-nav-item ${!library && notebook.id === activeId ? 'active' : ''}`} onClick={() => { setActiveId(notebook.id); setLibrary(null) }} aria-current={!library && notebook.id === activeId ? 'page' : undefined}>
         <NotebookIcon size={17} /><span>{notebook.name}</span><small>{notebook.source_count}</small>
       </button>)}{!visibleNotebooks.length && !booting && <p className="sidebar-empty">{showArchived ? '还没有归档笔记本' : '从一个研究主题开始'}</p>}</nav>
       <div className="sidebar-bottom">
-        <button className={`sidebar-action ${showArchived ? 'active' : ''}`} onClick={() => setShowArchived(v => !v)}><Archive size={17} /><span>{showArchived ? '返回我的笔记本' : '已归档'}</span></button>
+        <button className={`sidebar-action ${showArchived ? 'active' : ''}`} aria-label={showArchived ? '返回我的笔记本' : '已归档'} title={showArchived ? '返回我的笔记本' : '已归档'} onClick={() => setShowArchived(v => !v)}><Archive size={17} /><span>{showArchived ? '返回我的笔记本' : '已归档'}</span></button>
         <button className="sidebar-action" aria-label="导入笔记本" title="导入笔记本" onClick={() => void importNotebook()} disabled={Boolean(fatal) || booting}><Upload size={17} /><span aria-hidden="true">导入笔记本</span></button>
         <button className="sidebar-action" aria-label="工作区备份" title="工作区备份" onClick={() => setModal({ type: 'workspace-backup' })} disabled={booting}><Save size={17} /><span>工作区备份</span></button>
         <button className="sidebar-action" aria-label="管理分析模板" title="管理分析模板" onClick={() => setModal({ type: 'template' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>管理分析模板</span></button>
@@ -773,6 +858,7 @@ export default function App() {
         <button className="sidebar-action" aria-label="模型与设置" title="模型与设置" onClick={() => setModal({ type: 'provider' })} disabled={Boolean(fatal) || booting}><Settings2 size={17} /><span>模型与设置</span>{providers.length > 0 && <span className="tiny-status" />}</button>
         <button className="sidebar-action" aria-label="导入记录" title="导入记录" onClick={() => setModal({ type: 'import-history' })} disabled={Boolean(fatal) || booting}><ListChecks size={17} /><span>导入记录</span>{importActivity.jobs.some(isPendingJob) && <span className="tiny-status" />}</button>
         <button className="sidebar-action" aria-label="连接应用" title="连接应用与权限" onClick={() => setModal({ type: 'connectors' })} disabled={Boolean(fatal) || booting}><KeyRound size={17} /><span>连接应用</span></button>
+        <button className="sidebar-action" aria-label="外部工具" title="外部工具授权与调用审计" onClick={() => setModal({ type: 'outbound-tools' })} disabled={Boolean(fatal) || booting || !activeId}><Link2 size={17} /><span>外部工具</span></button>
         <button className="sidebar-action" aria-label="任务中心" title="任务中心" onClick={() => setModal({ type: 'task-center' })} disabled={Boolean(fatal) || booting}><RotateCw size={17} /><span>任务中心</span></button>
         <button className="sidebar-action" aria-label="任务通知" aria-describedby={notificationStatusId}
           onClick={showNotifications} disabled={Boolean(fatal) || booting}>
@@ -799,7 +885,7 @@ export default function App() {
             : workspaceLoading ? <div className="full-state"><Spinner label="正在打开笔记本…" /></div>
               : workspaceError ? <div className="full-state"><ErrorBox>{workspaceError}</ErrorBox><button className="button secondary" onClick={() => setWorkspaceReload(value => value + 1)}>重新载入</button></div>
                 : workspace?.notebook.id === activeId && <>
-                  <header className="workspace-header"><div className="notebook-heading"><div className="breadcrumb"><BookMarked size={13} />我的研究空间<ChevronRight size={12} /><span>笔记本</span></div><button className="notebook-title-button" onClick={() => setModal({ type: 'notebook', notebook: workspace.notebook })}><h1>{workspace.notebook.name}</h1><Pencil size={14} /></button><p>{workspace.notebook.description || '收集资料，提出问题，留下自己的发现。'}</p></div><div className="header-actions"><button className="button secondary compact" onClick={() => setModal({ type: 'search' })}><Search size={15} /><span>搜索资料</span><kbd>⌘ K</kbd></button><button className="button secondary compact" onClick={() => setModal({ type: 'portable-copy', notebookId: activeId })}><Copy size={15} /><span>复制清单</span></button><button className="icon-button export-button" title="导出笔记本" aria-label="导出笔记本" onClick={() => void exportNotebook()}><Download size={18} /></button></div></header>
+                  <header className="workspace-header"><div className="notebook-heading"><div className="breadcrumb"><BookMarked size={13} />我的研究空间<ChevronRight size={12} /><span>笔记本</span></div><button className="notebook-title-button" aria-label={`编辑笔记本设置：${workspace.notebook.name}`} onClick={() => setModal({ type: 'notebook', notebook: workspace.notebook })}><h1>{workspace.notebook.name}</h1><Pencil size={14} /></button><p>{workspace.notebook.description || '收集资料，提出问题，留下自己的发现。'}</p></div><div className="header-actions"><button className="button secondary compact" onClick={() => setModal({ type: 'search' })}><Search size={15} /><span>搜索资料</span><kbd>⌘ K</kbd></button><button className="button secondary compact" aria-label="学习记忆" onClick={() => setModal({ type: 'learning-memory', notebookId: activeId })}><GraduationCap size={15} /><span>学习记忆</span></button><button className="button secondary compact" onClick={() => setModal({ type: 'portable-copy', notebookId: activeId })}><Copy size={15} /><span>复制清单</span></button><button className="icon-button export-button" title="导出笔记本" aria-label="导出笔记本" onClick={() => void exportNotebook()}><Download size={18} /></button></div></header>
                   <div className="workspace-grid">
                     <section className="sources-pane pane" aria-label="资料">
                       <div className="pane-heading"><h2>资料<span className="count-badge">{sources.length}</span></h2><button className="icon-button small" aria-label="搜索资料" title="搜索资料" onClick={() => setModal({ type: 'search' })}><Search size={16} /></button></div>
@@ -867,6 +953,8 @@ export default function App() {
                         })}{!templates.length && <p className="muted small-text">创建一个模板，复用你的分析方法。</p>}</div>
                         <ArtifactLibrary key={workspace.notebook.id} workspace={workspace} unread={unreadArtifacts}
                           onOpen={target => setModal(target)} onRefresh={() => refreshWorkspace(workspace.notebook.id)} />
+                        <div className="studio-section-title"><span>资料清单</span><button type="button" className="text-button small-text" onClick={() => setModal({ type: 'digest', notebookId: workspace.notebook.id })}>查看与生成</button></div>
+                        <p className="form-hint">最新一次发布的来源与规模只存在本机；打开时读取已保存的结果。</p>
                         <div className="studio-section-title notes-title"><span>笔记<span>{workspace.notes.length}</span></span><button className="text-button small-text" onClick={() => setModal({ type: 'note' })}><Plus size={14} />新建</button></div>
                         {workspace.notes.length ? <div className="notes-list">{workspace.notes.map(note => <div className="note-entry" key={note.id}><button className="note-card" onClick={() => setModal({ type: 'note', note })}><div className="note-card-label"><FileText size={14} /><span>{noteKind[note.kind]}</span><small>{formatDate(note.updated_at)}</small></div><strong>{note.title || '未命名笔记'}</strong><p>{note.content.replace(/[#*_>`\[\]]/g, '').slice(0, 150)}</p></button>{note.has_origin && <button className="text-button small-text" aria-label={`查看 ${note.title} 的原答与引用`} onClick={() => setModal({ type: 'note-origin', noteId: note.id })}>原答与引用</button>}<label className="check-label note-context-toggle"><input type="checkbox" aria-label={`将笔记 ${note.title} 加入对话`} checked={selectedNotes.has(note.id)} disabled={isSending} onChange={event => { const checked = event.target.checked; setSelectedNotes(current => { const next = new Set(current); checked ? next.add(note.id) : next.delete(note.id); return next }) }} />加入对话</label></div>)}</div> : <div className="notes-empty"><Pencil size={23} strokeWidth={1.4} /><h3>好想法，值得记下来</h3><p>写一条笔记，或将对话中的<br />发现保存到这里。</p><button className="text-button" onClick={() => setModal({ type: 'note' })}><Plus size={14} />写下第一条笔记</button></div>}
                         {workspace.jobs.length > 0 && <div className="jobs-section">
@@ -892,6 +980,15 @@ export default function App() {
     </Modal>}
     {modal?.type === 'connectors' && <Modal title="连接应用与权限" subtitle="给外部只读工具按笔记本授权，并查看每一次调用。" onClose={closeModal} wide>
       <div className="modal-body"><ConnectorsDialog notebooks={notebooks} /></div>
+    </Modal>}
+    {modal?.type === 'outbound-tools' && activeId && <Modal title="外部工具" subtitle="声明、按工作区授权、预览与执行；执行器为进程内模拟，每次调用都会留下审计。" onClose={closeModal} wide>
+      <div className="modal-body"><OutboundTools key={activeId} notebookId={activeId} onChanged={() => { void refreshWorkspace() }} /></div>
+    </Modal>}
+    {modal?.type === 'digest' && <Modal title="资料清单" subtitle="启动本机的确定性清单任务，并读取最新一次发布的来源与规模。" onClose={closeModal}>
+      <div className="modal-body"><DigestPanel key={modal.notebookId} notebookId={modal.notebookId} /></div>
+    </Modal>}
+    {modal?.type === 'learning-memory' && <Modal title="学习记忆" subtitle="仅在明确启用后使用；关闭时不会记录，也不会发送记忆。" onClose={closeModal}>
+      <LearningMemory key={modal.notebookId} notebookId={modal.notebookId} />
     </Modal>}
     {modal?.type === 'task-center' && <Modal title="任务中心" subtitle="查看步骤回执、远程状态与断点恢复。"
       onClose={modal.fromNotification ? showNotifications : closeModal} wide>
@@ -920,10 +1017,20 @@ export default function App() {
         presetSourceIds={fullSourceIds}
         initialArtifactId={modal.artifactId}
         initialRevisionId={modal.revisionId} onOpenedRevision={openedArtifactRevision}
+        onOpenEvidenceSource={(sourceId, chunkId, citation, artifactId, revisionId) => {
+          const notebook = artifactNotebookId
+          if (!notebook) return
+          setModal({ type: 'source', sourceId, chunkId, citation, artifactReturn: { type: 'artifact', notebookId: notebook, artifactId, revisionId } })
+        }}
         onOpenTaskCenter={jobId => setModal({ type: 'task-center', jobId })}
         onClose={modal.notificationId ? showNotifications : closeModal}
+        onDeleted={() => { void refreshWorkspace(artifactNotebookId); void notifications.refresh() }}
         onChanged={() => { void refreshWorkspace(artifactNotebookId); void notifications.refresh() }} /></div>
     </Modal>}
+    {modal?.type === 'interactive-artifact' && activeId === modal.notebookId && workspace?.notebook.id === modal.notebookId &&
+      <Modal title="离线交互成果" subtitle="静态预览与导出；重开不会重新生成。" onClose={closeModal} wide>
+        <div className="modal-body"><InteractivePreview key={modal.artifactId} artifactId={modal.artifactId} /></div>
+      </Modal>}
     {modal?.type === 'data-table' && !scopeChanged && workspace?.notebook.id === modal.notebookId &&
       <DataTableEditor key={`${modal.notebookId}:${modal.tableId ?? 'new'}`} notebookId={modal.notebookId} initialTableId={modal.tableId}
         sources={workspace.sources} onChanged={() => studioChanged(modal.notebookId, '数据表')}
@@ -935,6 +1042,27 @@ export default function App() {
               onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={recordNote} />
           : <CellSnapshotDialog citation={citation} reason="此引用没有关联的原始资料。" onClose={onReturn} />}
       />}
+    {modal?.type === 'comparison' && !scopeChanged && workspace?.notebook.id === modal.notebookId &&
+      <Modal title="跨资料比较" subtitle="同一指标按条件分组；单位不同不直接排名，冲突并排保留。" onClose={closeModal} wide>
+        <div className="modal-body"><ComparisonStudio key={modal.notebookId} notebookId={modal.notebookId} sources={workspace.sources}
+          onChanged={() => studioChanged(modal.notebookId, '比较')}
+          renderSource={(sourceId, locator, onReturn) => {
+            // Only a PDF reader can jump to a page; a text source keeps its own
+            // chunk view and the locator is shown next to the value instead.
+            // A PDF also gets the matched phrase and occurrence, so the reader
+            // lands on the original sentence the comparison resolved.
+            const sourceKind = workspace.sources.find(source => source.id === sourceId)?.kind
+            const pdf = sourceKind === 'pdf'
+            return <SourceDialog key={`${sourceId}:${locator?.page ?? ''}:${locator?.start ?? ''}:${locator?.phrase ?? ''}:${locator?.occurrence ?? ''}`} sourceId={sourceId} notebookId={modal.notebookId}
+              anchorPage={pdf ? locator?.page ?? undefined : undefined}
+              anchorPhrase={pdf ? locator?.phrase ?? undefined : undefined}
+              anchorOccurrence={pdf ? locator?.occurrence ?? undefined : undefined}
+              onClose={onReturn}
+              providers={providers} templates={templates}
+              insightJob={workspace.jobs.find(job => job.kind === 'insight' && job.source_id === sourceId)}
+              onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={recordNote} />
+          }} /></div>
+      </Modal>}
     {modal?.type === 'mind-map' && !scopeChanged && workspace?.notebook.id === modal.notebookId &&
       <MindMapStudio key={`${modal.notebookId}:${modal.mapId ?? 'new'}`} notebookId={modal.notebookId}
         initialMapId={modal.mapId} sources={workspace.sources} providers={providers}
@@ -950,12 +1078,18 @@ export default function App() {
         renderSource={(citation, resolution, onReturn) => renderStudioSource('测验', modal.notebookId, citation, resolution, onReturn)} />}
     {modal?.type === 'learning-overview' && !library && activeId === modal.notebookId && workspace?.notebook.id === modal.notebookId &&
       <LearningOverviewStudio key={`${modal.notebookId}:${modal.overviewId ?? 'new'}`} notebookId={modal.notebookId}
-        initialOverviewId={modal.overviewId} sources={workspace.sources} providers={providers}
+        initialOverviewId={modal.overviewId} initialChapterId={modal.chapterId} sources={workspace.sources} providers={providers}
         activityItems={overviewActivityItems(workspace)} draftDisabled={isSending}
         onChanged={() => void refreshWorkspace(modal.notebookId)}
         onAsk={question => draftStudioQuestion(modal.notebookId, question)}
         renderEditor={(content, locked) => <Modal title="学习概览" onClose={closeModal} locked={locked} wide>{content}
-          <LearningGoals notebookId={modal.notebookId} quizzes={workspace.quizzes} overviews={workspace.learning_overviews} decks={workspace.decks} sources={workspace.sources} locked={locked} /></Modal>}
+          <LearningGoals notebookId={modal.notebookId} quizzes={workspace.quizzes} overviews={workspace.learning_overviews} decks={workspace.decks} sources={workspace.sources} locked={locked}
+            onOpenQuiz={quizId => setModal({ type: 'quiz', notebookId: modal.notebookId, quizId })}
+            onOpenOverview={(overviewId, chapterId) => setModal({ type: 'learning-overview', notebookId: modal.notebookId, overviewId, chapterId })}
+            onOpenSourceEvidence={(citation, resolution) => {
+              const reader = resolvedSource(citation, resolution)
+              setModal(reader ?? { type: 'source', sourceId: citation.source_id ?? '', chunkId: citation.chunk_id ?? undefined, citation })
+            }} /></Modal>}
         renderSource={(citation, resolution, onReturn) => renderStudioSource('学习概览', modal.notebookId, citation, resolution, onReturn)}
         renderActivity={target => <EmbeddedActivity target={target} notebookId={modal.notebookId}
           providers={providers} sources={workspace.sources} draftDisabled={isSending}
@@ -1047,48 +1181,36 @@ export default function App() {
       importSettings={<ImportSettingsForm mode={embeddingMode} onSaved={setEmbeddingMode} />} />}
     {modal?.type === 'note-citation' && <NoteCitationDialog citation={modal.citation} note={workspace?.notes.find(note => note.id === modal.citation.note_id)} onOpen={note => setModal({ type: 'note', note })} onClose={closeModal} />}
     {modal?.type === 'note-origin' && <NoteOriginDialog noteId={modal.noteId} onClose={closeModal}
+      onOpenSelection={(citation, resolved) => openResolvedCitation(modal.noteId, citation, resolved)}
       onOpenCitation={(label, citation) => setModal({ type: 'saved-citation', noteId: modal.noteId, label, citation })} />}
     {modal?.type === 'saved-citation' && <SavedCitationDialog key={`${modal.noteId}:${modal.label}`} notebookId={activeId || ''} noteId={modal.noteId} label={modal.label} citation={modal.citation} onClose={closeModal}
-      onOpenCurrent={resolved => {
-        // Only a server-verified result reaches here. Its own kind decides where
-        // it opens: the resolve response always names the note the citation was
-        // saved in, so that field alone cannot say what the citation points at.
-        const citation = modal.citation
-        const savedReturn = activeId ? { notebookId: activeId, noteId: modal.noteId, citation } : undefined
-        if (citation.kind === 'source_excerpt') {
-          if (savedReturn && citation.source_id && resolved.open_current && resolved.source_id === citation.source_id && resolved.epub_chapter) {
-            setModal({ type: 'source', sourceId: citation.source_id, savedExcerpt: citation, epubChapter: resolved.epub_chapter, savedReturn })
-          }
-          return
-        }
-        if (citation.kind === 'note') {
-          const target = workspace?.notes.find(item => item.id === citation.note_id)
-          if (target) setModal({ type: 'note', note: target })
-          return
-        }
-        if (citation.kind === 'insight') {
-          if (activeId && citation.source_id && citation.insight_id) {
-            setModal({ type: 'source', sourceId: citation.source_id, insight: { id: citation.insight_id, notebookId: activeId } })
-          }
-          return
-        }
-        // T08-B. When the server proved where the cited words sit on the page,
-        // the reader is handed that phrase and occurrence and asks the anchor
-        // endpoint itself: an in-page box is never taken from the client's guess.
-        const reader = resolvedSource(citation, resolved)
-        if (reader) setModal({ ...reader, savedReturn: reader.epubChapter ? savedReturn : undefined })
-      }} />}
+      onOpenCurrent={resolved => openResolvedCitation(modal.noteId, modal.citation, resolved)} />}
     {modal?.type === 'insight-citation' && activeId === modal.notebookId && <InsightCitationDialog key={`${modal.citation.source_id}:${modal.citation.insight_id}:${modal.citation.content_hash}`} citation={modal.citation} notebookId={modal.notebookId} onClose={closeModal}
       onOpen={(sourceId, id) => setModal({ type: 'source', sourceId, insight: { id, notebookId: modal.notebookId } })} />}
-    {modal?.type === 'source' && !scopeChanged && (!modal.savedReturn || modal.savedReturn.notebookId === activeId) && (!modal.insight?.notebookId || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} anchorPhrase={modal.anchorPhrase} anchorOccurrence={modal.anchorOccurrence} anchorPage={modal.anchorPage} epubChapter={modal.epubChapter} chapterStart={modal.chapterStart} chapterVersionId={modal.chapterVersionId} savedExcerpt={modal.savedExcerpt} citationNotebookId={modal.scope?.notebookId ?? modal.savedReturn?.notebookId} returnTo={modal.returnTo} onClose={() => returnFromEvidence(modal.returnTo)}
+    {modal?.type === 'source' && !scopeChanged && (!modal.savedReturn || modal.savedReturn.notebookId === activeId) && (!modal.insight?.notebookId || modal.insight.notebookId === activeId) && <SourceDialog key={`${modal.sourceId}:${modal.insight?.id ?? ''}`} sourceId={modal.sourceId} citation={modal.citation} chunkId={modal.chunkId} initialInsightId={modal.insight?.id} anchorPhrase={modal.anchorPhrase} anchorOccurrence={modal.anchorOccurrence} anchorPage={modal.anchorPage} epubChapter={modal.epubChapter} chapterStart={modal.chapterStart} chapterVersionId={modal.chapterVersionId} savedExcerpt={modal.savedExcerpt} citationNotebookId={modal.scope?.notebookId ?? modal.savedReturn?.notebookId} returnTo={modal.returnTo} onClose={() => { if (modal.artifactReturn) setModal(modal.artifactReturn); else returnFromEvidence(modal.returnTo) }}
       onReturnToSaved={modal.savedReturn ? () => { const target = modal.savedReturn!; setModal({ type: 'saved-citation', noteId: target.noteId, label: target.citation.label, citation: target.citation }) } : undefined}
       notebookId={modal.libraryResult ? undefined : modal.insight?.notebookId ?? (activeId && workspace?.notebook.id === activeId && sources.some(source => source.id === modal.sourceId) ? activeId : undefined)}
       onVisualAsk={(source, page) => { if (activeId && source.source.notebook_ids.includes(activeId)) setModal({ type: 'visual-answer', notebookId: activeId, source, page }) }}
+      onSaveSelection={selection => {
+        if (modal?.type !== 'source') return
+        const source = workspace?.sources.find(item => item.id === modal.sourceId)
+        // Saving returns to this reader, at the passage it was selected in.
+        const returnToSource: SourceReturn = {
+          ...modal,
+          epubChapter: selection.chapter ?? modal.epubChapter,
+          chapterStart: selection.source_start_char ?? modal.chapterStart,
+          chapterVersionId: selection.version_id || modal.chapterVersionId,
+          savedExcerpt: undefined,
+          savedReturn: undefined,
+        }
+        setModal({ type: 'note', title: `选段 · ${source?.title ?? '资料'}`, initial: selection.quote, kind: 'manual', selection, returnToSource })
+      }}
+      onCardReady={deckId => setModal({ type: 'study', deckId })}
       providers={providers} templates={templates} insightJob={workspace?.jobs.find(job => job.kind === 'insight' && job.source_id === modal.sourceId)}
       onWorkspaceChange={refreshWorkspace} onInsightJobChanged={recordJob} onInsightNoteSaved={recordNote} />}
     {modal?.type === 'web-refresh' && <WebRefreshDialog key={modal.source.id} source={modal.source} onClose={closeModal} onPublished={webPublished} />}
     {modal?.type === 'note' && activeId && renderNote(activeId, modal)}
-    {modal?.type === 'search-note' && <LibraryNote key={modal.target.id} target={modal.target} renderEditor={note => renderNote(note.notebook_id, { note })}
+    {modal?.type === 'search-note' && <LibraryNote key={modal.target.id} target={modal.target} renderEditor={note => renderNote(note.notebook_id, { type: 'note', note })}
       renderLoading={error => <Modal title="正在打开笔记" subtitle="从所属笔记本读取原条目。" onClose={closeModal}>
         <div className="modal-body">{error ? <ErrorBox>{error}</ErrorBox> : <Spinner label="正在读取笔记…" />}</div>
       </Modal>} />}
@@ -1104,6 +1226,7 @@ export default function App() {
     {modal?.type === 'podcast' && activeId && <Modal title="播客提纲" subtitle="先生成可核对的讨论提纲，再合成或播放节目音频。"
       onClose={() => { closeModal(); void refreshWorkspace().catch(() => notify('成果库未刷新，请稍后重试。', true)) }} wide>
       <PodcastStudio key={activeId} notebookId={activeId} notebookName={notebooks.find(book => book.id === activeId)?.name || '当前笔记本'}
+        sources={workspace?.notebook.id === activeId ? workspace.sources : []}
         episodeId={modal.episodeId} timelineId={modal.timelineId} />
     </Modal>}
     {modal?.type === 'confirm' && <ConfirmDialog title={modal.title} description={modal.description} confirmLabel={modal.confirmLabel} danger={modal.danger} action={modal.action} onClose={closeModal} />}
@@ -1365,7 +1488,7 @@ function ManagedSourceImage({ notebookId, source, expectedSha256 }: { notebookId
   </div>
 }
 
-function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返回数据表', chunkId, initialInsightId, anchorPhrase, anchorOccurrence, anchorPage, epubChapter, chapterStart, chapterVersionId, savedExcerpt, citationNotebookId, sourceStudio, returnTo, onClose, onReturnToSaved, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved, renderFrame, onVisualAsk }: {
+function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返回数据表', chunkId, initialInsightId, anchorPhrase, anchorOccurrence, anchorPage, epubChapter, chapterStart, chapterVersionId, savedExcerpt, citationNotebookId, sourceStudio, returnTo, onClose, onReturnToSaved, notebookId, providers, templates, insightJob, onWorkspaceChange, onInsightJobChanged, onInsightNoteSaved, renderFrame, onVisualAsk, onSaveSelection, onCardReady }: {
   sourceId: string; citation?: SourceCitation; cellCitation?: CellPreview; cellReturnLabel?: string; chunkId?: string; initialInsightId?: string
   anchorPhrase?: string; anchorOccurrence?: number; anchorPage?: number; onClose: () => void; notebookId?: string;
   epubChapter?: EpubChapter; chapterStart?: number; chapterVersionId?: string; savedExcerpt?: SourceExcerptCitation
@@ -1373,6 +1496,8 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
   citationNotebookId?: string; sourceStudio?: SourceStudio; returnTo?: EvidenceReturn; providers: Provider[]; templates: Transformation[]; insightJob?: Job; onWorkspaceChange: (notebookId: string) => Promise<void>; onInsightJobChanged: (job: Job) => void; onInsightNoteSaved: (note: Note) => void
   renderFrame?: SourceReaderFrame
   onVisualAsk?: (source: SourceDetail, page?: number) => void
+  onSaveSelection?: (selection: ReadingSelection) => void
+  onCardReady?: (deckId: string) => void
 }) {
   const [detail, setDetail] = useState<SourceDetail | null>(null), [error, setError] = useState(''), [view, setView] = useState<'chunks' | 'full' | 'pdf' | 'epub' | 'image' | 'insights' | 'chat' | 'table' | 'guide'>(cellCitation ? 'table' : initialInsightId ? 'insights' : anchorPhrase || anchorPage ? 'pdf' : 'chunks')
   const [currentPdfPage, setCurrentPdfPage] = useState<number>()
@@ -1382,6 +1507,10 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
   const [focusedInsight, setFocusedInsight] = useState(initialInsightId)
   const [sourceQuote, setSourceQuote] = useState<{ offset: number; text: string } | null>(null)
   const quoteElement = useRef<HTMLElement>(null)
+  const fullTextRef = useRef<HTMLDivElement>(null)
+  // A text selection in the full view and the deck generation it can start.
+  const [textSelection, setTextSelection] = useState<{ quote: string; start: number | null; exact: boolean; rect: { left: number; top: number } } | null>(null)
+  const [card, setCard] = useState<{ busy: string; error: string }>({ busy: '', error: '' })
   // A book opens on its chapters. The chapter shown follows the directory, the
   // citation the reader was opened from, or the chapter question it returned from.
   const epub = useMemo(() => indexEpub(detail), [detail])
@@ -1500,6 +1629,83 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
     return chunk && citation && epubChapter && typeof chapterStart === 'number' && Number.isSafeInteger(chapterStart) && chapterVersionId
       ? chunkChapterQuote(detail, epub, chunk, citation, { chapter: epubChapter, versionId: chapterVersionId, start: chapterStart }) : null
   }, [detail, epub, savedExcerpt, citation, focusId, epubChapter, chapterStart, chapterVersionId])
+  // The selection action set. It is offered only where the action can finish:
+  // the note dialog owns saving, this reader owns the chat scope and the deck
+  // generation, and a model is required before a card target exists.
+  const selectionReady = Boolean(notebookId && detail)
+  function actOnSelection(selection: ReadingSelection, action: SelectionAction) {
+    if (!detail) return
+    if (action === 'save') { onSaveSelection?.(selection); return }
+    if (action === 'ask') {
+      if (!notebookId) return
+      if (selection.chapter) setChapterOrdinal(selection.chapter.ordinal)
+      setChatOpened(true)
+      setView('chat')
+      setReturnToChat(false)
+      setGuideAsk({ text: selectionPrefill(selection), nonce: Date.now() })
+      return
+    }
+    if (action === 'card') void generateCards(selection)
+  }
+  async function generateCards(selection: ReadingSelection) {
+    if (!detail || !notebookId) return
+    const range = selectionCharRange(detail, selection)
+    if (!range) { setCard({ busy: '', error: '这段选段没有稳定的文字范围，无法生成卡片。' }); return }
+    setCard({ busy: '正在生成卡片…', error: '' })
+    try {
+      const receipt = await request<{ job_id: string }>('POST', `/api/notebooks/${notebookId}/learning-decks`, {
+        title: `选段卡片 · ${detail.source.title}`.slice(0, 200),
+        background: true, client_request_id: crypto.randomUUID(),
+        generate: { source_id: detail.source.id, start_char: range.start, end_char: range.end },
+      })
+      let job = await request<Job>('GET', `/api/jobs/${receipt.job_id}`)
+      for (let attempt = 0; attempt < 120 && (job.status === 'queued' || job.status === 'running'); attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 800))
+        job = await request<Job>('GET', `/api/jobs/${receipt.job_id}`)
+      }
+      if (job.status !== 'completed') {
+        setCard({ busy: '', error: job.error || '卡片生成未完成，可稍后在任务中心核对。' })
+        return
+      }
+      const deck = job.result?.result_ref
+      if (deck?.kind !== 'learning_deck' || !deck.id) {
+        setCard({ busy: '', error: '任务已完成，但没有可打开的学习卡组。' })
+        return
+      }
+      setCard({ busy: '', error: '' })
+      onCardReady?.(deck.id)
+    } catch (cause) { setCard({ busy: '', error: errorMessage(cause) }) }
+  }
+  function captureTextSelection() {
+    const container = fullTextRef.current
+    const picked = window.getSelection()
+    if (!container || !detail || !picked || picked.isCollapsed || picked.rangeCount === 0) return
+    const range = picked.getRangeAt(0)
+    if (!container.contains(range.commonAncestorContainer)) return
+    const quote = picked.toString()
+    if (!quote.trim()) return
+    const before = range.cloneRange()
+    before.selectNodeContents(container)
+    before.setEnd(range.startContainer, range.startOffset)
+    const units = before.toString().length
+    const start = Array.from(detail.content.slice(0, units)).length
+    const exact = detail.content.slice(units, units + quote.length) === quote
+    const box = range.getBoundingClientRect()
+    setTextSelection({ quote, start: exact ? start : null, exact, rect: { left: box.left, top: box.bottom + 6 } })
+  }
+  // Another view is another context; a scrolling page moves the passage too.
+  useEffect(() => { setTextSelection(null) }, [view, sourceId])
+  useEffect(() => {
+    if (!textSelection) return
+    const dismiss = () => setTextSelection(null)
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('wheel', dismiss, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('wheel', dismiss)
+    }
+  }, [textSelection])
+
   const studioReturn = sourceStudio && <div className="evidence-return"><button type="button" className="button secondary" onClick={onClose}>返回{sourceStudio}</button></div>
   const snapshot = citation && <SourceSnapshot citation={citation} label={sourceStudio ? studioCitationLabels[sourceStudio] : undefined} />
   const frame: SourceReaderFrame = renderFrame ?? ((title, subtitle, content) =>
@@ -1575,8 +1781,16 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
         quote={chapterQuote ?? readerQuote}
         onSelect={ordinal => { setChapterOrdinal(ordinal); setChapterQuote(null); setReturnToChat(false) }}
         onAsk={notebookId ? () => { setChatOpened(true); setView('chat'); setReturnToChat(true) } : undefined}
-        onReturn={returnToChat ? () => setView('chat') : undefined} />
-    </div> : view === 'pdf' && detail.source.kind === 'pdf' ? <div className="reader-content"><PdfViewer sourceId={sourceId} notebookId={notebookId} initialPage={initialPdfPage} anchor={anchor} onPageChange={setCurrentPdfPage} /></div>
+        onReturn={returnToChat ? () => setView('chat') : undefined}
+        sourceId={sourceId} versionId={detail.source.version_id}
+        onSelectionAction={selectionReady ? actOnSelection : undefined}
+        canCardSelection={providers.length > 0 && !card.busy}
+        selectionBusy={card.busy || undefined} />
+    </div> : view === 'pdf' && detail.source.kind === 'pdf' ? <div className="reader-content"><PdfViewer sourceId={sourceId} notebookId={notebookId} initialPage={initialPdfPage} anchor={anchor} onPageChange={setCurrentPdfPage}
+      versionId={detail.source.version_id}
+      onSelectionAction={selectionReady ? actOnSelection : undefined}
+      canCardSelection={providers.length > 0 && !card.busy}
+      selectionBusy={card.busy || undefined} /></div>
       : view === 'image' && notebookId ? <ManagedSourceImage notebookId={notebookId} source={detail.source} />
       : view === 'guide' ? <SourceGuide key={sourceId} sourceId={sourceId} onAsk={notebookId ? text => {
         setChatOpened(true)
@@ -1586,9 +1800,19 @@ function SourceDialog({ sourceId, citation, cellCitation, cellReturnLabel = '返
       : view === 'insights' && notebookId ? <SourceInsights key={`${notebookId}:${focusedInsight ?? ''}`} notebookId={notebookId} sourceId={sourceId} initialInsightId={focusedInsight} providers={providers} templates={templates} workspaceJob={insightJob} refreshWorkspace={onWorkspaceChange} onJobChanged={onInsightJobChanged} onNoteSaved={onInsightNoteSaved} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'insights' ? <LibraryInsights sourceId={sourceId} insightId={focusedInsight} renderMarkdown={text => <Markdown>{text}</Markdown>} />
       : view === 'table' ? <div className="reader-content"><TableSheet cells={cells} initialCell={cellCitation} /></div>
-      : <div className="reader-content">{view === 'full' ? <div className="source-full-text">{sourceQuote && detail.content.startsWith(sourceQuote.text, sourceQuote.offset)
+      : <div className="reader-content">{view === 'full' ? <div className="source-full-text" ref={fullTextRef} onMouseUp={captureTextSelection}>{sourceQuote && detail.content.startsWith(sourceQuote.text, sourceQuote.offset)
         ? <>{detail.content.slice(0, sourceQuote.offset)}<mark ref={quoteElement}>{sourceQuote.text}</mark>{detail.content.slice(sourceQuote.offset + sourceQuote.text.length)}</>
         : detail.content}</div> : detail.chunks.map(chunk => <section className={`reader-chunk ${chunk.id === focusId ? 'highlighted' : ''}`} id={`reader-${chunk.id}`} key={chunk.id}><div className="chunk-label"><span>{chunk.page !== null ? `第 ${chunk.page} 页` : '文本资料'}</span><small>片段 {chunk.ordinal + 1}</small></div><p>{chunk.content}</p></section>)}</div>}
+      {card.error && <p className="error-box" role="alert">{card.error}</p>}
+      {textSelection && selectionReady && <SelectionActions
+        selection={{ kind: 'text', source_id: sourceId, version_id: detail.source.version_id ?? '', quote: textSelection.quote, page: null, source_start_char: textSelection.start }}
+        rect={textSelection.rect} busy={card.busy || undefined}
+        canCard={textSelection.exact && providers.length > 0 && !card.busy}
+        unreliable={!textSelection.exact}
+        onSave={() => actOnSelection({ kind: 'text', source_id: sourceId, version_id: detail.source.version_id ?? '', quote: textSelection.quote, page: null, source_start_char: textSelection.start }, 'save')}
+        onAsk={() => actOnSelection({ kind: 'text', source_id: sourceId, version_id: detail.source.version_id ?? '', quote: textSelection.quote, page: null, source_start_char: textSelection.start }, 'ask')}
+        onCard={() => actOnSelection({ kind: 'text', source_id: sourceId, version_id: detail.source.version_id ?? '', quote: textSelection.quote, page: null, source_start_char: textSelection.start }, 'card')}
+        onDismiss={() => setTextSelection(null)} />}
   </>}{!detail && snapshot}{!detail && returnTo && <ReturnToMessage onReturn={onClose} />}</div>)
 }
 
@@ -1623,6 +1847,8 @@ function SavedCitationDialog({ notebookId, noteId, label, citation, onOpenCurren
   }, [notebookId, noteId, label])
   const canOpen = resolution?.open_current === true && (citation.kind !== 'source_excerpt' || Boolean(resolution.epub_chapter))
   const linked = citation.kind === 'note' ? citation.note_id : citation.source_id
+  const selection = citation as SavedCitation & { reading_selection?: boolean; selection_degraded?: string }
+  const isSelection = selection.reading_selection === true
   return <Modal title={`回答中的引用 [${label}]`} subtitle="保存笔记时保留的证据快照" onClose={onClose} wide>
     <div className="modal-body">
       <section className="citation-context" aria-label="保存的证据摘录"><div><Link2 size={15} /><strong>{citationTitle(citation)}</strong>{citationTag(citation) && <span>{citationTag(citation)}</span>}</div><blockquote>{citation.content}</blockquote></section>
@@ -1641,6 +1867,17 @@ function SavedCitationDialog({ notebookId, noteId, label, citation, onOpenCurren
           : '当前原文一致且原件字节已核对。回答时的关联版本尚未核实。')}
       </p>
       <VersionPassage resolution={resolution} />
+      {/* A reading selection whose position could not be pinned uniquely says
+          what it really keeps instead of offering a made-up locator. */}
+      {isSelection && !canOpen && resolution && <p className="form-hint" data-testid="selection-degraded">
+        {selection.selection_degraded === 'page_only'
+          ? '选段只保留了页码定位，没有可核对的连续原文，不能精确回到同一处。'
+          : selection.selection_degraded === 'char_only'
+            ? '这段资料没有页码或时间码，只保留了全文中的字符位置。'
+            : selection.selection_degraded === 'whole_source'
+              ? '这段选段只保留了整份资料的位置。'
+              : `已保留保存时的选段；${resolution.reason ?? '当前原文无法核对'}。`}
+      </p>}
       {/* T08-B: when the server proved where the cited words sit on the page, say
           so before opening, so "打开" is not a promise of a page number only. */}
       {canOpen && resolution.verified_original && resolution.locator?.exact === true && resolution.locator.occurrence != null && <p className="form-hint" data-testid="locator-note">
@@ -1648,8 +1885,9 @@ function SavedCitationDialog({ notebookId, noteId, label, citation, onOpenCurren
       </p>}
       <div className="modal-actions"><span className="flex-spacer" />
         {canOpen && <button className="button secondary" onClick={() => onOpenCurrent(resolution)}>
-          {resolution.epub_chapter ? (resolution.status === 'verified_original' ? '打开已核实原件' : '查看章节原文')
-            : resolution.status === 'verified_original' ? '打开已核实原件' : '去当前段落'}
+          {isSelection ? '回到原文'
+            : resolution.epub_chapter ? (resolution.status === 'verified_original' ? '打开已核实原件' : '查看章节原文')
+              : resolution.status === 'verified_original' ? '打开已核实原件' : '去当前段落'}
         </button>}
         <button className="button primary" onClick={onClose}>完成</button>
       </div>
@@ -1659,11 +1897,52 @@ function SavedCitationDialog({ notebookId, noteId, label, citation, onOpenCurren
 
 // T08-A. A note saved from an answer keeps that answer and its citations as a
 // separate read-only record, so an edited body never hides what was cited.
-function NoteOriginDialog({ noteId, onOpenCitation, onClose }: {
-  noteId: string; onOpenCitation: (label: number, citation: SavedCitation) => void; onClose: () => void
+// A note saved from a reading selection shows the selected passage instead and
+// returns to it through the same server-checked citation resolution.
+type SelectionSnapshot = SavedCitation & {
+  reading_selection?: boolean
+  selection_degraded?: string
+  source_start_char?: number
+  epub_chapter?: EpubChapter
+  page?: number | null
+}
+
+const isSelectionSnapshot = (citation: SavedCitation) => (citation as SelectionSnapshot).reading_selection === true
+
+function selectionOriginLabel(snapshot: SelectionSnapshot) {
+  if (snapshot.selection_degraded === 'page_only') return `第 ${snapshot.page} 页 · 仅页码定位`
+  if (snapshot.selection_degraded === 'char_only' && typeof snapshot.source_start_char === 'number') {
+    return `全文第 ${snapshot.source_start_char + 1} 字起 · 无页码或时间码`
+  }
+  if (snapshot.selection_degraded === 'whole_source') return '仅整份资料位置'
+  if (snapshot.epub_chapter) {
+    return `第 ${snapshot.epub_chapter.ordinal + 1} 章 · ${snapshot.epub_chapter.title}` +
+      (typeof snapshot.source_start_char === 'number' ? ` · 第 ${snapshot.source_start_char + 1} 字` : '')
+  }
+  if (snapshot.page != null) return `第 ${snapshot.page} 页`
+  if (typeof snapshot.source_start_char === 'number') return `全文第 ${snapshot.source_start_char + 1} 字起`
+  return '全文位置'
+}
+
+function selectionReturnNotice(snapshot: SelectionSnapshot, resolution: SavedCitationResolution) {
+  if (resolution.status === 'unavailable') {
+    return `这段资料已不可用（${resolution.reason ?? '已移出笔记本'}），只保留保存时的选段。`
+  }
+  if (snapshot.selection_degraded === 'page_only') return '选段只保留了页码定位，没有可核对的连续原文，不能精确回到同一处。'
+  if (snapshot.selection_degraded === 'char_only') return '这段资料没有页码或时间码，只保留了全文中的字符位置。'
+  if (snapshot.selection_degraded === 'whole_source') return '这段选段只保留了整份资料的位置。'
+  return `资料已重新解析或原文已变化（${resolution.reason ?? '无法核对'}），只保留保存时的选段。`
+}
+
+function NoteOriginDialog({ noteId, onOpenCitation, onOpenSelection, onClose }: {
+  noteId: string; onOpenCitation: (label: number, citation: SavedCitation) => void
+  onOpenSelection: (citation: SavedCitation, resolved: SavedCitationResolution) => void
+  onClose: () => void
 }) {
   const [detail, setDetail] = useState<NoteDetail | null>(null)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [opening, setOpening] = useState(0)
   useEffect(() => {
     let current = true
     request<NoteDetail>('GET', `/api/notes/${noteId}`)
@@ -1672,12 +1951,41 @@ function NoteOriginDialog({ noteId, onOpenCitation, onClose }: {
     return () => { current = false }
   }, [noteId])
   const origin = detail?.origin
-  return <Modal title={detail?.title || '笔记来源'} subtitle="保存自回答的原答与引用" onClose={onClose} wide>
+  const snapshots = origin?.snapshots ?? []
+  const selectionOrigin = snapshots.length > 0 && snapshots.every(isSelectionSnapshot)
+
+  async function openSelection(snapshot: SavedCitation) {
+    if (!detail) return
+    setOpening(snapshot.label)
+    setNotice('')
+    try {
+      const resolution = await request<SavedCitationResolution>('GET', `/api/notebooks/${detail.notebook_id}/notes/${noteId}/citations/${snapshot.label}/resolve`)
+      if (resolution.open_current) { onOpenSelection(snapshot, resolution); return }
+      setNotice(selectionReturnNotice(snapshot, resolution))
+    } catch (cause) { setNotice(errorMessage(cause)) } finally { setOpening(0) }
+  }
+
+  return <Modal title={detail?.title || '笔记来源'} subtitle={selectionOrigin ? '保存的选段与原文位置' : '保存自回答的原答与引用'} onClose={onClose} wide>
     <div className="modal-body">
       {error && <ErrorBox>{error}</ErrorBox>}
       {!detail && !error && <Spinner label="读取来源…" />}
-      {detail && !origin && <p className="form-hint">这条笔记是手写的，没有保存的回答来源。</p>}
-      {origin && <>
+      {detail && !origin && <p className="form-hint">这条笔记是手写的，没有保存的来源。</p>}
+      {origin && selectionOrigin && <>
+        <section className="citation-context" aria-label="保存的选段" data-testid="note-selection-excerpt">
+          <div><Link2 size={15} /><strong>保存的选段</strong><span>选段证据</span></div>
+          {snapshots.map(snapshot => <div key={snapshot.label} className="selection-excerpt">
+            <blockquote>{snapshot.content}</blockquote>
+            <p className="form-hint" data-testid="selection-locator">{selectionOriginLabel(snapshot)}</p>
+            <button type="button" className="button secondary" disabled={opening === snapshot.label} onClick={() => void openSelection(snapshot)}>
+              {opening === snapshot.label ? '正在核对…' : '回到原文'}</button>
+          </div>)}
+        </section>
+        <p className="form-hint">{(origin.body_matches_saved ?? origin.body_matches_original)
+          ? '当前正文与保存时一致。'
+          : '当前正文已被编辑。这里保留了当时选中的原文和位置。'}</p>
+        {notice && <p className="form-hint" role="status" data-testid="selection-return-notice">{notice}</p>}
+      </>}
+      {origin && !selectionOrigin && <>
         <section aria-label="原回答"><h3>原回答</h3>
           <Markdown citations={origin.snapshots} onCitation={citation => onOpenCitation(citation.label, citation)}>{origin.original_answer}</Markdown>
         </section>

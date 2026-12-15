@@ -1,0 +1,8 @@
+observe exit=0
+learning-invariants exit=0
+continuity exit=0
+learning-flow exit=0
+desktop-flow exit=0
+slide-roundtrip exit=1
+measurement-copy exit=1
+desktop-plan exit=1

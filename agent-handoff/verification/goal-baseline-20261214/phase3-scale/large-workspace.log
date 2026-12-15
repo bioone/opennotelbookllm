@@ -1,0 +1,11 @@
+T31 metrics {"import_ms":2564,"list_ms":4,"workspace_ms":4,"search_ms":2,"notebooks":100,"sources":1000}
+T31 UI {"environment":{"platform":"win32","architecture":"x64","electron":"45.6.1","window_visible":true,"document_hidden":false,"headless":false,"display":null},"out_of_scope":{"status":"passed","foreign_marker":"MARK-99-9","in_scope_marker":"MARK-0-3","foreign_hits":0,"result_count":10},"notebook_focus_return":{"status":"passed","switched":["工作区 50","工作区 1"],"list_size":51},"reading_return":"passed","multi_window":"not_run"}
+✔ R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorable (5221.5974ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5224.5059

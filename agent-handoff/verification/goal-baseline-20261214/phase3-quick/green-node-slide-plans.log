@@ -1,0 +1,15 @@
+✔ R3-T16: repeated review and generate are idempotent, and a missing cell blocks export until repaired (357.7152ms)
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (212.746ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (249.9939ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (219.1991ms)
+✔ R3-T16: facts must exist in the pinned source; page 999 and absent quotes are rejected (184.5077ms)
+✔ R3-T16: approval names the seen revision, is idempotent and refuses stale or unlinked reviews (188.4917ms)
+✔ R3-T16: a stored plan whose facts are not in the source can never be approved or exported (187.5956ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1711.7391

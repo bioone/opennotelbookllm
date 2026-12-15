@@ -1,7 +1,9 @@
-// R3-T16 UI: open a plan-mode deck from the workspace, read the 5-page plan and
-// its boundaries, edit one page, watch the review gate block generation until
-// the plan is confirmed, generate, and check that regenerating one page leaves
-// every untouched page's content hash alone. The revision pin stays available.
+// R3-T16 UI: create a plan-mode deck through the workspace editor (mode choice,
+// goal, purpose, source), read the 5-page plan and its boundaries, edit one
+// page, watch the review gate block generation until the plan is confirmed,
+// generate, and check that regenerating one page leaves every untouched page's
+// content hash alone. The revision pin stays available, and after a reorder the
+// plan view follows the saved page order.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -23,30 +25,6 @@ const area = await mkdtemp(path.join(tmpdir(), 'on-slide-plans-ui-'))
 const dataDir = path.join(area, 'workspace')
 let app
 
-/// A plan of five unique pages: page 1 rests on a measured cell, the rest on
-/// quoted facts. This is the same body shape the production API accepts.
-function planBody(sourceId, marker) {
-  const pages = []
-  for (let index = 1; index <= 5; index++) {
-    if (index === 1) {
-      pages.push({
-        title: `${marker} 指标页`,
-        layout: 'metric',
-        bullets: [`${marker} 第一页要点`],
-        numbers: [{ label: '浓度', value: '42', unit: 'mM', source_cell: '测量!B1' }],
-      })
-    } else {
-      pages.push({
-        title: `${marker} 第 ${index} 页`,
-        layout: 'note',
-        bullets: [`${marker} 要点·第 ${index} 页`],
-        facts: [{ text: `${marker} 事实 ${index}`, source_id: sourceId, page: index, quote: `${marker} 原文引用 ${index}` }],
-      })
-    }
-  }
-  return { goal: `${marker} 解释实验`, purpose: 'slides', source_ids: [sourceId], pages }
-}
-
 async function launch() {
   const args = [path.join(root, 'tests/electron-harness.cjs')]
   if (process.platform === 'linux' && !process.env.DISPLAY) args.unshift('--headless')
@@ -62,7 +40,6 @@ async function launch() {
 
 try {
   const seed = await startCore(dataDir)
-  let deckId
   try {
     const call = seed.core.request.bind(seed.core)
     const book = await call('POST', '/api/notebooks', { name: bookName })
@@ -76,7 +53,7 @@ try {
       embed: false,
     })
     let done = await call('POST', `/api/source-imports/${job.id}/file`, {
-      pages: [{ page: null, text: '浓度比较\n42 mM' }],
+      pages: [{ page: null, text: '浓度比较\n42 mM\n原文引用 2。\n原文引用 3。\n原文引用 4。\n原文引用 5。' }],
       cells,
     })
     for (let attempt = 0; attempt < 100 && ['queued', 'running'].includes(done.status); attempt++) {
@@ -84,20 +61,24 @@ try {
       done = await call('GET', `/api/jobs/${done.id}`)
     }
     assert.equal(done.status, 'completed', done.error)
-    const deck = await call('POST', `/api/notebooks/${book.id}/slide-plans`, { title: planTitle, ...planBody(done.source_id, 'R1') })
-    assert.equal(deck.plan_review_state, 'draft')
-    assert.deepEqual(deck.pages, [], 'a plan starts with no generated pages')
-    deckId = deck.id
   } finally { await seed.cleanup() }
 
   const page = await launch()
   await page.getByTitle(bookName, { exact: true }).click()
   await page.getByRole('heading', { name: bookName, exact: true }).waitFor()
-  await page.getByRole('button', { name: `打开幻灯片 ${planTitle}` }).click()
+  // Phase-3 P1 #2: the plan is created through the desktop editor, not seeded
+  // through the API.
+  await page.getByRole('region', { name: '工作室' }).getByRole('button', { name: '从表格生成', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '幻灯片', exact: true })
+  await dialog.getByRole('radio', { name: /计划式/ }).check()
+  await dialog.getByLabel('计划标题').fill(planTitle)
+  await dialog.getByLabel('计划目标').fill('R1 解释实验')
+  await dialog.getByRole('button', { name: '创建内容计划', exact: true }).click()
   const plan = dialog.getByTestId('slide-plan')
   await plan.waitFor()
-  assert.equal(await dialog.locator('[data-deck-id]').getAttribute('data-deck-id'), deckId)
+  const deckId = await dialog.locator('[data-deck-id]').getAttribute('data-deck-id')
+  assert.ok(deckId, 'plan creation through the UI binds a deck')
+  console.log('PASS the plan is created through the desktop editor')
 
   // The plan shows every page with its own boundary and evidence, and the
   // generation gate is closed until this revision is confirmed.
@@ -110,7 +91,7 @@ try {
     assert.ok(heading.includes(`第 ${index + 1} / 5 页`), `page ${index + 1} boundary: ${heading}`)
   }
   assert.ok((await pages.nth(0).innerText()).includes('单元格 测量!B1'), 'the metric page names its cell')
-  assert.ok((await pages.nth(2).innerText()).includes('R1 原文引用 3'), 'a fact page names its quote')
+  assert.ok((await pages.nth(2).innerText()).includes('原文引用 3'), 'a fact page names its quote')
   const reviewButton = dialog.getByTestId('plan-review')
   const generateButton = dialog.getByTestId('plan-generate')
   assert.equal(await generateButton.isDisabled(), true, 'generation is blocked before the review')
@@ -172,8 +153,97 @@ try {
   for (const index of [0, 2, 3, 4]) assert.equal(second[index], first[index], `untouched page ${index + 1} keeps its hash`)
   assert.equal(await reopened.getByRole('button', { name: '导出第 2 修订（已固定）' }).count(), 1)
   assert.equal(await reopened.getByRole('button', { name: '导出第 3 修订（当前）' }).count(), 1)
+
+  // The plan view renders the plan's own page order. Capture its titles now:
+  // after a reorder the plan view must follow the moved pages.
+  const planTitles = async target => (await target.locator('article h4').allInnerTexts()).map(text => text.split('·').at(-1).trim())
+  const planTitlesBefore = await planTitles(plan2)
+  assert.equal(planTitlesBefore.length, 5, 'the plan view renders five plan pages')
+
+  // R3-T16 audit gap: reorder through the page list. Positions move, but page
+  // ids, content hashes and the narration draft keyed by page id do not, and
+  // the saved order survives a reopen.
+  const rows = reopened.locator('section[data-page-id]')
+  const orderOf = target => target.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-page-id')))
+  const hashOf = async target => {
+    const match = (await target.locator('.slide-page-meta').innerText()).match(/[0-9a-f]{12}/)
+    assert.ok(match, 'a page row shows its content hash')
+    return match[0]
+  }
+  const waitForOrder = expected => page.waitForFunction(wanted => {
+    const nodes = document.querySelectorAll('section[data-page-id]')
+    return [...nodes].map(node => node.getAttribute('data-page-id')).join(',') === wanted.join(',')
+  }, expected)
+  await reopened.getByLabel('第 2 场旁白').fill('第二页的旁白草稿')
+  assert.equal(await reopened.getByRole('button', { name: '上移第 1 页', exact: true }).isDisabled(), true, 'the first page cannot move up')
+  assert.equal(await reopened.getByRole('button', { name: '下移第 5 页', exact: true }).isDisabled(), true, 'the last page cannot move down')
+  const before = await orderOf(rows)
+  assert.equal(before.length, 5, 'five generated pages render in the page list')
+  const hashesBefore = new Map()
+  for (let index = 0; index < before.length; index++) hashesBefore.set(before[index], await hashOf(rows.nth(index)))
+
+  // Move the current page 2 down: [1,2,3,4,5] -> [1,3,2,4,5].
+  const moved = [before[0], before[2], before[1], before[3], before[4]]
+  await reopened.getByRole('button', { name: '下移第 2 页', exact: true }).click()
+  await waitForOrder(moved)
+  assert.deepEqual(await orderOf(rows), moved, 'the visible order follows the move')
+  const hashesAfterDown = new Map()
+  for (let index = 0; index < 5; index++) hashesAfterDown.set(moved[index], await hashOf(rows.nth(index)))
+  for (const id of before) assert.equal(hashesAfterDown.get(id), hashesBefore.get(id), `page ${id} keeps its content hash`)
+  assert.equal(await reopened.getByLabel('第 3 场旁白').inputValue(), '第二页的旁白草稿', 'the narration draft stays bound to its page id')
+  assert.equal(await reopened.getByLabel('第 2 场旁白').inputValue(), '', 'the page that moved up carries no narration draft')
+  assert.ok((await rows.nth(1).locator('h3').innerText()).includes('第 2 页'), 'the moved page is numbered by its new position')
+
+  // Move it back up: the same draft follows and the original order returns.
+  await reopened.getByRole('button', { name: '上移第 3 页', exact: true }).click()
+  await waitForOrder(before)
+  assert.equal(await reopened.getByLabel('第 2 场旁白').inputValue(), '第二页的旁白草稿')
+
+  // Keep a saved order different from the plan order, then reopen the deck.
+  await reopened.getByRole('button', { name: '下移第 2 页', exact: true }).click()
+  await waitForOrder(moved)
+  await reopened.getByRole('button', { name: '关闭窗口' }).click()
+  await reopened.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: `打开幻灯片 ${planTitle}` }).click()
+  const saved = page.getByRole('dialog', { name: '幻灯片', exact: true })
+  await saved.getByTestId('slide-plan').waitFor()
+  const savedRows = saved.locator('section[data-page-id]')
+  await savedRows.first().waitFor()
+  assert.deepEqual(await orderOf(savedRows), moved, 'the reopened deck shows the saved order')
+  for (let index = 0; index < moved.length; index++) {
+    assert.equal(await hashOf(savedRows.nth(index)), hashesBefore.get(moved[index]), `reopened page ${moved[index]} keeps its hash`)
+  }
+
+  // Phase-3 P1 #3: the plan view follows the saved page order after reopening,
+  // and plan page N names the content hash of the page now at position N.
+  const savedPlan = saved.getByTestId('slide-plan')
+  const planArticles = savedPlan.locator('article')
+  await planArticles.first().waitFor()
+  assert.deepEqual(await planTitles(savedPlan),
+    [planTitlesBefore[0], planTitlesBefore[2], planTitlesBefore[1], planTitlesBefore[3], planTitlesBefore[4]],
+    'the plan view order follows the reordered pages after reopening')
+  for (let index = 0; index < moved.length; index++) {
+    const shown = await planArticles.nth(index).getByTestId(`plan-page-hash-${index + 1}`).innerText()
+    assert.ok(shown.includes(hashesBefore.get(moved[index])), `plan page ${index + 1} names the hash of the page now at position ${index + 1}`)
+  }
+  // R3-T16: a deleted page stays deleted; only a manual restore brings it
+  // back, under the same identity and content hash the page had.
+  const deleteId = moved[4]
+  const lastRow = savedRows.nth(4)
+  await lastRow.getByRole('button', { name: '删除此页', exact: true }).click()
+  await lastRow.getByRole('button', { name: '确认删除此页', exact: true }).click()
+  await page.waitForFunction(id => !document.querySelector(`section[data-page-id="${id}"]`), deleteId)
+  const deletedList = saved.getByTestId('plan-deleted-pages')
+  await deletedList.waitFor()
+  assert.match(await deletedList.innerText(), /已删除的页面/)
+  await deletedList.getByRole('button', { name: '恢复这一页', exact: true }).click()
+  await page.waitForFunction(id => Boolean(document.querySelector(`section[data-page-id="${id}"]`)), deleteId)
+  const restoredRow = saved.locator(`section[data-page-id="${deleteId}"]`)
+  await restoredRow.waitFor()
+  assert.equal(await hashOf(restoredRow), hashesBefore.get(deleteId), 'the restored page keeps its content hash')
+  console.log('PASS a deleted page is restored by hand under its original identity')
 } finally {
   if (app) await app.close()
   await rm(area, { recursive: true, force: true })
 }
-console.log('PASS slide plans: boundaries, single-page edit, review gate, confirm, regenerate hash')
+console.log('PASS slide plans: UI plan creation, boundaries, single-page edit, review gate, confirm, regenerate hash')

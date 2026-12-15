@@ -1,0 +1,40 @@
+
+> open-notebook-rs@0.1.0 test:desktop
+> node --test tests/desktop.test.mjs tests/podcast-recording.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs
+
+✔ forced core shutdown waits for exit before the SQLite workspace can be removed (2128.7736ms)
+✔ R3 M2: allow a single job event cursor and scoped review and usage actions (7.6132ms)
+✔ backup refuses active desktop or core work before pausing the workspace (0.9674ms)
+✔ native job notices are opt-in, generic, click-scoped and survive restarting the preference reader (12.7096ms)
+✔ the renderer can schedule Studio work and read notices through exact routes (1.2842ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (107.9846ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (66.1676ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (0.4498ms)
+✔ podcast recording allows one short-lived audio-only grant for the trusted top frame (0.5876ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (8.4532ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (1.1663ms)
+✔ renderer bridge permits only the scoped source chat methods (0.9186ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.5782ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.3377ms)
+✔ Ask IPC allows exact research and save methods only (0.3709ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.2427ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.2768ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (50.6066ms)
+✔ unavailable OS encryption never writes plaintext API keys (8.1983ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (262.0304ms)
+✔ workspace backup round-trip keeps learning progress and passes integrity checks (692.4349ms)
+✔ R3-T14: PDF workers stop before and after spawn and discard late messages (4.0615ms)
+✔ R3-T14: oversize and malformed PDF inputs fail without producing pages (215.6725ms)
+✔ R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue (21.0711ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (1877.3212ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (1039.918ms)
+✔ finish flushes the final PCM16 samples before reporting completion (4.9799ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (276.543ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3468.8198

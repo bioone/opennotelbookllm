@@ -1,0 +1,76 @@
+{
+  "empty": [
+    {
+      "width": 1000,
+      "named_controls": 16,
+      "focus_return": true
+    },
+    {
+      "width": 1190,
+      "named_controls": 16,
+      "focus_return": true
+    },
+    {
+      "width": 1191,
+      "named_controls": 16,
+      "focus_return": true
+    },
+    {
+      "width": 1280,
+      "named_controls": 16,
+      "focus_return": true
+    }
+  ],
+  "populated": [
+    {
+      "width": 1000,
+      "named_controls": 59,
+      "focus_return": true
+    },
+    {
+      "width": 1190,
+      "named_controls": 59,
+      "focus_return": true
+    },
+    {
+      "width": 1191,
+      "named_controls": 59,
+      "focus_return": true
+    },
+    {
+      "width": 1280,
+      "named_controls": 59,
+      "focus_return": true
+    }
+  ],
+  "environments": [
+    {
+      "platform": "win32",
+      "architecture": "x64",
+      "electron": "45.6.1",
+      "window_visible": true,
+      "document_hidden": false,
+      "headless": false,
+      "display": null
+    },
+    {
+      "platform": "win32",
+      "architecture": "x64",
+      "electron": "45.6.1",
+      "window_visible": true,
+      "document_hidden": false,
+      "headless": false,
+      "display": null
+    }
+  ],
+  "import_picker": {
+    "empty": 1,
+    "populated": 1,
+    "native_picker_stub": "dialog.showOpenDialog replaced in the main process"
+  },
+  "headless_variant": {
+    "status": "not_run",
+    "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+  },
+  "status": "passed"
+}

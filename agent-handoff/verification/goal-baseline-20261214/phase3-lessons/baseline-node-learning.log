@@ -1,0 +1,28 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (451.3231ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (303.7199ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (299.0578ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (354.7974ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (299.1196ms)
+✔ R3-T13/T29: a learning overview has one durable task and one dispatch (426.2104ms)
+✔ R3-T11: focus reaches the middle of a long source and reports only sent excerpts (314.5155ms)
+✔ Studio learning overview resumes a cited chapter and keeps completion and activity links notebook-scoped (396.3058ms)
+✔ v13 copies the overview, selected activities, original card revisions and study progress (498.3574ms)
+✔ learning overviews reject unsupported excerpts and a source detached and relinked mid-generation (227.5909ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (455.4178ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (433.0087ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (430.2192ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (355.0856ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (480.7525ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (342.9961ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (498.2303ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (318.1113ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (425.314ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (285.1714ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2629.2011

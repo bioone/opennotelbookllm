@@ -1,0 +1,32 @@
+✔ R3-T20: zero request limit rejects chapter generation before any dispatch (264.746ms)
+✔ R3-T20: an available budget still generates once and retries idempotently (222.7692ms)
+✔ R3-T20: a Studio map and a deck generation cannot spend the last slot twice (185.6963ms)
+✔ R3-T20: a dispatched deck cancelled mid-request keeps honest usage and publishes nothing (239.1557ms)
+✔ R3-T20: core termination during a deck request preserves unknown usage without replay (265.2149ms)
+✔ portable copy uses the notebook import size limit only on the import routes (1.8366ms)
+✔ portable import reaches the Rust manifest validator beyond the default 32 MiB limit (412.2126ms)
+✔ same-workspace portable copy isolates text sources, insights and transcripts (235.1599ms)
+✔ same-workspace portable copy isolates pdf sources, insights and transcripts (221.5407ms)
+✔ same-workspace portable copy isolates web sources, insights and transcripts (236.7618ms)
+✔ v22 report import rejects broken completed views atomically and keeps legacy snapshots (207.3359ms)
+✔ portable copy and JSON import preserve a 501-revision note (280.4358ms)
+✔ copy rekeys only valid, distinct records and keeps ordinary JSON relinking (186.8698ms)
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (186.5175ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (493.8708ms)
+✔ T21-A: a copy without a manifest is refused (171.2193ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (334.1313ms)
+✔ R3-T13/T29: quiz tasks publish and meter only the revision they generated (391.7062ms)
+✔ Studio quizzes grade three formats against the attempted revision and retain scoped source feedback (529.8197ms)
+✔ quiz generation rejects an invalid key and an unsupported quotation before publication (237.4057ms)
+✔ quiz publication rechecks the selected associations after generation (204.839ms)
+✔ phase3-quiz: wrong answers are collected once per attempt and question, notes stay editable, and help steps are separate records (232.7106ms)
+✔ phase3-quiz: re-practice keeps the original attempt, an independent pass resolves without self-rating, and two windows cannot double-collect (270.3617ms)
+✔ phase3-quiz: the wrong-answer note and the re-practice scope survive export and restore (393.5331ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3071.1915

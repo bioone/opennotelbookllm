@@ -1,0 +1,45 @@
+[
+  '学习记忆\n' +
+    '\n' +
+    '仅在明确启用后使用；关闭时不会记录，也不会发送记忆。\n' +
+    '\n' +
+    '学习记忆已关闭。关闭时不会记录任何内容，也不会把学习记忆发送给模型。\n' +
+    '\n' +
+    '学习记忆只属于本笔记本。它作为独立的参考块发送，不是资料证据，也不能替代引用。\n' +
+    '\n' +
+    '启用学习记忆\n' +
+    '添加条目\n' +
+    '\n' +
+    '先启用学习记忆，才能添加条目。\n' +
+    '\n' +
+    '内容\n' +
+    '类型\n' +
+    '偏好\n' +
+    '目标\n' +
+    '事实\n' +
+    '添加记忆\n' +
+    '条目（0）\n' +
+    '清空全部\n' +
+    '\n' +
+    '规则：绑定笔记或学习目标的条目会跟随来源；来源删除后会标记“来源已删除”，不再发送给模型，也不会被静默清除。\n' +
+    '\n' +
+    '还没有学习记忆条目。'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: the enable control must take keyboard focus
+
+false !== true
+
+    at file:///E:/electron/notebook/open-notebook-rust/tests/ui-learning-memory.mjs:116:10 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.1

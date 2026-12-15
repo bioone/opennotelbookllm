@@ -1,0 +1,32 @@
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib test) generated 1 warning (run `cargo fix --lib -p open-notebook-core --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 14 tests
+test learning::policy::tests::a_latest_error_needs_practice ... ok
+test learning::policy::tests::aided_correct_answers_never_count_as_independent ... ok
+test learning::policy::tests::an_empty_evidence_set_uses_the_supplied_anchor_not_the_clock ... ok
+test learning::policy::tests::one_submission_with_a_correct_and_a_wrong_question_never_lets_the_id_decide ... ok
+test learning::policy::tests::reading_or_self_rating_alone_is_not_assessed ... ok
+test learning::policy::tests::repeated_evaluation_is_identical ... ok
+test learning::review_queue::tests::stored_timestamps_parse_to_millis ... ok
+test learning::policy::tests::two_independent_corrects_need_different_questions_attempts_and_24_hours ... ok
+test learning::policy::tests::one_independent_correct_is_developing ... ok
+test learning::objectives::tests::a_missing_submission_time_is_unknown_never_the_binding_time ... ok
+test learning::backup::tests::invalid_ids_versions_and_mastery_fail_the_notebook_restore ... ok
+test learning::objectives::tests::ordering_uses_the_submission_time_not_the_binding_time ... ok
+test learning::objectives::tests::evidence_keeps_current_credit_only_while_its_cited_source_is_linked_and_current ... ok
+test learning::backup::tests::restores_positions_history_and_mastery_and_reconnects_only_exact_scoped_quotes ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 290 filtered out; finished in 1.12s
+

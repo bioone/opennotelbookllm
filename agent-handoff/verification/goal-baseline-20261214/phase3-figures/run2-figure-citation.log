@@ -1,0 +1,36 @@
+✔ R3-FIG-1: two files both named 图 2 resolve to their own caption and version, and never to each other (1468.8811ms)
+✔ R3-FIG-2: a figure group resolves to its own region, not to one arbitrary panel (232.5064ms)
+✖ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (269.9345ms)
+✔ R3-FIG-4: a table citation carries its header unit and footnote, and a disagreeing value is a conflict (350.5329ms)
+✔ R3-FIG-5: a missing figure says "not in this version", and a re-parsed source keeps its snapshot (328.6965ms)
+✔ R3-FIG-6: a caption cue citation carries its [start_ms,end_ms) range and degrades with a label (196.7922ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2949.2336
+
+✖ failing tests:
+
+test at tests\figure-citation.test.mjs:202:1
+✖ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (269.9345ms)
+  AssertionError [ERR_ASSERTION]: {"kind":"figure","number":"2","panel":"b","status":"whole_page","scope":"whole_page","page":1,"box":{"x":0,"y":0,"width":1,"height":1},"label":"图2b（该版本只有整组说明，无法给出子图框，显示整页）","unit":null,"footnotes":[],"reason":"子图框无法从现有字形唯一定位"}
+  + actual - expected
+  
+  + 'whole_page'
+  - 'panel'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:236:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'whole_page',
+    expected: 'panel',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

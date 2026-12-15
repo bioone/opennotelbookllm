@@ -1,0 +1,16 @@
+{
+  "environment": {
+    "platform": "win32",
+    "architecture": "x64",
+    "electron": "45.6.1",
+    "window_visible": true,
+    "document_hidden": false,
+    "headless": false,
+    "display": null
+  },
+  "headless_variant": {
+    "status": "not_run",
+    "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+  },
+  "status": "passed"
+}

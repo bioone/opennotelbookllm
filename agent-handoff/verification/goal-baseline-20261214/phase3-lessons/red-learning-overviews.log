@@ -1,0 +1,27 @@
+✔ R3-T13/T29: a learning overview has one durable task and one dispatch (280.4461ms)
+✔ R3-T11: focus reaches the middle of a long source and reports only sent excerpts (295.0371ms)
+✔ Studio learning overview resumes a cited chapter and keeps completion and activity links notebook-scoped (313.0442ms)
+✔ v13 copies the overview, selected activities, original card revisions and study progress (442.8263ms)
+✖ phase-3 relations and path leave the overview chapter binding and progress semantics byte-identical (202.8692ms)
+✔ learning overviews reject unsupported excerpts and a source detached and relinked mid-generation (214.6116ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1839.4587
+
+✖ failing tests:
+
+test at tests\learning-overviews.test.mjs:307:1
+✖ phase-3 relations and path leave the overview chapter binding and progress semantics byte-identical (202.8692ms)
+  Error: 后端返回了无效数据。
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-overviews.test.mjs:320:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 405
+  }

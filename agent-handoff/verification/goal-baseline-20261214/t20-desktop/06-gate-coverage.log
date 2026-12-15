@@ -1,0 +1,13 @@
+$ node --test tests/gate-coverage.test.mjs
+✔ the rule fails for each kind of gap it is meant to catch (0.7987ms)
+✔ the gate reaches every test file and UI scenario under tests/ (0.1677ms)
+✔ every test file a script or workflow names still exists (0.0821ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 125.0537
+exit=0

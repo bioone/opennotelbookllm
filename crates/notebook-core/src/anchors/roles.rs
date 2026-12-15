@@ -4,16 +4,6 @@ use super::BlockKind;
 use regex::Regex;
 use std::sync::LazyLock;
 
-static CAPTION: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(?:(?:fig(?:ure)?|table|tab)(?:\.\s*|\s+)|(?:图|表|附图|附表)\s*)(?:[A-Z]?\d+(?:[.\-]\d+)*[a-z]?|[一二三四五六七八九十百]+)(?:[.:：、．\s\-]|$)",
-    ).expect("numbered captions")
-});
-
-static REFERENCE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:(?:shows?|lists?|illustrates?|describes?|depicts?|presents?|contains?|is|was|provides?|summarizes?)\b|显示|展示|表明|给出|列出|说明|为|中|所示)").unwrap()
-});
-
 static EQUATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"^[\p{Latin}\p{Greek}][\p{Latin}\p{Greek}\d_₀-₉]{0,8}(?:\([^()]{1,20}\))?(?:\s*[+−\-*/×^]\s*[\p{Latin}\p{Greek}\d_₀-₉]{1,8})*\s*[=≈≡]\s*[\p{Latin}\p{Greek}\d\s.+−\-*/^×÷√∫∑²³₀-₉(){}]+$",
@@ -22,9 +12,7 @@ static EQUATION: LazyLock<Regex> = LazyLock::new(|| {
 
 pub(super) fn isolated(text: &str) -> Option<BlockKind> {
     let text = text.trim();
-    if let Some(prefix) = CAPTION.find(text)
-        && !REFERENCE.is_match(text[prefix.end()..].trim_start())
-    {
+    if super::figures::caption_head(text).is_some() {
         return Some(BlockKind::Caption);
     }
     // Require at least three explicit fields. Whitespace alone can also

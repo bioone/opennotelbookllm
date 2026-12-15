@@ -1,0 +1,30 @@
+✔ G29: a chat citation opens its committed source phrase within its own notebook (496.813ms)
+✔ T08-B: a saved citation resolves to the phrase and occurrence of the cited text (251.2847ms)
+✔ T08-B: a page that cannot pin the cited text reports an inexact locator and why (293.3462ms)
+✔ T08-B: an exact box is a claim about the current page, not about the saved answer (257.256ms)
+✔ R3-T14: table rows, captions and equations retain physical page positions and units (413.1127ms)
+✔ R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes (354.0975ms)
+✔ R3-T14: borderless rows continue across physical pages without interleaving prose columns (225.744ms)
+✔ R3-T14: OCR supplements do not inherit the native running header locator (804.4682ms)
+✔ T04-B: a two column page is read band by band, not half by half (372.0914ms)
+✔ the existing EPUB fixture retains its flattened text and gains contiguous chapter ranges (134.2078ms)
+✔ R3-T14: Chinese EPUB nested contents use spine order and scalar offsets in saved chunks (359.9255ms)
+✔ EPUB navigation follows the spine and splits two headings in the same XHTML without text or Unicode drift (168.4114ms)
+✔ EPUB ingestion uses the same chapter chunks for embedding, portable restore and physical file identity (836.5495ms)
+✔ a changed EPUB snapshot or invalid chapter offsets never publish a source or call a model (336.7724ms)
+✔ R2-T05: a detached EPUB with historical citations round-trips without re-attaching the source (494.9271ms)
+✔ R3-T21: an EPUB selection saves a chapter-pinned note that survives an edit and a re-parse (459.3567ms)
+✔ R3-FIG-1: two files both named 图 2 resolve to their own caption and version, and never to each other (382.5027ms)
+✔ R3-FIG-2: a figure group resolves to its own region, not to one arbitrary panel (230.275ms)
+✔ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (292.6497ms)
+✔ R3-FIG-4: a table citation carries its header unit and footnote, and a disagreeing value is a conflict (362.3514ms)
+✔ R3-FIG-5: a missing figure says "not in this version", and a re-parsed source keeps its snapshot (354.5754ms)
+✔ R3-FIG-6: a caption cue citation carries its [start_ms,end_ms) range and degrades with a label (264.1257ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2922.2492

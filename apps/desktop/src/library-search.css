@@ -12,5 +12,10 @@
 .library-search .search-result p{overflow-wrap:anywhere}
 .library-index{width:100%;max-width:940px;border:1px solid var(--border,#e5e7e2);border-radius:8px;padding:10px 12px;margin-bottom:16px;overflow-wrap:anywhere}
 .library-index-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.library-index-phases{margin-top:8px;padding-top:8px;border-top:1px solid var(--border,#e5e7e2)}
+.library-index-phases dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:4px 16px;margin:6px 0}
+.library-index-phases dl>div{display:flex;align-items:baseline;gap:6px}
+.library-index-phases dt{font-size:13px;color:var(--muted);white-space:nowrap}
+.library-index-phases dd{margin:0;overflow-wrap:anywhere}
 .library-index p{margin:6px 0}
 .library-index progress{width:min(100%,320px);accent-color:var(--accent,#40775d)}

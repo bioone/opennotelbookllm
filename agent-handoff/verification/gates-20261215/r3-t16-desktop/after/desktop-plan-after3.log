@@ -1,0 +1,59 @@
+{
+  "scenarios": [
+    {
+      "purpose": "faq",
+      "pages": 5,
+      "first_evidence_included": true,
+      "includes_calibration": true,
+      "includes_retest": true,
+      "unfinished": 0,
+      "headings": [
+        "第 1 / 5 页 · 问题：位置为甲站。",
+        "第 2 / 5 页 · 答案：设备采用方案一。",
+        "第 3 / 5 页 · 依据：湿度稳定。",
+        "第 4 / 5 页 · 例证：校准原因是温差，校准码 C711。",
+        "第 5 / 5 页 · 边界：复测方法为三次取中值，复测码 M522。"
+      ],
+      "before_approval_blocked": true
+    },
+    {
+      "purpose": "report",
+      "pages": 5,
+      "first_evidence_included": true,
+      "includes_calibration": false,
+      "includes_retest": true,
+      "unfinished": 0,
+      "headings": [
+        "第 1 / 5 页 · 结论：位置为甲站。",
+        "第 2 / 5 页 · 支持：设备采用方案一。",
+        "第 3 / 5 页 · 反例：湿度稳定。",
+        "第 4 / 5 页 · 局限：周期为三天。",
+        "第 5 / 5 页 · 建议：复测方法为三次取中值，复测码 M522。"
+      ],
+      "before_approval_blocked": true
+    },
+    {
+      "purpose": "slides",
+      "pages": 5,
+      "first_evidence_included": false,
+      "includes_calibration": false,
+      "includes_retest": false,
+      "unfinished": 4,
+      "headings": [
+        "第 1 / 5 页 · 开场：唯一测量结果为 42 ms。",
+        "第 2 / 5 页 · 要点（待补证据）",
+        "第 3 / 5 页 · 证据（待补证据）",
+        "第 4 / 5 页 · 对比（待补证据）",
+        "第 5 / 5 页 · 小结（待补证据）"
+      ],
+      "before_approval_blocked": true
+    }
+  ],
+  "identical_page_content": false,
+  "checks": {
+    "review_gate_control": true,
+    "source_control": true,
+    "distinct_purposes": true,
+    "no_unfinished_template_export": true
+  }
+}

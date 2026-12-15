@@ -1,0 +1,280 @@
+$ git diff -- apps/desktop/src/StudySession.tsx apps/desktop/src/job-status.ts apps/desktop/src/artifact-library/catalog.ts package.json
+diff --git a/apps/desktop/src/StudySession.tsx b/apps/desktop/src/StudySession.tsx
+index 8200ce2..2fae3e1 100644
+--- a/apps/desktop/src/StudySession.tsx
++++ b/apps/desktop/src/StudySession.tsx
+@@ -1,11 +1,15 @@
+-import { useEffect, useState } from 'react'
++import { useEffect, useRef, useState } from 'react'
+ import { errorMessage, request } from './api'
++import { jobStatus } from './job-status'
+ import type { StudioPreset } from './StudioGenerationInputs'
+-import type { Source } from './types'
++import type { Job, Source } from './types'
+ 
+ type Line = { prompt: string; answer: string; citation: string }
+ type Card = Line & { id: string; position: number; source_id: string | null; source_version_id: string | null; revision: number; mastery: string }
+ type Deck = { id: string; title: string; position: number; cards: Card[] }
++type ReviewEvent = { id: string; card_revision: number; grade: string; at_ms: number }
++type CardRevision = { revision: number; prompt: string; answer: string; citation: string | null }
++const gradeLabel: Record<string, string> = { known: '记住了', again: '还没记住', review: '需复习' }
+ const masteryLabel: Record<string, string> = { new: '未学习', review: '需复习', known: '已掌握' }
+ const emptyLines = (): Line[] => [
+   { prompt: '', answer: '', citation: '' },
+@@ -34,7 +38,17 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
+   const [practice, setPractice] = useState(false)
+   const [revealed, setRevealed] = useState(false)
+   const [grading, setGrading] = useState(false)
++  const [history, setHistory] = useState<ReviewEvent[]>([])
++  const [historyVersion, setHistoryVersion] = useState(0)
++  const [viewedRevision, setViewedRevision] = useState<CardRevision | null>(null)
+   const [error, setError] = useState('')
++  const [mode, setMode] = useState<'manual' | 'generate'>('manual')
++  const [sourceLength, setSourceLength] = useState<number | null>(null)
++  const [rangeStart, setRangeStart] = useState('')
++  const [rangeEnd, setRangeEnd] = useState('')
++  const [progress, setProgress] = useState('')
++  const [notice, setNotice] = useState('')
++  const pollEpoch = useRef(0)
+ 
+   useEffect(() => {
+     if (!deckId) return
+@@ -49,6 +63,22 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
+     return () => { cancelled = true }
+   }, [deckId])
+ 
++  // Generation counts the source in Unicode characters, exactly like the API
++  // range contract, and defaults to the full text when the inputs stay empty.
++  useEffect(() => {
++    if (mode !== 'generate' || !sourceId) { setSourceLength(null); return }
++    let cancelled = false
++    setSourceLength(null)
++    request<{ content: string }>('GET', `/api/sources/${sourceId}`).then(detail => {
++      if (!cancelled) setSourceLength(Array.from(detail.content).length)
++    }).catch(cause => { if (!cancelled) setError(errorMessage(cause)) })
++    return () => { cancelled = true }
++  }, [mode, sourceId])
++
++  // Leaving the session stops the local poll; the server job keeps running and
++  // stays discoverable in the task center.
++  useEffect(() => () => { pollEpoch.current++ }, [])
++
+   const current = deck?.cards.find(card => card.position === deck.position) ?? null
+   const answerDirty = !!current && current.answer !== draft
+   const creationDirty = !deck && !deckId && (title !== initialTitle || sourceId !== initialSourceId ||
+@@ -68,6 +98,29 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
+     return () => { cancelled = true }
+   }, [current?.source_version_id])
+ 
++  // The card's own grading history: which revision was rated, when, and what
++  // that revision said. Read-only, served by the same events the grading
++  // writes; a stale revision can be inspected here but never re-graded.
++  const currentCardId = current?.id
++  const currentCardRevision = current?.revision
++  useEffect(() => {
++    if (!currentCardId) { setHistory([]); setViewedRevision(null); return }
++    let cancelled = false
++    setViewedRevision(null)
++    request<{ events: ReviewEvent[] }>('GET', `/api/learning-cards/${currentCardId}/review-events`)
++      .then(value => { if (!cancelled) setHistory(value.events ?? []) })
++      .catch(() => { if (!cancelled) setHistory([]) })
++    return () => { cancelled = true }
++  }, [currentCardId, currentCardRevision, historyVersion])
++
++  async function viewRevision(revision: number) {
++    if (!currentCardId) return
++    setError('')
++    try {
++      setViewedRevision(await request<CardRevision>('GET', `/api/learning-cards/${currentCardId}/revisions/${revision}`))
++    } catch (cause) { setError(errorMessage(cause)) }
++  }
++
+   function editLine(index: number, field: keyof Line, value: string) {
+     setLines(currentLines => currentLines.map((line, position) => position === index ? { ...line, [field]: value } : line))
+   }
+@@ -86,6 +139,55 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
+     } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
+   }
+ 
++  function rangeValue(raw: string, fallback: number) {
++    const value = Number.parseInt(raw, 10)
++    return raw.trim() === '' || !Number.isFinite(value) ? fallback : value
++  }
++
++  /// Chapter generation is a metered background Studio job: admit it, follow
++  /// the durable receipt, then open the deck the published ticket names.
++  async function generateDeck() {
++    if (sourceLength === null) return
++    const epoch = ++pollEpoch.current
++    setBusy(true); setError(''); setNotice(''); setProgress('正在提交生成任务…')
++    try {
++      const receipt = await request<{ job_id: string }>('POST', `/api/notebooks/${notebookId}/learning-decks`, {
++        title, background: true, client_request_id: crypto.randomUUID(),
++        generate: { source_id: sourceId, start_char: rangeValue(rangeStart, 0), end_char: rangeValue(rangeEnd, sourceLength) },
++      })
++      let job = await request<Job>('GET', `/api/jobs/${receipt.job_id}`)
++      for (let attempt = 0; attempt < 120 && epoch === pollEpoch.current && (job.status === 'queued' || job.status === 'running'); attempt++) {
++        setProgress(jobStatus(job))
++        await new Promise(resolve => setTimeout(resolve, 800))
++        if (epoch !== pollEpoch.current) return
++        job = await request<Job>('GET', `/api/jobs/${receipt.job_id}`)
++      }
++      if (epoch !== pollEpoch.current) return
++      if (job.status !== 'completed') {
++        setError(job.error || (job.status === 'cancelled' ? '生成已取消，可在任务中心核对。' : '生成仍未完成，可在任务中心继续核对。'))
++        return
++      }
++      const ref = job.result?.result_ref
++      if (ref?.kind !== 'learning_deck' || !ref.id) { setError('任务已完成，但没有可打开的学习卡组。'); return }
++      const loaded = await request<Deck>('GET', `/api/learning-decks/${ref.id}`)
++      if (epoch !== pollEpoch.current) return
++      setDeck(loaded)
++      setDraft(loaded.cards.find(card => card.position === loaded.position)?.answer ?? '')
++      onChanged?.()
++      onCreated?.(loaded.id)
++    } catch (cause) {
++      if (epoch === pollEpoch.current) setError(errorMessage(cause))
++    } finally {
++      if (epoch === pollEpoch.current) { setBusy(false); setProgress('') }
++    }
++  }
++
++  function stopWaiting() {
++    pollEpoch.current++
++    setBusy(false); setProgress('')
++    setNotice('已停止等待；任务仍在后台运行，可稍后在任务中心打开卡组。')
++  }
++
+   async function apply(path: string, body: unknown, nextDraft?: string) {
+     if (!deck) return
+     setBusy(true); setError('')
+@@ -104,7 +206,7 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
+     if (!deck || !current || grading) return
+     setGrading(true); setError('')
+     try {
+-      await request('POST', `/api/learning-cards/${current.id}/review-events`, { grade, request_id: crypto.randomUUID() })
++      await request('POST', `/api/learning-cards/${current.id}/review-events`, { grade, request_id: crypto.randomUUID(), card_revision: current.revision })
+       const next = deck.position < deck.cards.length ? deck.position + 1 : deck.position
+       const updated = next !== deck.position
+         ? await request<Deck>('PATCH', `/api/learning-decks/${deck.id}`, { position: next })
+@@ -113,6 +215,7 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
+       const shown = updated.cards.find(card => card.position === updated.position)
+       setDraft(shown?.answer ?? '')
+       setRevealed(false)
++      setHistoryVersion(value => value + 1)
+       onChanged?.()
+     } catch (cause) { setError(errorMessage(cause)) } finally { setGrading(false) }
+   }
+@@ -122,20 +225,40 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
+   </div>
+ 
+   if (!deck) return <div className="artifact-editor">
++    <fieldset className="study-mode">
++      <legend>创建方式</legend>
++      <label><input type="radio" name="study-mode" checked={mode === 'manual'} disabled={busy}
++        onChange={() => { setMode('manual'); setError(''); setNotice('') }} />手工三张卡</label>
++      <label><input type="radio" name="study-mode" checked={mode === 'generate'} disabled={busy}
++        onChange={() => { setMode('generate'); setError(''); setNotice('') }} />从资料生成</label>
++    </fieldset>
+     <label>标题<input aria-label="卡片组标题" value={title} disabled={busy} onChange={event => setTitle(event.target.value)} /></label>
+     <label>资料<select aria-label="卡片资料" value={sourceId} disabled={busy} onChange={event => setSourceId(event.target.value)}>{sources.map(source => <option key={source.id} value={source.id}>{source.title}</option>)}</select></label>
+-    {lines.map((line, index) => <section key={index}>
++    {mode === 'manual' ? lines.map((line, index) => <section key={index}>
+       <h3>第 {index + 1} 张</h3>
+       <label>问题<input aria-label={`第 ${index + 1} 张问题`} value={line.prompt} disabled={busy} onChange={event => editLine(index, 'prompt', event.target.value)} /></label>
+       <label>答案<input aria-label={`第 ${index + 1} 张答案`} value={line.answer} disabled={busy} onChange={event => editLine(index, 'answer', event.target.value)} /></label>
+       <label>引文<input aria-label={`第 ${index + 1} 张引文`} value={line.citation} disabled={busy} onChange={event => editLine(index, 'citation', event.target.value)} /></label>
+-    </section>)}
++    </section>) : <fieldset className="study-range">
++      <legend>章节范围</legend>
++      <p className="form-hint" role="status">{sourceLength === null ? '正在读取资料长度…' : `资料共 ${sourceLength} 字；起始和结束留空表示全文或到结尾。`}</p>
++      <label>起始位置<input aria-label="起始位置" type="number" min={0} max={sourceLength ?? undefined} placeholder="留空表示全文" value={rangeStart} disabled={busy} onChange={event => setRangeStart(event.target.value)} /></label>
++      <label>结束位置<input aria-label="结束位置" type="number" min={0} max={sourceLength ?? undefined} placeholder="留空表示到结尾" value={rangeEnd} disabled={busy} onChange={event => setRangeEnd(event.target.value)} /></label>
++      <small>生成会占用本笔记本一次请求额度；范围越界会由服务端拒绝。</small>
++    </fieldset>}
++    {progress && <p className="form-hint" role="status">正在生成学习卡组：{progress}</p>}
++    {notice && <p className="form-hint" role="status">{notice}</p>}
+     {error && <p className="task-center-error" role="alert">{error}</p>}
+     <div className="artifact-actions">
+       {creationDirty && <button className="text-button" type="button" disabled={busy} onClick={() => {
+-        setTitle(initialTitle); setSourceId(initialSourceId); setLines(emptyLines()); setError('')
++        setTitle(initialTitle); setSourceId(initialSourceId); setLines(emptyLines()); setRangeStart(''); setRangeEnd(''); setError(''); setNotice('')
+       }}>撤销卡片草稿</button>}
+-      <button className="button primary" type="button" disabled={busy || !sourceId} onClick={() => void saveDeck()}>保存三张卡</button>
++      {mode === 'manual'
++        ? <button className="button primary" type="button" disabled={busy || !sourceId} onClick={() => void saveDeck()}>保存三张卡</button>
++        : <>
++          {busy && <button className="text-button" type="button" onClick={stopWaiting}>停止等待</button>}
++          <button className="button primary" type="button" disabled={busy || !sourceId || sourceLength === null} onClick={() => void generateDeck()}>生成三张卡</button>
++        </>}
+     </div>
+   </div>
+ 
+@@ -160,6 +283,21 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
+       <h3>{current.prompt}</h3>
+       <p><small>引文</small> {current.citation}</p>
+       <p><small>熟练度</small> {masteryLabel[current.mastery] ?? current.mastery} · 卡片第 {current.revision} 版{versionHash && <> · 资料版本 {versionHash.slice(0, 12)}</>}</p>
++      {history.length > 0 && <details className="card-history">
++        <summary>评分历史（{history.length} 次）</summary>
++        <ul>
++          {history.map(event => <li key={event.id}>
++            <span className="muted">{new Date(event.at_ms).toLocaleString('zh-CN')}</span>
++            <span>{gradeLabel[event.grade] ?? event.grade} · 卡片第 {event.card_revision} 版</span>
++            <button type="button" className="text-button small-text" onClick={() => void viewRevision(event.card_revision)}>查看该版本</button>
++          </li>)}
++        </ul>
++        {viewedRevision && <div className="card-revision-detail">
++          <strong>{viewedRevision.prompt}</strong>
++          <p>{viewedRevision.answer}</p>
++          {viewedRevision.citation && <p><small>引文</small> {viewedRevision.citation}</p>}
++        </div>}
++      </details>}
+       <label>答案<input aria-label="当前答案" value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} /></label>
+       <div className="artifact-actions">
+         <button className="button secondary" type="button" disabled={busy || answerDirty || deck.position <= 1} onClick={() => void apply(`/api/learning-decks/${deck.id}`, { position: deck.position - 1 })}>上一张</button>
+diff --git a/apps/desktop/src/artifact-library/catalog.ts b/apps/desktop/src/artifact-library/catalog.ts
+index bb128c8..a12688d 100644
+--- a/apps/desktop/src/artifact-library/catalog.ts
++++ b/apps/desktop/src/artifact-library/catalog.ts
+@@ -48,6 +48,11 @@ export function taskLink(job: Job): TaskLink | null {
+       type: 'podcast', episodeId: result.episode_id, timelineId: result.timeline_id,
+     } }
+   }
++  // A generated deck travels through the job ticket like any other Studio
++  // result; its own result_ref names the deck this job published.
++  if (job.kind === 'learning_deck' && result.result_ref?.kind === 'learning_deck' && result.result_ref.id) {
++    return { notebookId, label: '打开卡组', target: { type: 'study', deckId: result.result_ref.id } }
++  }
+   return null
+ }
+ 
+diff --git a/apps/desktop/src/job-status.ts b/apps/desktop/src/job-status.ts
+index dd2b2a1..6fd5ab3 100644
+--- a/apps/desktop/src/job-status.ts
++++ b/apps/desktop/src/job-status.ts
+@@ -4,7 +4,7 @@ export const isPendingJob = (job: Pick<Job, 'status'>) => job.status === 'queued
+ const names: Record<string, string> = {
+   embed: '语义索引', insight: '资料洞见', refresh: '网页刷新', classify: '自动标签',
+   podcast_speech: '播客合成', podcast_outline: '播客提纲', notebook_digest: '资料清单', artifact_generate: '作品生成', research_report: '深入研究',
+-  learning_overview: '学习概览', mind_map: '思维导图', quiz: '测验', infographic: '信息图',
++  learning_overview: '学习概览', mind_map: '思维导图', quiz: '测验', infographic: '信息图', learning_deck: '学习卡组',
+   video: '讲解视频', short_video: '短视频', cinematic_video: '电影式视频', visual_answer: '视觉问答',
+ }
+ export const jobName = (job: Pick<Job, 'kind'>) => names[job.kind] ?? '资料处理'
+diff --git a/package.json b/package.json
+index 00ff5e1..426329a 100644
+--- a/package.json
++++ b/package.json
+@@ -18,8 +18,8 @@
+     "dist": "node scripts/package.mjs",
+     "test:core": "cargo test --workspace",
+     "test:desktop": "node --test tests/desktop.test.mjs tests/podcast-recording.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs",
+-    "test:integration": "node --test tests/core-integration.test.mjs tests/note-evidence.test.mjs tests/note-revisions.test.mjs tests/source-insights.test.mjs tests/source-tags.test.mjs tests/source-guide.test.mjs tests/source-chat.test.mjs tests/transformations.test.mjs tests/source-library.test.mjs tests/jobs.test.mjs tests/job-steps.test.mjs tests/job-notifications.test.mjs tests/artifacts.test.mjs tests/artifact-export.test.mjs tests/portable-copy.test.mjs tests/connectors.test.mjs tests/source-imports.test.mjs tests/library-search.test.mjs tests/library-index.test.mjs tests/ask.test.mjs tests/ask-budget.test.mjs tests/streaming.test.mjs tests/podcast.test.mjs tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs tests/eval/model-baseline.test.mjs tests/research.test.mjs tests/research-reports.test.mjs tests/spreadsheet.test.mjs tests/data-tables.test.mjs tests/slides.test.mjs tests/video.test.mjs tests/short-videos.test.mjs tests/infographics.test.mjs tests/cinematic-videos.test.mjs tests/visual-answers.test.mjs tests/grounded-refusals.test.mjs tests/chat-settings.test.mjs tests/learning.test.mjs tests/mind-maps.test.mjs tests/quizzes.test.mjs tests/learning-overviews.test.mjs tests/podcast-playback.test.mjs tests/podcast-voice.test.mjs tests/egress-guard.test.mjs tests/egress-proxy.test.mjs tests/doc-blocks.test.mjs tests/context-routing.test.mjs tests/context-acceptance.test.mjs tests/egress-directed.test.mjs tests/claim-outcome.test.mjs tests/citation-locator.test.mjs tests/parity-http/replay.test.mjs tests/epub-chapters.test.mjs tests/slide-plans.test.mjs tests/pptx-structure.test.mjs tests/podcast-segments.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs tests/learning-flashcards.test.mjs tests/large-workspace.test.mjs tests/data-analysis.test.mjs tests/interactive-artifacts.test.mjs tests/outbound-tools.test.mjs tests/mobile-send.test.mjs tests/comparison.test.mjs",
+-    "test:ui": "node tests/ui-smoke.mjs && node tests/ui-sidebar-accessibility.mjs && node tests/ui-render-stability.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs && node tests/ui-doc-blocks.mjs && node tests/ui-claim-refusal.mjs && node tests/ui-context-coverage.mjs && node tests/ui-data-tables.mjs && node tests/ui-mind-maps.mjs && node tests/ui-quizzes.mjs && node tests/ui-learning-overviews.mjs && node tests/ui-podcast-voice.mjs && node tests/ui-short-videos.mjs && node tests/ui-infographics.mjs && node tests/ui-explainer-video.mjs && node tests/ui-cinematic-videos.mjs && node tests/ui-visual-answers.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-chat-settings.mjs && node tests/ui-job-notifications.mjs && node tests/ui-epub-chapters.mjs && node tests/ui-source-tags.mjs && node tests/ui-connectors.mjs && node tests/ui-portable-copy.mjs && node tests/ui-note-history.mjs && node tests/ui-artifact-history.mjs && node tests/ui-ask-citations.mjs && node tests/ui-slide-outline.mjs && node tests/ui-source-guide.mjs && node tests/ui-deep-research.mjs && node tests/ui-slide-plans.mjs && node tests/ui-podcast-lines.mjs && node tests/ui-learning-objectives.mjs && node tests/ui-review-queue.mjs",
++    "test:integration": "node --test tests/core-integration.test.mjs tests/note-evidence.test.mjs tests/note-revisions.test.mjs tests/source-insights.test.mjs tests/source-tags.test.mjs tests/source-guide.test.mjs tests/source-chat.test.mjs tests/transformations.test.mjs tests/source-library.test.mjs tests/jobs.test.mjs tests/job-steps.test.mjs tests/job-notifications.test.mjs tests/artifacts.test.mjs tests/artifact-export.test.mjs tests/portable-copy.test.mjs tests/connectors.test.mjs tests/source-imports.test.mjs tests/library-search.test.mjs tests/library-index.test.mjs tests/ask.test.mjs tests/ask-budget.test.mjs tests/streaming.test.mjs tests/podcast.test.mjs tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs tests/eval/model-baseline.test.mjs tests/research.test.mjs tests/research-reports.test.mjs tests/spreadsheet.test.mjs tests/data-tables.test.mjs tests/slides.test.mjs tests/video.test.mjs tests/short-videos.test.mjs tests/infographics.test.mjs tests/cinematic-videos.test.mjs tests/visual-answers.test.mjs tests/grounded-refusals.test.mjs tests/chat-settings.test.mjs tests/learning.test.mjs tests/mind-maps.test.mjs tests/quizzes.test.mjs tests/learning-overviews.test.mjs tests/podcast-playback.test.mjs tests/podcast-voice.test.mjs tests/egress-guard.test.mjs tests/egress-proxy.test.mjs tests/doc-blocks.test.mjs tests/context-routing.test.mjs tests/context-acceptance.test.mjs tests/egress-directed.test.mjs tests/claim-outcome.test.mjs tests/citation-locator.test.mjs tests/parity-http/replay.test.mjs tests/epub-chapters.test.mjs tests/slide-plans.test.mjs tests/pptx-structure.test.mjs tests/podcast-segments.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs tests/learning-flashcards.test.mjs tests/learning-deck-budget.test.mjs tests/large-workspace.test.mjs tests/data-analysis.test.mjs tests/interactive-artifacts.test.mjs tests/outbound-tools.test.mjs tests/mobile-send.test.mjs tests/comparison.test.mjs",
++    "test:ui": "node tests/ui-smoke.mjs && node tests/ui-sidebar-accessibility.mjs && node tests/ui-render-stability.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs && node tests/ui-doc-blocks.mjs && node tests/ui-claim-refusal.mjs && node tests/ui-context-coverage.mjs && node tests/ui-data-tables.mjs && node tests/ui-mind-maps.mjs && node tests/ui-quizzes.mjs && node tests/ui-learning-overviews.mjs && node tests/ui-podcast-voice.mjs && node tests/ui-short-videos.mjs && node tests/ui-infographics.mjs && node tests/ui-explainer-video.mjs && node tests/ui-cinematic-videos.mjs && node tests/ui-visual-answers.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-chat-settings.mjs && node tests/ui-job-notifications.mjs && node tests/ui-epub-chapters.mjs && node tests/ui-source-tags.mjs && node tests/ui-connectors.mjs && node tests/ui-portable-copy.mjs && node tests/ui-note-history.mjs && node tests/ui-artifact-history.mjs && node tests/ui-ask-citations.mjs && node tests/ui-slide-outline.mjs && node tests/ui-source-guide.mjs && node tests/ui-deep-research.mjs && node tests/ui-slide-plans.mjs && node tests/ui-podcast-lines.mjs && node tests/ui-learning-objectives.mjs && node tests/ui-review-queue.mjs && node tests/ui-comparisons.mjs && node tests/ui-flashcard-generation.mjs",
+     "test:packaged": "node --test tests/packaged-smoke.test.mjs",
+     "test:release": "node --test tests/bundle-licenses.test.mjs tests/package-config.test.mjs tests/install-verification.test.mjs",
+     "test:baseline": "node --test tests/receipt-contract.test.mjs tests/source-manifest.test.mjs",
+
+# note: package.json also carries a pre-existing test:integration line edit by the concurrent main-tree owner; this task only appended to test:ui

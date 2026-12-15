@@ -125,6 +125,22 @@ export type Job = {
   resumable: boolean; remote_state: 'none' | 'unknown'; not_before: string | null
   step_summary?: { total: number; completed: number; unknown_remote: number }; last_event_id?: number
 }
+export type LexicalIndexStatus = {
+  format: number | null
+  phase: 'idle' | 'running' | 'interrupted' | 'failed' | 'cancelled' | 'unavailable'
+  building: boolean
+  maintenance: boolean
+  index_ready: boolean
+  readable: boolean
+  lexical_searchable: boolean
+  pending: number
+  documents: number
+  generation: number
+  reason: string | null
+}
+export type IndexRebuildCounts = { sources: number; notes: number; insights: number; skipped: number; failed: number }
+export type IndexRebuildJob = Omit<Job, 'result'> & { result: IndexRebuildCounts | null }
+export type IndexPanel = { job: IndexRebuildJob | null; lexical: LexicalIndexStatus }
 export type JobStep = {
   id: string; job_id: string; step_key: string; attempt: number
   kind: 'local_deterministic' | 'remote_idempotent' | 'remote_unknown'
@@ -141,6 +157,20 @@ export type JobNotification = {
 }
 export type JobNotificationsResponse = { notifications: JobNotification[]; unread_count: number }
 export type ArtifactKind = 'report' | 'study_guide' | 'faq'
+
+// phase-3 task-r3-ext: the outbound tool direction (its routes and policy
+// entries existed, the renderer had no callers). Grants are per workspace,
+// tool and action; the executor is the core's in-process mock.
+export type OutboundTool = { tool: string; kind: string }
+export type OutboundGrant = { id: string; tool: string; action: string; created_at: string; revoked_at: string | null }
+export type OutboundAuditRow = { id: string; tool: string; action: string; status: string; detail: string; at_ms: number; created_at: string }
+export type OutboundAudit = { executions: number; rows: OutboundAuditRow[] }
+export type OutboundCallOutcome = { tool: string; action: string; status: string; result: unknown }
+
+// G40 / audit P1 #5: the digest publication the job stored, read back as-is.
+export type DigestSourceSummary = { source_id: string; title: string; chunk_count: number; char_count: number; max_page: number | null }
+export type DigestSummary = { notebook_id: string; source_count: number; chunk_count: number; total_chars: number; manifest_digest: string; sources: DigestSourceSummary[] }
+export type DigestRecord = { id: string; root_job_id: string; job_id: string; notebook_id: string; digest_hash: string; summary: DigestSummary; published_at: string }
 export type ArtifactSummary = {
   id: string; notebook_id: string; kind: ArtifactKind; title: string
   current_revision_id: string | null; created_at: string; updated_at: string
@@ -150,6 +180,25 @@ export type ArtifactEvidence = {
   evidence_id: string; section_id: string; label: number; kind: string
   source_id: string | null; source_version_id: string | null; chunk_id: string | null
   source_title: string; page: number | null; content: string; content_hash: string
+}
+// phase-3 task-studio-reuse: one evidence/version/revision view per unit. The
+// server derives it from the stored rows and the current source versions; the
+// editor never recomputes or guesses a state locally.
+export type ArtifactDependencyState = 'current' | 'stale' | 'snapshot_only'
+export type ArtifactDependency = {
+  evidence_id: string; label: number; kind: string
+  source_id: string | null; source_version_id: string | null; chunk_id: string | null
+  source_title: string; page: number | null; content_hash: string
+  state: ArtifactDependencyState; reason: string
+  current_version_id: string | null; current_content_hash: string | null
+}
+export type ArtifactUnitDependency = {
+  section_id: string; heading: string; content_hash: string
+  status: ArtifactDependencyState; affected: boolean; dependencies: ArtifactDependency[]
+}
+export type ArtifactDependencyProjection = {
+  artifact_id: string; notebook_id: string; revision_id: string; revision_number: number
+  status: ArtifactDependencyState; units: ArtifactUnitDependency[]
 }
 export type ArtifactSectionView = {
   id: string; heading: string; body: string; edited_by_user: boolean; status: string
@@ -205,6 +254,46 @@ export type DataTableRevision = {
   id: string; revision_number: number; origin: 'generated' | 'manual_edit' | 'restored'; created_at: string
 }
 export type DataTableDetail = { table: DataTableSummary; revision: DataTableRevision; revisions: DataTableRevision[]; rows: DataTableCell[][] }
+// T24: the only analysis operations the server registers. The renderer builds
+// these structured steps; it can never send SQL or code.
+export type AnalysisFilterOperator = 'eq' | 'neq' | 'contains' | 'gt' | 'lt'
+export type AnalysisAggregateFunction = 'count' | 'sum' | 'mean' | 'min' | 'max'
+export type AnalysisChartKind = 'bar' | 'line'
+export type AnalysisStep =
+  | { op: 'filter'; column: string; operator: AnalysisFilterOperator; value: string }
+  | { op: 'group_by'; column: string }
+  | { op: 'aggregate'; column: string; function: AnalysisAggregateFunction }
+  | { op: 'chart'; kind: AnalysisChartKind }
+export type AnalysisChart = { kind: AnalysisChartKind; x: string; labels: string[]; values: (number | null)[] }
+export type AnalysisResult = {
+  columns: string[]
+  rows: string[][]
+  grouped: boolean
+  group_column_index: number | null
+  chart?: AnalysisChart
+  skipped_non_numeric: number
+}
+export type DataTableAnalysis = {
+  id: string; table_id: string; revision_id: string; input_digest: string
+  steps: AnalysisStep[]; result: AnalysisResult
+  notebook_id?: string; created_at?: string
+}
+export type DataTableAnalysisSummary = {
+  id: string; table_id: string; revision_id: string; input_digest: string; created_at: string; title: string
+}
+export type DataTableAnalysisReplay = {
+  id: string; revision_id: string; input_digest: string; identical: boolean; result: AnalysisResult
+}
+// T25: one fixed offline template. The stored HTML is the export; the desktop
+// only previews and saves it, never regenerates it.
+export type InteractiveArtifactSummary = {
+  id: string; title: string; template: string; analysis_id: string; input_digest: string; created_at: string
+}
+export type InteractiveArtifact = InteractiveArtifactSummary & {
+  notebook_id: string; data: AnalysisResult; html: string
+}
+export type InteractiveArtifactExport = { filename: string; media_type: string; base64: string; input_digest: string }
+export type InteractiveArtifactTarget = { type: 'interactive-artifact'; notebookId: string; artifactId: string }
 export type MindMapNode = {
   id: string; title: string; summary: string; edited: boolean; citations: SourceCitation[]; children: MindMapNode[]
 }
@@ -224,7 +313,42 @@ export type QuizAttemptSummary = {
 }
 export type QuizAttempt = QuizAttemptSummary & {
   quiz_id: string; notebook_id: string; questions: QuizQuestion[]; answers: QuizAnswer[]; result?: { correct: number; total: number; feedback: QuizFeedback[] }
+  /** Set only on a clearly-labeled 再练一次 attempt: the source attempt and the
+   *  collected question keys it was started from. */
+  practice?: { source_attempt_id: string; question_ids: string[]; created_at: string }
 }
+/** The payload of one help reveal. Progressive steps return their content only
+ *  after the server stored the reveal; `hint` and `answer` carry no payload. */
+export type QuizHelpResult = {
+  attempt_id: string; question_id: string; kind: 'hint' | 'evidence' | 'reasoning' | 'answer'; recorded: boolean
+  evidence?: SourceCitation[]; explanation?: string
+}
+/** One entry of the derived wrong-answer book. `resolution` is server-derived:
+ *  only a later independent pass resolves it; a self-rating never does. */
+export type WrongAnswerEntry = {
+  attempt_id: string; quiz_id: string; quiz_title: string; revision: number
+  question_id: string; question_index: number; kind: QuizKind; prompt: string
+  original_answer: { answered: boolean; text: string }
+  correct_answer: string[]
+  explanation: string
+  citations: SourceCitation[]
+  graded_at: string
+  help: {
+    steps: { kind: 'hint' | 'evidence' | 'reasoning' | 'answer'; revealed_at: string }[]
+    hint_used: boolean; answer_used: boolean; evidence_used: boolean; reasoning_used: boolean
+  }
+  resolution: { state: 'unresolved' | 'resolved_independent'; evidence: { attempt_id: string; answered_at: string } | null }
+  retries: { attempt_id: string; revision: number; answered_at: string; correct: boolean; help_used: boolean; answer: { answered: boolean; text: string } }[]
+  note: string | null
+  note_updated_at: string | null
+}
+export type WrongAnswerBook = {
+  entries: WrongAnswerEntry[]
+  quizzes: { id: string; title: string }[]
+  sources: { id: string; title: string }[]
+  truncated: boolean
+}
+export type WrongAnswerNote = { attempt_id: string; question_id: string; note: string | null; note_updated_at: string | null }
 export type QuizDetail = QuizSummary & { attempts: QuizAttemptSummary[] }
 export type OverviewActivityKind = 'mind_map' | 'flashcards' | 'quiz'
 export type OverviewActivityLink = { chapter_id: string; kind: OverviewActivityKind; artifact_id: string }
@@ -234,6 +358,64 @@ export type LearningOverviewDetail = LearningOverviewSummary & {
   created_at: string; chapters: LearningOverviewChapter[]; progress: {
     version: number; current_chapter_id: string; completed_chapter_ids: string[]; activities: OverviewActivityLink[]
   }
+}
+// phase-3 task-lessons: prerequisite edges between the existing learning
+// objectives. Edges are stored server-side in the generic app_settings store,
+// keyed by stable objective id, so a rewrite keeps them and a delete removes
+// them. `reasons` are the server's codes (weak_point, prerequisite, next); the
+// UI only translates them for reading.
+export type LearningRelationNode = { id: string; title: string; revision: number; status: string }
+export type LearningRelationEdge = { dependent_id: string; prerequisite_id: string; created_at: string }
+export type LearningRelations = { policy_version: number; nodes: LearningRelationNode[]; edges: LearningRelationEdge[] }
+export type LearningStepTarget = {
+  action: string; label: string
+  objective_id: string | null; quiz_id: string | null; attempt_id: string | null
+  evidence_id: string | null; question_id: string | null; source_id: string | null
+  overview_id?: string | null; chapter_id?: string | null
+}
+export type LearningPathStep = {
+  index: number; objective_id: string; title: string; revision: number; state: string
+  reasons: string[]; reason: string
+  prerequisite_ids: string[]; dependent_ids: string[]
+  weak_points: { kind: string; reason: string }[]
+  next_step: LearningStepTarget
+}
+export type LearningPath = {
+  policy_version: number; notebook_id: string; now_ms: number
+  steps: LearningPathStep[]; edges: LearningRelationEdge[]
+}
+export type LearningContinuePosition = {
+  kind: 'attempt' | 'card' | 'chapter'; label: string; at: string; at_ms: number
+  quiz_id?: string; quiz_title?: string; attempt_id?: string; correct?: number | null; total?: number
+  deck_id?: string; deck_title?: string; card_id?: string; grade?: string
+  overview_id?: string; overview_title?: string; chapter_id?: string; chapter_title?: string
+}
+export type LearningContinue = {
+  policy_version: number; notebook_id: string; now_ms: number; empty: boolean
+  position: LearningContinuePosition | null
+  next: LearningStepTarget | null
+}
+export type LearningMemoryEntry = {
+  id: string
+  text: string
+  kind: 'preference' | 'goal' | 'fact'
+  provenance: 'user_entered' | 'from_objective' | 'from_note'
+  source_ref: string | null
+  enabled: boolean
+  stale: boolean
+  created_at: string
+  updated_at: string
+}
+export type LearningMemory = {
+  policy_version: number
+  notebook_id: string
+  enabled: boolean
+  entries: LearningMemoryEntry[]
+  entry_count: number
+  injectable_count: number
+  updated_at: string
+  limits: { max_entries: number; max_text_chars: number }
+  injection: { max_entries: number; max_bytes: number }
 }
 export type Workspace = { artifact_catalog?: import('./artifact-library/catalog').CatalogSupplement; notebook: Notebook; sources: Source[]; notes: Note[]; sessions: Session[]; jobs: Job[]; artifacts: ArtifactSummary[]; decks: LearningDeckSummary[]; data_tables: DataTableSummary[]; mind_maps: MindMapSummary[]; quizzes: QuizSummary[]; learning_overviews: LearningOverviewSummary[]; short_videos: { id: string; title: string }[]; infographics: { id: string; title: string }[]; cinematic_videos: { id: string; title: string }[]; visual_answers: { id: string; question: string; source_title: string }[]; slides: { id: string; title: string; page_count: number; updated_at: string; video_id?: string | null }[] }
 export type SourceDetail = { source: Source; content: string; chunks: Chunk[]; visual_kind?: 'image' | 'pdf'; chapters?: EpubChapter[] }

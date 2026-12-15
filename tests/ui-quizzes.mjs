@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { _electron as electron } from 'playwright'
 import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.mjs'
 
@@ -118,12 +119,25 @@ try {
   const quizPath = base + '/' + quiz.id
   const [firstAttempt] = (await call('GET', quizPath)).attempts
   const attemptPath = quizPath + '/attempts/' + firstAttempt.id
-  assertUnsubmitted(await call('GET', attemptPath))
+  const opening = await call('GET', attemptPath)
+  assertUnsubmitted(opening)
   const dom = await dialog().textContent()
   for (const secret of [...secrets, '银杏小径']) assert.ok(!dom.includes(secret), 'answering UI leaked ' + secret)
   assert.equal(await group(0).getByText(items[0].hint, { exact: true }).count(), 0)
+  const beforeHelp = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try { assert.equal(beforeHelp.prepare('SELECT COUNT(*) AS n FROM quiz_attempt_help').get().n, 0, 'nothing is recorded before the user asks for help') }
+  finally { beforeHelp.close() }
   await button(group(0), '显示提示').click()
   await group(0).getByText(items[0].hint, { exact: true }).waitFor()
+  // The hint may only appear after the server recorded the help event; a
+  // locally-revealed hint would leave this table empty.
+  const helpDb = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'), { readOnly: true })
+  try {
+    const rows = helpDb.prepare('SELECT question_id,kind FROM quiz_attempt_help').all()
+    assert.equal(rows.length, 1, 'showing the hint records exactly one help event')
+    assert.equal(rows[0].kind, 'hint')
+    assert.equal(rows[0].question_id, opening.questions[0].id, 'the help event names the question it belongs to')
+  } finally { helpDb.close() }
   // Select exactly one wrong option and answer the other two correctly.
   await group(0).getByRole('radio', { name: '西岸', exact: true }).check()
   for (const name of ['风速', '气温']) await group(1).getByRole('checkbox', { name, exact: true }).check()

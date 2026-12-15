@@ -239,3 +239,28 @@ test('R2-T21: a structured creation sees only the chosen sources, and an empty s
     )
   } finally { await app.cleanup(); await provider.close() }
 })
+
+// Audit P2 "作品删除": the DELETE route and the policy entry existed, but the
+// renderer had zero callers and the desktop editor had no delete affordance.
+// This is the API side of the regression the new editor button exercises.
+test('T26: deleting an artifact removes it from the notebook library and its detail', { timeout: 20_000 }, async () => {
+  const fx = await seed()
+  try {
+    const created = await fx.request('POST', `/api/notebooks/${fx.book.id}/artifacts/import-markdown`, {
+      kind: 'report', markdown: '# 待删除报告\n\n## 结论\n\n这一版会被删除。\n',
+    })
+    const route = `/api/notebooks/${fx.book.id}/artifacts`
+    assert.equal((await fx.request('GET', route)).some(item => item.id === created.artifact.id), true)
+    assert.deepEqual(await fx.request('DELETE', `/api/artifacts/${created.artifact.id}`, {}), { ok: true })
+    assert.equal((await fx.request('GET', route)).some(item => item.id === created.artifact.id), false)
+    assert.equal((await fx.request('GET', `/api/notebooks/${fx.book.id}/workspace`)).artifacts.some(item => item.id === created.artifact.id), false)
+    await assert.rejects(
+      fx.request('GET', `/api/artifacts/${created.artifact.id}`),
+      error => error.status === 404,
+    )
+    await assert.rejects(
+      fx.request('DELETE', '/api/artifacts/00000000-0000-0000-0000-000000000000', {}),
+      error => error.status === 404,
+    )
+  } finally { await fx.app.cleanup(); await fx.provider.close() }
+})

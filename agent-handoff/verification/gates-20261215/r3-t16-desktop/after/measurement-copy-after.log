@@ -1,0 +1,68 @@
+{
+  "readings": {
+    "negative_complete": {
+      "verdict": "conflict",
+      "value": -42,
+      "unit": "ms",
+      "locator": {
+        "start": 0,
+        "end": 6
+      }
+    },
+    "positive": {
+      "verdict": "comparable",
+      "value": 42,
+      "unit": "ms",
+      "locator": {
+        "start": 5,
+        "end": 12
+      }
+    },
+    "unicode_le": {
+      "status": 400,
+      "code": "validation"
+    },
+    "ascii_le": {
+      "status": 400,
+      "code": "validation"
+    },
+    "sign_omitted": {
+      "status": 400,
+      "code": "validation"
+    },
+    "rate": {
+      "status": 400,
+      "code": "validation"
+    },
+    "second_measurement": {
+      "status": 400,
+      "code": "validation"
+    }
+  },
+  "copies": {
+    "share": {
+      "personal_included": false,
+      "position_in_bundle": 1,
+      "position_restored": 1,
+      "first_rating": "new",
+      "visible_card_count": 3
+    },
+    "migration": {
+      "personal_included": true,
+      "position_in_bundle": 3,
+      "position_restored": 3,
+      "first_rating": "known",
+      "visible_card_count": 3
+    }
+  },
+  "checks": {
+    "point_control": true,
+    "inequality_control": true,
+    "inequality_forms_agree": true,
+    "no_lost_sign": true,
+    "no_truncated_unit": true,
+    "migration_control": true,
+    "share_rating_control": true,
+    "share_resets_study_cursor": true
+  }
+}

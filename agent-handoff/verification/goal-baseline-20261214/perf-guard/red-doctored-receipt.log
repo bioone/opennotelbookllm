@@ -1,0 +1,63 @@
+== perf-guard (smoke) ==
+baseline: agent-handoff\verification\goal-baseline-20261214
+INFO bench.replayed                                 evaluated existing receipt agent-handoff\verification\goal-baseline-20261214\perf-guard\red-doctored-receipt.json without running the benchmark
+PASS structure.task                                 task=R3-T12 evaluation=R3-E12
+PASS structure.status                               status=marker_checks_passed (expected marker_checks_passed) exit_code=0 error=none
+PASS structure.mode_flag                            argv includes --smoke: true
+FAIL structure.require_background_flag              argv includes --require-background: false
+FAIL structure.dataset                              passages=500/1000 sources=100/100 pages_per_source=10 selected=5/5
+PASS structure.cold_runs                            runs=1 declared=1
+PASS structure.module_sha256.metrics.mjs            unchanged
+PASS structure.module_sha256.readiness.mjs          unchanged
+PASS structure.module_sha256.relevance.mjs          unchanged
+PASS structure.module_sha256.workload.mjs           unchanged
+PASS structure.module_sha256.trial.mjs              unchanged
+PASS structure.module_sha256.judgments.json         unchanged
+PASS structure.source_sha256                        unchanged
+PASS quality.harness_kind                           status=scored kind=synthetic_bilingual_fixed_judgments
+PASS quality.judge_documents                        documents=25/25 passages=50/50
+PASS quality.judgments_sha256                       dataset=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea frozen=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea
+FAIL quality.samples                                samples=99/100 exhaustive_parity_cases=99/100
+FAIL quality.exhaustive_parity_cases                cases=99/100
+FAIL run[0].warm_global_markers                     markers=11/12 top1_exact=11 samples=11 passages=1000/1000
+FAIL run[0].warm_selected_markers                   markers=12/12 top1_exact=12 samples=12 passages=25/50
+PASS run[0].warm_global_hits                        every exact marker probe returns exactly 1 hit
+PASS run[0].warm_selected_hits                      every scoped exact marker probe returns exactly 1 hit
+PASS run[0].frequent_global                         samples=3/3 passages=1000/1000 hits=100,100,100
+PASS run[0].frequent_selected                       samples=3/3 passages=50/50 hits=5,5,5
+FAIL run[0].warm_rows_read                          rows_read identity holds for 23 warm samples
+FAIL run[0].out_of_scope_zero                       excluded hits=1 chunks=0 read_total=0
+PASS run[0].out_of_scope_scope                      corpus_passages=50/50 maintenance_rows=0
+PASS run[0].exhaustive_parity                       parity=true grouped_records=5
+PASS run[0].after_restart                           hits=1 chunks=1
+FAIL run[0].counts                                  chunks=500/1000 documents=1000 pending=0
+PASS run[0].input_sha256                            input=252c8fa22e53c12c455aae9e84d7341f685a685b6daa7c9a1290c5cf9abb8a5a frozen=252c8fa22e53c12c455aae9e84d7341f685a685b6daa7c9a1290c5cf9abb8a5a
+PASS run[0].readiness_counts                        initial=0+1000 final=1000 pending=0
+FAIL run[0].require_background                      foreground_rows=600 <= 512 (--require-background), cold maintenance_rows=0
+WARN run[0].foreground_rows_zero                    foreground_rows=600; >0 means wait moved into the first request within the 512-row contract
+PASS run[0].import_did_not_index                    documents already indexed before first dispatch=0; >0 means import waited for part of the index
+PASS run[0].background_after_dispatch               remaining_nonforeground_rows=1000; <=0 means background indexing beat the first dispatch
+PASS run[0].cold_marker_found                       cold hits=1
+PASS run[0].cold_background_build                   path=scan fallback=background_build
+PASS envelope.import_ms                             fresh=355.630 ms vs recorded 336.858 (1.06x), delta=18.772 ms, class=readiness floor=150 ms
+PASS envelope.cold_http_p50                         fresh=22.874 ms vs recorded 20.926 (1.09x), delta=1.948 ms, class=warm floor=50 ms
+PASS envelope.first_usable_p50                      fresh=25.968 ms vs recorded 24.044 (1.08x), delta=1.924 ms, class=readiness floor=150 ms
+WARN envelope.index_ready_p50                       fresh=115.425 ms vs recorded 66.965 (1.72x), delta=48.460 ms, class=readiness floor=150 ms
+WARN envelope.postings_confirmed_p50                fresh=120.768 ms vs recorded 71.245 (1.70x), delta=49.523 ms, class=readiness floor=150 ms
+PASS envelope.warm_global_p50                       fresh=2.849 ms vs recorded 2.592 (1.10x), delta=0.257 ms, class=warm floor=50 ms
+PASS envelope.warm_global_p95                       fresh=5.017 ms vs recorded 4.002 (1.25x), delta=1.015 ms, class=warm floor=50 ms
+PASS envelope.warm_selected_p50                     fresh=2.616 ms vs recorded 2.659 (0.98x), delta=-0.043 ms, class=warm floor=50 ms
+PASS envelope.warm_selected_p95                     fresh=2.940 ms vs recorded 3.553 (0.83x), delta=-0.613 ms, class=warm floor=50 ms
+FAIL envelope.frequent_global_p50                   fresh=500.000 ms vs recorded 23.095 (21.65x), delta=476.905 ms, class=frequent floor=100 ms
+FAIL envelope.frequent_global_p95                   fresh=520.000 ms vs recorded 24.808 (20.96x), delta=495.192 ms, class=frequent floor=100 ms
+PASS envelope.frequent_selected_p50                 fresh=6.907 ms vs recorded 7.199 (0.96x), delta=-0.292 ms, class=frequent floor=100 ms
+PASS envelope.frequent_selected_p95                 fresh=8.539 ms vs recorded 9.448 (0.90x), delta=-0.909 ms, class=frequent floor=100 ms
+PASS envelope.relevance_p50                         fresh=2.975 ms vs recorded 3.057 (0.97x), delta=-0.082 ms, class=warm floor=50 ms
+PASS envelope.relevance_p95                         fresh=3.701 ms vs recorded 4.361 (0.85x), delta=-0.660 ms, class=warm floor=50 ms
+PASS envelope.rss_after_index_ready                 fresh=28164096 baseline=28213248 ratio=1.00x (warn only above 2x)
+PASS envelope.rss_after_frequent                    fresh=29495296 baseline=29986816 ratio=0.98x (warn only above 2x)
+PASS baseline.quality_consistent                    receipt top1=98 top5=100 mrr=0.9867 | compare top1=98 top5=100 mrr=0.9867
+PASS baseline.doc.first_usable_p50                  fresh=25.968 ms vs documented final 24.044 (1.08x) [smoke first usable P50 (ms)]
+WARN baseline.doc.index_ready_p50                   fresh=115.425 ms vs documented final 66.965 (1.72x) [smoke index ready P50 (ms)]
+summary: 42 pass, 4 warn, 12 fail, 1 info
+report: agent-handoff\verification\goal-baseline-20261214\perf-guard\red-doctored-receipt.report.json (exit 1)

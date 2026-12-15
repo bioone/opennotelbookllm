@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, request } from './api'
 import { EgressBlockedNotice } from './egress-policy'
-import type { Job, Provider } from './types'
+import type { IndexPanel, IndexRebuildJob, LexicalIndexStatus, Provider } from './types'
 
-type Counts = { sources: number; notes: number; insights: number; skipped: number; failed: number }
-type IndexJob = Omit<Job, 'result'> & { result: Counts | null }
+type IndexJob = IndexRebuildJob
 const indexPath = '/api/search/index'
 const active = (job?: IndexJob | null) => job?.status === 'queued' || job?.status === 'running'
+const phase = (value?: boolean) => value === undefined ? '读取中' : value ? '是' : '否'
+const searchable = (lexical?: LexicalIndexStatus) => !lexical ? '读取中'
+  : !lexical.lexical_searchable ? '否' : lexical.index_ready ? '是' : '是（回退原文扫描）'
 
 export function LibraryIndex({ provider }: { provider?: Provider }) {
   const [job, setJob] = useState<IndexJob | null>()
+  const [lexical, setLexical] = useState<LexicalIndexStatus>()
   const [error, setError] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [busy, setBusy] = useState(false)
@@ -19,17 +22,21 @@ export function LibraryIndex({ provider }: { provider?: Provider }) {
   const selected = provider && JSON.stringify([provider.id, provider.kind, provider.base_url, provider.embedding_model])
   const confirming = canStart && !!selected && selected === confirmation && !pendingId
 
+  // The panel route carries both halves: the newest vector rebuild job and the
+  // durable lexical maintenance state. Lexical work can run without a job, so
+  // this poll is independent of the rebuild button.
   useEffect(() => {
-    if (busy || (!loading && !pendingId)) return
+    if (busy) return
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     async function read() {
       try {
-        const latest = await request<IndexJob | null>('GET', pendingId ? `/api/jobs/${pendingId}` : indexPath)
+        const panel = await request<IndexPanel>('GET', indexPath)
         if (!live) return
-        setJob(latest)
+        setJob(panel.job)
+        setLexical(panel.lexical)
         setError('')
-        if (active(latest)) timer = setTimeout(read, 400)
+        timer = setTimeout(read, active(panel.job) || panel.lexical.maintenance ? 500 : 2000)
       } catch (err) {
         if (!live) return
         setError(errorMessage(err))
@@ -38,7 +45,7 @@ export function LibraryIndex({ provider }: { provider?: Provider }) {
     }
     void read()
     return () => { live = false; clearTimeout(timer) }
-  }, [busy, loading, pendingId])
+  }, [busy])
 
   async function act(path: string) {
     setBusy(true)
@@ -46,6 +53,16 @@ export function LibraryIndex({ provider }: { provider?: Provider }) {
     setError('')
     try { setJob(await request<IndexJob>('POST', path, {})) }
     catch (err) { setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
+
+  async function cancelLexical() {
+    setBusy(true)
+    setError('')
+    try {
+      const cancelled = await request<{ cancelled: boolean; lexical: LexicalIndexStatus }>('POST', indexPath, { lexical: 'cancel' })
+      setLexical(cancelled.lexical)
+    } catch (err) { setError(errorMessage(err)) }
     finally { setBusy(false) }
   }
 
@@ -58,6 +75,19 @@ export function LibraryIndex({ provider }: { provider?: Provider }) {
         onClick={() => void act(`/api/jobs/${pendingId}/cancel`)}>取消重建</button>}
       {job?.retryable && !confirming && <button type="button" className="text-button" disabled={busy}
         onClick={() => void act(`/api/jobs/${job.id}/retry`)}>重试未完成项</button>}
+    </div>
+    <div className="library-index-phases" role="group" aria-label="词法索引状态">
+      <strong>词法索引</strong>
+      <dl>
+        <div><dt>原文可读</dt><dd>{phase(lexical?.readable)}</dd></div>
+        <div><dt>可检索（词法）</dt><dd>{searchable(lexical)}</dd></div>
+        <div><dt>索引就绪</dt><dd>{phase(lexical?.index_ready)}</dd></div>
+        <div><dt>失败原因</dt><dd>{lexical === undefined ? '读取中' : lexical.reason ?? '无'}</dd></div>
+        <div><dt>是否在维护</dt><dd>{phase(lexical?.maintenance)}</dd></div>
+      </dl>
+      {lexical && lexical.pending > 0 && <p className="form-hint">待处理 {lexical.pending} 条；{lexical.building ? '正在后台更新词法索引' : '下次检索将继续更新'}。</p>}
+      {lexical?.maintenance && <button type="button" className="text-button" disabled={busy}
+        onClick={() => void cancelLexical()}>取消词法索引维护</button>}
     </div>
     {!canStart && <p className="form-hint">请先在模型与设置中为默认连接配置向量模型。</p>}
     {confirming && <div>

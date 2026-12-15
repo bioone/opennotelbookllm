@@ -1,0 +1,13 @@
+✔ R3-T20: zero request limit rejects chapter generation before any dispatch (206.7312ms)
+✔ R3-T20: an available budget still generates once and retries idempotently (237.666ms)
+✔ R3-T20: a Studio map and a deck generation cannot spend the last slot twice (200.3227ms)
+✔ R3-T20: a dispatched deck cancelled mid-request keeps honest usage and publishes nothing (203.3209ms)
+✔ R3-T20: core termination during a deck request preserves unknown usage without replay (255.4118ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1213.2822

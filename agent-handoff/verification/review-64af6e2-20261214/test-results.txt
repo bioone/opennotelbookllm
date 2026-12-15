@@ -1,0 +1,262 @@
+Open Notebook Rust 64af6e2 | 2026-12-14 Windows | existing Debug core | fixture providers
+
+> node --test --test-concurrency=2 tests/comparison.test.mjs tests/slide-plans.test.mjs tests/pptx-structure.test.mjs tests/podcast-segments.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs tests/learning-flashcards.test.mjs tests/large-workspace.test.mjs tests/data-analysis.test.mjs tests/interactive-artifacts.test.mjs tests/outbound-tools.test.mjs tests/mobile-send.test.mjs tests/portable-copy.test.mjs tests/migrations/studio-ledger.mjs tests/migrations/workspace-v51.mjs tests/ask-budget.test.mjs tests/library-search.test.mjs tests/doc-blocks.test.mjs tests/epub-chapters.test.mjs tests/ocr.test.mjs tests/artifacts.test.mjs tests/studio-jobs.mjs tests/eval/model-baseline.test.mjs
+exit_code=0
+✔ Studio documents: background requests share the same task, usage and immutable result (466.443ms)
+✔ T09-A: a generated report keeps untouched sections and evidence when one section is edited (187.8059ms)
+✔ T09-A: generation failure publishes nothing and a legacy markdown note round-trips with its citation (188.3279ms)
+✔ T09-A: artifact versions survive notebook export and import (187.4682ms)
+✔ Studio cancellation discards a successful reply for a new artifact received after the cancellation receipt (180.8817ms)
+✔ Studio cancellation discards a successful reply for a new revision received after the cancellation receipt (213.9824ms)
+✔ Studio cancellation discards a failed reply received after the cancellation receipt (189.0354ms)
+✔ R2-T21: a structured creation sees only the chosen sources, and an empty scope is refused (219.5426ms)
+✔ T29 Studio and research share the notebook cap before any request is sent (254.375ms)
+✔ T29 Studio podcast script and speech have distinct receipts per line and no invented token price (298.9647ms)
+✔ T29 Studio rejects an unaffordable speech batch before charging the first line (318.7993ms)
+✔ T29 Studio a running speech batch owns its remaining slots and releases only unsent lines on failure (320.4789ms)
+✔ T29 shared research quota reserves a slot before dispatch, survives restart and never stores prompts (339.7808ms)
+✔ T29 missing or partial provider usage is marked, live search counted, replay and invalid limits excluded (281.4166ms)
+✔ T29 a rejected provider reply consumes one request with unknown tokens and cost (233.651ms)
+✔ T29 cancelling an in-flight call keeps the reservation and its unknown cost (273.9312ms)
+✔ T29 a cap reached after synthesis saves the supported part without sending search (246.0723ms)
+✔ T29 interrupted requests stay unknown across restart without refund or replay (270.9349ms)
+✔ Ask reserves output separately for 4K, 8K and 16K stage models (240.8849ms)
+✔ Ask rejects a planning prompt that only exceeds the budget after JSON escaping (230.2128ms)
+✔ Ask skips a higher-ranked oversized excerpt and only accepts sent references (325.7349ms)
+✔ Ask reports answering budget exhaustion when no matched excerpt fits (246.5991ms)
+✔ Ask refuses an over-budget synthesis without dropping findings or publishing a partial result (390.7478ms)
+✔ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (446.414ms)
+✔ R3-T15: the comparison entry is cross-checked against an independently unpacked exported table (386.8114ms)
+✔ R3-T24: registered analysis replays identically and never runs code (272.5697ms)
+✔ R3-T14: table rows, captions and equations retain physical page positions and units (362.674ms)
+✔ R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes (377.4979ms)
+✔ R3-T14: borderless rows continue across physical pages without interleaving prose columns (402.8222ms)
+✔ R3-T14: OCR supplements do not inherit the native running header locator (1530.9983ms)
+✔ T04-B: a two column page is read band by band, not half by half (641.5642ms)
+✔ the existing EPUB fixture retains its flattened text and gains contiguous chapter ranges (110.0998ms)
+✔ R3-T14: Chinese EPUB nested contents use spine order and scalar offsets in saved chunks (550.9529ms)
+✔ EPUB navigation follows the spine and splits two headings in the same XHTML without text or Unicode drift (164.328ms)
+✔ EPUB ingestion uses the same chapter chunks for embedding, portable restore and physical file identity (1464.9506ms)
+✔ a changed EPUB snapshot or invalid chapter offsets never publish a source or call a model (578.8787ms)
+✔ R2-T05: a detached EPUB with historical citations round-trips without re-attaching the source (895.5108ms)
+✔ R3-T10 remote base URL and model alone do not authorize egress (259.3382ms)
+✔ R3-T10 loopback fixture runs all cases and reopens the historical citation (4350.197ms)
+✔ R3-T10 errors stay in the denominator and --limit cannot pass the full suite (2032.9866ms)
+✔ R2-T24 the frozen corpus covers the seven classes with recomputable hashes and unique ids (2.7601ms)
+✔ R2-T24 the receipt schema names every required field (1.5921ms)
+✔ R3-T10 scoring follows the saved label, source and version, never fixture aliases in prose (5.4372ms)
+✔ R2-T24 the runner refuses to fake a run without an authorized provider (193.3881ms)
+✔ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (603.3527ms)
+T31 metrics {"import_ms":5371,"list_ms":9,"workspace_ms":10,"search_ms":5,"notebooks":100,"sources":1000}
+✔ R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorable (5893.5605ms)
+✔ R3-T20: chapter generation sends only the slice and rejects citations outside it (397.9244ms)
+✔ R3-T20: review events keep their card revision, retries are idempotent and the session resumes (498.6218ms)
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (641.0052ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (495.7055ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (438.6016ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (484.0416ms)
+✔ large lexical searches answer from the live scope while background work is pending (741.7041ms)
+✔ large imports and reopen prebuild the lexical index without a query (1464.7245ms)
+✔ lexical refresh commits short batches and falls back after a later batch fails (400.79ms)
+✔ lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure (624.6412ms)
+✔ persisted lexical candidates read only matching bodies in scope and repair stale postings (757.5022ms)
+✔ library search scopes parent records before relevance ranking and exact pagination (654.6035ms)
+✔ vector pages use only current in-scope indexed sources and send only the query (526.3034ms)
+✔ equal scores have stable identities across pages past legacy candidate limits and after reopening (826.9555ms)
+✔ staged and failed batch imports cannot enter search before atomic publication (495.1806ms)
+✔ v52: preserve the existing research ledger, cap and index on a failed and a successful upgrade (861.611ms)
+✔ v51 migration rolls back every new table and column on failure, then preserves v50 edits and scope (766.0647ms)
+✔ R3-T32: mobile sends land in the paired notebook exactly once (572.959ms)
+✔ R3-T14: PDF workers stop before and after spawn and discard late messages (3.1463ms)
+✔ R3-T14: oversize and malformed PDF inputs fail without producing pages (207.8086ms)
+✔ R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue (25.5741ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (1988.7798ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (1005.296ms)
+✔ R3-T26: grants gate the outbound executor and revocation measurably stops calls (459.5172ms)
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (500.0541ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (433.1313ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (505.1168ms)
+✔ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (692.2603ms)
+✔ R3-T17: a speech failure leaves the previous complete episode playable (667.0542ms)
+✔ R3-T17: a final write failure keeps the previous complete episode (680.2577ms)
+✔ R3-T17: an exhausted budget sends no first line and keeps the script unvoiced (326.5382ms)
+✔ portable copy uses the notebook import size limit only on the import routes (5.3269ms)
+✔ portable import reaches the Rust manifest validator beyond the default 32 MiB limit (786.0401ms)
+✔ same-workspace portable copy isolates text sources, insights and transcripts (465.6189ms)
+✔ same-workspace portable copy isolates pdf sources, insights and transcripts (433.6106ms)
+✔ same-workspace portable copy isolates web sources, insights and transcripts (439.7957ms)
+✔ v22 report import rejects broken completed views atomically and keeps legacy snapshots (392.3069ms)
+✔ portable copy and JSON import preserve a 501-revision note (378.6342ms)
+✔ copy rekeys only valid, distinct records and keeps ordinary JSON relinking (220.3293ms)
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (223.181ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (595.6195ms)
+✔ T21-A: a copy without a manifest is refused (220.9484ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (402.2543ms)
+✔ R3-T16: unpacked PPTX keeps every shape inside the canvas for long titles, 12 bullets and big numbers (262.6571ms)
+✔ R3-T16: the legacy two-page demo deck also exports inside the canvas (209.7854ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (395.7271ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (321.3929ms)
+✔ R3-T16: repeated review and generate are idempotent, and a missing cell blocks export until repaired (298.1243ms)
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (250.4733ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (275.8935ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (226.1985ms)
+✔ T13 Studio: synchronous clients still get the entity; jobs and events contain only its reference (257.0206ms)
+✔ T13 Studio: a podcast outline and its existing speech job expose compatible result references (313.6099ms)
+✔ T13 Studio: concurrent submissions share the dispatch and cannot cancel a published entity (264.3396ms)
+✔ T13 Studio: a queued or pre-dispatch operation is interrupted without claiming a paid request (287.4954ms)
+✔ T13 Studio: cancellation wins over a delayed provider and is not a retry command (203.0522ms)
+✔ T13 Studio: a publication fault rolls back the map, its result and completion event (275.8783ms)
+✔ T13 Studio: restart during a model request preserves unknown status without replay (325.3851ms)
+ℹ tests 104
+ℹ suites 0
+ℹ pass 104
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30560.2652
+
+> node tests/eval/document-gold/report.mjs --self-check --out test-output/pi/review-64af6e2/t14
+exit_code=0
+PASS   two-column-01 (33/33) pass
+PASS   table-continuation-01 (83/83) pass,pass
+PASS   caption-formula-01 (37/37) pass
+PASS   scanned-mixed-01 (10/10) pass,pass
+PASS   chinese-epub-01 (19/19) pass
+PASS   version-01 (5/5) pass,pass
+PASS   cancel-01 (0/0) pass,pass,pass
+SELF-CHECK PASS two-column-01 blocks[3].text -> blocks[3].text
+SELF-CHECK PASS two-column-01 blocks[0].kind -> blocks[0].kind
+SELF-CHECK PASS table-continuation-01 blocks[5].text -> blocks[5].text
+SELF-CHECK PASS table-continuation-01 table_continuations[4].continued -> table_continuations[4].continued
+SELF-CHECK PASS table-continuation-01 anchor.x -> anchor.x
+SELF-CHECK PASS caption-formula-01 blocks[3].kind -> blocks[3].kind
+SELF-CHECK PASS caption-formula-01 units[0].tokens[0] -> units[0].tokens[0]
+SELF-CHECK PASS scanned-mixed-01 page2_block_texts[0] -> page2_block_texts[0]
+SELF-CHECK PASS chinese-epub-01 chapter_titles[0] -> chapter_titles[0]
+SELF-CHECK PASS chinese-epub-01 chunk_count -> chunk_count
+SELF-CHECK PASS version-01 duplicate_version_preserved -> duplicate_version_preserved
+report: E:\electron\notebook\open-notebook-rust\test-output\pi\review-64af6e2\t14\report.json
+totals: {"cases":7,"pass":7,"fail":0,"error":0,"not_run":0,"checks":187,"checks_passed":187,"suite_tests":16,"suite_tests_passed":16,"human_review_not_run":7}
+
+> node --test --test-concurrency=2 tests/library-index.test.mjs tests/claim-outcome.test.mjs tests/research-reports.test.mjs tests/research.test.mjs
+exit_code=0
+✔ T08: a turn distinguishes unverified plain text, model omissions and insufficient evidence, and verifies a structured answer (309.6509ms)
+✔ a paraphrased zero-hit question can still cite exact proof from the actual fallback (190.6914ms)
+✔ T08: a streaming turn reports the same outcome as the buffered one (212.3737ms)
+✔ T08: full-text mode never claims the system found no evidence (225.3548ms)
+✔ T08: a label outside the sent evidence is still a hard error, not an outcome (196.3986ms)
+✔ R3-T02: a claim cannot borrow a neighbouring reference quantity (231.2822ms)
+✔ full rebuild indexes every eligible kind; semantic results use current scope and invalidation (411.346ms)
+✔ records edited during rebuild are skipped and retries keep the admitted model and pending records (278.5565ms)
+✔ termination leaves the committed index usable and does not replay paid rebuild requests (352.8423ms)
+✔ retry rejects a changed vector dimension without replacing a valid index (310.4135ms)
+✔ cancelling a rebuild keeps completed records and discards its late reply (392.0027ms)
+✔ v9 workspaces retain source vectors and note/insight data through the v10 migration (596.9302ms)
+✔ T11-E: two supplementary rounds close the gaps and the report says why it stopped (274.9352ms)
+✔ T11-E: a spent budget stops the rounds and the open gap is reported, not hidden (210.6ms)
+✔ T11-E: a round that finds nothing readable stops instead of pretending to continue (203.1646ms)
+✔ T11-E: a citation outside the evidence refuses the report and publishes nothing (202.3236ms)
+✔ T11-E: a recording that is not a recording is refused before any work (197.0458ms)
+▶ R2-T07: the report synthesis stays inside the configured window in every size, language and round count
+  ✔ 4096 · zh · 0 round(s) (204.5005ms)
+  ✔ 4096 · zh · 1 round(s) (200.6022ms)
+  ✔ 4096 · zh · 2 round(s) (217.3921ms)
+  ✔ 4096 · en · 0 round(s) (206.0687ms)
+  ✔ 4096 · en · 1 round(s) (194.469ms)
+  ✔ 4096 · en · 2 round(s) (216.4675ms)
+  ✔ 8192 · zh · 0 round(s) (192.5938ms)
+  ✔ 8192 · zh · 1 round(s) (202.4642ms)
+  ✔ 8192 · zh · 2 round(s) (200.3038ms)
+  ✔ 8192 · en · 0 round(s) (177.6964ms)
+  ✔ 8192 · en · 1 round(s) (193.2495ms)
+  ✔ 8192 · en · 2 round(s) (187.6638ms)
+  ✔ 16384 · zh · 0 round(s) (169.2694ms)
+  ✔ 16384 · zh · 1 round(s) (189.8099ms)
+  ✔ 16384 · zh · 2 round(s) (198.0608ms)
+  ✔ 16384 · en · 0 round(s) (180.6152ms)
+  ✔ 16384 · en · 1 round(s) (195.6126ms)
+  ✔ 16384 · en · 2 round(s) (195.3436ms)
+✔ R2-T07: the report synthesis stays inside the configured window in every size, language and round count (3692.6775ms)
+✔ R2-T07: evidence that does not fit is excluded from the read list and never sent (231.2778ms)
+✔ R2-T07: a window in which nothing fits ends explicitly instead of fabricating a report (190.6785ms)
+✔ R2-T08: a source excerpt, two insights and a note keep their kind, id and title (207.8358ms)
+✔ R2-T08: a unlink during generation stops the report from publishing (216.9507ms)
+✔ R2-T08: a rename during generation stops the report from publishing (221.0475ms)
+✔ R2-T08: a relink during generation stops the report from publishing (213.7377ms)
+✔ R2-T08: a edit-note during generation stops the report from publishing (231.3588ms)
+✔ R2-T08: a reparse-source during generation stops the report from publishing (259.5377ms)
+✔ R2-T13: a repeated gap does not starve the next one, and every stop reason says why (845.0122ms)
+✔ R2-T14: reports are found per notebook after a restart and an interrupted run is not replayed (410.912ms)
+✔ R3-T02: a report cannot borrow a number outside its own citations (204.3328ms)
+✔ R3-T04: an empty first search cannot starve a pending gap or erase its own failure (193.4977ms)
+✔ R3-T04: repeated URLs do not consume another synthesis, unattempted gaps remain visible (196.369ms)
+✔ R3-T06: roll back every candidate on failure at second candidate (220.2504ms)
+✔ R3-T06: roll back every candidate on failure at completion (217.303ms)
+✔ R3-T13: repeated submission shares one job and rejects a changed command (259.9138ms)
+✔ R3-T13: background submission, durable result, cursor replay and late cancellation (244.3986ms)
+✔ R3-T13: paging a long event stream never skips the undelivered tail (203.0741ms)
+✔ R3-T13: cancellation while the provider is busy never publishes the late reply (205.3303ms)
+✔ R3-T13: a crash during a model call preserves unknown_remote and never replays it (277.1958ms)
+✔ R3-T13: deleting a notebook terminates its pending steps and removes the report (208.6765ms)
+✔ R3-T13: failing the job commit rolls back both the report and candidates (237.0511ms)
+✔ R2-T15: report pages enter the inbox linked to their report and round, and only a read page can be approved (271.6031ms)
+✔ R3-T05: preserve the exact reviewed page, including across notebooks, repeats and restart (393.5826ms)
+✔ R3-T05: a live result with the same URL but new text starts a new review (215.608ms)
+✔ T11-A: only the read and approved candidate is imported (283.9497ms)
+✔ T11-A: duplicates collapse, a broken link cannot be imported, and the budget stops the next query (196.5557ms)
+✔ T11-B: a live run searches the configured endpoint over HTTP and imports only the approved candidate (222.8984ms)
+✔ T11-B: the default local-only policy keeps a live search off a remote endpoint (215.346ms)
+ℹ tests 65
+ℹ suites 0
+ℹ pass 65
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12415.9411
+
+> npm run typecheck
+exit_code=0
+> open-notebook-rs@0.1.0 typecheck
+> npm run typecheck --workspace apps/desktop
+
+
+> open-notebook-desktop@0.1.0 typecheck
+> tsc --noEmit
+
+
+> npm run test:guards
+exit_code=0
+
+> open-notebook-rs@0.1.0 test:guards
+> node --test tests/route-parity.test.mjs tests/core-freshness.test.mjs tests/gate-coverage.test.mjs tests/toolchain-pin.test.mjs tests/job-phase-contract.test.mjs
+
+✔ a binary newer than every watched source is accepted (28.8328ms)
+✔ a binary older than the newest source is refused, and the message says what to run (24.3351ms)
+✔ a path dependency outside crates/** still makes the binary stale (21.6292ms)
+✔ files under an ignored directory do not count as sources (23.9884ms)
+✔ editing a Cargo integration test leaves the production executable fresh (30.5863ms)
+✔ a binary that was never built is left to the spawn error, not reported as stale (22.0243ms)
+✔ the walker finds this repository's own sources (33.9033ms)
+✔ the rule fails for each kind of gap it is meant to catch (1.6106ms)
+✔ the gate reaches every test file and UI scenario under tests/ (0.4116ms)
+✔ every test file a script or workflow names still exists (0.5254ms)
+✔ the rule catches a phase the renderer does not declare (1.1163ms)
+✔ the extraction sees the ask phases that once went missing (43.9036ms)
+✔ every phase the core writes is declared in the renderer union (39.6721ms)
+✔ the oracle can go both ways, so a green parity result means something (2.3476ms)
+✔ the extraction really sees the router (0.3579ms)
+✔ every mounted route is either allowlisted or a declared exception (7.2726ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.2977ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (1.9988ms)
+✔ the comparison catches a channel bump applied to only one side (0.6792ms)
+✔ the CI toolchain pin agrees with rust-toolchain.toml (2.4839ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 289.2931

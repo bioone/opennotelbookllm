@@ -1,0 +1,2 @@
+PASS restored a viewed historical revision with the current head as its CAS base, kept the view across a real conflict, and generated a scoped report from the chosen source only
+EXIT=0

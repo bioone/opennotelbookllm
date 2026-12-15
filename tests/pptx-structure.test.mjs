@@ -30,7 +30,10 @@ async function importedBigSheet(request, dataDir) {
     embed: false,
   })
   let done = await request('POST', `/api/source-imports/${job.id}/file`, {
-    pages: [{ page: null, text: '浓度比较\n1234567890 µmol/L' }],
+    pages: [{
+      page: null,
+      text: '浓度比较\n1234567890 µmol/L\n这是一段中文引句，用来确认证据对象也能进入导出。\n引用三\n引用四\n引用五',
+    }],
     cells: bigCells,
   })
   for (let attempt = 0; attempt < 100 && ['queued', 'running'].includes(done.status); attempt++) {
@@ -56,11 +59,11 @@ function stressPlan(sourceId) {
       title: longTitle,
       layout: 'note',
       bullets,
-      facts: [{ text: '长标题页的事实', source_id: sourceId, page: 2, quote: '这是一段中文引句，用来确认证据对象也能进入导出。' }],
+      facts: [{ text: '长标题页的事实', source_id: sourceId, quote: '这是一段中文引句，用来确认证据对象也能进入导出。' }],
     },
-    { title: '第三页', layout: 'note', bullets: ['第三页要点'], facts: [{ text: '事实三', source_id: sourceId, page: 3, quote: '引用三' }] },
-    { title: '第四页', layout: 'note', bullets: ['第四页要点'], facts: [{ text: '事实四', source_id: sourceId, page: 4, quote: '引用四' }] },
-    { title: '第五页', layout: 'note', bullets: ['第五页要点'], facts: [{ text: '事实五', source_id: sourceId, page: 5, quote: '引用五' }] },
+    { title: '第三页', layout: 'note', bullets: ['第三页要点'], facts: [{ text: '事实三', source_id: sourceId, quote: '引用三' }] },
+    { title: '第四页', layout: 'note', bullets: ['第四页要点'], facts: [{ text: '事实四', source_id: sourceId, quote: '引用四' }] },
+    { title: '第五页', layout: 'note', bullets: ['第五页要点'], facts: [{ text: '事实五', source_id: sourceId, quote: '引用五' }] },
   ]
   return { goal: '检查导出版式', purpose: 'slides', source_ids: [sourceId], pages }
 }
@@ -103,7 +106,7 @@ test('R3-T16: unpacked PPTX keeps every shape inside the canvas for long titles,
     const request = app.core.request.bind(app.core)
     const { book, sourceId } = await importedBigSheet(request, app.dataDir)
     const deck = await request('POST', `/api/notebooks/${book.id}/slide-plans`, stressPlan(sourceId))
-    await request('POST', `/api/slides/${deck.id}/plan/review`, {})
+    await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
     const generated = await request('POST', `/api/slides/${deck.id}/generate`, {})
     assert.equal(generated.pages.length, 5)
 

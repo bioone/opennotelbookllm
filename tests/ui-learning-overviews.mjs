@@ -202,6 +202,16 @@ try {
   const savedDeck = await page.evaluate(id => window.notebook.request('GET', '/api/learning-decks/' + id), deck.id)
   assert.equal(savedDeck.cards[0].mastery, 'known')
   assert.equal(savedDeck.position, 2)
+  // The desktop shows the card's own grading history and can reopen the
+  // revision each event rated, not only the current card.
+  await button(embedded(), '上一张').click()
+  await embedded().getByRole('heading', { name: '入口写着什么？', exact: true }).waitFor()
+  await embedded().getByText('评分历史（1 次）', { exact: true }).click()
+  const historyRow = embedded().locator('.card-history li').first()
+  await historyRow.getByText(/卡片第 1 版/).waitFor()
+  await historyRow.getByRole('button', { name: '查看该版本', exact: true }).click()
+  await embedded().locator('.card-revision-detail').getByText('银杏小径', { exact: true }).waitFor()
+  await button(embedded(), '下一张').click()
   await closeActivity()
 
   await selectExisting('思维导图', mapName)

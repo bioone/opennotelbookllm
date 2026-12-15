@@ -461,7 +461,7 @@ def build_fixture(root: Path, dest: Path) -> None:
     target = dest / "crates" / "notebook-core" / "src"
     target.mkdir(parents=True)
     (target / "store").mkdir()
-    for name in ("schema_v51.rs", "schema_v52.rs"):
+    for name in ("schema_v51.rs", "schema_v52.rs", "schema_v53.rs"):
         shutil.copy2(source / "store" / name, target / "store" / name)
     for name in ("store.rs", "research_candidates.rs", "research_reports.rs", "transfer.rs"):
         shutil.copy2(source / name, target / name)

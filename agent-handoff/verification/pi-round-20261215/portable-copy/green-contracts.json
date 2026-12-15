@@ -1,0 +1,31 @@
+{
+  "copy": {
+    "included": false,
+    "travels": false,
+    "counts": [
+      "sources",
+      "linked",
+      "unlinked",
+      "notes",
+      "sessions",
+      "messages",
+      "artifacts",
+      "artifact_revisions",
+      "evidence",
+      "versions",
+      "reports",
+      "report_candidates"
+    ],
+    "items": [
+      "source"
+    ]
+  },
+  "contracts": {
+    "chronological_control": true,
+    "same_history_same_decision": false,
+    "no_current_credit_for_removed_basis": false,
+    "export_round_trip_control": true,
+    "note_disclosed_if_exported": true,
+    "no_orphan_wrong_answer_note": true
+  }
+}

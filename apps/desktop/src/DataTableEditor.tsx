@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Download, FileSpreadsheet, Pencil, RotateCcw } from 'lucide-react'
+import { BarChart3, Download, FileSpreadsheet, Pencil, RotateCcw } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { AnalysisPanel } from './AnalysisPanel'
 import { CreateTable } from './data-tables/CreateTable'
 import { CellEvidence } from './data-tables/CellEvidence'
 import type { CellCitation, DataTableCell, DataTableDetail, DataTableRevision, Source } from './types'
@@ -38,6 +39,7 @@ export function DataTableEditor({ notebookId, initialTableId, sources, onChanged
   const returning = useRef(false)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(Boolean(initialTableId))
+  const [analyzing, setAnalyzing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
@@ -99,6 +101,13 @@ export function DataTableEditor({ notebookId, initialTableId, sources, onChanged
     } catch (cause) { setError(errorMessage(cause)) } finally { setBusy(false) }
   }
   if (source) return renderSource(source, () => { returning.current = true; setSource(null) })
+  // T24: the table editor opens the constrained analysis for the version it is
+  // showing, so the scope the server will record is the scope on screen.
+  if (detail && analyzing) return renderEditor(<div className="modal-body dt-editor">
+    <AnalysisPanel notebookId={notebookId} table={detail.table} revision={detail.revision} revisions={detail.revisions}
+      columns={detail.rows[0]?.map(cell => cell.value ?? '') ?? []} onChanged={onChanged}
+      onClose={() => setAnalyzing(false)} />
+  </div>, busy)
   return renderEditor(<div className="modal-body dt-editor">
     {loading && <p role="status">正在读取数据表…</p>}
     {error && <div className="dt-error"><p role="alert">{error}</p>{detail
@@ -107,7 +116,10 @@ export function DataTableEditor({ notebookId, initialTableId, sources, onChanged
     {!initialTableId && !detail && <CreateTable sources={sources} busy={busy} onCreate={(title, ranges) => void write('POST', base, { title, ranges })} />}
     {detail && <><header className="dt-header"><div><h3>{detail.table.title}</h3>
       <p>{detail.rows.length} 行 × {detail.rows[0]?.length ?? 0} 列 · {current ? '当前版本' : '历史版本（只读）'}</p></div>
-      <button type="button" className="button secondary" disabled={busy} onClick={() => void download()}><Download size={14} />导出 XLSX</button>
+      <div className="dt-actions">
+        <button type="button" className="button secondary" disabled={busy} onClick={() => setAnalyzing(true)}><BarChart3 size={14} />分析此版本</button>
+        <button type="button" className="button secondary" disabled={busy} onClick={() => void download()}><Download size={14} />导出 XLSX</button>
+      </div>
     </header>
     <div className="dt-version"><label>查看版本<select value={detail.revision.id} disabled={busy || !!edit} onChange={e => void readVersion(e.target.value)}>
       {detail.revisions.map(revision => <option key={revision.id} value={revision.id}>第 {revision.revision_number} 版 · {revisionName[revision.origin]}</option>)}

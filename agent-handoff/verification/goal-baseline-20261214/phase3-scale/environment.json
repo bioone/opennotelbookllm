@@ -1,0 +1,125 @@
+{
+  "ui-doc-blocks.json": {
+    "environment": {
+      "platform": "win32",
+      "architecture": "x64",
+      "electron": "45.6.1",
+      "window_visible": true,
+      "document_hidden": false,
+      "headless": false,
+      "display": null
+    },
+    "headless_variant": {
+      "status": "not_run",
+      "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+    },
+    "status": "passed"
+  },
+  "ui-sidebar-accessibility.json": {
+    "environment": [
+      {
+        "platform": "win32",
+        "architecture": "x64",
+        "electron": "45.6.1",
+        "window_visible": true,
+        "document_hidden": false,
+        "headless": false,
+        "display": null
+      },
+      {
+        "platform": "win32",
+        "architecture": "x64",
+        "electron": "45.6.1",
+        "window_visible": true,
+        "document_hidden": false,
+        "headless": false,
+        "display": null
+      }
+    ],
+    "headless_variant": {
+      "status": "not_run",
+      "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+    },
+    "status": "passed"
+  },
+  "ui-keyboard.json": {
+    "environment": {
+      "platform": "win32",
+      "architecture": "x64",
+      "electron": "45.6.1",
+      "window_visible": true,
+      "document_hidden": false,
+      "headless": false,
+      "display": null
+    },
+    "headless_variant": {
+      "status": "not_run",
+      "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+    },
+    "status": "passed"
+  },
+  "ui-workspace.json": {
+    "environment": {
+      "platform": "win32",
+      "architecture": "x64",
+      "electron": "45.6.1",
+      "window_visible": true,
+      "document_hidden": false,
+      "headless": false,
+      "display": null
+    },
+    "headless_variant": {
+      "status": "not_run",
+      "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+    },
+    "status": "passed"
+  },
+  "ui-render-stability.json": {
+    "environment": {
+      "platform": "win32",
+      "architecture": "x64",
+      "electron": "45.6.1",
+      "window_visible": true,
+      "document_hidden": false,
+      "headless": false
+    },
+    "headless_variant": {
+      "status": "not_run",
+      "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+    },
+    "status": "passed"
+  },
+  "large-workspace-ui.json": {
+    "environment": {
+      "platform": "win32",
+      "architecture": "x64",
+      "electron": "45.6.1",
+      "window_visible": true,
+      "document_hidden": false,
+      "headless": false,
+      "display": null
+    },
+    "headless_variant": {
+      "status": "not_run",
+      "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+    },
+    "status": "passed"
+  },
+  "ui-validation.json": {
+    "environment": {
+      "platform": "win32",
+      "architecture": "x64",
+      "electron": "45.6.1",
+      "window_visible": true,
+      "document_hidden": false,
+      "headless": false,
+      "display": null
+    },
+    "headless_variant": {
+      "status": "not_run",
+      "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+    },
+    "status": "passed",
+    "steps": 41
+  }
+}

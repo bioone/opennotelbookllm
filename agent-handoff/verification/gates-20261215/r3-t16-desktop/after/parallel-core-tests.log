@@ -1,0 +1,26 @@
+✔ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (850.3697ms)
+✔ R3-T15: the comparison entry is cross-checked against an independently unpacked exported table (749.3594ms)
+✔ R3-T15: the server recomputes values from the source and refuses unsupported comparisons (908.5063ms)
+✔ R3-T15: a partial locator or a non-point structure is not a single observation (1372.0984ms)
+✔ R3-T15: inequalities, signs, compound units and ambiguous spans need confirmation (929.3208ms)
+✔ portable copy uses the notebook import size limit only on the import routes (4.6504ms)
+✔ portable import reaches the Rust manifest validator beyond the default 32 MiB limit (806.075ms)
+✔ same-workspace portable copy isolates text sources, insights and transcripts (451.9499ms)
+✔ same-workspace portable copy isolates pdf sources, insights and transcripts (417.463ms)
+✔ same-workspace portable copy isolates web sources, insights and transcripts (449.4064ms)
+✔ v22 report import rejects broken completed views atomically and keeps legacy snapshots (448.2363ms)
+✔ portable copy and JSON import preserve a 501-revision note (638.0522ms)
+✔ copy rekeys only valid, distinct records and keeps ordinary JSON relinking (381.868ms)
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (483.5323ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (1020.919ms)
+✔ T21-A: a copy without a manifest is refused (410.5785ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (750.9002ms)
+✔ T23: the manifest discloses personal progress and the mode chooses what travels (1104.502ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12679.5791

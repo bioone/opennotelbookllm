@@ -1,0 +1,40 @@
+# Phase-3 scale / desktop experience gate run — commands and exit codes
+
+Working directory: `E:/electron/notebook/open-notebook-rust`
+Pre-run state: 17/17 diagnostics, section 8.2 14/14, integration 549/549 (tree green).
+No Rust file was modified by this workstream; the `crates` diff in the working tree
+is the pre-existing phase1/2 uncommitted state.
+
+| # | Command | Exit |
+|---|---|---|
+| 1 | `npm run typecheck` | 0 |
+| 2 | `npm run build:web` | 0 |
+| 3 | `node tests/ui-doc-blocks.mjs` | 0 |
+| 4 | `node tests/ui-sidebar-accessibility.mjs` | 0 |
+| 5 | `node tests/ui-keyboard.mjs` | 0 |
+| 6 | `node tests/ui-workspace.mjs` | 0 |
+| 7 | `node tests/ui-smoke.mjs` | 0 |
+| 8 | `node tests/ui-render-stability.mjs` | 0 |
+| 9 | `node tests/large-workspace.test.mjs` | 0 |
+| 10 | `node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check` | 0 |
+
+Raw logs in this directory:
+
+- `typecheck.log`, `build-web.log`
+- `ui-doc-blocks.log`, `ui-sidebar-accessibility.log`, `ui-keyboard.log`,
+  `ui-workspace.log`, `ui-smoke.log`, `ui-render-stability.log`,
+  `large-workspace.log`, `observe-check.log`
+- RED / absence captures: `red-ui-doc-blocks.log` (pre-gate run: no render
+  marker wait, no pixel check), `red-ui-sidebar-accessibility.log` (pre-change
+  narrow run), `red-a11y-probe.log` (real Chromium AX tree: unnamed archived
+  toggle at 1000/1190 px, duplicate `探针笔记本` name), `red-focus-return.txt`
+  (focus fell to `<body>`), `red-large-workspace.test.mjs.baseline` (git HEAD
+  version without UI checks)
+- JSON receipts: `ui-doc-blocks.json`, `ui-sidebar-accessibility.json`,
+  `ui-keyboard.json`, `ui-workspace.json`, `ui-validation.json`,
+  `ui-render-stability.json`, `large-workspace-ui.json`, `environment.json`
+
+`observe.mjs --check` in this checkout defines 11 named contract checks; all 11
+printed PASS and the process exited 0 (the mission's "17/17" wording does not
+match this revision's check table; the machine-checkable criterion, exit 0,
+holds).

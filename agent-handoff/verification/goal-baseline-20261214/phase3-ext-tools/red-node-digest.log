@@ -1,0 +1,27 @@
+✔ T10-A: a killed digest reuses the finished local step and publishes exactly once (4362.7299ms)
+✔ T10-A: an unknown remote step stays paused until the user confirms it (278.1573ms)
+✔ T10-A: deferred jobs wait for their clock, survive restart, and never run after cancel (646.1966ms)
+✖ T26: the latest published digest is readable with its stored sources and summary (152.923ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5556.6684
+
+✖ failing tests:
+
+test at tests\job-steps.test.mjs:159:1
+✖ T26: the latest published digest is readable with its stored sources and summary (152.923ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/job-steps.test.mjs:164:22)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+EXIT=1

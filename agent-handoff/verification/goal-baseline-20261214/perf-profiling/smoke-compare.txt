@@ -1,0 +1,4 @@
+relevance identical: true
+behavior fields identical: true
+instrumented bm25: {"read":3815,"sparse":30765,"dense":0,"fuse":0,"page":672,"total":35297,"bm25":{"query_tokens_us":25,"doc_tokenize_us":13770,"term_frequency_us":8148,"term_stats_us":6020,"scoring_us":1444,"sort_us":451,"copy_us":300,"documents":1000,"query_terms":4,"matched_documents":1000,"streamed":false}}
+io object: {"query_tokens_us":25,"doc_tokenize_us":13770,"term_frequency_us":8148,"term_stats_us":6020,"scoring_us":1444,"sort_us":451,"copy_us":300,"documents":1000,"query_terms":4,"matched_documents":1000,"streamed":false}

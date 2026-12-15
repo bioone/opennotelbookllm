@@ -311,7 +311,12 @@ try {
   const objectiveAfterRemoval = await call('GET', `${objectiveBase}/${created.id}`).then(result => result.data)
   assert.equal(objectiveAfterRemoval.revision, 2)
   assert.deepEqual(objectiveAfterRemoval.evidence.filter(item => item.attempt_id === legacy.id).map(item => item.kind), ['unknown', 'unknown', 'unknown'])
-  assert.ok(objectiveAfterRemoval.evidence.filter(item => item.attempt_id === legacy.id).every(item => item.stale === false))
+  // The server now agrees with the UI: exactly the rows whose question cites
+  // the removed source are expired history; the row citing the still-linked
+  // source keeps current credit.
+  const legacyRows = objectiveAfterRemoval.evidence.filter(item => item.attempt_id === legacy.id)
+  assert.equal(legacyRows.filter(item => item.stale === true).length, 1, 'only the question citing the removed source expires')
+  assert.equal(legacyRows.filter(item => item.stale === false).length, 2)
   console.log('PASS removing the linked source keeps the historical attempt, original question revision and score visible, marks only the affected current basis expired, and leaves the unknown rows intact')
 
   // Draft attempt: refused by the server, and nothing about its answer key,

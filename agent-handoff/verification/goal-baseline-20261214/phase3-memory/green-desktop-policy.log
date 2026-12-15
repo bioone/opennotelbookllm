@@ -1,0 +1,28 @@
+✔ R3 M2: allow a single job event cursor and scoped review and usage actions (3.2454ms)
+✔ backup refuses active desktop or core work before pausing the workspace (0.3355ms)
+✔ native job notices are opt-in, generic, click-scoped and survive restarting the preference reader (6.5389ms)
+✔ the renderer can schedule Studio work and read notices through exact routes (0.7482ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (49.5877ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (35.4654ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (0.225ms)
+✔ podcast recording allows one short-lived audio-only grant for the trusted top frame (0.2924ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (0.91ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (0.4645ms)
+✔ renderer bridge permits only the scoped source chat methods (0.4384ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.3048ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.1523ms)
+✔ Ask IPC allows exact research and save methods only (0.1609ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.1062ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.1281ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (28.1959ms)
+✔ unavailable OS encryption never writes plaintext API keys (3.868ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (124.2984ms)
+✔ workspace backup round-trip keeps learning progress and passes integrity checks (392.8245ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 843.2574

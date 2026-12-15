@@ -75,7 +75,7 @@ test('v51 migration rolls back every new table and column on failure, then prese
     const result = await current('POST', '/api/search', { query: 'quartz', notebook_ids: [book.id], mode: 'text', explain: true })
     assert.deepEqual(result.results.map(row => row.id), [source.id])
     inspect(file, db => {
-      assert.equal(schema(db), 52)
+      assert.equal(schema(db), 53)
       assert.equal(db.prepare('SELECT count(*) n FROM research_usage').get().n, 0)
       assert.ok(db.prepare('SELECT count(*) n FROM lexical_documents').get().n > 0)
       assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])

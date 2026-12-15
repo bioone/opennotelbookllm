@@ -1,0 +1,957 @@
+diff --git a/crates/notebook-core/src/citation_resolve.rs b/crates/notebook-core/src/citation_resolve.rs
+index 6090cda..88ea60b 100644
+--- a/crates/notebook-core/src/citation_resolve.rs
++++ b/crates/notebook-core/src/citation_resolve.rs
+@@ -70,6 +70,13 @@ fn glyph_text(geometry: &Value) -> String {
+         .unwrap_or_default()
+ }
+ 
++/// The non-whitespace characters of `text`, in order. A citation and a
++/// slide-plan quote are both compared on this form, because extractors place
++/// line breaks and run separators differently on the two sides.
++pub(crate) fn squash(text: &str) -> String {
++    text.chars().filter(|c| !c.is_whitespace()).collect()
++}
++
+ /// How many times `phrase` occurs in the glyph text before `before`. Matches are
+ /// counted the way `locate` searches them, one character at a time, so the two
+ /// agree even when a phrase overlaps itself.
+@@ -120,7 +127,7 @@ fn pin_citation(
+     if placed.is_empty() {
+         return None;
+     }
+-    let squashed = placed.iter().map(|(_, c)| *c).collect::<String>();
++    let squashed = squash(&glyph);
+     let cited = content
+         .chars()
+         .filter(|c| !c.is_whitespace())
+diff --git a/crates/notebook-core/src/slides.rs b/crates/notebook-core/src/slides.rs
+index 8c107a9..65b9412 100644
+--- a/crates/notebook-core/src/slides.rs
++++ b/crates/notebook-core/src/slides.rs
+@@ -27,6 +27,7 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+ const UNIT_BOX_EMU: i64 = 18_000 * 16;
+ 
+ mod content_plan;
++mod plan_check;
+ 
+ /// The rendered shape of an outline entry. A change here means the stored hashes
+ /// of untouched pages are no longer comparable, so it travels in the hash input.
+@@ -1019,6 +1020,21 @@ async fn export_pptx(
+                 })
+                 .collect::<Vec<_>>();
+             let (_, _, title) = deck_head(db, &id)?;
++            // A pinned revision is history, but its facts still have to exist
++            // in the parse they cited: an old snapshot must not smuggle the
++            // same invented evidence out through the back door.
++            if !outline["plan"].is_null() {
++                let scope = plan_check::scopes_of_pages(&outline["plan"], &pages);
++                let materials = plan_check::load_materials(db, &scope)?;
++                let snapshot_plan = json!({
++                    "source_ids": outline["plan"]["source_ids"],
++                    "sources": outline["plan"]["sources"],
++                    "pages": &pages,
++                });
++                if let Err(error) = plan_check::validate(snapshot_plan, &materials) {
++                    return Err(crate::jobs::conflict(&format!("历史修订的证据无法在资料中核对：{}", error.message)));
++                }
++            }
+             return Ok(json!({"title": title, "pages": pages}));
+         }
+         let deck = load_deck(db, &id)?;
+@@ -1048,21 +1064,42 @@ fn notebook_scope(db: &Connection, notebook_id: &str) -> Result<Vec<content_plan
+     Ok(rows)
+ }
+ 
+-/// Current parse versions of the sources one plan selected.
+-fn plan_scope(db: &Connection, plan: &Value) -> Result<Vec<content_plan::SourceScope>> {
++/// Current parse versions of the sources one plan selected, for the notebook
++/// that owns the deck. A source that is missing or was unlinked is left out, so
++/// `scope_moved` reports the plan's evidence as moved instead of trusting it.
++fn plan_scope(db: &Connection, notebook_id: &str, plan: &Value) -> Result<Vec<content_plan::SourceScope>> {
+     let mut scope = Vec::new();
+     for source_id in plan["source_ids"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+         let version: Option<Option<String>> = db
+-            .query_row("SELECT version_id FROM sources WHERE id=?1", [source_id], |row| row.get(0))
++            .query_row(
++                "SELECT s.version_id FROM sources s
++                 JOIN notebook_sources ns ON ns.source_id=s.id
++                 WHERE ns.notebook_id=?1 AND s.id=?2",
++                params![notebook_id, source_id],
++                |row| row.get(0),
++            )
+             .optional()?;
+-        match version {
+-            None => return Err(ApiError::missing("资料")),
+-            Some(version) => scope.push(content_plan::SourceScope::new(source_id, version)),
++        if let Some(version) = version {
++            scope.push(content_plan::SourceScope::new(source_id, version));
+         }
+     }
+     Ok(scope)
+ }
+ 
++/// The pinned materials a plan cites, loaded from the parse each fact recorded.
++fn plan_materials(db: &Connection, plan: &Value) -> Result<Vec<plan_check::SourceMaterial>> {
++    plan_check::load_materials(db, &plan_check::scopes_of_plan(plan))
++}
++
++/// Content-check a stored plan against the parse its facts recorded. A failure
++/// at creation is a validation error; at approval or export it becomes a
++/// conflict, because the plan already exists and must not be stamped as read.
++fn plan_evidence_error(db: &Connection, plan: &Value) -> Option<ApiError> {
++    plan_materials(db, plan)
++        .and_then(|materials| plan_check::validate(plan.clone(), &materials).map(|_| ()))
++        .err()
++}
++
+ fn notebook_of(db: &Connection, deck_id: &str) -> Result<String> {
+     db.query_row("SELECT notebook_id FROM slide_decks WHERE id=?1", [deck_id], |row| row.get(0))
+         .optional()?
+@@ -1077,14 +1114,24 @@ fn annotated_plan(plan: Value, revision: i64, review_state: &str, reviewed_revis
+     plan
+ }
+ 
+-/// Recompute the plan's review state against the sources it recorded. Saves the
+-/// outline only when the scope moved, so reading a healthy plan writes nothing.
++/// Recompute the plan's review state against the sources it recorded. A plan
++/// whose evidence cannot be checked against the pinned parse is stale too: an
++/// approval must not survive its own facts going missing. Saves the outline only
++/// when the state moved, so reading a healthy plan writes nothing.
+ fn mark_plan_stale(db: &Connection, deck_id: &str, outline: &mut Value) -> Result<bool> {
+     if outline["plan"].is_null() {
+         return Ok(false);
+     }
+-    let scope = plan_scope(db, &outline["plan"])?;
+-    if content_plan::scope_moved(&outline["plan"], &scope) {
++    // Once stale, only a fresh review can clear it; re-checking would rewrite
++    // the same state on every read.
++    if outline["plan"]["review_state"].as_str() == Some("stale") {
++        return Ok(false);
++    }
++    let (notebook_id, _, _) = deck_head(db, deck_id)?;
++    let scope = plan_scope(db, &notebook_id, &outline["plan"])?;
++    let invalid = content_plan::scope_moved(&outline["plan"], &scope)
++        || plan_evidence_error(db, &outline["plan"]).is_some();
++    if invalid {
+         outline["plan"]["review_state"] = json!("stale");
+         save_outline(db, deck_id, outline)?;
+         return Ok(true);
+@@ -1107,10 +1154,15 @@ fn gate_export(db: &Connection, outline: &Value, deck: &Value) -> Result<()> {
+     let plan = &outline["plan"];
+     // A reparsed source is the more specific reason: report it before the
+     // generic "not reviewed" state, which a stale plan also carries.
+-    let scope = plan_scope(db, plan)?;
++    let scope = plan_scope(db, deck["notebook_id"].as_str().unwrap_or_default(), plan)?;
+     if content_plan::scope_moved(plan, &scope) {
+         return Err(crate::jobs::conflict("来源资料版本已变化，请重新核对后再导出"));
+     }
++    // Facts are checked against the parse they recorded, so a plan approved
++    // before content checks existed cannot export invented evidence.
++    if let Some(error) = plan_evidence_error(db, plan) {
++        return Err(crate::jobs::conflict(&format!("内容计划的证据无法在资料中核对：{}", error.message)));
++    }
+     if plan["review_state"].as_str() != Some("reviewed") {
+         return Err(crate::jobs::conflict("内容计划尚未审核通过，暂不生成最终媒体"));
+     }
+@@ -1168,6 +1220,7 @@ fn materialize_plan_page(db: &Connection, deck_source_id: &str, position: i64, p
+         "title": plan_page["title"],
+         "bullets": plan_page["bullets"],
+         "instruction": plan_page["instruction"],
++        "creative": plan_page["creative"].as_bool().unwrap_or(false),
+         "numbers": numbers,
+         "facts": plan_page["facts"],
+         "evidence": evidence,
+@@ -1183,6 +1236,8 @@ async fn create_plan(State(state): State<AppState>, Path(notebook_id): Path<Stri
+         let scope = notebook_scope(&tx, &notebook_id)?;
+         let plan_body = if body["plan"].is_null() { body.clone() } else { body["plan"].clone() };
+         let plan = content_plan::validate(&plan_body, &scope)?;
++        let materials = plan_check::load_materials(&tx, &plan_check::scopes_of_plan(&plan))?;
++        let plan = plan_check::validate(plan, &materials)?;
+         let source_id = plan["source_ids"][0].as_str().unwrap_or_default().to_owned();
+         let title = body["title"]
+             .as_str()
+@@ -1224,6 +1279,8 @@ async fn edit_plan(State(state): State<AppState>, Path(deck_id): Path<String>, J
+         let notebook_id = notebook_of(&tx, &deck_id)?;
+         let scope = notebook_scope(&tx, &notebook_id)?;
+         let plan = content_plan::validate(&body, &scope)?;
++        let materials = plan_check::load_materials(&tx, &plan_check::scopes_of_plan(&plan))?;
++        let plan = plan_check::validate(plan, &materials)?;
+         outline["plan"] = annotated_plan(plan, current + 1, "draft", Value::Null);
+         save_outline(&tx, &deck_id, &outline)?;
+         tx.execute("UPDATE slide_decks SET updated_at=?1 WHERE id=?2", params![now(), deck_id])?;
+@@ -1234,23 +1291,37 @@ async fn edit_plan(State(state): State<AppState>, Path(deck_id): Path<String>, J
+     Ok(Json(deck))
+ }
+ 
+-/// Approve one exact plan revision. A source whose parse moved makes the review
+-/// fail with a conflict and records `stale` instead of silently approving it.
+-async fn review_plan(State(state): State<AppState>, Path(deck_id): Path<String>) -> Result<Json<Value>> {
++/// Approve one exact plan revision. Approval names the revision the reviewer
++/// saw: a window that was open when someone else saved gets a conflict instead
++/// of stamping their revision. A source whose parse moved makes the review fail
++/// with a conflict and records `stale` instead of silently approving it, and a
++/// plan whose facts cannot be found in the pinned parse cannot be approved at
++/// all.
++async fn review_plan(State(state): State<AppState>, Path(deck_id): Path<String>, Json(body): Json<Value>) -> Result<Json<Value>> {
+     let deck = state.db(move |db| {
+         let tx = db.transaction()?;
+         let mut outline = load_outline(&tx, &deck_id)?;
+         if outline["plan"].is_null() {
+             return Err(ApiError::validation("这张幻灯片不是内容计划模式"));
+         }
+-        let scope = plan_scope(&tx, &outline["plan"])?;
++        let base = body["base_revision"]
++            .as_i64()
++            .ok_or_else(|| ApiError::validation("缺少 base_revision：审核必须说明用户看到的计划修订"))?;
++        let revision = outline["plan"]["plan_revision"].as_i64().unwrap_or(0);
++        if base != revision {
++            return Err(crate::jobs::conflict("内容计划已有新修订，请刷新后重新审核"));
++        }
++        let notebook_id = notebook_of(&tx, &deck_id)?;
++        let scope = plan_scope(&tx, &notebook_id, &outline["plan"])?;
+         if content_plan::scope_moved(&outline["plan"], &scope) {
+             outline["plan"]["review_state"] = json!("stale");
+             save_outline(&tx, &deck_id, &outline)?;
+             tx.commit()?;
+             return Err(crate::jobs::conflict("来源资料版本已变化，请刷新并重新引用后再审核"));
+         }
+-        let revision = outline["plan"]["plan_revision"].as_i64().unwrap_or(1);
++        if let Some(error) = plan_evidence_error(&tx, &outline["plan"]) {
++            return Err(crate::jobs::conflict(&format!("内容计划的证据与资料不符，不能审核：{}", error.message)));
++        }
+         outline["plan"]["review_state"] = json!("reviewed");
+         outline["plan"]["reviewed_revision"] = json!(revision);
+         save_outline(&tx, &deck_id, &outline)?;
+@@ -1275,13 +1346,16 @@ async fn generate_deck(State(state): State<AppState>, Path(deck_id): Path<String
+         if !reviewed {
+             return Err(crate::jobs::conflict("内容计划尚未审核通过，暂不生成页面"));
+         }
+-        let scope = plan_scope(&tx, &outline["plan"])?;
++        let scope = plan_scope(&tx, &notebook_of(&tx, &deck_id)?, &outline["plan"])?;
+         if content_plan::scope_moved(&outline["plan"], &scope) {
+             outline["plan"]["review_state"] = json!("stale");
+             save_outline(&tx, &deck_id, &outline)?;
+             tx.commit()?;
+             return Err(crate::jobs::conflict("来源资料版本已变化，请重新引用后再生成"));
+         }
++        if let Some(error) = plan_evidence_error(&tx, &outline["plan"]) {
++            return Err(crate::jobs::conflict(&format!("内容计划的证据与资料不符，不能生成页面：{}", error.message)));
++        }
+         let revision = outline["plan"]["plan_revision"].as_i64().unwrap_or(1);
+         // Re-generating an already generated revision is a read, not a new
+         // render: page ids and hashes must not churn under a bound narration.
+diff --git a/crates/notebook-core/src/slides/plan_check.rs b/crates/notebook-core/src/slides/plan_check.rs
+new file mode 100644
+index 0000000..ee30a0e
+--- /dev/null
++++ b/crates/notebook-core/src/slides/plan_check.rs
+@@ -0,0 +1,364 @@
++//! Content checks for a slide plan: every fact must point at a page the pinned
++//! source parse really has and quote words that page really carries, and every
++//! number must name a sheet the source table really has. Shape and scope are
++//! `content_plan`'s job; this module is the part that reads the source itself,
++//! so a plan cannot be approved or exported on invented evidence.
++//!
++//! Quotes are matched on their non-whitespace characters, the same form
++//! `citation_resolve` uses, because extractors place line breaks and run
++//! separators differently on the two sides. A quote with no page resolves to
++//! the first page that carries it; a quote that repeats is pinned to its first
++//! occurrence and the repeat count is recorded beside it.
++use super::content_plan::SourceScope;
++use crate::{ApiError, Result, citation_resolve};
++use rusqlite::{Connection, OptionalExtension, params};
++use serde_json::{Value, json};
++
++/// One page of a source parse; its text is compared on its non-whitespace
++/// characters, squashed only for the pages a fact actually cites.
++pub struct MaterialPage {
++    page: Option<i64>,
++    text: String,
++}
++
++impl MaterialPage {
++    fn new(page: Option<i64>, text: &str) -> Self {
++        Self { page, text: text.to_owned() }
++    }
++}
++
++/// The parse and table one selected source holds. A recorded version is read
++/// from its immutable `source_versions` snapshot, so a historical revision is
++/// checked against the parse it cited instead of whatever the source looks like
++/// now.
++pub struct SourceMaterial {
++    source_id: String,
++    version_id: Option<String>,
++    pages: Vec<MaterialPage>,
++    sheets: Vec<String>,
++}
++
++/// Load the materials behind one plan scope. A source that no longer exists is
++/// left out; callers that need a membership error run their scope check first.
++pub fn load_materials(db: &Connection, scope: &[SourceScope]) -> Result<Vec<SourceMaterial>> {
++    let mut materials = Vec::new();
++    for entry in scope {
++        let (version_id, encoded) = match pinned_pages(db, entry)? {
++            Some(row) => row,
++            None => match current_pages(db, &entry.source_id)? {
++                Some(row) => row,
++                None => continue,
++            },
++        };
++        let pages = serde_json::from_str::<Value>(&encoded)
++            .ok()
++            .and_then(|value| value.as_array().cloned())
++            .unwrap_or_default()
++            .iter()
++            .map(|page| MaterialPage::new(page["page"].as_i64(), page["text"].as_str().unwrap_or_default()))
++            .collect();
++        let mut stmt = db.prepare("SELECT DISTINCT sheet FROM source_cells WHERE source_id=?1")?;
++        let sheets = stmt
++            .query_map([&entry.source_id], |row| row.get::<_, String>(0))?
++            .collect::<std::result::Result<Vec<_>, _>>()?;
++        materials.push(SourceMaterial {
++            source_id: entry.source_id.clone(),
++            version_id,
++            pages,
++            sheets,
++        });
++    }
++    Ok(materials)
++}
++
++/// The versions a plan recorded for its sources, falling back to the selected
++/// ids when the plan predates the `sources` list.
++pub fn scopes_of_plan(plan: &Value) -> Vec<SourceScope> {
++    let mut scope = Vec::new();
++    for recorded in plan["sources"].as_array().into_iter().flatten() {
++        if let Some(source_id) = recorded["source_id"].as_str() {
++            push_scope(&mut scope, source_id, recorded["version_id"].as_str().map(str::to_owned));
++        }
++    }
++    if scope.is_empty() {
++        for source_id in plan["source_ids"].as_array().into_iter().flatten().filter_map(Value::as_str) {
++            push_scope(&mut scope, source_id, None);
++        }
++    }
++    scope
++}
++
++/// The versions the facts of already generated pages recorded. Used to check a
++/// pinned revision against the parse it was generated from.
++pub fn scopes_of_pages(plan: &Value, pages: &[Value]) -> Vec<SourceScope> {
++    let mut scope = Vec::new();
++    let fallback = plan["source_ids"][0].as_str();
++    for page in pages {
++        for fact in page["facts"].as_array().into_iter().flatten() {
++            if let Some(source_id) = fact["source_id"].as_str() {
++                push_scope(&mut scope, source_id, fact["version_id"].as_str().map(str::to_owned));
++            }
++        }
++        for number in page["numbers"].as_array().into_iter().flatten() {
++            if let Some(source_id) = number["source_id"].as_str().or(fallback) {
++                push_scope(&mut scope, source_id, None);
++            }
++        }
++    }
++    scope
++}
++
++fn push_scope(scope: &mut Vec<SourceScope>, source_id: &str, version_id: Option<String>) {
++    if !scope.iter().any(|entry| entry.source_id == source_id) {
++        scope.push(SourceScope::new(source_id, version_id));
++    }
++}
++
++fn pinned_pages(db: &Connection, entry: &SourceScope) -> Result<Option<(Option<String>, String)>> {
++    let Some(version_id) = entry.version_id.as_deref() else { return Ok(None) };
++    let pages: Option<String> = db
++        .query_row(
++            "SELECT pages FROM source_versions WHERE id=?1 AND source_id=?2",
++            params![version_id, entry.source_id],
++            |row| row.get(0),
++        )
++        .optional()?;
++    Ok(pages.map(|pages| (Some(version_id.to_owned()), pages)))
++}
++
++fn current_pages(db: &Connection, source_id: &str) -> Result<Option<(Option<String>, String)>> {
++    Ok(db
++        .query_row("SELECT version_id, pages FROM sources WHERE id=?1", [source_id], |row| {
++            Ok((row.get(0)?, row.get(1)?))
++        })
++        .optional()?)
++}
++
++/// Check and resolve every fact and number against the materials. Returns the
++/// plan with a quote-only fact's page filled in and the occurrence it is pinned
++/// to recorded (with the repeat count when the page carries it more than once).
++pub fn validate(mut plan: Value, materials: &[SourceMaterial]) -> Result<Value> {
++    let selected: Vec<String> = plan["source_ids"]
++        .as_array()
++        .into_iter()
++        .flatten()
++        .filter_map(Value::as_str)
++        .map(str::to_owned)
++        .collect();
++    {
++        let pages = plan["pages"]
++            .as_array_mut()
++            .ok_or_else(|| ApiError::validation("内容计划缺少页面列表（pages）"))?;
++        for (index, page) in pages.iter_mut().enumerate() {
++            let page_number = index + 1;
++            if let Some(facts) = page["facts"].as_array_mut() {
++                for fact in facts.iter_mut() {
++                    validate_fact(page_number, fact, materials)?;
++                }
++            }
++            if let Some(numbers) = page["numbers"].as_array_mut() {
++                for number in numbers.iter_mut() {
++                    validate_number(page_number, &selected, number, materials)?;
++                }
++            }
++        }
++    }
++    Ok(plan)
++}
++
++fn material_for<'a>(materials: &'a [SourceMaterial], source_id: &str) -> Result<&'a SourceMaterial> {
++    materials
++        .iter()
++        .find(|entry| entry.source_id == source_id)
++        .ok_or_else(|| ApiError::validation(format!("引用的资料 {source_id} 不在当前笔记本")))
++}
++
++fn validate_fact(page_number: usize, fact: &mut Value, materials: &[SourceMaterial]) -> Result<()> {
++    let source_id = fact["source_id"].as_str().unwrap_or_default();
++    let material = material_for(materials, source_id)?;
++    if let Some(version) = fact["version_id"].as_str()
++        && material.version_id.as_deref() != Some(version)
++    {
++        return Err(ApiError::validation(format!(
++            "第 {page_number} 页引用的资料 {source_id} 版本已经变化，请刷新后重新引用"
++        )));
++    }
++    let quote = fact["quote"].as_str().map(str::trim).filter(|value| !value.is_empty());
++    let cited = fact["page"].as_i64();
++    match quote {
++        Some(quote) => {
++            let located = locate(material, cited, quote).ok_or_else(|| {
++                let where_ = cited.map(|page| format!("第 {page} 页")).unwrap_or_else(|| "任何一页".to_owned());
++                ApiError::validation(format!("第 {page_number} 页的引句在资料 {source_id} 的{where_}找不到"))
++            })?;
++            if fact["page"].is_null() {
++                fact["page"] = json!(located.page);
++            }
++            fact["quote_occurrence"] = json!(located.occurrence);
++            if located.count > 1 {
++                fact["quote_repeats"] = json!(located.count);
++            }
++        }
++        None => {
++            if let Some(cited) = cited
++                && !material.pages.iter().any(|page| page.page == Some(cited))
++            {
++                return Err(ApiError::validation(format!(
++                    "第 {page_number} 页引用的资料 {source_id} 没有第 {cited} 页"
++                )));
++            }
++        }
++    }
++    Ok(())
++}
++
++fn validate_number(page_number: usize, selected: &[String], number: &mut Value, materials: &[SourceMaterial]) -> Result<()> {
++    let source_id = number["source_id"]
++        .as_str()
++        .filter(|value| !value.is_empty())
++        .map(str::to_owned)
++        .or_else(|| (selected.len() == 1).then(|| selected[0].clone()))
++        .ok_or_else(|| ApiError::validation(format!("第 {page_number} 页的数值缺少 source_id")))?;
++    let material = material_for(materials, &source_id)?;
++    let reference = number["source_cell"].as_str().unwrap_or_default().trim().to_owned();
++    if reference.is_empty() {
++        return Err(ApiError::validation(format!("第 {page_number} 页的数值缺少来源单元格")));
++    }
++    if material.sheets.is_empty() {
++        return Err(ApiError::validation(format!(
++            "第 {page_number} 页的数值引用了没有表格单元格的资料 {source_id}"
++        )));
++    }
++    let (mut sheet, coordinate) = reference.rsplit_once('!').unwrap_or(("", reference.as_str()));
++    if sheet.is_empty() && material.sheets.len() == 1 {
++        sheet = material.sheets[0].as_str();
++    }
++    if sheet.is_empty() || !material.sheets.iter().any(|known| known == sheet) {
++        return Err(ApiError::validation(format!(
++            "第 {page_number} 页的数值引用了 {source_id} 里不存在的工作表 {}",
++            if sheet.is_empty() { "（未写明）" } else { sheet }
++        )));
++    }
++    if coordinate.trim().is_empty() {
++        return Err(ApiError::validation(format!("第 {page_number} 页的数值缺少单元格坐标")));
++    }
++    number["source_id"] = json!(source_id);
++    let normalized = format!("{sheet}!{}", coordinate.trim());
++    if reference != normalized {
++        number["source_cell"] = json!(normalized);
++    }
++    Ok(())
++}
++
++struct Located {
++    page: Option<i64>,
++    occurrence: usize,
++    count: usize,
++}
++
++/// Where the quote sits: on the cited page when there is one, otherwise on the
++/// first page that carries it. `occurrence` is the 1-based occurrence the plan
++/// is pinned to (the first) and `count` how many times the page carries it.
++fn locate(material: &SourceMaterial, cited: Option<i64>, quote: &str) -> Option<Located> {
++    let needle = citation_resolve::squash(quote);
++    if needle.is_empty() {
++        return None;
++    }
++    if let Some(cited) = cited {
++        let page = material.pages.iter().find(|page| page.page == Some(cited))?;
++        let (occurrence, count) = occurrences(&citation_resolve::squash(&page.text), &needle);
++        return (occurrence > 0).then_some(Located { page: Some(cited), occurrence, count });
++    }
++    material.pages.iter().find_map(|page| {
++        let (occurrence, count) = occurrences(&citation_resolve::squash(&page.text), &needle);
++        (occurrence > 0).then_some(Located { page: page.page, occurrence, count })
++    })
++}
++
++/// Non-overlapping occurrences: the first one is 1, zero when there is none.
++fn occurrences(haystack: &str, needle: &str) -> (usize, usize) {
++    let mut count = 0usize;
++    let mut from = 0usize;
++    while let Some(at) = haystack[from..].find(needle) {
++        count += 1;
++        from += at + needle.len();
++    }
++    (usize::from(count > 0), count)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn material() -> SourceMaterial {
++        SourceMaterial {
++            source_id: "src-a".into(),
++            version_id: Some("v1".into()),
++            pages: vec![
++                MaterialPage::new(Some(1), "第 1 页正文。重复引句在此。"),
++                MaterialPage::new(Some(2), "第 2 页正文。重复引句在此。"),
++                MaterialPage::new(Some(3), "第 3 页正文。"),
++            ],
++            sheets: vec!["测量".into()],
++        }
++    }
++
++    fn fact(fact: Value) -> Value {
++        json!({"source_ids": ["src-a"], "pages": [{"facts": [fact]}, {"facts": []}]})
++    }
++
++    fn at(page: i64, quote: &str) -> Value {
++        json!({"text": "结论", "source_id": "src-a", "version_id": "v1", "page": page, "quote": quote})
++    }
++
++    #[test]
++    fn absent_pages_and_quotes_are_rejected_with_the_reason() {
++        let materials = [material()];
++        let absent_page = validate(fact(at(999, "第 1 页正文。")), &materials).unwrap_err().message;
++        assert!(absent_page.contains("999"), "{absent_page}");
++        let absent_quote = validate(fact(at(2, "ABSENT-QUOTE")), &materials).unwrap_err().message;
++        assert!(absent_quote.contains("引句"), "{absent_quote}");
++    }
++
++    #[test]
++    fn a_quote_without_a_page_resolves_and_repeats_are_counted() {
++        let materials = [material()];
++        let resolved = validate(
++            fact(json!({"text": "结论", "source_id": "src-a", "version_id": "v1", "quote": "第 3 页正文。"})),
++            &materials,
++        )
++        .unwrap();
++        assert_eq!(resolved["pages"][0]["facts"][0]["page"], json!(3));
++        let repeated = validate(
++            fact(json!({"text": "结论", "source_id": "src-a", "version_id": "v1", "quote": "重复引句在此。"})),
++            &materials,
++        )
++        .unwrap();
++        assert_eq!(repeated["pages"][0]["facts"][0]["page"], json!(1));
++        assert_eq!(repeated["pages"][0]["facts"][0]["quote_occurrence"], json!(1));
++    }
++
++    #[test]
++    fn numbers_must_name_a_sheet_the_source_has() {
++        let materials = [material()];
++        let plan = json!({"source_ids": ["src-a"], "pages": [{"numbers": [{"source_cell": "测量!B1"}]}]});
++        assert_eq!(validate(plan, &materials).unwrap()["pages"][0]["numbers"][0]["source_cell"], json!("测量!B1"));
++        let missing = json!({"source_ids": ["src-a"], "pages": [{"numbers": [{"source_cell": "别的表!B1"}]}]});
++        assert!(validate(missing, &materials).unwrap_err().message.contains("工作表"));
++        let no_table = [SourceMaterial {
++            source_id: "src-a".into(),
++            version_id: None,
++            pages: vec![MaterialPage::new(None, "一段文字")],
++            sheets: vec![],
++        }];
++        let number = json!({"source_ids": ["src-a"], "pages": [{"numbers": [{"source_cell": "测量!B1"}]}]});
++        assert!(validate(number, &no_table).unwrap_err().message.contains("表格"));
++    }
++
++    #[test]
++    fn a_recorded_version_that_moved_is_rejected() {
++        let materials = [material()];
++        let moved = json!({"text": "结论", "source_id": "src-a", "version_id": "v0", "page": 1, "quote": "第 1 页正文。"});
++        assert!(validate(fact(moved), &materials).unwrap_err().message.contains("版本"));
++    }
++}
+diff --git a/tests/pptx-structure.test.mjs b/tests/pptx-structure.test.mjs
+index f27b096..dd81735 100644
+--- a/tests/pptx-structure.test.mjs
++++ b/tests/pptx-structure.test.mjs
+@@ -30,7 +30,10 @@ async function importedBigSheet(request, dataDir) {
+     embed: false,
+   })
+   let done = await request('POST', `/api/source-imports/${job.id}/file`, {
+-    pages: [{ page: null, text: '浓度比较\n1234567890 µmol/L' }],
++    pages: [{
++      page: null,
++      text: '浓度比较\n1234567890 µmol/L\n这是一段中文引句，用来确认证据对象也能进入导出。\n引用三\n引用四\n引用五',
++    }],
+     cells: bigCells,
+   })
+   for (let attempt = 0; attempt < 100 && ['queued', 'running'].includes(done.status); attempt++) {
+@@ -56,11 +59,11 @@ function stressPlan(sourceId) {
+       title: longTitle,
+       layout: 'note',
+       bullets,
+-      facts: [{ text: '长标题页的事实', source_id: sourceId, page: 2, quote: '这是一段中文引句，用来确认证据对象也能进入导出。' }],
++      facts: [{ text: '长标题页的事实', source_id: sourceId, quote: '这是一段中文引句，用来确认证据对象也能进入导出。' }],
+     },
+-    { title: '第三页', layout: 'note', bullets: ['第三页要点'], facts: [{ text: '事实三', source_id: sourceId, page: 3, quote: '引用三' }] },
+-    { title: '第四页', layout: 'note', bullets: ['第四页要点'], facts: [{ text: '事实四', source_id: sourceId, page: 4, quote: '引用四' }] },
+-    { title: '第五页', layout: 'note', bullets: ['第五页要点'], facts: [{ text: '事实五', source_id: sourceId, page: 5, quote: '引用五' }] },
++    { title: '第三页', layout: 'note', bullets: ['第三页要点'], facts: [{ text: '事实三', source_id: sourceId, quote: '引用三' }] },
++    { title: '第四页', layout: 'note', bullets: ['第四页要点'], facts: [{ text: '事实四', source_id: sourceId, quote: '引用四' }] },
++    { title: '第五页', layout: 'note', bullets: ['第五页要点'], facts: [{ text: '事实五', source_id: sourceId, quote: '引用五' }] },
+   ]
+   return { goal: '检查导出版式', purpose: 'slides', source_ids: [sourceId], pages }
+ }
+@@ -103,7 +106,7 @@ test('R3-T16: unpacked PPTX keeps every shape inside the canvas for long titles,
+     const request = app.core.request.bind(app.core)
+     const { book, sourceId } = await importedBigSheet(request, app.dataDir)
+     const deck = await request('POST', `/api/notebooks/${book.id}/slide-plans`, stressPlan(sourceId))
+-    await request('POST', `/api/slides/${deck.id}/plan/review`, {})
++    await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
+     const generated = await request('POST', `/api/slides/${deck.id}/generate`, {})
+     assert.equal(generated.pages.length, 5)
+ 
+diff --git a/tests/slide-plans.test.mjs b/tests/slide-plans.test.mjs
+index 1693c0b..a885c3a 100644
+--- a/tests/slide-plans.test.mjs
++++ b/tests/slide-plans.test.mjs
+@@ -16,6 +16,14 @@ const cells = [
+   { sheet: '测量', coordinate: 'B2', raw: '', unit: null, missing: true },
+ ]
+ 
++/// The staged table's parse. A spreadsheet has no real page numbers, so every
++/// quote the plan fixtures cite lives on its one page; page-number validation
++/// is exercised by the text-source plans below.
++const materialPages = () => ({
++  page: null,
++  text: '浓度比较\n42 mM\n原文引用 2。\n原文引用 3。\n原文引用 4。\n原文引用 5。',
++})
++
+ async function importedSheet(request, dataDir) {
+   const book = await request('POST', '/api/notebooks', { name: '内容计划' })
+   const stage = path.join(dataDir, 'import-staging')
+@@ -28,7 +36,7 @@ async function importedSheet(request, dataDir) {
+     embed: false,
+   })
+   let done = await request('POST', `/api/source-imports/${job.id}/file`, {
+-    pages: [{ page: null, text: '浓度比较\n42 mM' }],
++    pages: [materialPages()],
+     cells,
+   })
+   for (let attempt = 0; attempt < 100 && ['queued', 'running'].includes(done.status); attempt++) {
+@@ -52,7 +60,7 @@ async function publishCells(request, dataDir, book, cells) {
+     embed: false,
+   })
+   let done = await request('POST', `/api/source-imports/${job.id}/file`, {
+-    pages: [{ page: null, text: '浓度比较\n42 mM' }],
++    pages: [materialPages()],
+     cells,
+   })
+   for (let attempt = 0; attempt < 100 && ['queued', 'running'].includes(done.status); attempt++) {
+@@ -81,7 +89,7 @@ function planBody(count, sourceId, marker = 'R1') {
+         title: `${marker} 第 ${index} 页`,
+         layout: 'note',
+         bullets: [`${marker} 要点·第 ${index} 页`],
+-        facts: [{ text: `${marker} 事实 ${index}`, source_id: sourceId, page: index, quote: `${marker} 原文引用 ${index}` }],
++        facts: [{ text: `${marker} 事实 ${index}`, source_id: sourceId, quote: `原文引用 ${index}` }],
+       })
+     }
+   }
+@@ -96,8 +104,8 @@ test('R3-T16: repeated review and generate are idempotent, and a missing cell bl
+     const body = planBody(5, sourceId)
+     body.pages[0].numbers[0].source_cell = '测量!Z9' // not in the staged sheet yet
+     const deck = await request('POST', `/api/notebooks/${book.id}/slide-plans`, body)
+-    const reviewed = await request('POST', `/api/slides/${deck.id}/plan/review`, {})
+-    const reviewedAgain = await request('POST', `/api/slides/${deck.id}/plan/review`, {})
++    const reviewed = await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
++    const reviewedAgain = await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
+     assert.equal(reviewedAgain.plan_review_state, 'reviewed')
+     assert.equal(reviewedAgain.plan.plan_revision, reviewed.plan.plan_revision)
+ 
+@@ -167,7 +175,7 @@ test('R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and u
+     await assert.rejects(request('POST', `/api/slides/${deck.id}/generate`, {}), /尚未审核通过/)
+     await assert.rejects(request('GET', `/api/slides/${deck.id}/pptx`), /尚未审核通过/)
+ 
+-    const reviewed = await request('POST', `/api/slides/${deck.id}/plan/review`, {})
++    const reviewed = await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
+     assert.equal(reviewed.plan_review_state, 'reviewed')
+     const generated = await request('POST', `/api/slides/${deck.id}/generate`, {})
+     assert.equal(generated.pages.length, 5)
+@@ -186,7 +194,7 @@ test('R3-T16: plan revisions are optimistic, a reparsed source stales the review
+     const request = app.core.request.bind(app.core)
+     const { book, sourceId } = await importedSheet(request, app.dataDir)
+     const deck = await request('POST', `/api/notebooks/${book.id}/slide-plans`, planBody(5, sourceId, 'R1'))
+-    await request('POST', `/api/slides/${deck.id}/plan/review`, {})
++    await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
+     const first = await request('POST', `/api/slides/${deck.id}/generate`, {})
+     assert.equal(first.pages.length, 5)
+ 
+@@ -200,13 +208,13 @@ test('R3-T16: plan revisions are optimistic, a reparsed source stales the review
+ 
+     const pinned = Buffer.from((await request('GET', `/api/slides/${deck.id}/pptx?revision=1`)).base64, 'base64')
+     const pinnedText = pinned.toString('utf8')
+-    assert.match(pinnedText, /R1 原文引用 2/)
+-    assert.doesNotMatch(pinnedText, /R2 原文引用 2/)
++    assert.match(pinnedText, /R1 第 2 页/)
++    assert.doesNotMatch(pinnedText, /R2 第 2 页/)
+ 
+-    await request('POST', `/api/slides/${deck.id}/plan/review`, {})
++    await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 2 })
+     const second = await request('POST', `/api/slides/${deck.id}/generate`, {})
+     assert.equal(second.plan_review_state, 'reviewed')
+-    assert.match(Buffer.from((await request('GET', `/api/slides/${deck.id}/pptx`)).base64, 'base64').toString('utf8'), /R2 原文引用 2/)
++    assert.match(Buffer.from((await request('GET', `/api/slides/${deck.id}/pptx`)).base64, 'base64').toString('utf8'), /R2 第 2 页/)
+ 
+     // A reparsed source moves the parse version; the review is no longer valid.
+     const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+@@ -216,7 +224,7 @@ test('R3-T16: plan revisions are optimistic, a reparsed source stales the review
+     const stale = await request('GET', `/api/slides/${deck.id}`)
+     assert.equal(stale.plan_review_state, 'stale')
+     await assert.rejects(request('GET', `/api/slides/${deck.id}/pptx`), /版本已变化/)
+-    await assert.rejects(request('POST', `/api/slides/${deck.id}/plan/review`, {}), /版本已变化/)
++    await assert.rejects(request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 2 }), /版本已变化/)
+     assert.equal((await request('GET', `/api/slides/${deck.id}`)).plan_review_state, 'stale')
+   } finally { await app.cleanup() }
+ })
+@@ -227,7 +235,7 @@ test('R3-T16: reordering and editing one page keep every other page identity and
+     const request = app.core.request.bind(app.core)
+     const { book, sourceId } = await importedSheet(request, app.dataDir)
+     const deck = await request('POST', `/api/notebooks/${book.id}/slide-plans`, planBody(5, sourceId))
+-    await request('POST', `/api/slides/${deck.id}/plan/review`, {})
++    await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
+     const generated = await request('POST', `/api/slides/${deck.id}/generate`, {})
+     const before = hashes(generated)
+ 
+@@ -250,3 +258,160 @@ test('R3-T16: reordering and editing one page keep every other page identity and
+     assert.equal((await request('GET', `/api/slides/${deck.id}/pptx`)).base64.length > 0, true)
+   } finally { await app.cleanup() }
+ })
++
++/// A text source with real page numbers. Pages 1 and 2 share a repeated quote,
++/// so a fact without a page must be resolved to the occurrence the source can
++/// name; pages 3–5 are unique.
++async function importedText(request, book) {
++  const pages = [
++    { page: 1, text: '第 1 页正文。重复引句在此。' },
++    { page: 2, text: '第 2 页正文。重复引句在此。' },
++    { page: 3, text: '第 3 页正文。' },
++    { page: 4, text: '第 4 页正文。' },
++    { page: 5, text: '第 5 页正文。' },
++  ]
++  const source = await request('POST', '/api/sources', { notebook_id: book.id, kind: 'pdf', title: '分页材料', pages })
++  const detail = await request('GET', `/api/sources/${source.id}`)
++  assert.equal(typeof detail.source.version_id, 'string')
++  return source.id
++}
++
++/// Five unique pages whose facts cite real content. `factFor(n)` replaces page
++/// n's fact when it returns one.
++function textPlan(sourceId, factFor = () => null) {
++  const pages = Array.from({ length: 5 }, (_, index) => {
++    const n = index + 1
++    return {
++      title: `分页主题 ${n}`,
++      layout: 'note',
++      bullets: [`分页要点 ${n}`],
++      facts: [factFor(n) ?? { text: `分页事实 ${n}`, source_id: sourceId, page: n, quote: `第 ${n} 页正文。` }],
++    }
++  })
++  return { goal: '核对分页证据', purpose: 'slides', source_ids: [sourceId], pages }
++}
++
++const rejection = run => run.then(() => null, error => error)
++
++test('R3-T16: facts must exist in the pinned source; page 999 and absent quotes are rejected', { timeout: 30_000 }, async () => {
++  const app = await startCore()
++  try {
++    const request = app.core.request.bind(app.core)
++    const book = await request('POST', '/api/notebooks', { name: '证据核对' })
++    const sourceId = await importedText(request, book)
++
++    // The source has five pages; 999 does not exist.
++    const absentPage = await rejection(request('POST', `/api/notebooks/${book.id}/slide-plans`,
++      textPlan(sourceId, n => n === 2 ? { text: '结论', source_id: sourceId, page: 999, quote: '第 2 页正文。' } : null)))
++    assert.equal(absentPage?.status, 400)
++    assert.match(String(absentPage?.message), /999/)
++
++    // The page exists, but the quote is nowhere in the source.
++    const absentQuote = await rejection(request('POST', `/api/notebooks/${book.id}/slide-plans`,
++      textPlan(sourceId, n => n === 2 ? { text: '结论', source_id: sourceId, page: 2, quote: 'ABSENT-QUOTE-2' } : null)))
++    assert.equal(absentQuote?.status, 400)
++    assert.match(String(absentQuote?.message), /引句|原文/)
++
++    // A real quote attributed to the wrong page is refused as well.
++    const wrongPage = await rejection(request('POST', `/api/notebooks/${book.id}/slide-plans`,
++      textPlan(sourceId, n => n === 2 ? { text: '结论', source_id: sourceId, page: 3, quote: '第 2 页正文。' } : null)))
++    assert.equal(wrongPage?.status, 400)
++    assert.match(String(wrongPage?.message), /引句|原文/)
++
++    // A quote without a page resolves to the page that carries it; a repeated
++    // quote resolves to its first occurrence instead of being accepted blindly.
++    const deck = await request('POST', `/api/notebooks/${book.id}/slide-plans`, textPlan(sourceId, n => {
++      if (n === 2) return { text: '无页码引句', source_id: sourceId, quote: '第 3 页正文。' }
++      if (n === 3) return { text: '重复引句', source_id: sourceId, quote: '重复引句在此。' }
++      return null
++    }))
++    assert.equal(deck.plan.pages[1].facts[0].page, 3)
++    assert.equal(deck.plan.pages[2].facts[0].page, 1)
++    assert.equal(deck.plan.pages[2].facts[0].quote_occurrence, 1)
++
++    // Creative text is marked, not silently treated as sourced fact, and the
++    // mark survives generation.
++    const creativeBody = textPlan(sourceId)
++    creativeBody.pages[2] = { title: '创作说明', layout: 'note', bullets: ['没有来源的创作文字'], creative: true }
++    const creative = await request('POST', `/api/notebooks/${book.id}/slide-plans`, creativeBody)
++    assert.equal(creative.plan.pages[2].creative, true)
++    await request('POST', `/api/slides/${creative.id}/plan/review`, { base_revision: 1 })
++    const generated = await request('POST', `/api/slides/${creative.id}/generate`, {})
++    assert.equal(generated.pages[2].outline.creative, true)
++  } finally { await app.cleanup() }
++})
++
++test('R3-T16: approval names the seen revision, is idempotent and refuses stale or unlinked reviews', { timeout: 30_000 }, async () => {
++  const app = await startCore()
++  try {
++    const request = app.core.request.bind(app.core)
++    const book = await request('POST', '/api/notebooks', { name: '审核修订' })
++    const sourceId = await importedText(request, book)
++    const deck = await request('POST', `/api/notebooks/${book.id}/slide-plans`, textPlan(sourceId))
++
++    // Approval without the revision the reviewer saw is not an approval.
++    const missing = await rejection(request('POST', `/api/slides/${deck.id}/plan/review`, {}))
++    assert.equal(missing?.status, 400)
++    // Approving a revision that is not the head is a conflict, not a stamp.
++    const stale = await rejection(request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 2 }))
++    assert.equal(stale?.status, 409)
++    assert.equal((await request('GET', `/api/slides/${deck.id}`)).plan_review_state, 'draft')
++
++    const reviewed = await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
++    assert.equal(reviewed.plan_review_state, 'reviewed')
++    assert.equal(reviewed.plan.reviewed_revision, 1)
++    const again = await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 })
++    assert.equal(again.plan_review_state, 'reviewed')
++
++    // Editing produces revision 2; the previous approval must not carry over.
++    const edited = await request('PATCH', `/api/slides/${deck.id}/plan`, { base_revision: 1, ...textPlan(sourceId) })
++    assert.equal(edited.plan.plan_revision, 2)
++    const old = await rejection(request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 }))
++    assert.equal(old?.status, 409)
++    assert.equal((await request('GET', `/api/slides/${deck.id}`)).plan_review_state, 'draft')
++    await request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 2 })
++
++    // Unlinking the source invalidates the approval; export and re-review stop.
++    await request('DELETE', `/api/notebooks/${book.id}/sources/${sourceId}`)
++    const detail = await request('GET', `/api/slides/${deck.id}`)
++    assert.equal(detail.plan_review_state, 'stale')
++    const exportError = await rejection(request('GET', `/api/slides/${deck.id}/pptx`))
++    assert.equal(exportError?.status, 409)
++    const reviewError = await rejection(request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 2 }))
++    assert.equal(reviewError?.status, 409)
++  } finally { await app.cleanup() }
++})
++
++test('R3-T16: a stored plan whose facts are not in the source can never be approved or exported', { timeout: 30_000 }, async () => {
++  const app = await startCore()
++  try {
++    const request = app.core.request.bind(app.core)
++    const book = await request('POST', '/api/notebooks', { name: '旧计划证据' })
++    const sourceId = await importedText(request, book)
++    const deck = await request('POST', `/api/notebooks/${book.id}/slide-plans`, textPlan(sourceId))
++
++    // Simulate a plan written before content checks existed: reviewed at
++    // revision 1 with a generated snapshot, but page 2 cites page 999 and a
++    // quote that is nowhere in the source.
++    const current = await request('GET', `/api/slides/${deck.id}`)
++    const outline = current.outline
++    outline.plan.review_state = 'reviewed'
++    outline.plan.reviewed_revision = 1
++    outline.plan.pages[1].facts = [{ text: '伪引文', source_id: sourceId, page: 999, quote: 'ABSENT-QUOTE-2' }]
++    outline.revisions = [{ revision: 1, saved_at: new Date().toISOString(), pages: [] }]
++    const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
++    try {
++      db.prepare('UPDATE slide_decks SET outline_json=? WHERE id=?').run(JSON.stringify(outline), deck.id)
++    } finally { db.close() }
++
++    // Export refuses instead of serving a file for a plan that claims 999.
++    const exported = await rejection(request('GET', `/api/slides/${deck.id}/pptx`))
++    assert.equal(exported?.status, 409)
++    // Review must not stamp 'reviewed' on evidence that is not in the source.
++    const review = await rejection(request('POST', `/api/slides/${deck.id}/plan/review`, { base_revision: 1 }))
++    assert.equal(review?.status, 409)
++    assert.notEqual((await request('GET', `/api/slides/${deck.id}`)).plan_review_state, 'reviewed')
++    const generated = await rejection(request('POST', `/api/slides/${deck.id}/generate`, {}))
++    assert.equal(generated?.status, 409)
++  } finally { await app.cleanup() }
++})
+diff --git a/tests/ui-slide-plans.mjs b/tests/ui-slide-plans.mjs
+index b4d8ba0..6e03005 100644
+--- a/tests/ui-slide-plans.mjs
++++ b/tests/ui-slide-plans.mjs
+@@ -40,7 +40,7 @@ function planBody(sourceId, marker) {
+         title: `${marker} 第 ${index} 页`,
+         layout: 'note',
+         bullets: [`${marker} 要点·第 ${index} 页`],
+-        facts: [{ text: `${marker} 事实 ${index}`, source_id: sourceId, page: index, quote: `${marker} 原文引用 ${index}` }],
++        facts: [{ text: `${marker} 事实 ${index}`, source_id: sourceId, quote: `原文引用 ${index}` }],
+       })
+     }
+   }
+@@ -76,7 +76,7 @@ try {
+       embed: false,
+     })
+     let done = await call('POST', `/api/source-imports/${job.id}/file`, {
+-      pages: [{ page: null, text: '浓度比较\n42 mM' }],
++      pages: [{ page: null, text: '浓度比较\n42 mM\n原文引用 2。\n原文引用 3。\n原文引用 4。\n原文引用 5。' }],
+       cells,
+     })
+     for (let attempt = 0; attempt < 100 && ['queued', 'running'].includes(done.status); attempt++) {
+@@ -110,7 +110,7 @@ try {
+     assert.ok(heading.includes(`第 ${index + 1} / 5 页`), `page ${index + 1} boundary: ${heading}`)
+   }
+   assert.ok((await pages.nth(0).innerText()).includes('单元格 测量!B1'), 'the metric page names its cell')
+-  assert.ok((await pages.nth(2).innerText()).includes('R1 原文引用 3'), 'a fact page names its quote')
++  assert.ok((await pages.nth(2).innerText()).includes('原文引用 3'), 'a fact page names its quote')
+   const reviewButton = dialog.getByTestId('plan-review')
+   const generateButton = dialog.getByTestId('plan-generate')
+   assert.equal(await generateButton.isDisabled(), true, 'generation is blocked before the review')

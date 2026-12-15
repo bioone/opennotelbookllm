@@ -83,6 +83,8 @@ async function setup(t, options = {}) {
   })
   const episode = await request('POST', `/api/notebooks/${book.id}/podcasts`, {
     title: '语音插问验证', briefing: firstQuote + secondQuote, speaker_ids: ['speaker-host', 'speaker-researcher'],
+    // The notebook scope is explicit: the script may only cite this source.
+    source_ids: [source.id],
   })
   const voice = async () => waitForJob(request, await request('POST', `${base(book, episode)}/voice`, {}))
   const script = await waitForJob(request, await request('POST', `${base(book, episode)}/speak`, {}))

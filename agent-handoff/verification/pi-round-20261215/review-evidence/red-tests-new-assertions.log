@@ -1,0 +1,105 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (1528.2653ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (315.6747ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (258.4006ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (285.0076ms)
+✖ R3-T19: the decision follows the attempt submission time, so binding order and a later binding agree (471.8901ms)
+✖ R3-T19: removing, relinking and re-versioning a cited source change current credit but keep history (277.2426ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (251.0525ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (1395.6213ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (441.887ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (342.3768ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (351.5599ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (472.884ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (312.2757ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (1464.6749ms)
+✖ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (299.3817ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (358.5098ms)
+✖ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (288.7884ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (273.4865ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 14
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3494.2206
+
+✖ failing tests:
+
+test at tests\learning-objectives.test.mjs:210:1
+✖ R3-T19: the decision follows the attempt submission time, so binding order and a later binding agree (471.8901ms)
+  AssertionError [ERR_ASSERTION]: the reverse binding must reach the later wrong submission
+  + actual - expected
+  
+  + 'developing'
+  - 'needs_practice'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-objectives.test.mjs:234:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'developing',
+    expected: 'needs_practice',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\learning-objectives.test.mjs:258:1
+✖ R3-T19: removing, relinking and re-versioning a cited source change current credit but keep history (277.2426ms)
+  AssertionError [ERR_ASSERTION]: every current row carries the attempt submission time
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-objectives.test.mjs:273:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\review-queue.test.mjs:122:1
+✖ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (299.3817ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'developing'
+  - 'demonstrated'
+       ^
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:144:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'developing',
+    expected: 'demonstrated',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\review-queue.test.mjs:193:1
+✖ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (288.7884ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'developing'
+  - 'demonstrated'
+       ^
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:216:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'developing',
+    expected: 'demonstrated',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

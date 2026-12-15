@@ -1,0 +1,27 @@
+== cargo build --locked -p open-notebook-core ==
+
+warning: `open-notebook-core` (lib) generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.66s
+BUILD_EXIT=0
+
+== cargo test --locked -p open-notebook-core --lib -- portable_copy ==
+running 2 tests
+test portable_copy::tests::a_manifest_item_hash_changes_with_the_item ... ok
+test portable_copy::tests::a_manifest_counts_what_the_bundle_carries_and_names_what_it_leaves ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 269 filtered out; finished in 0.09s
+
+UNIT_EXIT=0
+
+== node --test tests/portable-copy.test.mjs ==
+✔ T21-A: a copy without a manifest is refused (221.6246ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (427.7348ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4694.3224
+NODE_EXIT=0

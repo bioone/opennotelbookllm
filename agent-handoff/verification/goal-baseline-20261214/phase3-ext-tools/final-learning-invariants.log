@@ -1,0 +1,35 @@
+{
+  "observation": {
+    "empty_goal": {
+      "different_due_dates": 1,
+      "decision_row_counts": [
+        1,
+        1,
+        1
+      ]
+    },
+    "defer": {
+      "past_accepted": false,
+      "past_status": 400,
+      "future_accepted": true
+    },
+    "revisions": {
+      "old_revision": 1,
+      "after_edit": 2,
+      "after_edit_self_rating": "known",
+      "previous_event_revision": 1,
+      "stale_review_accepted": false,
+      "stale_status": 409,
+      "events_after": 1
+    }
+  },
+  "tests": {
+    "T19-read-does-not-shift-due-or-append": true,
+    "T19-past-defer-rejected": true,
+    "T19-future-control": true,
+    "T20-idempotent-control": true,
+    "T20-history-control": true,
+    "T20-stale-view-cannot-grade-new-revision": true
+  }
+}
+EXIT=0

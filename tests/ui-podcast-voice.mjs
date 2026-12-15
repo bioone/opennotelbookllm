@@ -73,6 +73,9 @@ try {
   const episodes = '/api/notebooks/' + book.id + '/podcasts'
   await studio().getByLabel('节目标题').fill(episodeTitle)
   await studio().getByLabel('节目简报').fill('请依次核对以下观测。' + lines.map(line => line.quote).join(''))
+  // T17: the scope is explicit; this scenario cites the two seeded sources.
+  await studio().getByRole('radio', { name: '仅所选资料' }).check()
+  for (const index of [1, 2]) await studio().getByRole('checkbox', { name: '地标来源' + index }).check()
   await button('生成提纲').click()
   await button('合成并播放').click()
   await button('确认台词并合成').click()

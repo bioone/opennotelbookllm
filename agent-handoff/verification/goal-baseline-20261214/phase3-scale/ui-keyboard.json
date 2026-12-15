@@ -1,0 +1,43 @@
+{
+  "environment": {
+    "platform": "win32",
+    "architecture": "x64",
+    "electron": "45.6.1",
+    "window_visible": true,
+    "document_hidden": false,
+    "headless": false,
+    "display": null
+  },
+  "checks": {
+    "search_open": {
+      "status": "passed",
+      "shortcut": "Control+K"
+    },
+    "escape_close": {
+      "status": "passed",
+      "focus_returned_to": "键盘笔记本一"
+    },
+    "enter_open": {
+      "status": "passed",
+      "result": "键盘路径资料",
+      "via": "Tab then Enter"
+    },
+    "focus_return": {
+      "status": "passed",
+      "focus_returned_to": "搜索资料"
+    },
+    "list_next_previous": {
+      "status": "passed",
+      "titles": [
+        "键盘笔记本一",
+        "键盘笔记本二"
+      ],
+      "switched_to": "键盘笔记本二"
+    }
+  },
+  "headless_variant": {
+    "status": "not_run",
+    "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+  },
+  "status": "passed"
+}

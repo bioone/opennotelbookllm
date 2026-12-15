@@ -1,0 +1,92 @@
+✖ memory is opt-in and off by default; entries enter and leave the real request without a restart (1244.9219ms)
+✖ input validation and the injection cap are enforced (225.9726ms)
+✖ another notebook never leaks in, and foreign ids are rejected (196.9651ms)
+✖ derived entries follow their source and everything survives a restart (176.0654ms)
+✖ Ask carries the block only when exactly one notebook is scoped and memory is on (275.4414ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2206.5881
+
+✖ failing tests:
+
+test at tests\memory.test.mjs:98:1
+✖ memory is opt-in and off by default; entries enter and leave the real request without a restart (1244.9219ms)
+  Error: 模型服务 HTTP 400：服务拒绝了请求，请检查模型名称、上下文长度及接口兼容性
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async send (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:90:20)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:107:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 502,
+    code: 'provider'
+  }
+
+test at tests\memory.test.mjs:176:1
+✖ input validation and the injection cap are enforced (225.9726ms)
+  Error: 模型服务 HTTP 400：服务拒绝了请求，请检查模型名称、上下文长度及接口兼容性
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async send (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:90:20)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:199:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 502,
+    code: 'provider'
+  }
+
+test at tests\memory.test.mjs:211:1
+✖ another notebook never leaks in, and foreign ids are rejected (196.9651ms)
+  Error: 模型服务 HTTP 400：服务拒绝了请求，请检查模型名称、上下文长度及接口兼容性
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async send (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:90:20)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:218:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 502,
+    code: 'provider'
+  }
+
+test at tests\memory.test.mjs:243:1
+✖ derived entries follow their source and everything survives a restart (176.0654ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - '74e09515-103e-4078-aa33-6ff4596cb4de'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:252:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: '74e09515-103e-4078-aa33-6ff4596cb4de',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\memory.test.mjs:301:1
+✖ Ask carries the block only when exactly one notebook is scoped and memory is on (275.4414ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(synthesisInput().learning_memory.includes(OTHER))
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:345:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

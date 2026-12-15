@@ -1,0 +1,6 @@
+[stdout]
+Imported 1000 pages in 399.328 ms. First usable 23.333 ms, index observed clean 123.737 ms
+{"output":"E:\\electron\\notebook\\open-notebook-rust\\agent-handoff\\verification\\goal-baseline-20261214\\perf-guard\\test-perf.bench.json","status":"marker_checks_passed","cold":{"n":1,"p50_ms":20.372,"p95_ms":20.372,"max_ms":20.372},"first_usable":{"n":1,"p50_ms":23.333,"p95_ms":23.333,"max_ms":23.333},"index_ready":{"n":1,"p50_ms":123.737,"p95_ms":123.737,"max_ms":123.737},"postings_confirmed":{"n":1,"p50_ms":136.62,"p95_ms":136.62,"max_ms":136.62},"synthetic_relevance":{"count":100,"top1":98,"top5":100,"recall_at_1":0.98,"recall_at_5":1,"mrr_at_5":0.9866666666666667,"source_recall_at_5":1},"warm_global":[{"n":12,"p50_ms":2.708,"p95_ms":12.005,"max_ms":12.005}],"warm_selected":[{"n":12,"p50_ms":2.465,"p95_ms":2.909,"max_ms":2.909}],"frequent_global":[{"n":3,"p50_ms":21.474,"p95_ms":21.538,"max_ms":21.538}],"frequent_selected":[{"n":3,"p50_ms":6.928,"p95_ms":7.768,"max_ms":7.768}]}
+
+[stderr]
+

@@ -1,0 +1,8 @@
+{"cmd":"cargo build --locked -p open-notebook-core","exit":0,"log":"final-build.log","note":"final build after all edits; 2 pre-existing dead-code warnings only"}
+{"cmd":"cargo test --locked -p open-notebook-core portable_copy --lib","exit":0,"log":"core-unit-tests.log","note":"3 passed (item hash, manifest disclosure, share/migration stripping)"}
+{"cmd":"node --test tests/portable-copy.test.mjs","exit":0,"log":"portable-copy-suite-final.log","note":"13 tests, 13 pass, including new T23 share/migration disclosure test"}
+{"cmd":"npm run build:web","exit":0,"log":"build-web.log"}
+{"cmd":"node tests/ui-portable-copy.mjs","exit":0,"log":"ui-portable-copy.log","note":"share default + withheld counts, migration item preview, edited-note stale re-preview, copy still works"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/learning-flow.mjs --check","exit":1,"log":"green-learning-flow.log","note":"target contracts true: note_disclosed_if_exported=true, export_round_trip_control=true; exit 1 only from other agents' contracts (same_history_same_decision, no_current_credit_for_removed_basis)"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/learning-flow.mjs (pre-fix baseline)","exit":1,"log":"red-learning-flow.log","note":"copied from agent-handoff/verification/pi-round-20261215/baseline/new-learning-flow.log per wrap-up directive; shows included=true travels=true note_disclosed_if_exported=false"}
+{"cmd":"node agent-handoff/verification/review-20261215-followup/learning-flow.mjs (plain, pre-fix attempt)","exit":2,"log":"red-learning-flow.err","note":"first RED attempt refused to run: shared-tree sources were newer than the binary; superseded by the baseline log copy"}

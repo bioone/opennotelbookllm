@@ -1,0 +1,7 @@
+PASS the panel starts off, states the default, and enables through the keyboard
+PASS an enabled entry reaches the real request and the reply echoes it
+PASS editing the text changes the next request immediately
+PASS deleting an entry removes it from the very next request
+PASS restart keeps the opt-in and the entry, and never widens the notebook scope
+PASS each notebook panel lists only its own entries
+PASS phase-3 learning-memory UI: opt-in off-by-default panel, keyboard reach, live request effect, edit/delete, restart persistence, notebook isolation

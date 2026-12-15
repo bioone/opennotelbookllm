@@ -1,0 +1,68 @@
+✖ memory is opt-in and off by default; entries enter and leave the real request without a restart (1315.7961ms)
+✔ input validation and the injection cap are enforced (230.9003ms)
+✖ another notebook never leaks in, and foreign ids are rejected (191.6062ms)
+✖ derived entries follow their source and everything survives a restart (170.4386ms)
+✔ Ask carries the block only when exactly one notebook is scoped and memory is on (343.1603ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 2
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2349.2164
+
+✖ failing tests:
+
+test at tests\memory.test.mjs:100:1
+✖ memory is opt-in and off by default; entries enter and leave the real request without a restart (1315.7961ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'MEMORY_ALPHA prefers concise units'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:124:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'MEMORY_ALPHA prefers concise units',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\memory.test.mjs:213:1
+✖ another notebook never leaks in, and foreign ids are rejected (191.6062ms)
+  Error: 模型返回的依据状态、引用编号或逐字摘录无法核对，本次回答未保存
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async send (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:92:20)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:223:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 502,
+    code: 'provider'
+  }
+
+test at tests\memory.test.mjs:245:1
+✖ derived entries follow their source and everything survives a restart (170.4386ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - '9f0e6b7e-3639-4937-b7a0-d75de82ba8c6'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/memory.test.mjs:254:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: '9f0e6b7e-3639-4937-b7a0-d75de82ba8c6',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

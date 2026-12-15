@@ -1,0 +1,327 @@
+[
+ {
+  "id": "rain",
+  "zh": [
+   "雨量筒的集水口被落叶堵住，午后累计降雨量偏低。",
+   "雨量筒 集水口堵塞",
+   "为什么午后的降雨记录少了？"
+  ],
+  "en": [
+   "Leaves blocked the rain gauge inlet and reduced the afternoon rainfall total.",
+   "qqq0 wxyz0 nonsense lookup",
+   "why did zzz0 become qqq0?"
+  ]
+ },
+ {
+  "id": "wind",
+  "zh": [
+   "屋顶风速仪在东南风时受烟囱遮挡，比空地测得的风速低。",
+   "屋顶风速仪 东南风",
+   "哪个障碍物影响了楼顶的测风结果？"
+  ],
+  "en": [
+   "A chimney sheltered the rooftop anemometer from southeast winds, giving lower readings than the open field.",
+   "qqq1 wxyz1 nonsense lookup",
+   "why did zzz1 become qqq1?"
+  ]
+ },
+ {
+  "id": "humidity",
+  "zh": [
+   "温室湿度探头遇到凝露后示值偏高，通风后恢复正常。",
+   "湿度探头 凝露",
+   "温室读数偏高后采取了什么通风措施？"
+  ],
+  "en": [
+   "Condensation on the greenhouse humidity probe inflated its readings until ventilation cleared the droplets.",
+   "qqq2 wxyz2 nonsense lookup",
+   "why did zzz2 become qqq2?"
+  ]
+ },
+ {
+  "id": "sunshine",
+  "zh": [
+   "日照记录仪的玻璃罩积尘，清洁后晨间辐照度上升。",
+   "日照记录仪 玻璃罩",
+   "清洁仪器以后早晨的辐照读数怎样变化？"
+  ],
+  "en": [
+   "Dust coated the glass dome of the solar recorder. Cleaning restored the morning irradiance readings.",
+   "solar recorder glass dome",
+   "What changed in morning irradiance after cleaning?"
+  ]
+ },
+ {
+  "id": "snow",
+  "zh": [
+   "降雪后木栈道旁的雪深明显较大，观察员改在草坪中心取样。",
+   "木栈道 雪深",
+   "观察员为什么把积雪测点移到了草地中间？"
+  ],
+  "en": [
+   "Snow depth was greater near the boardwalk, so observers moved the sampling point to the middle of the lawn.",
+   "snow depth boardwalk",
+   "Where did the observers measure the snow after moving?"
+  ]
+ },
+ {
+  "id": "river",
+  "zh": [
+   "河道水位计在桥墩附近受回流干扰，校准时采用上游标尺读数。",
+   "水位计 桥墩 回流",
+   "河道校准参考的是哪一段的水尺？"
+  ],
+  "en": [
+   "Eddies around the bridge pier disturbed the river gauge. Calibration used the upstream staff reading.",
+   "river gauge calibration",
+   "Which upstream reference compensated for the eddies?"
+  ]
+ },
+ {
+  "id": "tide",
+  "zh": [
+   "潮位站断电后时钟慢了五分钟，校时后才重新计算高潮时刻。",
+   "潮位站 时钟",
+   "计算高潮时间之前怎样处理断电误差？"
+  ],
+  "en": [
+   "The tide station clock lost five minutes during a power cut. Staff corrected it before recalculating high tide.",
+   "tide station clock",
+   "What delay followed the power cut at the coast?"
+  ]
+ },
+ {
+  "id": "salinity",
+  "zh": [
+   "海湾盐度测线从河口延伸到外海，表层盐度沿线逐渐升高。",
+   "海湾 表层盐度",
+   "从河口向外海航行时盐度趋势如何？"
+  ],
+  "en": [
+   "Surface salinity rose along the bay transect from the estuary toward the open sea.",
+   "surface salinity transect",
+   "How salty was the water farther from the estuary?"
+  ]
+ },
+ {
+  "id": "turbidity",
+  "zh": [
+   "暴雨后的湖水浊度在入湖口最高，第二天清晨才接近原值。",
+   "入湖口 湖水浊度",
+   "降雨后水体的清澈程度何时恢复？"
+  ],
+  "en": [
+   "Lake turbidity peaked at the inlet after the storm and approached baseline the next morning.",
+   "lake turbidity storm",
+   "When did the water near the inlet become clear again?"
+  ]
+ },
+ {
+  "id": "wave",
+  "zh": [
+   "浮标的锚链松动导致波高曲线出现尖峰，紧固后异常消失。",
+   "浮标 锚链松动",
+   "波高记录为什么会有突然的尖峰？"
+  ],
+  "en": [
+   "A loose anchor chain on the buoy caused spikes in the wave height trace. Tightening it removed the spikes.",
+   "buoy anchor chain",
+   "How were the sudden wave height spikes eliminated?"
+  ]
+ },
+ {
+  "id": "lens",
+  "zh": [
+   "镜头边缘的水滴让夜间照片出现光晕，擦干后路灯轮廓变清晰。",
+   "夜间照片 光晕",
+   "怎样改善路灯在镜头里的模糊轮廓？"
+  ],
+  "en": [
+   "Droplets around the lens produced halos in night photographs. Drying the lens sharpened the streetlights.",
+   "night photographs halos",
+   "Why did the streetlights look blurry before drying?"
+  ]
+ },
+ {
+  "id": "focus",
+  "zh": [
+   "相机自动对焦锁定了前景树枝，改用手动对焦才看清远处塔尖。",
+   "相机 自动对焦 树枝",
+   "远处塔尖如何重新变得清楚？"
+  ],
+  "en": [
+   "The camera autofocus locked onto a foreground branch. Manual focus brought the distant tower into view.",
+   "camera autofocus branch",
+   "What brought the faraway tower back into focus?"
+  ]
+ },
+ {
+  "id": "exposure",
+  "zh": [
+   "缩短快门曝光时间后，列车车窗的运动拖影减少，但画面变暗。",
+   "快门曝光 运动拖影",
+   "拍摄高速列车时减少模糊付出了什么代价？"
+  ],
+  "en": [
+   "Shorter shutter exposure reduced motion blur in the train windows but darkened the image.",
+   "shutter exposure motion blur",
+   "Why did the train photograph become darker?"
+  ]
+ },
+ {
+  "id": "color",
+  "zh": [
+   "展厅灯光色温变化后，摄影师用灰卡重新设置了白平衡。",
+   "灰卡 白平衡",
+   "展厅照明颜色改变后如何恢复准确色彩？"
+  ],
+  "en": [
+   "After the gallery lighting changed color temperature, the photographer reset white balance with a gray card.",
+   "white balance gray card",
+   "How did the photographer compensate for the gallery lighting?"
+  ]
+ },
+ {
+  "id": "panorama",
+  "zh": [
+   "全景照片拼接处有重影，检查后发现两帧之间的云层移动了。",
+   "全景拼接 重影",
+   "为什么相邻照片里的云层难以对齐？"
+  ],
+  "en": [
+   "The panorama showed ghosting at a seam because clouds moved between adjacent frames.",
+   "panorama seam ghosting",
+   "Why did the clouds fail to align across frames?"
+  ]
+ },
+ {
+  "id": "bus",
+  "zh": [
+   "公交环线增设临时站点后，晚高峰单圈运行时间增加了八分钟。",
+   "公交环线 临时站点",
+   "晚高峰多停一站会让整圈多耗时多久？"
+  ],
+  "en": [
+   "An extra stop on the bus loop added eight minutes to the evening rush hour circuit.",
+   "bus loop evening delay",
+   "How much longer did the extra stop make the circuit?"
+  ]
+ },
+ {
+  "id": "tram",
+  "zh": [
+   "有轨电车在换乘站延长开门时间，乘客错过接驳车的次数减少。",
+   "有轨电车 换乘站",
+   "怎样降低乘客错过接驳的次数？"
+  ],
+  "en": [
+   "The tram kept its doors open longer at the interchange and fewer passengers missed their connections.",
+   "tram doors interchange",
+   "Which change reduced missed connections for passengers?"
+  ]
+ },
+ {
+  "id": "ferry",
+  "zh": [
+   "大雾导致轮渡首班船延迟，售票处先为持预约票的旅客办理改签。",
+   "轮渡 大雾 改签",
+   "首班船晚点后哪类乘客优先换票？"
+  ],
+  "en": [
+   "Fog delayed the first ferry. The ticket office rebooked passengers with reservations first.",
+   "ferry fog delay",
+   "Who had priority for rebooking at the ticket office?"
+  ]
+ },
+ {
+  "id": "cycle",
+  "zh": [
+   "共享单车在地铁北口集中堆积，调度员把部分车辆转移到南口。",
+   "共享单车 地铁北口",
+   "调度员把多余的自行车运往哪里？"
+  ],
+  "en": [
+   "Shared bicycles crowded the north subway entrance. Dispatchers moved some to the south entrance.",
+   "shared bicycles subway",
+   "Where did dispatchers take the surplus bikes?"
+  ]
+ },
+ {
+  "id": "pedestrian",
+  "zh": [
+   "人行横道的绿灯延长六秒后，行人在中间安全岛的等待时间缩短。",
+   "人行横道 绿灯",
+   "信号灯调整如何影响安全岛上的等候？"
+  ],
+  "en": [
+   "Extending the crosswalk green light by six seconds reduced pedestrian waiting time on the refuge island.",
+   "crosswalk green light",
+   "What happened to the wait on the pedestrian island?"
+  ]
+ },
+ {
+  "id": "library",
+  "zh": [
+   "图书馆把预约取书架移到入口后，服务台前的排队人数下降。",
+   "图书馆 预约取书架",
+   "什么布局变化缩短了服务台队伍？"
+  ],
+  "en": [
+   "Moving the library reservation shelf to the entrance shortened the queue at the service desk.",
+   "library reservation shelf",
+   "Which layout change reduced the desk queue?"
+  ]
+ },
+ {
+  "id": "archive",
+  "zh": [
+   "档案馆给旧地图增加了年代标签，检索同一地区不同年份的地图更方便了。",
+   "档案馆 旧地图 年代",
+   "怎样区分同一地区各个年份的馆藏地图？"
+  ],
+  "en": [
+   "The archive added date labels to old maps to distinguish different years for the same region.",
+   "archive date labels",
+   "How can visitors distinguish historic maps of one region?"
+  ]
+ },
+ {
+  "id": "museum",
+  "zh": [
+   "博物馆更换展柜玻璃后反光减少，观众可以读清展品下方的小字。",
+   "博物馆 展柜玻璃",
+   "怎样减轻反光让参观者读到展品说明？"
+  ],
+  "en": [
+   "New display case glass at the museum reduced glare so visitors could read the small exhibit captions.",
+   "museum display case glare",
+   "What made the small exhibit captions easier to read?"
+  ]
+ },
+ {
+  "id": "theater",
+  "zh": [
+   "剧院把字幕屏下移一排，后座观众不用抬头就能同时看清舞台和字幕。",
+   "剧院 字幕屏",
+   "什么调整让后排观众更容易看到舞台？"
+  ],
+  "en": [
+   "Lowering the theater subtitle screen by one row let the rear audience see both the stage and captions.",
+   "theater subtitle screen",
+   "How did the change help the audience in the rear seats?"
+  ]
+ },
+ {
+  "id": "hall",
+  "zh": [
+   "音乐厅增加吸声帘后，最后一排听到的混响时间缩短。",
+   "音乐厅 吸声帘",
+   "后排听众感受到的回声持续时间如何变化？"
+  ],
+  "en": [
+   "Absorbing curtains in the concert hall shortened the reverberation heard in the last row.",
+   "concert hall reverberation",
+   "How did the curtains change the echo in the back row?"
+  ]
+ }
+]

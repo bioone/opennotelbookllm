@@ -1,0 +1,14 @@
+{
+  "job_status": "cancelled",
+  "ledger_request_count": 1,
+  "dispatch_status": "unknown_remote",
+  "dispatch_tokens": [
+    null,
+    null
+  ],
+  "dispatch_usage_source": "unknown",
+  "notebook_request_count": 1,
+  "notebook_reserved_requests": 0,
+  "provider_calls": 1,
+  "decks": 0
+}

@@ -1,0 +1,21 @@
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib test) generated 1 warning (run `cargo fix --lib -p open-notebook-core --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.62s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 3 tests
+test portable_copy::tests::a_manifest_item_hash_changes_with_the_item ... ok
+test portable_copy::tests::share_mode_withholds_personal_progress_and_migration_names_each_item ... ok
+test portable_copy::tests::a_manifest_counts_what_the_bundle_carries_and_names_what_it_leaves ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 297 filtered out; finished in 0.20s
+

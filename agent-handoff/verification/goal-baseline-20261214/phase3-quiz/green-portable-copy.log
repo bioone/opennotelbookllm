@@ -1,0 +1,20 @@
+✔ portable copy uses the notebook import size limit only on the import routes (1.8635ms)
+✔ portable import reaches the Rust manifest validator beyond the default 32 MiB limit (349.8124ms)
+✔ same-workspace portable copy isolates text sources, insights and transcripts (232.1577ms)
+✔ same-workspace portable copy isolates pdf sources, insights and transcripts (190.7739ms)
+✔ same-workspace portable copy isolates web sources, insights and transcripts (195.1669ms)
+✔ v22 report import rejects broken completed views atomically and keeps legacy snapshots (186.4768ms)
+✔ portable copy and JSON import preserve a 501-revision note (268.6529ms)
+✔ copy rekeys only valid, distinct records and keeps ordinary JSON relinking (181.2779ms)
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (181.3199ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (485.2849ms)
+✔ T21-A: a copy without a manifest is refused (188.0526ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (355.5076ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2905.2428

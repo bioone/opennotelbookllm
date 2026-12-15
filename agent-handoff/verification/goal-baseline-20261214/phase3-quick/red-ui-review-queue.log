@@ -1,0 +1,63 @@
+PASS seeded evidence shows the server-derived state, next action, due time and reason trace verbatim
+[
+  '学习概览\n' +
+    '概览标题\n' +
+    '学习重点\n' +
+    '生成模型\n' +
+    '复习队列测试 · review-queue-ui-fixture\n' +
+    '章节数量\n' +
+    '选择来源\n' +
+    '湿润记录\n' +
+    '干燥记录\n' +
+    '已选 0 份来源\n' +
+    '生成学习概览\n' +
+    '学习目标与独立作答证据\n' +
+    '\n' +
+    '在概览中建立有版本的学习目标，关联现有测验；阅读完成、自评、提示练习与独立检验分别显示。\n' +
+    '\n' +
+    '复习队列\n' +
+    '刷新\n' +
+    '\n' +
+    '状态、建议动作、到期时间与原因均由服务端策略计算后原样显示；跳过和延期只追加动作记录，不构成完成。\n' +
+    '\n' +
+    '策略版本 1 · 服务端时间 2026-12-14T17:51:54.125Z\n' +
+    '\n' +
+    '掌握响应时间条件\n' +
+    '状态 developing（发展中）\n' +
+    '建议动作 independent_check（独立检验）\n' +
+    '到期时间 2026-11-17T17:51:53.173Z（已到期）\n' +
+    '原因 独立正确尚未满足两次检验的条件（需不同题、不同作答、间隔至少 24 小时）\n' +
+    '策略版本 v1 · 依据事件 3 条 · 最近依据 2026-11-14T17:51:53.173Z\n' +
+    '跳过\n' +
+    '延期 24 小时\n' +
+    '阅读完成\n' +
+    '\n' +
+    '还没有学习概览的阅读记录。\n' +
+    '\n' +
+    '自评\n' +
+    '\n' +
+    '还没有学习卡片组。\n' +
+    '\n' +
+    '目标标题\n' +
+    '目标说明\n' +
+    '创建学习目标\n' +
+    '已有目标\n' +
+    '掌握响应时间条件\n' +
+    '第 1 版 · 独立 3 · 提示 0 · 未知 0'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: '学习概览', exact: true }).getByRole('region', { name: '复习队列解释', exact: true }).getByRole('button', { name: '独立检验 掌握响应时间条件', exact: true })[22m
+
+    at E:\electron\notebook\open-notebook-rust\tests\ui-review-queue.mjs:159:51 {
+  log: [
+    "  - waiting for getByRole('dialog', { name: '学习概览', exact: true }).getByRole('region', { name: '复习队列解释', exact: true }).getByRole('button', { name: '独立检验 掌握响应时间条件', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

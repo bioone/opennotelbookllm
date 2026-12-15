@@ -86,6 +86,12 @@ async fn record(State(state): State<AppState>, Path(card_id): Path<String>, Json
         .ok_or_else(|| ApiError::validation("复习结果只能是 again、review 或 known"))?
         .to_owned();
     let request_id = required(&body, "request_id", 100)?;
+    // Optional CAS token: the card revision the client actually saw. Absent
+    // keeps the legacy shape working; present must match the current revision.
+    let requested_revision = match body.get("card_revision") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(value.as_i64().ok_or_else(|| ApiError::validation("card_revision 必须是整数"))?),
+    };
     let result = state.db(move |db| {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let (revision, _) = card_state(&tx, &card_id)?;
@@ -98,8 +104,22 @@ async fn record(State(state): State<AppState>, Path(card_id): Path<String>, Json
             )
             .optional()?;
         let (event, idempotent) = match existing {
-            Some(event) => (event, true),
+            Some(event) => {
+                // A retry is only harmless when it repeats the recorded request:
+                // same grade and, when the client states one, the same revision.
+                let same_grade = event["grade"].as_str() == Some(grade.as_str());
+                let same_revision = requested_revision.map_or(true, |seen| Some(seen) == event["card_revision"].as_i64());
+                if !same_grade || !same_revision {
+                    return Err(crate::jobs::conflict("同一 request_id 的复习请求内容不同，请刷新后重试"));
+                }
+                (event, true)
+            }
             None => {
+                if let Some(seen) = requested_revision {
+                    if seen != revision {
+                        return Err(crate::jobs::conflict("学习卡片已被修改，请刷新后再评分"));
+                    }
+                }
                 let event_id = crate::id();
                 tx.execute(
                     "INSERT INTO learning_review_events(id,card_id,card_revision,grade,request_id,at_ms,created_at)

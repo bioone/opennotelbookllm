@@ -1,0 +1,507 @@
+diff --git a/crates/notebook-core/src/learning/objectives.rs b/crates/notebook-core/src/learning/objectives.rs
+index ecdf6e4..deae5ed 100644
+--- a/crates/notebook-core/src/learning/objectives.rs
++++ b/crates/notebook-core/src/learning/objectives.rs
+@@ -140,6 +140,41 @@ const EVIDENCE_SELECT: &str = "SELECT e.id,e.attempt_id,e.quiz_id,e.quiz_revisio
+         e.objective_revision,(SELECT q.current_revision FROM quizzes q WHERE q.id=e.quiz_id)
+      FROM objective_evidence e";
+ 
++/// The one validity rule shared by the list counts, the detail projection and
++/// the review queue: evidence is current only while the objective revision it
++/// was bound to and the quiz revision it scored are both still the current
++/// ones. Stale rows stay readable as history but never drive the current
++/// assessment or the counts.
++pub(crate) const CURRENT_EVIDENCE_SQL: &str = "e.objective_revision=(SELECT o.revision FROM learning_objectives o WHERE o.id=e.objective_id) AND e.quiz_revision=(SELECT q.current_revision FROM quizzes q WHERE q.id=e.quiz_id)";
++
++/// The effective evidence events of one objective under the shared validity
++/// rule, in stored order: (attempt_id, question_id, evidence_kind, created_at).
++pub(crate) fn effective_evidence(db: &Connection, objective_id: &str) -> Result<Vec<(String, String, String, String)>> {
++    let mut stmt = db.prepare(&format!(
++        "SELECT e.attempt_id,e.question_id,e.evidence_kind,e.created_at FROM objective_evidence e
++         WHERE e.objective_id=?1 AND {CURRENT_EVIDENCE_SQL} ORDER BY e.created_at,e.id"
++    ))?;
++    let rows = stmt
++        .query_map([objective_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
++        .collect::<std::result::Result<Vec<_>, _>>()?;
++    Ok(rows)
++}
++
++/// Creation time of the objective's current revision. The queue uses it as the
++/// stable anchor for a decision that has no datable evidence, so repeated reads
++/// cannot drift with the wall clock.
++pub(crate) fn current_revision_created_at(db: &Connection, objective_id: &str) -> Result<Option<String>> {
++    Ok(db
++        .query_row(
++            "SELECT r.created_at FROM learning_objectives o
++             JOIN learning_objective_revisions r ON r.objective_id=o.id AND r.revision=o.revision
++             WHERE o.id=?1",
++            [objective_id],
++            |row| row.get(0),
++        )
++        .optional()?)
++}
++
+ fn evidence_rows(db: &Connection, notebook_id: &str, objective_id: &str, current_revision: i64) -> Result<Vec<Value>> {
+     let mut stmt = db.prepare(&format!(
+         "{EVIDENCE_SELECT} WHERE e.objective_id=?1 AND e.notebook_id=?2 ORDER BY e.created_at, e.id"
+@@ -168,27 +203,27 @@ fn evidence_one(
+ async fn list(State(state): State<AppState>, Path(notebook_id): Path<String>) -> Result<Json<Value>> {
+     Ok(Json(state.db_read(move |db| {
+         crate::store::notebook(db, &notebook_id)?;
+-        let mut stmt = db.prepare(
+-            "SELECT o.id,o.title,o.description,o.revision,o.status,o.created_at,o.updated_at,
+-                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='independent'),
+-                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='assisted'),
+-                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='unknown')
++        let mut stmt = db.prepare(&format!(
++            "SELECT o.id,o.notebook_id,o.title,o.description,o.revision,o.status,o.created_at,o.updated_at,
++                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='independent' AND {CURRENT_EVIDENCE_SQL}),
++                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='assisted' AND {CURRENT_EVIDENCE_SQL}),
++                (SELECT COUNT(*) FROM objective_evidence e WHERE e.objective_id=o.id AND e.evidence_kind='unknown' AND {CURRENT_EVIDENCE_SQL})
+              FROM learning_objectives o WHERE o.notebook_id=?1 ORDER BY o.created_at DESC,o.id",
+-        )?;
++        ))?;
+         Ok(json!(stmt
+             .query_map([notebook_id], |row| {
+                 Ok(json!({
+                     "id": row.get::<_, String>(0)?,
+-                    "notebook_id": row.get::<_, String>(0)?,
+-                    "title": row.get::<_, String>(1)?,
+-                    "description": row.get::<_, String>(2)?,
+-                    "revision": row.get::<_, i64>(3)?,
+-                    "status": row.get::<_, String>(4)?,
+-                    "created_at": row.get::<_, String>(5)?,
+-                    "updated_at": row.get::<_, String>(6)?,
+-                    "independent_count": row.get::<_, i64>(7)?,
+-                    "assisted_count": row.get::<_, i64>(8)?,
+-                    "unknown_count": row.get::<_, i64>(9)?,
++                    "notebook_id": row.get::<_, String>(1)?,
++                    "title": row.get::<_, String>(2)?,
++                    "description": row.get::<_, String>(3)?,
++                    "revision": row.get::<_, i64>(4)?,
++                    "status": row.get::<_, String>(5)?,
++                    "created_at": row.get::<_, String>(6)?,
++                    "updated_at": row.get::<_, String>(7)?,
++                    "independent_count": row.get::<_, i64>(8)?,
++                    "assisted_count": row.get::<_, i64>(9)?,
++                    "unknown_count": row.get::<_, i64>(10)?,
+                 }))
+             })?
+             .collect::<std::result::Result<Vec<_>, _>>()?))
+diff --git a/crates/notebook-core/src/learning/policy.rs b/crates/notebook-core/src/learning/policy.rs
+index 407e712..db9c511 100644
+--- a/crates/notebook-core/src/learning/policy.rs
++++ b/crates/notebook-core/src/learning/policy.rs
+@@ -35,7 +35,8 @@ pub struct Decision {
+ }
+ 
+ fn decision(state: &'static str, next_action: &'static str, due_in_days: i64, anchor: i64, now: i64, reason: impl Into<String>) -> Decision {
+-    // The due date is anchored to the evidence, not to the read time, so
++    // The due date is anchored to the evidence (or to the stable objective
++    // revision timestamp the caller supplies), never to the read time, so
+     // repeated evaluation of the same events stays byte-identical.
+     let base = if anchor > 0 { anchor } else { now };
+     Decision {
+@@ -46,9 +47,22 @@ fn decision(state: &'static str, next_action: &'static str, due_in_days: i64, an
+     }
+ }
+ 
++/// A stable anchor for a decision: the datable event when it has one, the
++/// caller's objective revision time otherwise. A missing timestamp must never
++/// fall back to the read clock, or repeated reads would drift.
++fn stable_anchor(event_at: i64, fallback: i64) -> i64 {
++    if event_at > 0 {
++        event_at
++    } else {
++        fallback
++    }
++}
++
+ /// Evaluate one objective's evidence. `now` is the clock the caller supplies;
+-/// nothing here reads the wall clock.
+-pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
++/// nothing here reads the wall clock. `anchor` is a stable server time (the
++/// objective revision's creation time) used when the evidence set carries no
++/// usable timestamp, so a data-less decision cannot drift with the read clock.
++pub fn evaluate(events: &[ReviewEvent], now: i64, anchor: i64) -> Decision {
+     let mut ordered = events.to_vec();
+     // A total order keeps repeated evaluation byte-identical even for ties.
+     ordered.sort_by(|one, two| {
+@@ -61,13 +75,14 @@ pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
+         .cloned()
+         .collect::<Vec<_>>();
+     if answering.is_empty() {
+-        let anchor = ordered.iter().map(|event| event.at).max().unwrap_or(0);
++        let event_anchor = ordered.iter().map(|event| event.at).max().unwrap_or(0);
++        let stable = stable_anchor(event_anchor, anchor);
+         let has_reading = ordered.iter().any(|event| matches!(event.kind, EvidenceKind::ReadingDone | EvidenceKind::SelfRated));
+         return decision(
+             "not_assessed",
+             "independent_check",
+             0,
+-            anchor,
++            stable,
+             now,
+             if has_reading {
+                 "只有阅读或自评，还没有独立作答"
+@@ -78,12 +93,12 @@ pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
+     }
+     let latest = answering.last().expect("non-empty");
+     match latest.kind {
+-        EvidenceKind::Incorrect => decision("needs_practice", "review_source", 1, latest.at, now, "最近一次有效作答错误，先回原文复习"),
++        EvidenceKind::Incorrect => decision("needs_practice", "review_source", 1, stable_anchor(latest.at, anchor), now, "最近一次有效作答错误，先回原文复习"),
+         EvidenceKind::Assisted | EvidenceKind::Unknown => decision(
+             "not_assessed",
+             "independent_check",
+             1,
+-            latest.at,
++            stable_anchor(latest.at, anchor),
+             now,
+             "有提示或旧记录的答对不构成独立通过，建议重新独立检验",
+         ),
+@@ -113,7 +128,7 @@ pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
+                     "demonstrated",
+                     "review",
+                     7,
+-                    independents.last().map(|event| event.at).unwrap_or(latest.at),
++                    stable_anchor(independents.last().map(|event| event.at).unwrap_or(latest.at), anchor),
+                     now,
+                     "两次不同题、不同作答且间隔至少 24 小时的独立正确，之后没有新的错误",
+                 )
+@@ -122,7 +137,7 @@ pub fn evaluate(events: &[ReviewEvent], now: i64) -> Decision {
+                     "developing",
+                     "independent_check",
+                     3,
+-                    independents.last().map(|event| event.at).unwrap_or(latest.at),
++                    stable_anchor(independents.last().map(|event| event.at).unwrap_or(latest.at), anchor),
+                     now,
+                     if independents.len() >= 2 {
+                         "独立正确尚未满足两次检验的条件（需不同题、不同作答、间隔至少 24 小时）"
+@@ -153,7 +168,7 @@ mod tests {
+             vec![event(EvidenceKind::SelfRated, T0, "", "")],
+             vec![event(EvidenceKind::ReadingDone, T0, "", ""), event(EvidenceKind::SelfRated, T0, "", "")],
+         ] {
+-            let decision = evaluate(&events, T0);
++            let decision = evaluate(&events, T0, T0);
+             assert_eq!(decision.state, "not_assessed");
+             assert_eq!(decision.next_action, "independent_check");
+             assert!(decision.reason.contains("阅读"));
+@@ -163,7 +178,7 @@ mod tests {
+     #[test]
+     fn aided_correct_answers_never_count_as_independent() {
+         for kind in [EvidenceKind::Assisted, EvidenceKind::Unknown] {
+-            let decision = evaluate(&[event(kind, T0, "q1", "a1")], T0);
++            let decision = evaluate(&[event(kind, T0, "q1", "a1")], T0, T0);
+             assert_eq!(decision.state, "not_assessed");
+             assert_eq!(decision.due_at, T0 + DAY_MS);
+         }
+@@ -175,7 +190,7 @@ mod tests {
+             event(EvidenceKind::Independent, T0, "q1", "a1"),
+             event(EvidenceKind::Incorrect, T0 + DAY_MS, "q2", "a2"),
+         ];
+-        let decision = evaluate(&events, T0 + 2 * DAY_MS);
++        let decision = evaluate(&events, T0 + 2 * DAY_MS, T0);
+         assert_eq!(decision.state, "needs_practice");
+         assert_eq!(decision.next_action, "review_source");
+         assert_eq!(decision.due_at, T0 + 2 * DAY_MS, "one day after the error itself");
+@@ -183,7 +198,7 @@ mod tests {
+ 
+     #[test]
+     fn one_independent_correct_is_developing() {
+-        let decision = evaluate(&[event(EvidenceKind::Independent, T0, "q1", "a1")], T0);
++        let decision = evaluate(&[event(EvidenceKind::Independent, T0, "q1", "a1")], T0, T0);
+         assert_eq!(decision.state, "developing");
+         assert_eq!(decision.due_at, T0 + 3 * DAY_MS);
+     }
+@@ -197,15 +212,15 @@ mod tests {
+             ]
+         };
+         // The exact 24h boundary passes; one second earlier does not.
+-        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + 23 * HOUR_MS + 59 * 60_000 + 59_000, "q2", "a2"), T0).state, "developing");
+-        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a2"), T0).state, "demonstrated");
++        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + 23 * HOUR_MS + 59 * 60_000 + 59_000, "q2", "a2"), T0, T0).state, "developing");
++        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a2"), T0, T0).state, "demonstrated");
+         // Same question re-submitted or the same attempt's two questions do not count.
+-        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q1", "a2"), T0).state, "developing");
+-        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a1"), T0).state, "developing");
++        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q1", "a2"), T0, T0).state, "developing");
++        assert_eq!(evaluate(&pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a1"), T0, T0).state, "developing");
+         // A newer valid error supersedes the pair.
+         let mut events = pair(T0, "q1", "a1", T0 + DAY_MS, "q2", "a2");
+         events.push(event(EvidenceKind::Incorrect, T0 + 2 * DAY_MS, "q3", "a3"));
+-        assert_eq!(evaluate(&events, T0 + 2 * DAY_MS).state, "needs_practice");
++        assert_eq!(evaluate(&events, T0 + 2 * DAY_MS, T0).state, "needs_practice");
+     }
+ 
+     #[test]
+@@ -215,6 +230,16 @@ mod tests {
+             event(EvidenceKind::Assisted, T0 + HOUR_MS, "q1", "a1"),
+             event(EvidenceKind::Independent, T0 + DAY_MS, "q2", "a2"),
+         ];
+-        assert_eq!(evaluate(&events, T0 + 2 * DAY_MS), evaluate(&events, T0 + 2 * DAY_MS));
++        assert_eq!(evaluate(&events, T0 + 2 * DAY_MS, T0), evaluate(&events, T0 + 2 * DAY_MS, T0));
++    }
++
++    #[test]
++    fn an_empty_evidence_set_uses_the_supplied_anchor_not_the_clock() {
++        let decision = evaluate(&[], T0 + 100 * DAY_MS, T0);
++        assert_eq!(decision.state, "not_assessed");
++        assert_eq!(decision.next_action, "independent_check");
++        assert_eq!(decision.due_at, T0, "the due date must not follow the caller's clock");
++        let other = evaluate(&[], T0 + 200 * DAY_MS, T0);
++        assert_eq!(decision, other, "both reads with the same anchor agree byte for byte");
+     }
+ }
+diff --git a/crates/notebook-core/src/learning/review_events.rs b/crates/notebook-core/src/learning/review_events.rs
+index 88c24a0..1a9f31e 100644
+--- a/crates/notebook-core/src/learning/review_events.rs
++++ b/crates/notebook-core/src/learning/review_events.rs
+@@ -86,6 +86,12 @@ async fn record(State(state): State<AppState>, Path(card_id): Path<String>, Json
+         .ok_or_else(|| ApiError::validation("复习结果只能是 again、review 或 known"))?
+         .to_owned();
+     let request_id = required(&body, "request_id", 100)?;
++    // Optional CAS token: the card revision the client actually saw. Absent
++    // keeps the legacy shape working; present must match the current revision.
++    let requested_revision = match body.get("card_revision") {
++        None | Some(Value::Null) => None,
++        Some(value) => Some(value.as_i64().ok_or_else(|| ApiError::validation("card_revision 必须是整数"))?),
++    };
+     let result = state.db(move |db| {
+         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+         let (revision, _) = card_state(&tx, &card_id)?;
+@@ -98,8 +104,22 @@ async fn record(State(state): State<AppState>, Path(card_id): Path<String>, Json
+             )
+             .optional()?;
+         let (event, idempotent) = match existing {
+-            Some(event) => (event, true),
++            Some(event) => {
++                // A retry is only harmless when it repeats the recorded request:
++                // same grade and, when the client states one, the same revision.
++                let same_grade = event["grade"].as_str() == Some(grade.as_str());
++                let same_revision = requested_revision.map_or(true, |seen| Some(seen) == event["card_revision"].as_i64());
++                if !same_grade || !same_revision {
++                    return Err(crate::jobs::conflict("同一 request_id 的复习请求内容不同，请刷新后重试"));
++                }
++                (event, true)
++            }
+             None => {
++                if let Some(seen) = requested_revision {
++                    if seen != revision {
++                        return Err(crate::jobs::conflict("学习卡片已被修改，请刷新后再评分"));
++                    }
++                }
+                 let event_id = crate::id();
+                 tx.execute(
+                     "INSERT INTO learning_review_events(id,card_id,card_revision,grade,request_id,at_ms,created_at)
+diff --git a/crates/notebook-core/src/learning/review_queue.rs b/crates/notebook-core/src/learning/review_queue.rs
+index 32305c2..2f5765a 100644
+--- a/crates/notebook-core/src/learning/review_queue.rs
++++ b/crates/notebook-core/src/learning/review_queue.rs
+@@ -70,21 +70,7 @@ fn objective_in_notebook(tx: &Connection, notebook_id: &str, objective_id: &str)
+ /// changed from the latest stored one. Repeating the read therefore keeps the
+ /// queue unique and the history stable.
+ fn evaluate_objective(tx: &Connection, notebook_id: &str, objective_id: &str, title: &str, now_ms: i64) -> Result<Value> {
+-    let mut stmt = tx.prepare(
+-        "SELECT attempt_id,question_id,evidence_kind,created_at FROM objective_evidence
+-         WHERE objective_id=?1 ORDER BY created_at,id",
+-    )?;
+-    let rows = stmt
+-        .query_map([objective_id], |row| {
+-            Ok((
+-                row.get::<_, String>(0)?,
+-                row.get::<_, String>(1)?,
+-                row.get::<_, String>(2)?,
+-                row.get::<_, String>(3)?,
+-            ))
+-        })?
+-        .collect::<std::result::Result<Vec<_>, _>>()?;
+-    drop(stmt);
++    let rows = super::objectives::effective_evidence(tx, objective_id)?;
+     let events = rows
+         .iter()
+         .map(|(attempt_id, question_id, kind, created_at)| ReviewEvent {
+@@ -99,7 +85,12 @@ fn evaluate_objective(tx: &Connection, notebook_id: &str, objective_id: &str, ti
+             attempt_id: attempt_id.clone(),
+         })
+         .collect::<Vec<_>>();
+-    let decision = policy::evaluate(&events, now_ms);
++    // The anchor keeps a no-evidence decision stable across reads: the objective
++    // revision timestamp, never the read clock.
++    let anchor = super::objectives::current_revision_created_at(tx, objective_id)?
++        .and_then(|stamp| parse_ms(&stamp))
++        .unwrap_or(0);
++    let decision = policy::evaluate(&events, now_ms, anchor);
+     let deferred: Option<Option<i64>> = tx
+         .query_row(
+             "SELECT MAX(until_ms) FROM review_actions WHERE objective_id=?1 AND action='defer'",
+@@ -216,10 +207,16 @@ async fn defer(
+         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+         crate::store::notebook(&tx, &notebook_id)?;
+         let title = objective_in_notebook(&tx, &notebook_id, &objective_id)?;
++        // Server time decides whether the deferral is in the future; the client
++        // clock is never trusted for scheduling.
++        let at_ms = clock_ms();
++        if until <= at_ms {
++            return Err(ApiError::validation("until_ms 必须是未来的毫秒时间戳"));
++        }
+         tx.execute(
+             "INSERT INTO review_actions(id,notebook_id,objective_id,action,at_ms,until_ms,created_at)
+              VALUES(?1,?2,?3,'defer',?4,?5,?6)",
+-            params![id(), notebook_id, objective_id, clock_ms(), until, now()],
++            params![id(), notebook_id, objective_id, at_ms, until, now()],
+         )?;
+         let item = evaluate_objective(&tx, &notebook_id, &objective_id, &title, clock_ms())?;
+         tx.commit()?;
+diff --git a/tests/learning-flashcards.test.mjs b/tests/learning-flashcards.test.mjs
+index 6a271cf..d76425d 100644
+--- a/tests/learning-flashcards.test.mjs
++++ b/tests/learning-flashcards.test.mjs
+@@ -119,3 +119,42 @@ test('R3-T20: review events keep their card revision, retries are idempotent and
+     await reopened.cleanup()
+   }
+ })
++
++test('R3-T20: review events are CAS on the card revision and request ids are content-addressed', { timeout: 35_000 }, async t => {
++  const { request, book, source } = await setup(t, () => '{}')
++  const deck = await request('POST', cardsBase(book), {
++    title: '修订 CAS',
++    cards: [
++      { prompt: 'CAS 是什么？', answer: '比较并交换', citation: 'MIDDLE-MARKER-7', source_id: source.id },
++      { prompt: '标记在哪里？', answer: '章节中间', citation: '乙'.repeat(8), source_id: source.id },
++      { prompt: '修订后旧事件呢？', answer: '保留原修订', citation: '乙'.repeat(16), source_id: source.id },
++    ],
++  })
++  const card = deck.cards[0]
++  assert.equal(card.revision, 1)
++  const events = eventsBase(card)
++
++  const first = await request('POST', events, { grade: 'known', request_id: 'view-one', card_revision: 1 })
++  assert.equal(first.event.card_revision, 1)
++  const retry = await request('POST', events, { grade: 'known', request_id: 'view-one', card_revision: 1 })
++  assert.equal(retry.idempotent, true)
++  assert.equal(retry.event.id, first.event.id)
++  const conflicting = await request('POST', events, { grade: 'again', request_id: 'view-one', card_revision: 1 })
++    .then(() => null, caught => caught)
++  assert.equal(conflicting?.status, 409, 'the same request id with a different grade must conflict')
++
++  await request('PATCH', `/api/learning-decks/${deck.id}/cards/${card.id}`, { answer: '比较并交换（修订）' })
++  const stale = await request('POST', events, { grade: 'again', request_id: 'delayed', card_revision: 1 })
++    .then(() => null, caught => caught)
++  assert.equal(stale?.status, 409, 'a stale revision must not grade the new revision')
++  const after = await request('GET', events)
++  assert.equal(after.current_revision, 2)
++  assert.equal(after.events.length, 1, 'a refused event writes nothing')
++  assert.equal(after.mastery, 'known', 'a refused event never changes mastery')
++
++  const current = await request('POST', events, { grade: 'again', request_id: 'delayed', card_revision: 2 })
++  assert.equal(current.event.card_revision, 2)
++  assert.equal(current.mastery, 'review')
++  const legacy = await request('POST', events, { grade: 'known', request_id: 'legacy-no-revision' })
++  assert.equal(legacy.event.card_revision, 2, 'clients that send no revision keep grading the current revision')
++})
+diff --git a/tests/learning-objectives.test.mjs b/tests/learning-objectives.test.mjs
+index cc81282..12cccd5 100644
+--- a/tests/learning-objectives.test.mjs
++++ b/tests/learning-objectives.test.mjs
+@@ -16,6 +16,7 @@ const wetQuote = 'B 组在湿润条件下的中位响应时间为 120 ms。'
+ 
+ const quizBase = book => `/api/notebooks/${book.id}/quizzes`
+ const objectiveBase = book => `/api/notebooks/${book.id}/learning-objectives`
++const queueBase = book => `/api/notebooks/${book.id}/review-queue`
+ const objectivePath = (book, objective) => `${objectiveBase(book)}/${objective.id}`
+ const quizPath = (book, quiz) => `${quizBase(book)}/${quiz.id}`
+ const attemptPath = (book, quiz, attempt) => `${quizPath(book, quiz)}/attempts/${attempt.id}`
+@@ -184,3 +185,30 @@ test('R3-T18: editing the objective or regenerating the quiz keeps old evidence
+   assert.equal(old.revision, 1)
+   assert.equal(old.correct, 3)
+ })
++
++test('R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence', { timeout: 35_000 }, async t => {
++  const { request, book, quiz } = await setup(t)
++  const objective = await request('POST', objectiveBase(book), { title: '有效证据投影' })
++  const attempt = await submittedAttempt(request, book, quiz)
++  const bound = await request('POST', `${objectivePath(book, objective)}/evidence`, { attempt_id: attempt.id })
++  assert.equal(bound.created, 3)
++
++  const [before] = await request('GET', objectiveBase(book))
++  assert.equal(before.id, objective.id)
++  assert.equal(before.notebook_id, book.id, 'the list row must carry the notebook id, not the goal id')
++  assert.equal(before.independent_count, 3)
++  assert.equal((await request('GET', queueBase(book))).items[0].state, 'developing')
++
++  const edited = await request('PATCH', objectivePath(book, objective), { base_revision: 1, title: '有效证据投影（二版）' })
++  assert.equal(edited.revision, 2)
++  const detail = await request('GET', objectivePath(book, objective))
++  assert.equal(detail.evidence.length, 3, 'stale evidence stays readable as history')
++  assert.ok(detail.evidence.every(item => item.stale === true))
++
++  const [after] = await request('GET', objectiveBase(book))
++  assert.equal(after.notebook_id, book.id)
++  assert.equal(after.independent_count, 0, 'stale evidence never drives the current count')
++  const queue = await request('GET', queueBase(book))
++  assert.equal(queue.items[0].state, 'not_assessed', 'no current evidence means the objective is unassessed')
++  assert.equal(queue.items[0].evidence_count, 0)
++})
+diff --git a/tests/review-queue.test.mjs b/tests/review-queue.test.mjs
+index bb7e40b..b78e8ce 100644
+--- a/tests/review-queue.test.mjs
++++ b/tests/review-queue.test.mjs
+@@ -6,6 +6,7 @@
+ import assert from 'node:assert/strict'
+ import { DatabaseSync } from 'node:sqlite'
+ import path from 'node:path'
++import { setTimeout as wait } from 'node:timers/promises'
+ import test from 'node:test'
+ import { mockProvider, startCore } from './fixtures.mjs'
+ import { publishedStudioJob } from './studio-learning-jobs.mjs'
+@@ -115,14 +116,16 @@ test('R3-T19: two independent corrects 24 hours apart demonstrate, a newer error
+   const { request, book, body, quiz, db } = await setup(t)
+   const objective = await request('POST', objectiveBase(book), { title: '两次独立检验' })
+   const base = Date.now() - 3 * 24 * 3_600_000
+-  const firstAttempt = await submittedAttempt(request, book, quiz)
+-  await request('POST', evidencePath(book, objective), { attempt_id: firstAttempt.id, question_ids: [firstAttempt.questions[0].id] })
+-
++  // Regenerate before any evidence is bound so the 24-hour pair is scored on one
++  // current quiz revision; evidence from the old revision stays historical.
+   const { title, ...parameters } = body
+   const regenerated = await request('POST', `${quizPath(book, quiz)}/regenerate`, { ...parameters, focus: '湿润复核', base_revision: quiz.revision })
+   assert.equal(regenerated.revision, 2)
++  const firstAttempt = await submittedAttempt(request, book, quiz)
++  await request('POST', evidencePath(book, objective), { attempt_id: firstAttempt.id, question_ids: [firstAttempt.questions[0].id] })
++
+   const secondAttempt = await submittedAttempt(request, book, quiz)
+-  const secondQuestion = secondAttempt.questions[0]
++  const secondQuestion = secondAttempt.questions[1]
+   await request('POST', evidencePath(book, objective), { attempt_id: secondAttempt.id, question_ids: [secondQuestion.id] })
+ 
+   // Push the two independent corrects at least 24 hours apart.
+@@ -149,3 +152,29 @@ test('R3-T19: two independent corrects 24 hours apart demonstrate, a newer error
+   assert.equal(deferred.state, 'needs_practice')
+   assert.ok(deferred.due_at >= until)
+ })
++
++test('R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused', { timeout: 40_000 }, async t => {
++  const { request, book, db } = await setup(t)
++  const objective = await request('POST', objectiveBase(book), { title: '稳定到期锚点' })
++  const rows = () => db.prepare('SELECT COUNT(*) AS n FROM review_decisions WHERE objective_id = ?').get(objective.id).n
++  const due = new Set()
++  const history = []
++  for (let i = 0; i < 3; i++) {
++    if (i) await wait(45)
++    const { items } = await request('GET', queueBase(book))
++    assert.equal(items.length, 1)
++    assert.equal(items[0].objective_id, objective.id)
++    assert.equal(items[0].state, 'not_assessed')
++    due.add(items[0].due_at)
++    history.push(rows())
++  }
++  assert.equal(due.size, 1, 'the due time must not drift with the read clock')
++  assert.deepEqual(history, [1, 1, 1], 'reading the queue never appends a decision per read')
++
++  const past = await request('POST', `${queueBase(book)}/${objective.id}/defer`, { until_ms: Date.now() - 86_400_000 })
++    .then(() => null, caught => caught)
++  assert.ok(past && [400, 422].includes(past.status), 'a past defer must be refused with an input error')
++  const future = await request('POST', `${queueBase(book)}/${objective.id}/defer`, { until_ms: Date.now() + 86_400_000 })
++  assert.equal(future.due, false)
++  assert.ok(future.due_at > Date.now())
++})

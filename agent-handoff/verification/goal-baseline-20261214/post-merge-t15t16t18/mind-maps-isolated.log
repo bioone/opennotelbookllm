@@ -1,0 +1,15 @@
+✔ R3-T13/T29: mind map tasks deduplicate before consuming quota (281.1078ms)
+✔ R3-T13: a failed task publication rolls back the map but preserves billed usage (208.9182ms)
+✔ R3-T13: cancellation while the provider is responding cannot publish a map (183.9277ms)
+✔ Studio generates, edits and restores a cited mind map without changing the original evidence (365.2082ms)
+✔ a model quote outside the selected excerpts does not save a mind map (197.4134ms)
+✔ a migrated source with no stored parse version can still be cited from its current text (195.1569ms)
+✔ a source unlinked and relinked during model generation cannot publish stale evidence (182.7804ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1699.2383

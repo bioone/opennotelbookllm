@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import test from 'node:test'
 import { mockProvider, startCore } from './fixtures.mjs'
 import { publishedStudioJob } from './studio-learning-jobs.mjs'
@@ -89,6 +90,13 @@ test('R3-T19: one independent correct is developing and the queue stays unique a
   assert.equal(item.next_action, 'independent_check')
   assert.equal(item.evidence_count, 3)
   assert.match(item.reason, /独立/)
+  // The row explains the basis of the decision: the latest valid evidence row
+  // and the attempt it came from, not just a count.
+  assert.ok(item.basis_evidence_id, 'the decision names its evidence row')
+  assert.equal(item.basis_attempt_id, attempt.id)
+  assert.ok(attempt.questions.some(question => question.id === item.basis_question_id))
+  assert.equal(item.basis_kind, 'independent')
+  assert.ok(item.basis_at_ms > 0)
   const again = await request('GET', queueBase(book))
   assert.deepEqual(again.items, first.items, 'repeated evaluation is identical')
 
@@ -115,19 +123,23 @@ test('R3-T19: two independent corrects 24 hours apart demonstrate, a newer error
   const { request, book, body, quiz, db } = await setup(t)
   const objective = await request('POST', objectiveBase(book), { title: '两次独立检验' })
   const base = Date.now() - 3 * 24 * 3_600_000
-  const firstAttempt = await submittedAttempt(request, book, quiz)
-  await request('POST', evidencePath(book, objective), { attempt_id: firstAttempt.id, question_ids: [firstAttempt.questions[0].id] })
-
+  // Regenerate before any evidence is bound so the 24-hour pair is scored on one
+  // current quiz revision; evidence from the old revision stays historical.
   const { title, ...parameters } = body
   const regenerated = await request('POST', `${quizPath(book, quiz)}/regenerate`, { ...parameters, focus: '湿润复核', base_revision: quiz.revision })
   assert.equal(regenerated.revision, 2)
+  const firstAttempt = await submittedAttempt(request, book, quiz)
+  await request('POST', evidencePath(book, objective), { attempt_id: firstAttempt.id, question_ids: [firstAttempt.questions[0].id] })
+
   const secondAttempt = await submittedAttempt(request, book, quiz)
-  const secondQuestion = secondAttempt.questions[0]
+  const secondQuestion = secondAttempt.questions[1]
   await request('POST', evidencePath(book, objective), { attempt_id: secondAttempt.id, question_ids: [secondQuestion.id] })
 
-  // Push the two independent corrects at least 24 hours apart.
-  db.prepare('UPDATE objective_evidence SET created_at=? WHERE objective_id=? AND attempt_id=?').run(iso(base), objective.id, firstAttempt.id)
-  db.prepare('UPDATE objective_evidence SET created_at=? WHERE objective_id=? AND attempt_id=?').run(iso(base + 25 * 3_600_000), objective.id, secondAttempt.id)
+  // Push the two independent corrects at least 24 hours apart. The submission
+  // time of each attempt is what the policy orders and scores by, so the test
+  // pins the attempt rows, never the binding time.
+  db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id=?').run(iso(base), firstAttempt.id)
+  db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id=?').run(iso(base + 25 * 3_600_000), secondAttempt.id)
   const demonstrated = itemOf(await request('GET', queueBase(book)))
   assert.equal(demonstrated.state, 'demonstrated')
   assert.equal(demonstrated.next_action, 'review')
@@ -137,7 +149,7 @@ test('R3-T19: two independent corrects 24 hours apart demonstrate, a newer error
   const wrong = correctAnswers(secondAttempt).map((answer, index) => index === 0 ? { ...answer, selected_ids: [secondAttempt.questions[0].options[2].id] } : answer)
   const thirdAttempt = await submittedAttempt(request, book, quiz, wrong)
   await request('POST', evidencePath(book, objective), { attempt_id: thirdAttempt.id, question_ids: [secondAttempt.questions[0].id] })
-  db.prepare('UPDATE objective_evidence SET created_at=? WHERE objective_id=? AND attempt_id=?').run(iso(base + 30 * 3_600_000), objective.id, thirdAttempt.id)
+  db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id=?').run(iso(base + 30 * 3_600_000), thirdAttempt.id)
   const practicing = itemOf(await request('GET', queueBase(book)))
   assert.equal(practicing.state, 'needs_practice')
   assert.equal(practicing.next_action, 'review_source')
@@ -148,4 +160,123 @@ test('R3-T19: two independent corrects 24 hours apart demonstrate, a newer error
   const deferred = await request('POST', `${queueBase(book)}/${objective.id}/defer`, { until_ms: until })
   assert.equal(deferred.state, 'needs_practice')
   assert.ok(deferred.due_at >= until)
+})
+
+test('R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused', { timeout: 40_000 }, async t => {
+  const { request, book, db } = await setup(t)
+  const objective = await request('POST', objectiveBase(book), { title: '稳定到期锚点' })
+  const rows = () => db.prepare('SELECT COUNT(*) AS n FROM review_decisions WHERE objective_id = ?').get(objective.id).n
+  const due = new Set()
+  const history = []
+  for (let i = 0; i < 3; i++) {
+    if (i) await wait(45)
+    const { items } = await request('GET', queueBase(book))
+    assert.equal(items.length, 1)
+    assert.equal(items[0].objective_id, objective.id)
+    assert.equal(items[0].state, 'not_assessed')
+    assert.equal(items[0].basis_evidence_id, null, 'a data-less decision has no evidence basis')
+    assert.equal(items[0].basis_attempt_id, null)
+    due.add(items[0].due_at)
+    history.push(rows())
+  }
+  assert.equal(due.size, 1, 'the due time must not drift with the read clock')
+  assert.deepEqual(history, [1, 1, 1], 'reading the queue never appends a decision per read')
+
+  const past = await request('POST', `${queueBase(book)}/${objective.id}/defer`, { until_ms: Date.now() - 86_400_000 })
+    .then(() => null, caught => caught)
+  assert.ok(past && [400, 422].includes(past.status), 'a past defer must be refused with an input error')
+  const future = await request('POST', `${queueBase(book)}/${objective.id}/defer`, { until_ms: Date.now() + 86_400_000 })
+  assert.equal(future.due, false)
+  assert.ok(future.due_at > Date.now())
+})
+
+test('R3-T19: the 24-hour boundary is scored on the submission time, not the binding order', { timeout: 40_000 }, async t => {
+  const { request, book, body, quiz, db } = await setup(t)
+  const objective = await request('POST', objectiveBase(book), { title: '提交时间边界' })
+  const base = Date.parse('2026-12-01T00:00:00.000Z')
+  // Regenerate before any evidence is bound so both attempts score on the
+  // current quiz revision.
+  const { title, ...parameters } = body
+  const regenerated = await request('POST', `${quizPath(book, quiz)}/regenerate`, { ...parameters, focus: '边界复核', base_revision: quiz.revision })
+  assert.equal(regenerated.revision, 2)
+  const first = await submittedAttempt(request, book, quiz)
+  const second = await submittedAttempt(request, book, quiz)
+  // Bind the later submission first: the binding order must not matter.
+  await request('POST', evidencePath(book, objective), { attempt_id: second.id, question_ids: [second.questions[1].id] })
+  await request('POST', evidencePath(book, objective), { attempt_id: first.id, question_ids: [first.questions[0].id] })
+  const pin = (attempt, at) => db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id=?').run(iso(at), attempt.id)
+
+  // 23:59:59 is still short of a full day; exactly 24:00:00 demonstrates.
+  pin(first, base)
+  pin(second, base + 23 * 3_600_000 + 59 * 60_000 + 59_000)
+  assert.equal(itemOf(await request('GET', queueBase(book))).state, 'developing')
+
+  pin(second, base + 24 * 3_600_000)
+  const demonstrated = itemOf(await request('GET', queueBase(book)))
+  assert.equal(demonstrated.state, 'demonstrated')
+  assert.equal(demonstrated.next_action, 'review')
+
+  // Moving the recorded binding time two days later changes nothing: the
+  // submission time is the only clock the policy reads.
+  db.prepare('UPDATE objective_evidence SET created_at=? WHERE objective_id=?').run(iso(base + 48 * 3_600_000), objective.id)
+  assert.equal(itemOf(await request('GET', queueBase(book))).state, 'demonstrated')
+
+  // A single submission with both a correct and a wrong question is decided by
+  // the outcome severity, never by the question id that happens to sort first.
+  const mixed = await request('POST', objectiveBase(book), { title: '同刻对错' })
+  const attempt = await request('POST', `${quizPath(book, quiz)}/attempts`, {})
+  const answers = attempt.questions.map(question => question.id === attempt.questions[0].id
+    ? { question_id: question.id, selected_ids: [question.options[1].id] }
+    : correctAnswers(attempt).find(answer => answer.question_id === question.id))
+  await request('POST', `${attemptPath(book, quiz, attempt)}/submit`, { base_version: attempt.version, answers })
+  await request('POST', evidencePath(book, mixed), { attempt_id: attempt.id, question_ids: attempt.questions.slice(0, 2).map(question => question.id) })
+  pin(attempt, base + 72 * 3_600_000)
+  const mixedItem = (await request('GET', queueBase(book))).items.find(item => item.objective_id === mixed.id)
+  assert.equal(mixedItem.state, 'needs_practice', 'the wrong answer must outweigh the correct one from the same submission')
+  assert.equal(mixedItem.basis_kind, 'incorrect')
+})
+
+test('R3-T19: the local midnight boundary and a timezone change never move a pinned due instant', { timeout: 40_000 }, async t => {
+  const DAY_MS = 24 * 60 * 60 * 1000
+  const { request, book, db } = await setup(t)
+  const objective = await request('POST', objectiveBase(book), { title: '本地午夜边界' })
+  const base = `/api/notebooks/${book.id}`
+  const east = 480
+  const day = '2026-12-15'
+  const dayStart = Date.parse(`${day}T00:00:00.000Z`) - east * 60_000
+  const beforeMidnight = dayStart - 1000
+  const pin = at => db.prepare('UPDATE learning_objective_revisions SET created_at=? WHERE objective_id=?').run(iso(at), objective.id)
+
+  // 23:59:59 local is still due at the end of the previous local day and
+  // carries into the boundary day; 00:00:00 belongs only to its own day.
+  pin(beforeMidnight)
+  const nightQueue = await request('GET', queueBase(book))
+  assert.equal(itemOf(nightQueue).due_at, beforeMidnight, 'the due instant is exactly the stable anchor')
+  const previous = await request('GET', `${base}/learning-plan/2026-12-14/${east}`)
+  assert.equal(previous.day_start_ms, dayStart - DAY_MS)
+  assert.equal(previous.day_end_ms, dayStart)
+  assert.equal(previous.due_count, 1)
+  assert.equal(previous.due[0].due_at, beforeMidnight)
+  const boundary = await request('GET', `${base}/learning-plan/${day}/${east}`)
+  assert.equal(boundary.day_start_ms, dayStart)
+  assert.equal(boundary.due_count, 1)
+  assert.equal(boundary.due[0].due_at, beforeMidnight)
+
+  pin(dayStart)
+  const midnightQueue = await request('GET', queueBase(book))
+  assert.equal(itemOf(midnightQueue).due_at, dayStart)
+  const before = await request('GET', `${base}/learning-plan/2026-12-14/${east}`)
+  assert.equal(before.due_count, 0, 'exactly midnight is not part of the previous local day')
+  const after = await request('GET', `${base}/learning-plan/${day}/${east}`)
+  assert.equal(after.due_count, 1, 'exactly midnight belongs to its own local day')
+  assert.equal(after.due[0].due_at, dayStart)
+
+  // A client timezone change moves the local window, never the due instant.
+  const west = await request('GET', `${base}/learning-plan/${day}/-300`)
+  assert.equal(west.day_start_ms, Date.parse(`${day}T00:00:00.000Z`) + 300 * 60_000)
+  assert.notEqual(west.day_start_ms, after.day_start_ms)
+  assert.equal(west.due_count, 1)
+  assert.equal(west.due[0].due_at, dayStart)
+  const repeated = await request('GET', queueBase(book))
+  assert.equal(itemOf(repeated).due_at, dayStart, 'repeated reads never drift the due instant')
 })

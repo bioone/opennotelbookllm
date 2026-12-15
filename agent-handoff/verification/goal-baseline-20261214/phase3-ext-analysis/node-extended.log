@@ -1,0 +1,11 @@
+✔ R3-T24: registered analysis replays identically and never runs code (296.8762ms)
+✔ R3-T24: the saved scope names its revision and stays refused when it is another table's (247.3532ms)
+✔ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (356.6806ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 636.4129

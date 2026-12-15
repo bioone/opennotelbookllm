@@ -1,0 +1,45 @@
+[
+  '数据表\n' +
+    '成果网格\n' +
+    '\n' +
+    '3 行 × 2 列 · 当前版本\n' +
+    '\n' +
+    '导出 XLSX\n' +
+    '查看版本\n' +
+    '第 1 版 · 从资料生成\n' +
+    '\tA\tB\n' +
+    '1\t\n' +
+    '名称\n' +
+    '\t\n' +
+    '数值\n' +
+    '\n' +
+    '2\t\n' +
+    '甲<script>alert(1)</script>\n' +
+    '\t\n' +
+    '1\n' +
+    '\n' +
+    '3\t\n' +
+    '乙\n' +
+    '\t\n' +
+    '2\n' +
+    'A1\n' +
+    '来源原值\n' +
+    '编辑单元格\n' +
+    '核对来源'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: '数据表', exact: true }).getByRole('button', { name: '分析此版本', exact: true })[22m
+
+    at E:\electron\notebook\open-notebook-rust\tests\ui-interactive-artifacts.mjs:157:33 {
+  log: [
+    "  - waiting for getByRole('dialog', { name: '数据表', exact: true }).getByRole('button', { name: '分析此版本', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

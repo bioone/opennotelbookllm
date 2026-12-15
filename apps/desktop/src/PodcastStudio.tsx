@@ -5,7 +5,7 @@ import { EgressBlockedNotice } from './egress-policy'
 import { advanceJob, isPendingJob } from './job-status'
 import { PodcastLineEditor, type ScriptLine } from './PodcastLineEditor'
 import { PodcastPlayer } from './podcast/PodcastPlayer'
-import type { Job } from './types'
+import type { Job, Source } from './types'
 
 type Speaker = { id: string; name: string; role: string; voice: string; style: string }
 type ScopeSource = { source_id: string; title: string; version_id: string | null }
@@ -33,14 +33,18 @@ function mergeEpisodes(current: Episode[], latest: Episode[]) {
   })
 }
 
-export function PodcastStudio({ notebookId, notebookName, episodeId, timelineId }: {
-  notebookId: string; notebookName: string; episodeId?: string; timelineId?: string
+export function PodcastStudio({ notebookId, notebookName, episodeId, timelineId, sources }: {
+  notebookId: string; notebookName: string; episodeId?: string; timelineId?: string; sources: Source[]
 }) {
   const task = useStudioTask(notebookId)
   const [speakers, setSpeakers] = useState<Speaker[]>([])
   const [episodes, setEpisodes] = useState<Episode[]>([])
   const [loaded, setLoaded] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set(['speaker-host', 'speaker-researcher']))
+  // The scope is always sent explicitly: briefing-only, the chosen sources or
+  // every source that belongs to the notebook when the outline is created.
+  const [scope, setScope] = useState<'briefing' | 'sources' | 'notebook'>('briefing')
+  const [scopeIds, setScopeIds] = useState<Set<string>>(new Set())
   const [title, setTitle] = useState('')
   const [briefing, setBriefing] = useState('')
   const [busy, setBusy] = useState(false)
@@ -52,6 +56,7 @@ export function PodcastStudio({ notebookId, notebookName, episodeId, timelineId 
   const [staleConflicts, setStaleConflicts] = useState<Record<string, string>>({})
   const autoplay = useRef<{ episode: string; job: string } | null>(null)
   const episodesPath = `/api/notebooks/${notebookId}/podcasts`
+  const readySources = sources.filter(source => source.status === 'ready' && source.chunk_count > 0)
   const focused = Boolean(episodeId || timelineId)
   const visible = episodes.filter(episode => episode.notebook_id === notebookId
     && (!episodeId || episode.id === episodeId) && (!timelineId || episode.timeline_id === timelineId))
@@ -201,6 +206,8 @@ export function PodcastStudio({ notebookId, notebookName, episodeId, timelineId 
         title: title.trim(),
         briefing: briefing.trim(),
         speaker_ids: [...selected],
+        scope,
+        ...(scope === 'sources' ? { source_ids: [...scopeIds] } : {}),
       })
       setEpisodes(current => [created, ...current])
       setTitle(''); setBriefing('')
@@ -228,9 +235,34 @@ export function PodcastStudio({ notebookId, notebookName, episodeId, timelineId 
           {speaker.name} · {speaker.role}
         </label>)}
       </fieldset>
+      <fieldset className="import-transformations">
+        <legend>资料范围</legend>
+        <label className="check-label">
+          <input type="radio" name="podcast-scope" checked={scope === 'briefing'} disabled={busy}
+            onChange={() => setScope('briefing')} />仅用简报
+        </label>
+        <label className="check-label">
+          <input type="radio" name="podcast-scope" checked={scope === 'sources'} disabled={busy || !readySources.length}
+            onChange={() => setScope('sources')} />仅所选资料
+        </label>
+        <label className="check-label">
+          <input type="radio" name="podcast-scope" checked={scope === 'notebook'} disabled={busy || !readySources.length}
+            onChange={() => setScope('notebook')} />本笔记本全部资料
+        </label>
+        {scope === 'sources' && <div className="podcast-scope-picker">
+          {readySources.map(source => <label className="check-label" key={source.id}>
+            <input type="checkbox" checked={scopeIds.has(source.id)} disabled={busy} onChange={event => setScopeIds(current => {
+              const next = new Set(current)
+              if (event.target.checked) next.add(source.id); else next.delete(source.id)
+              return next
+            })} />{source.title}
+          </label>)}
+          {!readySources.length && <p>请先为本笔记本添加可读取正文的资料。</p>}
+        </div>}
+      </fieldset>
       <label>节目标题<input required maxLength={200} value={title} disabled={busy} onChange={event => setTitle(event.target.value)} placeholder="例如：这份资料里真正被验证的结论" /></label>
       <label>节目简报<textarea required rows={6} maxLength={20000} value={briefing} disabled={busy} onChange={event => setBriefing(event.target.value)} placeholder="粘贴希望播客讨论的事实、局限和还没回答的问题。" /></label>
-      <div className="modal-actions"><span className="flex-spacer" /><button className="button primary" disabled={busy || !title.trim() || !briefing.trim() || selected.size === 0}>{busy ? '正在生成提纲…' : '生成提纲'}</button></div>
+      <div className="modal-actions"><span className="flex-spacer" /><button className="button primary" disabled={busy || !title.trim() || !briefing.trim() || selected.size === 0 || (scope === 'sources' && scopeIds.size === 0)}>{busy ? '正在生成提纲…' : '生成提纲'}</button></div>
     </form>}
     {visible.map(episode => {
       const job = episode.speech_job

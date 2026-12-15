@@ -1,0 +1,84 @@
+✔ R3-FIG-1: two files both named 图 2 resolve to their own caption and version, and never to each other (1509.1099ms)
+✔ R3-FIG-2: a figure group resolves to its own region, not to one arbitrary panel (205.3659ms)
+✖ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (226.2275ms)
+✖ R3-FIG-4: a table citation carries its header unit and footnote, and a disagreeing value is a conflict (348.6633ms)
+✖ R3-FIG-5: a missing figure says "not in this version", and a re-parsed source keeps its snapshot (274.787ms)
+✔ R3-FIG-6: a caption cue citation carries its [start_ms,end_ms) range and degrades with a label (195.5688ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 3
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2847.9088
+
+✖ failing tests:
+
+test at tests\figure-citation.test.mjs:202:1
+✖ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (226.2275ms)
+  AssertionError [ERR_ASSERTION]: group caption box.x: 0 vs 0.06535947712418301
+      at close (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:84:12)
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:229:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\figure-citation.test.mjs:251:1
+✖ R3-FIG-4: a table citation carries its header unit and footnote, and a disagreeing value is a conflict (348.6633ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      [
+  +     42000,
+  +     'µM',
+  -     42,
+  -     'mM',
+        'cfaac474-2128-41f5-8bc1-247036ceadd9'
+      ],
+      [
+  +     9000,
+  +     'µM',
+  -     9,
+  -     'mM',
+        '86f05342-774d-4518-a50e-f7cd0b9de915'
+      ]
+    ]
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:327:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ [ 42000, 'µM', 'cfaac474-2128-41f5-8bc1-247036ceadd9' ], [ 9000, 'µM', '86f05342-774d-4518-a50e-f7cd0b9de915' ] ],
+    expected: [ [ 42, 'mM', 'cfaac474-2128-41f5-8bc1-247036ceadd9' ], [ 9, 'mM', '86f05342-774d-4518-a50e-f7cd0b9de915' ] ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\figure-citation.test.mjs:334:1
+✖ R3-FIG-5: a missing figure says "not in this version", and a re-parsed source keeps its snapshot (274.787ms)
+  AssertionError [ERR_ASSERTION]: the page the reference was made on is still named
+  
+  null !== 1
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/figure-citation.test.mjs:348:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -738,6 +738,7 @@ pub(crate) fn page_blocks(page: i64, geometry: &Value, page_text: Option<&str>) 
 mod locations;
 mod roles;
 mod tables;
+pub(crate) mod figures;
 pub(crate) use tables::link_continuations;
 
 #[cfg(test)]

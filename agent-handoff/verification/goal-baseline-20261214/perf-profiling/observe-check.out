@@ -1,0 +1,75 @@
+{
+  "comparison": {
+    "incorrect_conversion": {
+      "status": 400,
+      "code": "validation"
+    },
+    "duplicate": [
+      "not_comparable"
+    ],
+    "only_one_value": [
+      "not_comparable"
+    ],
+    "wrong_version_control": {
+      "status": 404,
+      "code": "not_found"
+    }
+  },
+  "slides": {
+    "blocked_at_creation": 400
+  },
+  "podcast_omitted": {
+    "stored_sources": 0,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "needs_correction",
+    "stale": false,
+    "lines": 0
+  },
+  "podcast_unlink": {
+    "stored_sources": 1,
+    "job": {
+      "status": 409,
+      "code": "conflict"
+    },
+    "script_calls": 0,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "outlined",
+    "stale": true,
+    "lines": 0
+  },
+  "podcast_tail": {
+    "stored_sources": 1,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "needs_correction",
+    "stale": false,
+    "lines": 0
+  },
+  "cards": {
+    "control_status": 409,
+    "control_code": "usage_budget_exhausted",
+    "calls_before": 0,
+    "model_calls": 0,
+    "request_limit": 0,
+    "counted": 0,
+    "decks": 0,
+    "status": 409,
+    "code": "usage_budget_exhausted"
+  },
+  "learning": {
+    "before": "developing",
+    "after": "not_assessed",
+    "total": 3,
+    "stale": 3,
+    "listed_independent": 0,
+    "notebook_id_correct": true,
+    "notebook_id_equals_goal": false,
+    "copied_goals": 0
+  }
+}

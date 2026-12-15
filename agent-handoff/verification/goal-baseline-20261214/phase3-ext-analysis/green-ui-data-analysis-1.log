@@ -1,0 +1,51 @@
+[
+  '数据表\n' +
+    ' 受限分析\n' +
+    '\n' +
+    '范围：数据表《网格》· 第 1 版 · 版本 b6aae566\n' +
+    '\n' +
+    '返回数据表\n' +
+    '\n' +
+    '只运行服务端注册的筛选、分组、聚合、图表操作，最多 8 步；表格里的公式按文本处理，不会执行。\n' +
+    '\n' +
+    '分析步骤（1 / 8）\n' +
+    '第 1 步\n' +
+    '筛选\n' +
+    '筛选列\n' +
+    '筛选操作符\n' +
+    '等于\n' +
+    '不等于\n' +
+    '包含\n' +
+    '大于\n' +
+    '小于\n' +
+    '筛选值\n' +
+    '添加筛选步骤\n' +
+    '添加分组步骤\n' +
+    '添加聚合步骤\n' +
+    '添加图表步骤\n' +
+    '分析版本\n' +
+    '第 1 版 · 从资料生成\n' +
+    '运行分析\n' +
+    '\n' +
+    '运行后，这里会显示结果、服务端保存的输入摘要与步骤。\n' +
+    '\n' +
+    '本数据表已保存的分析\n' +
+    '\n' +
+    '这个数据表还没有已保存的分析。'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.selectOption: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('region', { name: '受限分析' }).getByLabel('筛选操作符', { exact: true })[22m
+
+    at E:\electron\notebook\open-notebook-rust\tests\ui-data-analysis.mjs:109:52 {
+  log: [
+    "  - waiting for getByRole('region', { name: '受限分析' }).getByLabel('筛选操作符', { exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

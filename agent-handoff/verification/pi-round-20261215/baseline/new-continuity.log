@@ -1,0 +1,112 @@
+{
+  "seen": {
+    "quantities": {
+      "full_142": {
+        "verdict": "conflict",
+        "value": 142,
+        "locator": {
+          "start": 0,
+          "end": 6
+        },
+        "condition": "常温"
+      },
+      "converted": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 5,
+          "end": 12
+        },
+        "condition": "常温"
+      },
+      "wrong_whole_value": {
+        "status": 400,
+        "code": "validation"
+      },
+      "suffix_only": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 1,
+          "end": 6
+        },
+        "condition": "常温"
+      },
+      "uncertainty": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 11,
+          "end": 16
+        },
+        "condition": "常温"
+      },
+      "upper_bound": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 8,
+          "end": 13
+        },
+        "condition": "常温"
+      },
+      "different_condition_same_input": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 5,
+          "end": 10
+        },
+        "condition": "常温"
+      }
+    },
+    "ownership": {
+      "before": {
+        "keys": [
+          "learning.journal.v1:<book>:2026-12-14",
+          "learning.relations.v1:<book>",
+          "memory.v1:<book>"
+        ],
+        "memory_text_present": true,
+        "journal_text_present": true
+      },
+      "after": {
+        "keys": [
+          "learning.journal.v1:<book>:2026-12-14",
+          "learning.relations.v1:<book>",
+          "memory.v1:<book>"
+        ],
+        "memory_text_present": true,
+        "journal_text_present": true
+      },
+      "deleted_http_status": 404,
+      "sibling_kept": true
+    },
+    "rewrite_normal": {
+      "rewriteCalls": 1,
+      "before_revision": 1,
+      "after_revision": 2,
+      "section": "supported",
+      "dependency": "current",
+      "counted": 2
+    },
+    "rewrite_unlink": {
+      "rewriteCalls": 1,
+      "before_revision": 1,
+      "after_revision": 2,
+      "section": "supported",
+      "dependency": "snapshot_only",
+      "counted": 2
+    }
+  },
+  "contracts": {
+    "quantity_controls": true,
+    "no_partial_number": false,
+    "uncertainty_not_point_estimate": false,
+    "range_not_point_estimate": false,
+    "delete_control": true,
+    "no_orphaned_learning_settings": false,
+    "rewrite_control": true,
+    "prevent_stale_publication": false
+  }
+}

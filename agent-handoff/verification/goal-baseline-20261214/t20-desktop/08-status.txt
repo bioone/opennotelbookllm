@@ -1,0 +1,31 @@
+$ git status --short
+ M AGENT_START_HERE.md
+ M agent-handoff/PI_AGENT_GUIDE.md
+ M agent-handoff/PI_AGENT_PROMPT.md
+ M agent-handoff/STATE.json
+ M agent-handoff/WORKLOG.md
+ M apps/desktop/src/App.tsx
+ M apps/desktop/src/ArtifactLibrary.tsx
+ M apps/desktop/src/PortableCopyDialog.tsx
+ M apps/desktop/src/QuizStudio.tsx
+ M apps/desktop/src/StudySession.tsx
+ M apps/desktop/src/artifact-library/catalog.ts
+ M apps/desktop/src/job-status.ts
+ M apps/desktop/src/quizzes/AttemptQuestions.tsx
+ M crates/notebook-core/src/learning.rs
+ M crates/notebook-core/src/portable_copy.rs
+ M crates/notebook-core/src/studio_jobs.rs
+ M docs/contract.md
+ M package.json
+ M tests/desktop.test.mjs
+ M tests/portable-copy.test.mjs
+ M tests/ui-learning-overviews.mjs
+ M tests/ui-quizzes.mjs
+?? agent-handoff/PI_DEEPTUTOR_LOCAL_GAPS.md
+?? agent-handoff/PI_REVIEW_64AF6E2.md
+?? agent-handoff/verification/goal-baseline-20261214/
+?? agent-handoff/verification/review-64af6e2-20261214/
+?? apps/desktop/src/ComparisonStudio.tsx
+?? tests/learning-deck-budget.test.mjs
+?? tests/ui-comparisons.mjs
+?? tests/ui-flashcard-generation.mjs

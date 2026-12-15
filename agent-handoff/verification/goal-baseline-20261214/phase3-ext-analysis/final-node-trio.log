@@ -1,0 +1,13 @@
+✔ R3-T24: registered analysis replays identically and never runs code (274.8076ms)
+✔ R3-T24: the saved scope names its revision and stays refused when it is another table's (266.5962ms)
+✔ Studio table appends verified ranges, edits atomically, and keeps previous cell evidence (437.6222ms)
+✔ portable notebook restores its workbook cells, edited table, and remapped citations (616.2486ms)
+✔ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (364.0573ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1170.6005

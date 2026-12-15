@@ -41,6 +41,9 @@ pub(super) async fn write(
 }
 
 async fn create(State(state): State<AppState>, Json(body): Json<Value>) -> Result<Json<Value>> {
+    if body.get("selection").is_some_and(|value| !value.is_null()) {
+        return create_selection(state, body).await;
+    }
     let notebook = required(&body, "notebook_id", 100)?;
     let title = required(&body, "title", 500)?;
     let content = optional_text(&body, "content", 2_000_000)?.unwrap_or_default();
@@ -50,6 +53,30 @@ async fn create(State(state): State<AppState>, Json(body): Json<Value>) -> Resul
     }
     write(&state, move |tx| {
         store::create_note(tx, &notebook, &title, &content, &kind)
+    })
+    .await
+}
+
+/// A note created from a passage selected while reading. The body is the
+/// user's; the excerpt, parse and locator are verified and stored once, in the
+/// same transaction that creates the note.
+async fn create_selection(state: AppState, body: Value) -> Result<Json<Value>> {
+    let notebook = required(&body, "notebook_id", 100)?;
+    let title = required(&body, "title", 500)?;
+    let content = required(&body, "content", 2_000_000)?;
+    let request_id = required(&body, "request_id", 100)?;
+    let selection = body.get("selection").cloned().unwrap_or(Value::Null);
+    write(&state, move |tx| {
+        crate::note_origins::save_selection(
+            tx,
+            crate::note_origins::SelectionSave {
+                notebook_id: notebook,
+                title,
+                content,
+                request_id,
+                selection,
+            },
+        )
     })
     .await
 }

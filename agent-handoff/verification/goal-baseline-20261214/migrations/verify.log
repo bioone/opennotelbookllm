@@ -1,0 +1,21 @@
+== workspace-v51 + studio-ledger ==
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 552.0497
+MIGRATIONS_EXIT=0
+
+== note revisions + portable copy + source chat ==
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5540.6547
+DATA_EXIT=0

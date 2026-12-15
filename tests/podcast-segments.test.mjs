@@ -369,3 +369,258 @@ test('R3-T17: an exhausted budget sends no first line and keeps the script unvoi
     await app.cleanup()
   }
 })
+
+// ---------------------------------------------------------------------------
+// Scope dispatch: the request and the citation check share one explicit,
+// frozen, actually-sent snapshot. Unlinking or deleting a selected source
+// before the request must intercept it; an omitted scope is never a silent
+// whole-notebook read; and a citation is only valid when it was part of the
+// 12,000-char window the model really received.
+// ---------------------------------------------------------------------------
+
+const scriptCallsOf = provider => provider.calls.filter(call =>
+  String(call.body.messages[0].content).startsWith('你是播客台词编辑'))
+
+async function episodeWithBody(request, notebook, body) {
+  return request('POST', `/api/notebooks/${notebook.id}/podcasts`, {
+    title: '范围核对', briefing: '简报：只讨论已选资料。',
+    speaker_ids: ['speaker-host', 'speaker-researcher'], ...body,
+  })
+}
+
+test('R3-T17: an unlinked source is intercepted before the script request', { timeout: 30_000 }, async () => {
+  const marker = 'UNLINKED-MARKER-4411'
+  const lines = [
+    { speaker_id: 'speaker-host', text: '解绑后不该生成。', evidence_excerpt: marker },
+    { speaker_id: 'speaker-researcher', text: '第二句也不该生成。', evidence_excerpt: marker },
+  ]
+  const provider = await providerFor(lines)
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await configured(request, provider)
+    const book = await request('POST', '/api/notebooks', { name: '解绑本' })
+    const selected = await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '将被解绑', kind: 'text', content: `开场。${marker} 结尾。`,
+    })
+    const episode = await episodeIn(request, book, [selected.id])
+    await request('DELETE', `/api/notebooks/${book.id}/sources/${selected.id}`)
+
+    await assert.rejects(request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {}),
+      error => error.status === 409 && /解除关联|删除/.test(error.message))
+    assert.equal(scriptCallsOf(provider).length, 0, 'the unlinked source never reaches the model')
+    const detail = await request('GET', `/api/notebooks/${book.id}/podcasts/${episode.id}`)
+    assert.equal(detail.scope_stale, true)
+    assert.deepEqual(detail.lines, [])
+  } finally {
+    await provider.close()
+    await app.cleanup()
+  }
+})
+
+test('R3-T17: a deleted source is intercepted before the script request', { timeout: 30_000 }, async () => {
+  const marker = 'DELETED-MARKER-8822'
+  const lines = [{ speaker_id: 'speaker-host', text: '删源后不该生成。', evidence_excerpt: marker }]
+  const provider = await providerFor(lines)
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await configured(request, provider)
+    const book = await request('POST', '/api/notebooks', { name: '删源本' })
+    const selected = await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '将被删除', kind: 'text', content: `开场。${marker} 结尾。`,
+    })
+    const episode = await episodeIn(request, book, [selected.id])
+    await request('DELETE', `/api/sources/${selected.id}`)
+
+    await assert.rejects(request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {}),
+      error => error.status === 409 && /解除关联|删除/.test(error.message))
+    assert.equal(scriptCallsOf(provider).length, 0)
+    const detail = await request('GET', `/api/notebooks/${book.id}/podcasts/${episode.id}`)
+    assert.equal(detail.scope_stale, true)
+    assert.deepEqual(detail.lines, [])
+  } finally {
+    await provider.close()
+    await app.cleanup()
+  }
+})
+
+test('R3-T17: a fabricated citation beyond the dispatch window is rejected against the sent slices', { timeout: 30_000 }, async () => {
+  const marker = 'EXCERPT-ONLY-77135'
+  const content = '合成段落。'.repeat(3200) + marker
+  const lines = [
+    { speaker_id: 'speaker-host', text: '核对实验记录的标记 0。', evidence_excerpt: marker },
+    { speaker_id: 'speaker-researcher', text: '核对实验记录的标记 1。', evidence_excerpt: marker },
+  ]
+  const provider = await providerFor(lines)
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await configured(request, provider)
+    const book = await request('POST', '/api/notebooks', { name: '截断本' })
+    const selected = await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '长资料', kind: 'text', content,
+    })
+    const episode = await episodeIn(request, book, [selected.id])
+    const spoken = await waitForJob(request, await request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {}))
+    assert.equal(spoken.status, 'completed', spoken.error)
+
+    const calls = scriptCallsOf(provider)
+    assert.equal(calls.length, 1)
+    assert.doesNotMatch(JSON.stringify(calls[0].body), new RegExp(marker))
+    const detail = await request('GET', `/api/notebooks/${book.id}/podcasts/${episode.id}`)
+    assert.deepEqual(detail.lines, [])
+    assert.notEqual(detail.status, 'needs_review')
+    assert.ok(Array.isArray(detail.sources[0].sent) && detail.sources[0].sent.length > 0,
+      'the actually-sent chunk slices are recorded')
+    assert.ok(Math.max(...detail.sources[0].sent.map(slice => slice.end_char)) < content.length,
+      'the fabricated marker stays outside the frozen slices')
+  } finally {
+    await provider.close()
+    await app.cleanup()
+  }
+})
+
+test('R3-T17: a fabricated line is dropped while a line citing the sent text survives', { timeout: 30_000 }, async () => {
+  const present = 'SENT-MARKER-ALPHA-1'
+  const absent = 'ABSENT-MARKER-9'
+  const lines = [
+    { speaker_id: 'speaker-host', text: '真实引文的台词。', evidence_excerpt: present },
+    { speaker_id: 'speaker-researcher', text: '伪造引文的台词。', evidence_excerpt: absent },
+  ]
+  const provider = await providerFor(lines)
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await configured(request, provider)
+    const book = await request('POST', '/api/notebooks', { name: '混排本' })
+    const selected = await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '短资料', kind: 'text', content: `开头。${present} 中段。`,
+    })
+    const episode = await episodeIn(request, book, [selected.id])
+    const spoken = await waitForJob(request, await request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {}))
+    assert.equal(spoken.status, 'completed', spoken.error)
+    const detail = await request('GET', `/api/notebooks/${book.id}/podcasts/${episode.id}`)
+    assert.equal(detail.status, 'needs_review')
+    assert.equal(detail.lines.length, 1)
+    assert.equal(detail.lines[0].evidence, present)
+    assert.notEqual(detail.lines[0].evidence_id, 'briefing')
+    assert.ok(!JSON.stringify(detail.lines).includes(absent))
+  } finally {
+    await provider.close()
+    await app.cleanup()
+  }
+})
+
+test('R3-T17: an omitted scope is briefing-only and never reads the notebook', { timeout: 30_000 }, async () => {
+  const marker = 'NOTEBOOK-ONLY-MARKER-5566'
+  const lines = [{ speaker_id: 'speaker-host', text: '未选中的资料不该出现。', evidence_excerpt: marker }]
+  const provider = await providerFor(lines)
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await configured(request, provider)
+    const book = await request('POST', '/api/notebooks', { name: '隐式整本本' })
+    await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '从未选择的资料', kind: 'text', content: `开头。${marker} 结尾。`,
+    })
+    const episode = await episodeWithBody(request, book, { scope: 'briefing' })
+    assert.deepEqual(episode.sources, [])
+    const spoken = await waitForJob(request, await request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {}))
+    assert.equal(spoken.status, 'completed', spoken.error)
+    const calls = scriptCallsOf(provider)
+    assert.equal(calls.length, 1)
+    assert.doesNotMatch(JSON.stringify(calls[0].body), new RegExp(marker))
+    const detail = await request('GET', `/api/notebooks/${book.id}/podcasts/${episode.id}`)
+    assert.deepEqual(detail.lines, [])
+    assert.notEqual(detail.status, 'needs_review')
+  } finally {
+    await provider.close()
+    await app.cleanup()
+  }
+})
+
+test('R3-T17: an explicit notebook scope freezes the sources at creation time', { timeout: 30_000 }, async () => {
+  const kept = 'FROZEN-MARKER-1111'
+  const added = 'LATE-MARKER-2222'
+  const lines = [{ speaker_id: 'speaker-host', text: '只核对创建时的资料。', evidence_excerpt: kept }]
+  const provider = await providerFor(lines)
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await configured(request, provider)
+    const book = await request('POST', '/api/notebooks', { name: '冻结整本本' })
+    const frozen = await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '创建时的资料', kind: 'text', content: `开头。${kept} 结尾。`,
+    })
+    const episode = await episodeWithBody(request, book, { scope: 'notebook' })
+    assert.deepEqual(episode.sources.map(entry => entry.source_id), [frozen.id])
+    // A later source joining the notebook must not enter the frozen request.
+    await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '创建后的资料', kind: 'text', content: `开头。${added} 结尾。`,
+    })
+    const spoken = await waitForJob(request, await request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {}))
+    assert.equal(spoken.status, 'completed', spoken.error)
+    const calls = scriptCallsOf(provider)
+    assert.equal(calls.length, 1)
+    assert.match(JSON.stringify(calls[0].body), new RegExp(kept))
+    assert.doesNotMatch(JSON.stringify(calls[0].body), new RegExp(added))
+    const detail = await request('GET', `/api/notebooks/${book.id}/podcasts/${episode.id}`)
+    assert.equal(detail.status, 'needs_review')
+    assert.equal(detail.lines.length, 1)
+    assert.deepEqual(detail.sources.map(entry => entry.source_id), [frozen.id])
+  } finally {
+    await provider.close()
+    await app.cleanup()
+  }
+})
+
+test('R3-T17: a source version change during the script request never overwrites the reviewed script', { timeout: 30_000 }, async () => {
+  const marker = 'DURING-REQUEST-MARKER-3'
+  let gate = null
+  const provider = await mockProvider({ reply: async body => {
+    if (String(body.messages[0].content).startsWith('你是播客台词编辑')) {
+      if (gate) {
+        gate.started.resolve()
+        await gate.allow.promise
+      }
+      return JSON.stringify({ lines: [
+        { speaker_id: 'speaker-host', text: '第一稿的台词。', evidence_excerpt: marker },
+      ] })
+    }
+    return '## 提纲\n核对版本。'
+  } })
+  const app = await startCore()
+  try {
+    const request = app.core.request.bind(app.core)
+    await configured(request, provider)
+    const book = await request('POST', '/api/notebooks', { name: '请求中改版' })
+    const selected = await request('POST', '/api/sources', {
+      notebook_id: book.id, title: '选定资料', kind: 'text', content: `开头。${marker} 结尾。`,
+    })
+    const episode = await episodeIn(request, book, [selected.id])
+    const first = await waitForJob(request, await request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {}))
+    assert.equal(first.status, 'completed', first.error)
+    const reviewed = await request('GET', `/api/notebooks/${book.id}/podcasts/${episode.id}`)
+    assert.equal(reviewed.lines.length, 1)
+    assert.equal(reviewed.lines[0].text, '第一稿的台词。')
+
+    gate = { started: Promise.withResolvers(), allow: Promise.withResolvers() }
+    const receipt = await request('POST', `/api/notebooks/${book.id}/podcasts/${episode.id}/speak`, {})
+    await gate.started.promise
+    const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
+    try {
+      db.prepare('UPDATE sources SET version_id=? WHERE id=?').run('moved-during-request', selected.id)
+    } finally { db.close() }
+    gate.allow.resolve()
+    const second = await waitForJob(request, receipt)
+    assert.equal(second.status, 'failed', 'a scope that moved during the request must not publish')
+    const after = await request('GET', `/api/notebooks/${book.id}/podcasts/${episode.id}`)
+    assert.equal(after.lines.length, 1)
+    assert.equal(after.lines[0].text, '第一稿的台词。')
+    assert.equal(after.scope_stale, true)
+  } finally {
+    await provider.close()
+    await app.cleanup()
+  }
+})

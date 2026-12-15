@@ -1,16 +1,23 @@
 //! Three-card study decks. Progress lives beside the card definition, so marking
 //! a card for review or closing the deck never rewrites the source version.
 mod backup;
+mod journal;
 mod objectives;
+mod path;
 mod policy;
+mod projection;
+mod relations;
 mod review_events;
 mod review_queue;
 pub(crate) use backup::{export_for_bundle, import_from_bundle};
+pub(crate) use journal::{count_notebook as count_journal, count_orphans as count_orphan_journal, purge_notebook as purge_journal};
+pub(crate) use objectives::{count_help_for_notebook, count_orphan_help, purge_help_for_notebook};
+pub(crate) use relations::{count_notebook as count_relations, count_orphans as count_orphan_relations, purge_notebook as purge_relations};
 pub(crate) use objectives::install as install_objectives;
 pub(crate) use review_events::install as install_review_events;
 pub(crate) use review_queue::install as install_review_queue;
-use crate::{ApiError, AppState, Result, id, now, providers, required};
-use axum::{Json, Router, extract::{Path, State}, routing::{get, post}};
+use crate::{ApiError, AppState, Result, id, now, providers, required, studio_jobs};
+use axum::{Json, Router, extract::{Path, State}, http::StatusCode, routing::{get, post}};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,8 +29,12 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/learning-decks/{deck_id}/cards/{card_id}", axum::routing::patch(update_card))
         .route("/api/learning-cards/{id}/revisions/{revision}", get(card_revision))
         .merge(objectives::routes())
+        .merge(relations::routes())
+        .merge(path::routes())
         .merge(review_queue::routes())
         .merge(review_events::routes())
+        .merge(projection::routes())
+        .merge(journal::routes())
 }
 
 pub(crate) fn migrate(tx: &Connection) -> Result<()> {
@@ -250,64 +261,117 @@ async fn generate_cards(
     Ok(generated)
 }
 
-async fn create_deck(State(state): State<AppState>, Path(notebook_id): Path<String>, Json(body): Json<CreateBody>) -> Result<Json<Value>> {
-    if body.title.trim().is_empty() || body.title.chars().count() > 200 {
+/// Write the deck and every card row in one transaction. Manual decks pass no
+/// ticket; generated decks must publish their job before the same commit.
+fn store_deck(
+    db: &mut Connection,
+    notebook_id: &str,
+    title: &str,
+    cards: &[CardInput],
+    ticket: Option<&studio_jobs::Ticket>,
+) -> Result<Value> {
+    let tx = db.transaction()?;
+    let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM notebooks WHERE id=?1)", [notebook_id], |row| row.get(0))?;
+    if !exists {
+        return Err(ApiError::missing("笔记本"));
+    }
+    let deck_id = id();
+    let stamp = now();
+    tx.execute(
+        "INSERT INTO learning_decks(id, notebook_id, title, position, created_at, updated_at) VALUES(?1,?2,?3,1,?4,?4)",
+        params![deck_id, notebook_id, title, stamp],
+    )?;
+    for (index, card) in cards.iter().enumerate() {
+        let (prompt, answer, citation, source_id, version_id) = bound_card(&tx, notebook_id, card)?;
+        let card_id = id();
+        tx.execute(
+            "INSERT INTO learning_cards(id, deck_id, position, prompt, answer, citation, source_id, source_version_id, revision)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,1)",
+            params![card_id, deck_id, index as i64 + 1, prompt, answer, citation, source_id, version_id],
+        )?;
+        tx.execute(
+            "INSERT INTO learning_card_revisions(card_id, revision, prompt, answer, citation, source_id, source_version_id, created_at)
+             VALUES(?1,1,?2,?3,?4,?5,?6,?7)",
+            params![card_id, prompt, answer, citation, source_id, version_id, stamp],
+        )?;
+        tx.execute(
+            "INSERT INTO learner_state(card_id, mastery, updated_at) VALUES(?1,'new',?2)",
+            params![card_id, stamp],
+        )?;
+    }
+    if let Some(ticket) = ticket {
+        ticket.publish(&tx, &deck_id, None)?;
+    }
+    let detail = load_deck(&tx, &deck_id)?;
+    tx.commit()?;
+    Ok(detail)
+}
+
+async fn generate_deck_for_job(
+    state: AppState,
+    notebook_id: String,
+    payload: Value,
+    ticket: studio_jobs::Ticket,
+) -> Result<Json<Value>> {
+    let body: CreateBody = serde_json::from_value(payload)
+        .map_err(|_| ApiError::validation("请提供三张卡片或选择章节生成"))?;
+    let title = body.title.trim().to_owned();
+    if title.is_empty() || title.chars().count() > 200 {
         return Err(ApiError::validation("卡片组需要一个不超过 200 字的标题"));
     }
-    let cards = match (&body.cards, &body.generate) {
+    let (None, Some(generate)) = (&body.cards, &body.generate) else {
+        return Err(ApiError::validation("请提供三张卡片或选择章节生成"));
+    };
+    let cards = generate_cards(&state, &notebook_id, generate, body.provider_id.as_deref()).await?;
+    let notebook = notebook_id;
+    let detail = state
+        .db(move |db| store_deck(db, &notebook, &title, &cards, Some(&ticket)))
+        .await?;
+    Ok(Json(detail))
+}
+
+async fn create_deck(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<String>,
+    Json(value): Json<Value>,
+) -> Result<studio_jobs::Reply> {
+    let body: CreateBody = serde_json::from_value(value.clone())
+        .map_err(|_| ApiError::validation("请提供三张卡片或选择章节生成"))?;
+    let CreateBody { title, cards, generate, provider_id: _ } = body;
+    let title = title.trim().to_owned();
+    if title.is_empty() || title.chars().count() > 200 {
+        return Err(ApiError::validation("卡片组需要一个不超过 200 字的标题"));
+    }
+    match (cards, generate) {
+        // Chapter generation is metered exactly like every other Studio action:
+        // admission, one paid dispatch, and a ticket published in the deck write.
+        (None, Some(_)) => {
+            let notebook = notebook_id.clone();
+            studio_jobs::submit(
+                state,
+                notebook_id,
+                "learning_deck",
+                None,
+                value,
+                move |state, payload, ticket| {
+                    generate_deck_for_job(state, notebook, payload, ticket)
+                },
+            )
+            .await
+        }
+        // Manual cards remain a local write; they never call a provider.
         (Some(cards), None) => {
             if cards.len() != 3 {
                 return Err(ApiError::validation("一组学习卡需要正好三张"));
             }
-            cards
-                .iter()
-                .map(|card| CardInput {
-                    prompt: card.prompt.clone(),
-                    answer: card.answer.clone(),
-                    citation: card.citation.clone(),
-                    source_id: card.source_id.clone(),
-                })
-                .collect()
+            let notebook = notebook_id;
+            let detail = state
+                .db(move |db| store_deck(db, &notebook, &title, &cards, None))
+                .await?;
+            Ok((StatusCode::OK, Json(detail)))
         }
-        (None, Some(generate)) => generate_cards(&state, &notebook_id, generate, body.provider_id.as_deref()).await?,
-        _ => return Err(ApiError::validation("请提供三张卡片或选择章节生成")),
-    };
-    let title = body.title.trim().to_owned();
-    let detail = state.db(move |db| {
-        let tx = db.transaction()?;
-        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM notebooks WHERE id=?1)", [&notebook_id], |row| row.get(0))?;
-        if !exists {
-            return Err(ApiError::missing("笔记本"));
-        }
-        let deck_id = id();
-        let stamp = now();
-        tx.execute(
-            "INSERT INTO learning_decks(id, notebook_id, title, position, created_at, updated_at) VALUES(?1,?2,?3,1,?4,?4)",
-            params![deck_id, notebook_id, title, stamp],
-        )?;
-        for (index, card) in cards.iter().enumerate() {
-            let (prompt, answer, citation, source_id, version_id) = bound_card(&tx, &notebook_id, card)?;
-            let card_id = id();
-            tx.execute(
-                "INSERT INTO learning_cards(id, deck_id, position, prompt, answer, citation, source_id, source_version_id, revision)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,1)",
-                params![card_id, deck_id, index as i64 + 1, prompt, answer, citation, source_id, version_id],
-            )?;
-            tx.execute(
-                "INSERT INTO learning_card_revisions(card_id, revision, prompt, answer, citation, source_id, source_version_id, created_at)
-                 VALUES(?1,1,?2,?3,?4,?5,?6,?7)",
-                params![card_id, prompt, answer, citation, source_id, version_id, stamp],
-            )?;
-            tx.execute(
-                "INSERT INTO learner_state(card_id, mastery, updated_at) VALUES(?1,'new',?2)",
-                params![card_id, stamp],
-            )?;
-        }
-        let detail = load_deck(&tx, &deck_id)?;
-        tx.commit()?;
-        Ok(detail)
-    }).await?;
-    Ok(Json(detail))
+        _ => Err(ApiError::validation("请提供三张卡片或选择章节生成")),
+    }
 }
 
 async fn deck_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {

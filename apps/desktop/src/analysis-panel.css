@@ -1,0 +1,50 @@
+/* phase-3 task-r3-ext: the constrained analysis panel and the offline
+   interactive-artifact preview. Shared by AnalysisPanel.tsx and
+   InteractivePreview.tsx. */
+.an-panel { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.an-panel h3, .an-panel h4, .an-panel p { margin: 0; }
+.an-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+.an-head h3 { font-size: 18px; }
+.an-scope { margin-top: 4px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.an-builder, .an-artifact { margin: 0; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; display: grid; gap: 10px; }
+.an-builder legend, .an-artifact legend { padding: 0 5px; font-size: 13px; font-weight: 600; }
+.an-builder > label, .an-artifact > label { display: grid; gap: 4px; font-size: 12px; }
+.an-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.an-add button { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: inherit; cursor: pointer; font: inherit; }
+.an-add button:disabled { opacity: .55; cursor: default; }
+.an-step { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 7px; }
+.an-step-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.an-step-head > button { margin-left: auto; }
+.an-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; align-items: end; }
+.an-fields label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.an-fields input, .an-fields select {
+  width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid var(--border);
+  border-radius: 6px; background: var(--paper); color: inherit; font: inherit;
+}
+.an-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.an-result { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.an-result-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.an-digest { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.an-digest code { font-size: 11px; }
+.an-result-scope { font-size: 12px; color: var(--muted); }
+.an-saved-steps { margin: 0; padding-left: 20px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.an-table-scroll { max-width: 100%; max-height: 32vh; overflow: auto; border: 1px solid var(--border); border-radius: 7px; }
+.an-table-scroll table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 13px; }
+.an-table-scroll th, .an-table-scroll td { border: 1px solid var(--border); padding: 5px 10px; text-align: start; }
+.an-table-scroll th { background: var(--paper); }
+.an-chart { display: grid; gap: 5px; }
+.an-chart-caption { font-size: 12px; color: var(--muted); }
+.an-bar-row { display: grid; grid-template-columns: minmax(60px, auto) 1fr auto; gap: 8px; align-items: center; font-size: 12px; }
+.an-bar-track { display: block; height: 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--paper); overflow: hidden; }
+.an-bar { display: block; height: 100%; background: #3b6ea5; }
+.an-chart svg { width: 100%; max-width: 340px; height: auto; }
+.an-line-labels { margin: 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.an-history ul { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.an-history li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.an-history code { font-size: 11px; }
+.an-replay-ok { font-size: 12px; font-weight: 600; color: var(--green, #4f7b58); }
+.an-preview { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.an-preview h4 { overflow-wrap: anywhere; }
+.an-preview header { display: flex; justify-content: space-between; gap: 10px; align-items: start; flex-wrap: wrap; }
+.an-static { font-weight: 600; }
+.an-frame { width: 100%; height: 340px; border: 1px solid var(--border); border-radius: 7px; background: #fff; }

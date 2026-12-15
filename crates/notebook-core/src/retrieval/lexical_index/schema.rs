@@ -31,12 +31,22 @@ pub(super) fn available(db: &Connection) -> Result<bool> {
             "SELECT EXISTS(SELECT 1 FROM lexical_meta WHERE id=1 AND format=?1 AND generation>=0)",
             [FORMAT],
             |row| row.get::<_, bool>(0),
+        )?
+        // The postings payload gained a parallel `freqs` column. The `format`
+        // number tracks the tokenization and passage contract (unchanged), so
+        // invalidation is keyed on the column itself: a cache written before
+        // frequencies existed is rejected and rebuilt instead of being read
+        // with missing term frequencies.
+        && db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('lexical_terms') WHERE name='freqs')",
+            [],
+            |row| row.get::<_, bool>(0),
         )?)
 }
 
 pub(crate) fn install(db: &Connection) -> Result<()> {
     if available(db).unwrap_or(false) {
-        return Ok(());
+        return ensure_maintenance(db);
     }
     // Remove only triggers owned by this cache. If a previous installation
     // was interrupted, they may still reference missing derived tables.
@@ -52,7 +62,8 @@ pub(crate) fn install(db: &Connection) -> Result<()> {
          DROP TABLE IF EXISTS lexical_dirty;
          DROP TABLE IF EXISTS lexical_meta;
          CREATE TABLE lexical_meta(
-             id INTEGER PRIMARY KEY CHECK(id=1), format INTEGER NOT NULL, generation INTEGER NOT NULL);
+             id INTEGER PRIMARY KEY CHECK(id=1), format INTEGER NOT NULL, generation INTEGER NOT NULL,
+             phase TEXT NOT NULL DEFAULT 'idle', reason TEXT);
          CREATE TABLE lexical_dirty(
              kind TEXT NOT NULL, record_id TEXT NOT NULL, owner_id TEXT NOT NULL,
              PRIMARY KEY(kind,record_id)) WITHOUT ROWID;
@@ -65,7 +76,8 @@ pub(crate) fn install(db: &Connection) -> Result<()> {
          CREATE INDEX lexical_owner ON lexical_documents(kind,owner_id,passages,tokens);
          CREATE INDEX lexical_batch ON lexical_documents(batch);
          CREATE TABLE lexical_terms(
-             kind TEXT NOT NULL, term TEXT NOT NULL, batch INTEGER NOT NULL, docs TEXT NOT NULL,
+             kind TEXT NOT NULL, term TEXT NOT NULL, batch INTEGER NOT NULL,
+             docs TEXT NOT NULL, freqs TEXT NOT NULL,
              PRIMARY KEY(kind,term,batch)) WITHOUT ROWID;
          CREATE INDEX lexical_record ON lexical_terms(batch);
          CREATE TRIGGER lexical_sources_title AFTER UPDATE OF title ON sources
@@ -74,7 +86,10 @@ pub(crate) fn install(db: &Connection) -> Result<()> {
              ON CONFLICT(kind,record_id) DO UPDATE SET owner_id=excluded.owner_id;
          END;",
     )?;
-    db.execute("INSERT INTO lexical_meta VALUES(1,?1,0)", [FORMAT])?;
+    db.execute(
+        "INSERT INTO lexical_meta VALUES(1,?1,0,'idle',NULL)",
+        [FORMAT],
+    )?;
     for (table, kind, owner) in RECORDS {
         let title = if table == "chunks" { "" } else { ",title" };
         let mark = format!(
@@ -110,6 +125,25 @@ pub(crate) fn install(db: &Connection) -> Result<()> {
                 );
              END;"
         ))?;
+    }
+    ensure_maintenance(db)
+}
+
+/// Maintenance state lives on the single `lexical_meta` row so a historical
+/// workspace that never saw this cache has no extra object to roll back: the
+/// phase and reason columns are added in place. The postings format is
+/// unchanged, so an existing format-2 cache only gains two columns.
+pub(crate) fn ensure_maintenance(db: &Connection) -> Result<()> {
+    let has_phase: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('lexical_meta') WHERE name='phase')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_phase {
+        db.execute_batch(
+            "ALTER TABLE lexical_meta ADD COLUMN phase TEXT NOT NULL DEFAULT 'idle';
+             ALTER TABLE lexical_meta ADD COLUMN reason TEXT;",
+        )?;
     }
     Ok(())
 }

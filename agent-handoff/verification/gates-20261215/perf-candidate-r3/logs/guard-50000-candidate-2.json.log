@@ -1,0 +1,45 @@
+== perf-guard (size:50000) ==
+baseline: agent-handoff\verification\goal-baseline-20261214
+INFO bench.replayed                                 evaluated existing receipt test-output\pi\perf-r3\superseded\50000-candidate-2.json without running the benchmark
+PASS structure.task                                 task=R3-T12 evaluation=R3-E12
+FAIL structure.status                               status=failed (expected marker_checks_passed) exit_code=1 error=Expected values to be strictly equal:
+
+'scan' !== 'postings'
+
+PASS structure.mode_flag                            argv includes --size: true
+PASS structure.require_background_flag              argv includes --require-background: true
+PASS structure.dataset                              passages=50000/50000 sources=100/100 pages_per_source=500 selected=5/5
+FAIL structure.cold_runs                            runs=0 declared=1
+PASS structure.module_sha256.metrics.mjs            unchanged
+PASS structure.module_sha256.readiness.mjs          unchanged
+PASS structure.module_sha256.relevance.mjs          unchanged
+PASS structure.module_sha256.workload.mjs           unchanged
+PASS structure.module_sha256.trial.mjs              unchanged
+PASS structure.module_sha256.judgments.json         unchanged
+PASS structure.source_sha256                        unchanged
+FAIL quality.harness_kind                           status=undefined kind=undefined
+FAIL quality.judge_documents                        documents=undefined/25 passages=undefined/50
+FAIL quality.judgments_sha256                       dataset=undefined frozen=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea
+FAIL quality.samples                                samples=undefined/100 exhaustive_parity_cases=undefined/100
+FAIL quality.exhaustive_parity_cases                cases=undefined/100
+FAIL envelope.import_ms                             fresh metric missing from the harness receipt
+FAIL envelope.cold_http_p50                         fresh metric missing from the harness receipt
+FAIL envelope.first_usable_p50                      fresh metric missing from the harness receipt
+FAIL envelope.index_ready_p50                       fresh metric missing from the harness receipt
+FAIL envelope.postings_confirmed_p50                fresh metric missing from the harness receipt
+FAIL envelope.warm_global_p50                       fresh metric missing from the harness receipt
+FAIL envelope.warm_global_p95                       fresh metric missing from the harness receipt
+FAIL envelope.warm_selected_p50                     fresh metric missing from the harness receipt
+FAIL envelope.warm_selected_p95                     fresh metric missing from the harness receipt
+FAIL envelope.frequent_global_p50                   fresh metric missing from the harness receipt
+FAIL envelope.frequent_global_p95                   fresh metric missing from the harness receipt
+FAIL envelope.frequent_selected_p50                 fresh metric missing from the harness receipt
+FAIL envelope.frequent_selected_p95                 fresh metric missing from the harness receipt
+FAIL envelope.relevance_p50                         fresh metric missing from the harness receipt
+FAIL envelope.relevance_p95                         fresh metric missing from the harness receipt
+WARN envelope.rss_after_index_ready                 fresh=null baseline=33734656 ratio=n/ax (warn only above 2x)
+WARN envelope.rss_after_frequent                    fresh=null baseline=35971072 ratio=n/ax (warn only above 2x)
+PASS baseline.quality_consistent                    receipt top1=98 top5=100 mrr=0.9867 | compare top1=98 top5=100 mrr=0.9867
+INFO baseline.documented                            BENCHMARK-COMPARISON.md documents smoke and 100k final runs; no envelope rows for this mode/size
+summary: 12 pass, 2 warn, 22 fail, 2 info
+report: test-output\perf-guard-2026-12-15T07-50-47-800Z.json (exit 1)

@@ -1,0 +1,24 @@
+✔ R3-T16: unpacked PPTX keeps every shape inside the canvas for long titles, 12 bullets and big numbers (537.2824ms)
+✔ R3-T16: the legacy two-page demo deck also exports inside the canvas (428.4634ms)
+✔ R3-T16: the goal and purpose drive the draft, and unfilled templates cannot be approved (684.7413ms)
+✔ R3-T16: repeated review and generate are idempotent, and a missing cell blocks export until repaired (653.5504ms)
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (477.0342ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (556.0037ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (413.5747ms)
+✔ R3-T16: regeneration merges by page identity — edits survive, deletions stay deleted, untouched pages keep id and hash (558.3464ms)
+✔ R3-T16: a page changed in both the plan and the rendered deck is a shown conflict, not a silent overwrite (407.8834ms)
+✔ R3-T16: facts must exist in the pinned source; page 999 and absent quotes are rejected (352.1119ms)
+✔ R3-T16: approval names the seen revision, is idempotent and refuses stale or unlinked reviews (392.1187ms)
+✔ R3-T16: a stored plan whose facts are not in the source can never be approved or exported (320.8857ms)
+✔ T14-A: editing the unit keeps the value, citation and the other page, including in the PPTX (528.0615ms)
+✔ unit edits are independent of other decks and of edited or deleted notes (527.3125ms)
+✔ T14-C: the outline is stored, and editing or deleting one page leaves every other page untouched (338.856ms)
+✔ R2-T18: a notebook lists its decks and a new deck never replaces an existing one (440.4179ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8419.6023

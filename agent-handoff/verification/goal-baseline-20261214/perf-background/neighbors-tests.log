@@ -1,0 +1,44 @@
+✔ T29 Studio and research share the notebook cap before any request is sent (276.6107ms)
+✔ T29 Studio podcast script and speech have distinct receipts per line and no invented token price (294.8746ms)
+✔ T29 Studio rejects an unaffordable speech batch before charging the first line (293.4485ms)
+✔ T29 Studio a running speech batch owns its remaining slots and releases only unsent lines on failure (304.7084ms)
+✔ T29 shared research quota reserves a slot before dispatch, survives restart and never stores prompts (313.9186ms)
+✔ T29 missing or partial provider usage is marked, live search counted, replay and invalid limits excluded (285.6109ms)
+✔ T29 a rejected provider reply consumes one request with unknown tokens and cost (217.6899ms)
+✔ T29 cancelling an in-flight call keeps the reservation and its unknown cost (255.7526ms)
+✔ T29 a cap reached after synthesis saves the supported part without sending search (248.4571ms)
+✔ T29 interrupted requests stay unknown across restart without refund or replay (234.5049ms)
+✔ Ask reserves output separately for 4K, 8K and 16K stage models (225.2067ms)
+✔ Ask rejects a planning prompt that only exceeds the budget after JSON escaping (217.535ms)
+✔ Ask skips a higher-ranked oversized excerpt and only accepts sent references (297.6278ms)
+✔ Ask reports answering budget exhaustion when no matched excerpt fits (216.1617ms)
+✔ Ask refuses an over-budget synthesis without dropping findings or publishing a partial result (218.5201ms)
+✔ Ask runs scoped planned searches before synthesis and saves the grounded result to several notebooks (510.5817ms)
+✔ an Ask note with evidence snapshots survives native export and restore (247.3585ms)
+✔ resaving an edited legacy Ask note preserves edits and attaches only its old excerpt (219.516ms)
+✔ Ask stores the version that supplied a clipped PDF citation, across reparse, restart and save (303.7957ms)
+✔ no supported claims skips synthesis and saves a refusal with the original question and scope (239.5453ms)
+✔ Ask preserves a conditional answer and exposes unsupported and excluded aspects separately (182.4875ms)
+✔ Ask keeps cited disagreements only for a shared condition and retains findings under different conditions (247.633ms)
+✔ Ask stops after a malformed or empty strategy and before a malformed scope leaves the core (282.9084ms)
+✔ unknown references in individual and final answers cannot become citations or notes (312.2605ms)
+✔ no matches in selected notebooks never sends an excluded source or asks for a language-model answer (230.4754ms)
+✔ Ask hybrid fuses a lexical-only answer into a full vector page within the selected notebook (329.4756ms)
+✔ Ask hybrid searches unindexed notebooks lexically without sending an embedding query (213.4695ms)
+✔ a scope with no index completes without embedding or text fallback (235.5386ms)
+✔ whole-library Ask preserves insight, note and PDF passage identities, including unlinked evidence (275.707ms)
+✔ an uncited excerpt changed during later retrieval prevents further evidence disclosure (226.5727ms)
+✔ relinking a cited source during synthesis rejects publication of the late reply (245.5531ms)
+✔ reopening after core termination does not replay a paid Ask or persist partial answers (281.005ms)
+✔ Ask text and hybrid complete grounded research without an embedding model or vector index (216.687ms)
+✔ Ask gives the model and saved citations the matching passage beyond the excerpt prefix (233.648ms)
+✔ R2-T09: an Ask citation resolves on the server and never silently jumps to changed text (261.3871ms)
+✔ R2-T11: a synthesis that withdraws its findings saves a clean refusal (252.8298ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5649.4345

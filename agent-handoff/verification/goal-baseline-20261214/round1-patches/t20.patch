@@ -1,0 +1,338 @@
+diff --git a/crates/notebook-core/src/learning.rs b/crates/notebook-core/src/learning.rs
+index f9345cb..4a03342 100644
+--- a/crates/notebook-core/src/learning.rs
++++ b/crates/notebook-core/src/learning.rs
+@@ -9,8 +9,8 @@ pub(crate) use backup::{export_for_bundle, import_from_bundle};
+ pub(crate) use objectives::install as install_objectives;
+ pub(crate) use review_events::install as install_review_events;
+ pub(crate) use review_queue::install as install_review_queue;
+-use crate::{ApiError, AppState, Result, id, now, providers, required};
+-use axum::{Json, Router, extract::{Path, State}, routing::{get, post}};
++use crate::{ApiError, AppState, Result, id, now, providers, required, studio_jobs};
++use axum::{Json, Router, extract::{Path, State}, http::StatusCode, routing::{get, post}};
+ use rusqlite::{Connection, OptionalExtension, params};
+ use serde::Deserialize;
+ use serde_json::{Value, json};
+@@ -250,64 +250,117 @@ async fn generate_cards(
+     Ok(generated)
+ }
+ 
+-async fn create_deck(State(state): State<AppState>, Path(notebook_id): Path<String>, Json(body): Json<CreateBody>) -> Result<Json<Value>> {
+-    if body.title.trim().is_empty() || body.title.chars().count() > 200 {
++/// Write the deck and every card row in one transaction. Manual decks pass no
++/// ticket; generated decks must publish their job before the same commit.
++fn store_deck(
++    db: &mut Connection,
++    notebook_id: &str,
++    title: &str,
++    cards: &[CardInput],
++    ticket: Option<&studio_jobs::Ticket>,
++) -> Result<Value> {
++    let tx = db.transaction()?;
++    let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM notebooks WHERE id=?1)", [notebook_id], |row| row.get(0))?;
++    if !exists {
++        return Err(ApiError::missing("笔记本"));
++    }
++    let deck_id = id();
++    let stamp = now();
++    tx.execute(
++        "INSERT INTO learning_decks(id, notebook_id, title, position, created_at, updated_at) VALUES(?1,?2,?3,1,?4,?4)",
++        params![deck_id, notebook_id, title, stamp],
++    )?;
++    for (index, card) in cards.iter().enumerate() {
++        let (prompt, answer, citation, source_id, version_id) = bound_card(&tx, notebook_id, card)?;
++        let card_id = id();
++        tx.execute(
++            "INSERT INTO learning_cards(id, deck_id, position, prompt, answer, citation, source_id, source_version_id, revision)
++             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,1)",
++            params![card_id, deck_id, index as i64 + 1, prompt, answer, citation, source_id, version_id],
++        )?;
++        tx.execute(
++            "INSERT INTO learning_card_revisions(card_id, revision, prompt, answer, citation, source_id, source_version_id, created_at)
++             VALUES(?1,1,?2,?3,?4,?5,?6,?7)",
++            params![card_id, prompt, answer, citation, source_id, version_id, stamp],
++        )?;
++        tx.execute(
++            "INSERT INTO learner_state(card_id, mastery, updated_at) VALUES(?1,'new',?2)",
++            params![card_id, stamp],
++        )?;
++    }
++    if let Some(ticket) = ticket {
++        ticket.publish(&tx, &deck_id, None)?;
++    }
++    let detail = load_deck(&tx, &deck_id)?;
++    tx.commit()?;
++    Ok(detail)
++}
++
++async fn generate_deck_for_job(
++    state: AppState,
++    notebook_id: String,
++    payload: Value,
++    ticket: studio_jobs::Ticket,
++) -> Result<Json<Value>> {
++    let body: CreateBody = serde_json::from_value(payload)
++        .map_err(|_| ApiError::validation("请提供三张卡片或选择章节生成"))?;
++    let title = body.title.trim().to_owned();
++    if title.is_empty() || title.chars().count() > 200 {
+         return Err(ApiError::validation("卡片组需要一个不超过 200 字的标题"));
+     }
+-    let cards = match (&body.cards, &body.generate) {
++    let (None, Some(generate)) = (&body.cards, &body.generate) else {
++        return Err(ApiError::validation("请提供三张卡片或选择章节生成"));
++    };
++    let cards = generate_cards(&state, &notebook_id, generate, body.provider_id.as_deref()).await?;
++    let notebook = notebook_id;
++    let detail = state
++        .db(move |db| store_deck(db, &notebook, &title, &cards, Some(&ticket)))
++        .await?;
++    Ok(Json(detail))
++}
++
++async fn create_deck(
++    State(state): State<AppState>,
++    Path(notebook_id): Path<String>,
++    Json(value): Json<Value>,
++) -> Result<studio_jobs::Reply> {
++    let body: CreateBody = serde_json::from_value(value.clone())
++        .map_err(|_| ApiError::validation("请提供三张卡片或选择章节生成"))?;
++    let CreateBody { title, cards, generate, provider_id: _ } = body;
++    let title = title.trim().to_owned();
++    if title.is_empty() || title.chars().count() > 200 {
++        return Err(ApiError::validation("卡片组需要一个不超过 200 字的标题"));
++    }
++    match (cards, generate) {
++        // Chapter generation is metered exactly like every other Studio action:
++        // admission, one paid dispatch, and a ticket published in the deck write.
++        (None, Some(_)) => {
++            let notebook = notebook_id.clone();
++            studio_jobs::submit(
++                state,
++                notebook_id,
++                "learning_deck",
++                None,
++                value,
++                move |state, payload, ticket| {
++                    generate_deck_for_job(state, notebook, payload, ticket)
++                },
++            )
++            .await
++        }
++        // Manual cards remain a local write; they never call a provider.
+         (Some(cards), None) => {
+             if cards.len() != 3 {
+                 return Err(ApiError::validation("一组学习卡需要正好三张"));
+             }
+-            cards
+-                .iter()
+-                .map(|card| CardInput {
+-                    prompt: card.prompt.clone(),
+-                    answer: card.answer.clone(),
+-                    citation: card.citation.clone(),
+-                    source_id: card.source_id.clone(),
+-                })
+-                .collect()
+-        }
+-        (None, Some(generate)) => generate_cards(&state, &notebook_id, generate, body.provider_id.as_deref()).await?,
+-        _ => return Err(ApiError::validation("请提供三张卡片或选择章节生成")),
+-    };
+-    let title = body.title.trim().to_owned();
+-    let detail = state.db(move |db| {
+-        let tx = db.transaction()?;
+-        let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM notebooks WHERE id=?1)", [&notebook_id], |row| row.get(0))?;
+-        if !exists {
+-            return Err(ApiError::missing("笔记本"));
++            let notebook = notebook_id;
++            let detail = state
++                .db(move |db| store_deck(db, &notebook, &title, &cards, None))
++                .await?;
++            Ok((StatusCode::OK, Json(detail)))
+         }
+-        let deck_id = id();
+-        let stamp = now();
+-        tx.execute(
+-            "INSERT INTO learning_decks(id, notebook_id, title, position, created_at, updated_at) VALUES(?1,?2,?3,1,?4,?4)",
+-            params![deck_id, notebook_id, title, stamp],
+-        )?;
+-        for (index, card) in cards.iter().enumerate() {
+-            let (prompt, answer, citation, source_id, version_id) = bound_card(&tx, &notebook_id, card)?;
+-            let card_id = id();
+-            tx.execute(
+-                "INSERT INTO learning_cards(id, deck_id, position, prompt, answer, citation, source_id, source_version_id, revision)
+-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,1)",
+-                params![card_id, deck_id, index as i64 + 1, prompt, answer, citation, source_id, version_id],
+-            )?;
+-            tx.execute(
+-                "INSERT INTO learning_card_revisions(card_id, revision, prompt, answer, citation, source_id, source_version_id, created_at)
+-                 VALUES(?1,1,?2,?3,?4,?5,?6,?7)",
+-                params![card_id, prompt, answer, citation, source_id, version_id, stamp],
+-            )?;
+-            tx.execute(
+-                "INSERT INTO learner_state(card_id, mastery, updated_at) VALUES(?1,'new',?2)",
+-                params![card_id, stamp],
+-            )?;
+-        }
+-        let detail = load_deck(&tx, &deck_id)?;
+-        tx.commit()?;
+-        Ok(detail)
+-    }).await?;
+-    Ok(Json(detail))
++        _ => Err(ApiError::validation("请提供三张卡片或选择章节生成")),
++    }
+ }
+ 
+ async fn deck_detail(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>> {
+diff --git a/crates/notebook-core/src/studio_jobs.rs b/crates/notebook-core/src/studio_jobs.rs
+index 15136dd..23a28d8 100644
+--- a/crates/notebook-core/src/studio_jobs.rs
++++ b/crates/notebook-core/src/studio_jobs.rs
+@@ -24,6 +24,7 @@ pub(crate) fn is_studio_kind(kind: &str) -> bool {
+         kind,
+         "mind_map"
+             | "quiz"
++            | "learning_deck"
+             | "learning_overview"
+             | "infographic"
+             | "video"
+diff --git a/package.json b/package.json
+index 00ff5e1..8c302e6 100644
+--- a/package.json
++++ b/package.json
+@@ -18,7 +18,7 @@
+     "dist": "node scripts/package.mjs",
+     "test:core": "cargo test --workspace",
+     "test:desktop": "node --test tests/desktop.test.mjs tests/podcast-recording.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs",
+-    "test:integration": "node --test tests/core-integration.test.mjs tests/note-evidence.test.mjs tests/note-revisions.test.mjs tests/source-insights.test.mjs tests/source-tags.test.mjs tests/source-guide.test.mjs tests/source-chat.test.mjs tests/transformations.test.mjs tests/source-library.test.mjs tests/jobs.test.mjs tests/job-steps.test.mjs tests/job-notifications.test.mjs tests/artifacts.test.mjs tests/artifact-export.test.mjs tests/portable-copy.test.mjs tests/connectors.test.mjs tests/source-imports.test.mjs tests/library-search.test.mjs tests/library-index.test.mjs tests/ask.test.mjs tests/ask-budget.test.mjs tests/streaming.test.mjs tests/podcast.test.mjs tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs tests/eval/model-baseline.test.mjs tests/research.test.mjs tests/research-reports.test.mjs tests/spreadsheet.test.mjs tests/data-tables.test.mjs tests/slides.test.mjs tests/video.test.mjs tests/short-videos.test.mjs tests/infographics.test.mjs tests/cinematic-videos.test.mjs tests/visual-answers.test.mjs tests/grounded-refusals.test.mjs tests/chat-settings.test.mjs tests/learning.test.mjs tests/mind-maps.test.mjs tests/quizzes.test.mjs tests/learning-overviews.test.mjs tests/podcast-playback.test.mjs tests/podcast-voice.test.mjs tests/egress-guard.test.mjs tests/egress-proxy.test.mjs tests/doc-blocks.test.mjs tests/context-routing.test.mjs tests/context-acceptance.test.mjs tests/egress-directed.test.mjs tests/claim-outcome.test.mjs tests/citation-locator.test.mjs tests/parity-http/replay.test.mjs tests/epub-chapters.test.mjs tests/slide-plans.test.mjs tests/pptx-structure.test.mjs tests/podcast-segments.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs tests/learning-flashcards.test.mjs tests/large-workspace.test.mjs tests/data-analysis.test.mjs tests/interactive-artifacts.test.mjs tests/outbound-tools.test.mjs tests/mobile-send.test.mjs tests/comparison.test.mjs",
++    "test:integration": "node --test tests/core-integration.test.mjs tests/note-evidence.test.mjs tests/note-revisions.test.mjs tests/source-insights.test.mjs tests/source-tags.test.mjs tests/source-guide.test.mjs tests/source-chat.test.mjs tests/transformations.test.mjs tests/source-library.test.mjs tests/jobs.test.mjs tests/job-steps.test.mjs tests/job-notifications.test.mjs tests/artifacts.test.mjs tests/artifact-export.test.mjs tests/portable-copy.test.mjs tests/connectors.test.mjs tests/source-imports.test.mjs tests/library-search.test.mjs tests/library-index.test.mjs tests/ask.test.mjs tests/ask-budget.test.mjs tests/streaming.test.mjs tests/podcast.test.mjs tests/eval/score-claims.test.mjs tests/eval/gold-scale.test.mjs tests/eval/model-baseline.test.mjs tests/research.test.mjs tests/research-reports.test.mjs tests/spreadsheet.test.mjs tests/data-tables.test.mjs tests/slides.test.mjs tests/video.test.mjs tests/short-videos.test.mjs tests/infographics.test.mjs tests/cinematic-videos.test.mjs tests/visual-answers.test.mjs tests/grounded-refusals.test.mjs tests/chat-settings.test.mjs tests/learning.test.mjs tests/mind-maps.test.mjs tests/quizzes.test.mjs tests/learning-overviews.test.mjs tests/podcast-playback.test.mjs tests/podcast-voice.test.mjs tests/egress-guard.test.mjs tests/egress-proxy.test.mjs tests/doc-blocks.test.mjs tests/context-routing.test.mjs tests/context-acceptance.test.mjs tests/egress-directed.test.mjs tests/claim-outcome.test.mjs tests/citation-locator.test.mjs tests/parity-http/replay.test.mjs tests/epub-chapters.test.mjs tests/slide-plans.test.mjs tests/pptx-structure.test.mjs tests/podcast-segments.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs tests/learning-flashcards.test.mjs tests/learning-deck-budget.test.mjs tests/large-workspace.test.mjs tests/data-analysis.test.mjs tests/interactive-artifacts.test.mjs tests/outbound-tools.test.mjs tests/mobile-send.test.mjs tests/comparison.test.mjs",
+     "test:ui": "node tests/ui-smoke.mjs && node tests/ui-sidebar-accessibility.mjs && node tests/ui-render-stability.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs && node tests/ui-doc-blocks.mjs && node tests/ui-claim-refusal.mjs && node tests/ui-context-coverage.mjs && node tests/ui-data-tables.mjs && node tests/ui-mind-maps.mjs && node tests/ui-quizzes.mjs && node tests/ui-learning-overviews.mjs && node tests/ui-podcast-voice.mjs && node tests/ui-short-videos.mjs && node tests/ui-infographics.mjs && node tests/ui-explainer-video.mjs && node tests/ui-cinematic-videos.mjs && node tests/ui-visual-answers.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-chat-settings.mjs && node tests/ui-job-notifications.mjs && node tests/ui-epub-chapters.mjs && node tests/ui-source-tags.mjs && node tests/ui-connectors.mjs && node tests/ui-portable-copy.mjs && node tests/ui-note-history.mjs && node tests/ui-artifact-history.mjs && node tests/ui-ask-citations.mjs && node tests/ui-slide-outline.mjs && node tests/ui-source-guide.mjs && node tests/ui-deep-research.mjs && node tests/ui-slide-plans.mjs && node tests/ui-podcast-lines.mjs && node tests/ui-learning-objectives.mjs && node tests/ui-review-queue.mjs",
+     "test:packaged": "node --test tests/packaged-smoke.test.mjs",
+     "test:release": "node --test tests/bundle-licenses.test.mjs tests/package-config.test.mjs tests/install-verification.test.mjs",
+diff --git a/tests/learning-deck-budget.test.mjs b/tests/learning-deck-budget.test.mjs
+new file mode 100644
+index 0000000..a1ac5a8
+--- /dev/null
++++ b/tests/learning-deck-budget.test.mjs
+@@ -0,0 +1,123 @@
++// R3-T20 budget contract: chapter deck generation is a metered Studio action.
++// It must reserve the shared notebook request slot before any model dispatch,
++// publish the deck through the job ticket, and count exactly one request.
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import { randomUUID } from 'node:crypto'
++import path from 'node:path'
++import { DatabaseSync } from 'node:sqlite'
++import { mockProvider, startCore, waitForJob } from './fixtures.mjs'
++
++const cardsPath = book => `/api/notebooks/${book.id}/learning-decks`
++const mapsPath = book => `/api/notebooks/${book.id}/mind-maps`
++const usagePath = book => `/api/notebooks/${book.id}/usage`
++
++const chapter = '章节资料中有唯一标记 CHAPTER-1258。'.repeat(8)
++const cardRange = { start_char: 0, end_char: Array.from(chapter).length }
++const sampleCards = ['第一问', '第二问', '第三问'].map(prompt => ({
++  prompt, answer: '唯一标记', citation: 'CHAPTER-1258',
++}))
++
++function reply(body) {
++  const system = String(body.messages[0].content)
++  if (system.includes('学习卡编辑')) return JSON.stringify({ cards: sampleCards })
++  if (system.startsWith('Mind map generation.')) {
++    const input = JSON.parse(body.messages.at(-1).content)
++    const [first] = input.evidence
++    return JSON.stringify({
++      title: '预算对照', summary: '预算资料。', citations: [],
++      children: [{
++        title: '唯一标记', summary: '记录。',
++        citations: [{ ref: first.ref, quote: first.excerpt }], children: [],
++      }],
++    })
++  }
++  throw new Error('unexpected generation prompt: ' + system.slice(0, 40))
++}
++
++async function fixture(t) {
++  const app = await startCore()
++  t.after(app.cleanup)
++  const provider = await mockProvider({ reply })
++  t.after(provider.close)
++  const request = app.core.request.bind(app.core)
++  await request('POST', '/api/providers', {
++    name: 'Deck budget fixture', kind: 'openai', base_url: provider.base_url,
++    chat_model: 'deck-budget-fixture', is_default: true,
++  })
++  const book = await request('POST', '/api/notebooks', { name: '章节预算本' })
++  const source = await request('POST', '/api/sources', {
++    notebook_id: book.id, title: '章节', kind: 'text', content: chapter,
++  })
++  return { app, request, provider, book, source }
++}
++
++test('R3-T20: zero request limit rejects chapter generation before any dispatch', { timeout: 35_000 }, async t => {
++  const { app, request, provider, book, source } = await fixture(t)
++  await request('PATCH', usagePath(book), { request_limit: 0 })
++  // The already-verified control entry shares the same cap.
++  await assert.rejects(request('POST', `/api/notebooks/${book.id}/artifacts`, { kind: 'report', title: '限制对照' }),
++    error => error.status === 409 && error.code === 'usage_budget_exhausted')
++  const before = provider.calls.length
++  await assert.rejects(request('POST', cardsPath(book), {
++    title: '生成卡组', generate: { source_id: source.id, ...cardRange },
++  }), error => error.status === 409 && error.code === 'usage_budget_exhausted')
++  assert.equal(provider.calls.length, before, 'the exhausted deck must not reach the model')
++  const usage = await request('GET', usagePath(book))
++  assert.deepEqual([usage.request_limit, usage.request_count], [0, 0])
++  assert.equal((await request('GET', `/api/notebooks/${book.id}/workspace`)).decks.length, 0)
++  const db = new DatabaseSync(path.join(app.dataDir, 'notebook.sqlite3'))
++  try {
++    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM learning_decks').get().n, 0, 'no deck row')
++    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM learning_cards').get().n, 0, 'no card row')
++    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM research_usage').get().n, 0, 'no billed request')
++    assert.equal(db.prepare('SELECT COALESCE(SUM(remaining),0) AS n FROM research_usage_holds').get().n, 0, 'no hold')
++  } finally { db.close() }
++})
++
++test('R3-T20: an available budget still generates once and retries idempotently', { timeout: 35_000 }, async t => {
++  const { request, provider, book, source } = await fixture(t)
++  const command = {
++    title: '后台生成卡组', background: true, client_request_id: randomUUID(),
++    generate: { source_id: source.id, ...cardRange },
++  }
++  const submitted = await request('POST', cardsPath(book), command)
++  assert.ok(submitted.job_id, 'the deck generation must be admitted as a job')
++  assert.equal(submitted.kind, 'learning_deck')
++  const job = await waitForJob(request, await request('GET', `/api/jobs/${submitted.job_id}`))
++  assert.equal(job.status, 'completed', job.error)
++  assert.equal(job.result.result_ref.kind, 'learning_deck')
++  const deck = await request('GET', `/api/learning-decks/${job.result.result_ref.id}`)
++  assert.equal(deck.cards.length, 3)
++  const ledger = await request('GET', `/api/jobs/${job.id}/usage`)
++  assert.equal(ledger.request_count, 1)
++  assert.deepEqual(
++    [ledger.requests[0].capability, ledger.requests[0].input_tokens, ledger.requests[0].output_tokens],
++    ['chat', 100, 30])
++  assert.equal((await request('GET', usagePath(book))).request_count, 1)
++  const calls = provider.calls.length
++  const retry = await request('POST', cardsPath(book), command)
++  assert.equal(retry.job_id, job.id, 'the same client request id must reuse the job')
++  assert.deepEqual(retry.result_ref, job.result.result_ref)
++  assert.equal(provider.calls.length, calls, 'a retry must not dispatch again')
++  await assert.rejects(request('POST', cardsPath(book), { ...command, title: '另一标题' }), { status: 409 })
++  assert.equal(provider.calls.length, calls)
++})
++
++test('R3-T20: a Studio map and a deck generation cannot spend the last slot twice', { timeout: 45_000 }, async t => {
++  const { request, provider, book, source } = await fixture(t)
++  await request('PATCH', usagePath(book), { request_limit: 1 })
++  const raced = await Promise.allSettled([
++    request('POST', mapsPath(book), { title: '预算对照', source_ids: [source.id] }),
++    request('POST', cardsPath(book), { title: '预算出卡', generate: { source_id: source.id, ...cardRange } }),
++  ])
++  const won = raced.filter(row => row.status === 'fulfilled')
++  const lost = raced.filter(row => row.status === 'rejected')
++  assert.equal(won.length, 1, JSON.stringify(raced.map(row => row.status === 'fulfilled' ? 'ok' : row.reason?.code)))
++  assert.equal(lost.length, 1)
++  assert.equal(lost[0].reason.status, 409)
++  assert.equal(lost[0].reason.code, 'usage_budget_exhausted')
++  assert.equal(provider.calls.length, 1, 'one slot can buy at most one dispatch')
++  const usage = await request('GET', usagePath(book))
++  assert.deepEqual([usage.request_count, usage.reserved_requests], [1, 0])
++})

@@ -1,0 +1,9 @@
+{
+  "message": "数据表版本不存在或已删除",
+  "names": [
+    "stack",
+    "message"
+  ],
+  "isError": true,
+  "ctor": "Error"
+}

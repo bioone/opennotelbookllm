@@ -1,0 +1,14 @@
+node:internal/fs/promises:1467
+  return new FileHandle(await PromisePrototypeThen(
+                        ^
+
+Error: EEXIST: file already exists, open 'E:\electron\notebook\open-notebook-rust\agent-handoff\verification\goal-baseline-20261214\perf-background\smoke-after.json'
+    at async open (node:internal/fs/promises:1467:25)
+    at async file:///E:/electron/notebook/open-notebook-rust/tests/eval/lexical-bench.mjs:56:14 {
+  errno: -4075,
+  code: 'EEXIST',
+  syscall: 'open',
+  path: 'E:\\electron\\notebook\\open-notebook-rust\\agent-handoff\\verification\\goal-baseline-20261214\\perf-background\\smoke-after.json'
+}
+
+Node.js v26.13.1

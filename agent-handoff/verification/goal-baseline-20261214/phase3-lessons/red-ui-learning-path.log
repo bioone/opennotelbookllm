@@ -1,0 +1,85 @@
+[
+  '学习概览\n' +
+    '概览标题\n' +
+    '学习重点\n' +
+    '生成模型\n' +
+    '路径 UI 测试 · learning-path-ui-fixture\n' +
+    '章节数量\n' +
+    '选择来源\n' +
+    '湿润记录\n' +
+    '干燥记录\n' +
+    '已选 0 份来源\n' +
+    '生成学习概览\n' +
+    '学习目标与独立作答证据\n' +
+    '\n' +
+    '在概览中建立有版本的学习目标，关联现有测验；阅读完成、自评、提示练习与独立检验分别显示。\n' +
+    '\n' +
+    '复习队列\n' +
+    '刷新\n' +
+    '\n' +
+    '状态、建议动作、到期时间与原因均由服务端策略计算后原样显示；跳过和延期只追加动作记录，不构成完成。\n' +
+    '\n' +
+    '策略版本 1 · 服务端时间 2026-12-14T19:29:38.872Z\n' +
+    '\n' +
+    '复习队列为空。\n' +
+    '\n' +
+    '阅读完成\n' +
+    '\n' +
+    '还没有学习概览的阅读记录。\n' +
+    '\n' +
+    '自评\n' +
+    '\n' +
+    '还没有学习卡片组。\n' +
+    '\n' +
+    '目标标题\n' +
+    '目标说明\n' +
+    '创建学习目标\n' +
+    '已有目标\n' +
+    '\n' +
+    '还没有学习目标。\n' +
+    '\n' +
+    '今日安排\n' +
+    '刷新\n' +
+    '\n' +
+    '本地日期 2026-12-15（UTC+08:00）。 到期复习、薄弱点与下一步均由服务端按这份本地日期计算。\n' +
+    '\n' +
+    '到期复习 0 项 · 薄弱点 0 项\n' +
+    '\n' +
+    '学习进度与薄弱点\n' +
+    '\n' +
+    '阅读完成 0 / 0 章\n' +
+    '\n' +
+    '阅读完成与独立通过分开计数，提示练习和自评不进入独立通过。\n' +
+    '\n' +
+    '还没有学习目标。\n' +
+    '\n' +
+    '学习日志\n' +
+    '\n' +
+    '日志由当天的复习操作、卡片评分、提交作答、绑定证据和保存笔记生成，不调用模型；同一本地日只保留一条记录。\n' +
+    '\n' +
+    '今日日志内容（2026-12-15）\n' +
+    '保存日志\n' +
+    '重新生成日志\n' +
+    '导出日历 (.ics)\n' +
+    '当前内容与自动生成的日志一致。\n' +
+    '最近日志（0）\n' +
+    '\n' +
+    '还没有保存的学习日志。'
+]
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('dialog', { name: '学习概览', exact: true }).getByRole('region', { name: '学习目标', exact: true }).getByRole('region', { name: '学习路径', exact: true }) to be visible[22m
+
+    at openPanel (E:\electron\notebook\open-notebook-rust\tests\ui-learning-path.mjs:113:24)
+    at async file:///E:/electron/notebook/open-notebook-rust/tests/ui-learning-path.mjs:116:3 {
+  log: [
+    "  - waiting for getByRole('dialog', { name: '学习概览', exact: true }).getByRole('region', { name: '学习目标', exact: true }).getByRole('region', { name: '学习路径', exact: true }) to be visible"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

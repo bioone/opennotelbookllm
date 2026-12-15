@@ -1,0 +1,19 @@
+== npm run typecheck ==
+
+> open-notebook-rs@0.1.0 typecheck
+> npm run typecheck --workspace apps/desktop
+
+
+> open-notebook-desktop@0.1.0 typecheck
+> tsc --noEmit
+
+EXIT=0
+
+== npm run build:web ==
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 349ms[39m
+EXIT=0
+
+== node tests/ui-learning-overviews.mjs ==
+PASS protected unsaved card and node edits without losing keyboard focus, returned from single-dialog citations to the selected node and chapter, tracked progress, created a quiz, restored all activities after restart, and drafted the chapter question
+EXIT=0

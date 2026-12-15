@@ -2,6 +2,7 @@
 use super::{
     generation::{self, GeneratedQuiz},
     model::{self, Answer, GradedQuestion, PublicQuestion, Question},
+    wrong,
 };
 use crate::{ApiError, Result, citation_resolve, id, jobs, now, store};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -106,12 +107,17 @@ pub(super) struct AttemptDetail {
     answers: Vec<Answer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     result: Option<AttemptResult>,
+    /// Present only on a clearly-labeled 再练一次 attempt; it names the source
+    /// attempt and the collected question keys it was started from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    practice: Option<wrong::PracticeScope>,
 }
 
 struct StoredAttempt {
     summary: AttemptSummary,
     answers: Vec<Answer>,
     result: Option<AttemptResult>,
+    practice: Option<wrong::PracticeScope>,
 }
 
 impl StoredAttempt {
@@ -123,6 +129,7 @@ impl StoredAttempt {
             questions: model::public_questions(questions),
             answers: self.answers,
             result: self.result,
+            practice: self.practice,
         }
     }
 }
@@ -241,7 +248,7 @@ fn from_saved_json<T: serde::de::DeserializeOwned>(encoded: &str) -> Result<T> {
     Ok(serde_json::from_str(encoded)?)
 }
 
-fn load_questions(db: &Connection, quiz_id: &str, revision: i64) -> Result<Vec<Question>> {
+pub(super) fn load_questions(db: &Connection, quiz_id: &str, revision: i64) -> Result<Vec<Question>> {
     let (encoded, total): (String, u32) = db
         .query_row(
             "SELECT questions_json,question_count FROM quiz_revisions WHERE quiz_id=?1 AND revision=?2",
@@ -383,21 +390,50 @@ fn load_attempt(
     {
         return Err(ApiError::internal("已保存的作答与评分记录不一致"));
     }
+    let practice = wrong::read_practice(db, quiz_id, attempt_id)?;
     Ok(StoredAttempt {
         summary,
         answers,
         result,
+        practice,
     })
 }
 
+/// Start a fresh attempt, or return the one already being answered. A
+/// 再练一次 request carries the collected question keys; the first window to
+/// start the attempt writes the scope and every later window reads it back, so
+/// two windows can never advance or relabel the same attempt twice.
 pub(super) fn start_attempt(
     db: &mut Connection,
     notebook_id: &str,
     quiz_id: &str,
+    practice: Option<(String, Vec<String>)>,
 ) -> Result<AttemptDetail> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let quiz = load_quiz(&tx, notebook_id, quiz_id)?;
     let questions = load_questions(&tx, quiz_id, quiz.revision)?;
+    let practice = match practice {
+        Some((source_attempt_id, question_ids)) => {
+            let scope = wrong::practice_scope(
+                &tx,
+                notebook_id,
+                quiz_id,
+                &source_attempt_id,
+                &question_ids,
+            )?;
+            // Question ids belong to one revision; a regenerated quiz has a new
+            // set, so the collected keys cannot silently point at new questions.
+            if scope
+                .question_ids
+                .iter()
+                .any(|id| !questions.iter().any(|question| &question.id == id))
+            {
+                return Err(jobs::conflict("测验已更新，请从当前版本重新练习"));
+            }
+            Some(scope)
+        }
+        None => None,
+    };
     let active: Option<String> = tx
         .query_row(
             "SELECT id FROM quiz_attempts WHERE quiz_id=?1 AND revision=?2 AND status='answering'
@@ -407,11 +443,16 @@ pub(super) fn start_attempt(
         )
         .optional()?;
     if let Some(active) = active {
-        return Ok(load_attempt(&tx, notebook_id, quiz_id, &active)?.detail(
-            notebook_id,
-            quiz_id,
-            &questions,
-        ));
+        let mut attempt = load_attempt(&tx, notebook_id, quiz_id, &active)?;
+        // A draft that already holds answers keeps its own identity; only a
+        // fresh, unanswered attempt can be labeled as this re-practice.
+        if let Some(scope) = practice {
+            if attempt.practice.is_none() && attempt.summary.answered == 0 {
+                wrong::write_practice(&tx, quiz_id, &active, &scope)?;
+                attempt.practice = Some(scope);
+            }
+        }
+        return Ok(attempt.detail(notebook_id, quiz_id, &questions));
     }
     let count: i64 = tx.query_row(
         "SELECT count(*) FROM quiz_attempts WHERE quiz_id=?1",
@@ -429,6 +470,9 @@ pub(super) fn start_attempt(
          VALUES(?1,?2,?3,1,'answering','[]',NULL,0,NULL,1,?4)",
         params![attempt_id, quiz_id, quiz.revision, now()],
     )?;
+    if let Some(scope) = &practice {
+        wrong::write_practice(&tx, quiz_id, &attempt_id, scope)?;
+    }
     let detail = load_attempt(&tx, notebook_id, quiz_id, &attempt_id)?.detail(
         notebook_id,
         quiz_id,
@@ -454,6 +498,12 @@ fn attempt_conflict() -> ApiError {
     jobs::conflict("作答记录已更新，请重新载入后再保存")
 }
 
+/// Record one reveal for a question of one attempt. `hint` is the bounded
+/// first step; `evidence` and `reasoning` are the progressive steps two and
+/// three and return their payload only after the reveal is stored; `answer`
+/// stays accepted for callers that tracked it before the steps existed.
+/// Evidence binding later trusts only these server-side records, never client
+/// state.
 pub(super) fn record_help(
     db: &mut Connection,
     notebook_id: &str,
@@ -462,8 +512,10 @@ pub(super) fn record_help(
     question_id: &str,
     kind: &str,
 ) -> Result<Value> {
-    if !matches!(kind, "hint" | "answer") {
-        return Err(ApiError::validation("帮助类型只能是 hint 或 answer"));
+    if !matches!(kind, "hint" | "evidence" | "reasoning" | "answer") {
+        return Err(ApiError::validation(
+            "帮助类型只能是 hint、evidence、reasoning 或 answer",
+        ));
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let row: Option<(String, i64)> = tx
@@ -479,20 +531,27 @@ pub(super) fn record_help(
         return Err(ApiError::validation("只有进行中的作答可以记录提示"));
     }
     let questions = load_questions(&tx, quiz_id, revision)?;
-    if !questions.iter().any(|question| question.id == question_id) {
-        return Err(ApiError::missing("题目"));
-    }
+    let question = questions
+        .iter()
+        .find(|question| question.id == question_id)
+        .ok_or_else(|| ApiError::missing("题目"))?;
     let inserted = tx.execute(
         "INSERT OR IGNORE INTO quiz_attempt_help(attempt_id,question_id,kind,created_at) VALUES(?1,?2,?3,?4)",
         params![attempt_id, question_id, kind, now()],
     )?;
     tx.commit()?;
-    Ok(json!({
+    let mut payload = json!({
         "attempt_id": attempt_id,
         "question_id": question_id,
         "kind": kind,
         "recorded": inserted == 1,
-    }))
+    });
+    match kind {
+        "evidence" => payload["evidence"] = json!(question.citations),
+        "reasoning" => payload["explanation"] = json!(question.explanation),
+        _ => {}
+    }
+    Ok(payload)
 }
 
 pub(super) fn graded_result(questions: &[Question], answers: &[Answer]) -> Result<AttemptResult> {

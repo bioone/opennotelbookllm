@@ -46,14 +46,46 @@ const rules = [
   ['GET', `^/api/data-table-analyses/${ID}$`],
   ['POST', `^/api/data-table-analyses/${ID}/replay$`],
   ['GET', `^/api/notebooks/${ID}/review-queue$`],
+  ['GET', `^/api/notebooks/${ID}/review-queue/export$`],
   ['POST', `^/api/notebooks/${ID}/review-queue/${ID}/skip$`],
   ['POST', `^/api/notebooks/${ID}/review-queue/${ID}/defer$`],
+  // phase-3 review: the read projections, the explicit local day and the
+  // editable daily journal; the ICS export returns text the renderer saves
+  // locally, never a network reference.
+  ['GET', `^/api/notebooks/${ID}/learning-progress$`],
+  ['GET', `^/api/notebooks/${ID}/learning-plan/${ID}/${ID}$`],
+  ['GET', `^/api/notebooks/${ID}/learning-journal$`],
+  ['GET', `^/api/notebooks/${ID}/learning-journal/${ID}/${ID}$`],
+  ['PUT', `^/api/notebooks/${ID}/learning-journal/${ID}/${ID}$`],
+  ['POST', `^/api/notebooks/${ID}/learning-journal/${ID}/${ID}/generate$`],
   ['GET', `^/api/notebooks/${ID}/learning-objectives$`],
   ['POST', `^/api/notebooks/${ID}/learning-objectives$`],
+  // phase-3 task-memory: the opt-in per-notebook learning memory document.
+  // It lives in app_settings and is injected only into this notebook's own
+  // requests; the renderer can inspect, edit, toggle and delete every entry.
+  ['GET', `^/api/notebooks/${ID}/memory$`],
+  ['PUT', `^/api/notebooks/${ID}/memory$`],
+  ['POST', `^/api/notebooks/${ID}/memory/entries$`],
+  ['DELETE', `^/api/notebooks/${ID}/memory/entries$`],
+  ['PATCH', `^/api/notebooks/${ID}/memory/entries/${ID}$`],
+  ['DELETE', `^/api/notebooks/${ID}/memory/entries/${ID}$`],
+  // phase-3 task-lessons: prerequisite edges between the same notebook's
+  // objectives, the deterministic path projection and the continue-learning
+  // entry. Relations live in app_settings, so every call here stays local.
+  ['GET', `^/api/notebooks/${ID}/learning-objectives/relations$`],
+  ['POST', `^/api/notebooks/${ID}/learning-objectives/relations$`],
+  ['DELETE', `^/api/notebooks/${ID}/learning-objectives/relations/${ID}/${ID}$`],
+  ['DELETE', `^/api/notebooks/${ID}/learning-objectives/${ID}$`],
+  ['GET', `^/api/notebooks/${ID}/learning-path$`],
+  ['GET', `^/api/notebooks/${ID}/learning-continue$`],
   ['GET', `^/api/notebooks/${ID}/learning-objectives/${ID}$`],
   ['PATCH', `^/api/notebooks/${ID}/learning-objectives/${ID}$`],
   ['POST', `^/api/notebooks/${ID}/learning-objectives/${ID}/evidence$`],
   ['POST', `^/api/notebooks/${ID}/quizzes/${ID}/attempts/${ID}/help$`],
+  // The wrong-answer book reads the derived projection and edits only the user
+  // note on one collected error; the original answers stay read-only.
+  ['GET', `^/api/notebooks/${ID}/wrong-answers$`],
+  ['PUT', `^/api/notebooks/${ID}/wrong-answers/${ID}/questions/${ID}/note$`],
   ['GET', `^/api/notebooks/${ID}/(?:workspace|export|delete-preview|podcasts)$`],
   ['POST', `^/api/notebooks/${ID}/podcasts$`],
   ['GET', `^/api/notebooks/${ID}/podcasts/${ID}$`],
@@ -122,6 +154,7 @@ const rules = [
   // The static scheduler control route is private to the main process.
   ['POST', `^/api/jobs/(?!scheduler/resume$)${ID}/resume$`],
   ['POST', `^/api/notebooks/${ID}/digest-job$`],
+  ['GET', `^/api/notebooks/${ID}/digest$`],
   ['POST', `^/api/notebooks/${ID}/research-runs$`],
   ['GET', `^/api/research-runs/${ID}$`],
   ['POST', `^/api/research-runs/${ID}/candidates/${ID}/read$`],
@@ -147,6 +180,8 @@ const rules = [
   ['POST', `^/api/notebooks/${ID}/artifacts$`],
   ['POST', `^/api/notebooks/${ID}/artifacts/schedule$`],
   ['POST', `^/api/notebooks/${ID}/artifacts/import-markdown$`],
+  // phase-3 task-studio-reuse: continue one evidence row into a new artifact.
+  ['POST', `^/api/notebooks/${ID}/artifacts/continue$`],
   ['GET', `^/api/artifacts/${ID}$`],
   ['DELETE', `^/api/artifacts/${ID}$`],
   ['GET', `^/api/artifacts/${ID}/export-markdown$`],
@@ -154,6 +189,10 @@ const rules = [
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}/export-markdown$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}/export-html$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}/evidence/${ID}/resolve$`],
+  // phase-3 task-studio-reuse: per-unit dependency projection and single-unit
+  // regeneration opened from the artifact editor.
+  ['GET', `^/api/artifacts/${ID}/revisions/${ID}/dependencies$`],
+  ['POST', `^/api/artifacts/${ID}/sections/${ID}/regenerate$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}$`],
   ['GET', `^${DATA_TABLES}(?:/${ID})?$`],
   ['POST', `^${DATA_TABLES}(?:/${ID}/restore)?$`],
@@ -190,11 +229,15 @@ const rules = [
   ['PATCH', `^/api/slides/${ID}/objects/${ID}$`],
   ['PATCH', `^/api/slides/${ID}/pages/${ID}$`],
   ['DELETE', `^/api/slides/${ID}/pages/${ID}$`],
+  // A deleted plan page can be brought back from the slide studio; restore is
+  // a distinct user action, so the route needs its own bridge entry.
+  ['POST', `^/api/slides/${ID}/pages/${ID}/restore$`],
   ['GET', `^/api/slides/${ID}/pptx$`],
   ['POST', `^/api/slides/${ID}/video$`],
   // Plan-mode decks: create, edit, review and render are all reached from the
   // slide studio, so each needs its own bridge entry.
   ['POST', `^/api/notebooks/${ID}/slide-plans$`],
+  ['POST', `^/api/notebooks/${ID}/slide-plans/draft$`],
   ['PATCH', `^/api/slides/${ID}/plan$`],
   ['POST', `^/api/slides/${ID}/plan/review$`],
   ['POST', `^/api/slides/${ID}/generate$`],

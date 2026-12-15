@@ -1,0 +1,19 @@
+stage: launched
+stage: artifact preview attached
+stage: frame found
+stage: sandbox attr ok
+stage: csp ok
+stage: scripts ok
+stage: refs ok
+stage: body text ok
+stage: offline frame asserted
+stage: export starting
+stage: first phase complete, restarting
+stage: closed, relaunching
+stage: relaunched
+stage: sandbox attr ok
+stage: csp ok
+stage: scripts ok
+stage: refs ok
+stage: body text ok
+PASS T25 desktop: saved analysis → chart_table_v1 preview (sandboxed, CSP, no script/fetch/network) → byte-identical export → restart with zero generation

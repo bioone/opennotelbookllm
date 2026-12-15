@@ -1,0 +1,61 @@
+{
+ "binary_sha256": "E:/electron/notebook/open-notebook-rust/test-output/pi/perf-r3-original/core-original.exe",
+ "sources": 50,
+ "pages_per_source": 1000,
+ "passages": 50000,
+ "import_ms": 21387.217,
+ "per_source_p50_ms": 451.905,
+ "per_source_p95_ms": 529.225,
+ "per_source_max_ms": 548.769,
+ "cold_ms": 1759.532,
+ "cold": {
+  "path": "scan",
+  "fallback": "background_build",
+  "rows_read": {
+   "chunks": 50000,
+   "notes": 0,
+   "insights": 0,
+   "vectors": 0,
+   "maintenance": 0,
+   "read_total": 50000
+  },
+  "elapsed_us": {
+   "read": 265964,
+   "sparse": 1470599,
+   "dense": 0,
+   "fuse": 0,
+   "page": 179,
+   "total": 1736953,
+   "bm25": {
+    "query_tokens_us": 65,
+    "doc_tokenize_us": 1466960,
+    "term_frequency_us": 0,
+    "term_stats_us": 0,
+    "scoring_us": 2578,
+    "sort_us": 0,
+    "copy_us": 37,
+    "documents": 50000,
+    "query_terms": 1,
+    "matched_documents": 1,
+    "streamed": true
+   }
+  }
+ },
+ "index_ready_ms": 15110.819,
+ "lexical_status": {
+  "format": 2,
+  "phase": "idle",
+  "building": false,
+  "maintenance": false,
+  "index_ready": true,
+  "readable": true,
+  "lexical_searchable": true,
+  "pending": 0,
+  "documents": 50000,
+  "generation": 391,
+  "reason": null
+ },
+ "not_observable": [
+  "HTTP accept/parse vs chunking vs SQLite write vs commit are one synchronous POST /api/sources; the product does not expose per-stage import timings"
+ ]
+}

@@ -1,0 +1,32 @@
+{
+  "platform": "win32",
+  "architecture": "x64",
+  "electron": "45.6.1",
+  "headless": false,
+  "window_visible": true,
+  "checks": {
+    "citation_rendered": true,
+    "hidden": false,
+    "raf_p95_ms": 7,
+    "activity_polls_observed": 3,
+    "citation_connected_after_polls": true,
+    "citation_is_button": true,
+    "reader_opened": true,
+    "center_hit": {
+      "1000": true,
+      "1190": true,
+      "1191": true,
+      "1280": true
+    },
+    "keyboard_opened": true
+  },
+  "not_checked": [
+    "headless/offscreen variant: this machine has no Linux-without-DISPLAY environment; tests/electron-harness.cjs only substitutes the offscreen window path for linux && !DISPLAY, so the run above is the visible-window outcome"
+  ],
+  "document_hidden": false,
+  "headless_variant": {
+    "status": "not_run",
+    "reason": "tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome"
+  },
+  "status": "passed"
+}

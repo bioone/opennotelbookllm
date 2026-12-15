@@ -1,0 +1,31 @@
+✔ R3-T20: chapter generation sends only the slice and rejects citations outside it (316.6682ms)
+✔ R3-T20: review events keep their card revision, retries are idempotent and the session resumes (339.4826ms)
+✔ R3-T20: review events are CAS on the card revision and request ids are content-addressed (200.7777ms)
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (593.3038ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (282.2172ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (294.393ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (290.8626ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (284.2783ms)
+✔ R3-T13/T29: a learning overview has one durable task and one dispatch (425.849ms)
+✔ R3-T11: focus reaches the middle of a long source and reports only sent excerpts (353.7787ms)
+✔ Studio learning overview resumes a cited chapter and keeps completion and activity links notebook-scoped (348.2379ms)
+✔ v13 copies the overview, selected activities, original card revisions and study progress (479.7333ms)
+✔ learning overviews reject unsupported excerpts and a source detached and relinked mid-generation (230.1173ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (401.368ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (392.1868ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (372.9061ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (372.2145ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (448.3743ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (310.1773ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (481.3088ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (353.834ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (384.237ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (277.6776ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2437.4136

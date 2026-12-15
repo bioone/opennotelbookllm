@@ -1,0 +1,20 @@
+stage: launched
+stage: artifact preview attached
+stage: frame found
+stage: sandbox attr ok
+stage: csp ok
+stage: scripts ok
+stage: refs ok
+stage: body text ok
+
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+frame.evaluate: Page crashed
+    at assertOfflineFrame (E:\electron\notebook\open-notebook-rust\tests\ui-interactive-artifacts.mjs:99:27)
+    at async file:///E:/electron/notebook/open-notebook-rust/tests/ui-interactive-artifacts.mjs:185:3 {
+  log: []
+}
+
+Node.js v26.13.1

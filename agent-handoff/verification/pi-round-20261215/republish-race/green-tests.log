@@ -1,0 +1,20 @@
+✔ phase3-studio: a unit dependency projection is deterministic, flags only the moved source, and leaves untouched unit hashes exact (413.203ms)
+✔ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (385.0265ms)
+✔ phase3-studio: regenerating one unit appends a revision, keeps the other unit byte-identical, and keeps history readable (396.7386ms)
+✔ phase3-studio: a stale unit regenerates against the current parse and only that unit moves (357.236ms)
+✔ phase3-studio: a failed or cancelled regeneration publishes no revision (767.6835ms)
+✔ phase3-studio: unlinking the only source after dispatch conflicts, keeps revision 1, and a re-linked retry still publishes revision 2 (426.6707ms)
+✔ phase3-studio: a source republished while the rewrite is in flight conflicts and keeps the old revision stale (395.9551ms)
+✔ phase3-studio: deleting the source while the rewrite is in flight conflicts and keeps the old revision readable (397.2516ms)
+✔ phase3-studio: a user edit during the rewrite wins, and the late model answer is not published (366.5355ms)
+✔ phase3-studio: a cancelled rewrite and a core restart keep revision 1, and the retried request publishes revision 2 (2553.4064ms)
+✔ phase3-studio: a source already unlinked before dispatch is refused without any provider call (324.9841ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6962.9932
+EXIT=0

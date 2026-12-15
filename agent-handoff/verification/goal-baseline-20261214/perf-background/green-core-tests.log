@@ -1,0 +1,28 @@
+✔ full rebuild indexes every eligible kind; semantic results use current scope and invalidation (1507.8705ms)
+✔ records edited during rebuild are skipped and retries keep the admitted model and pending records (292.2046ms)
+✔ termination leaves the committed index usable and does not replay paid rebuild requests (351.4658ms)
+✔ retry rejects a changed vector dimension without replacing a valid index (277.0264ms)
+✔ cancelling a rebuild keeps completed records and discards its late reply (332.5837ms)
+✔ lexical index status is reported next to the semantic rebuild job and cancellation is explicit (162.098ms)
+✔ v9 workspaces retain source vectors and note/insight data through the v10 migration (501.5015ms)
+✔ large lexical searches answer from the live scope while background work is pending (1459.0265ms)
+✔ large imports and reopen prebuild the lexical index without a query (1071.8432ms)
+✔ lexical refresh commits short batches and falls back after a later batch fails (189.8136ms)
+✔ lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure (296.5922ms)
+✔ persisted lexical candidates read only matching bodies in scope and repair stale postings (398.92ms)
+✔ library search scopes parent records before relevance ranking and exact pagination (400.2738ms)
+✔ vector pages use only current in-scope indexed sources and send only the query (257.578ms)
+✔ equal scores have stable identities across pages past legacy candidate limits and after reopening (377.4497ms)
+✔ staged and failed batch imports cannot enter search before atomic publication (282.7654ms)
+✔ lexical maintenance applies edits incrementally and keeps the last published index intact while a batch fails (201.9857ms)
+✔ an interrupted background build resumes from its checkpoint and never serves a half-built index (3155.1608ms)
+✔ a failed background maintenance batch stays pending and observable until a retry completes it (2037.6341ms)
+✔ cancelling lexical maintenance stops the work, keeps the previous state queryable and reports why (10684.7176ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20920.1256

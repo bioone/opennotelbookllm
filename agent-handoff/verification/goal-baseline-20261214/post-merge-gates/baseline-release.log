@@ -1,0 +1,23 @@
+== npm run test:baseline ==
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 70246.6378
+EXIT=0
+
+== npm run test:release ==
+✔ T23-A packaging config copies the sidecar ON_CORE_BIN names, not target/release (234.7075ms)
+✔ T23-A packaging config names the artifact ON_ARTIFACT_NAME names, and default otherwise (278.8549ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 3
+ℹ todo 0
+ℹ duration_ms 9934.8552
+EXIT=0

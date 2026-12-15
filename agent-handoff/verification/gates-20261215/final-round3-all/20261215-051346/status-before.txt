@@ -1,0 +1,155 @@
+## main...origin/main
+ M AGENT_START_HERE.md
+ M agent-handoff/PI_AGENT_GUIDE.md
+ M agent-handoff/PI_AGENT_PROMPT.md
+ M agent-handoff/STATE.json
+ M agent-handoff/WORKLOG.md
+ M apps/desktop/electron/policy.cjs
+ M apps/desktop/src/App.tsx
+ M apps/desktop/src/ArtifactEditor.tsx
+ M apps/desktop/src/ArtifactLibrary.tsx
+ M apps/desktop/src/DataTableEditor.tsx
+ M apps/desktop/src/EpubReader.tsx
+ M apps/desktop/src/LearningGoals.tsx
+ M apps/desktop/src/LearningOverviewStudio.tsx
+ M apps/desktop/src/LibraryIndex.tsx
+ M apps/desktop/src/NoteDialog.tsx
+ M apps/desktop/src/PdfViewer.tsx
+ M apps/desktop/src/PodcastStudio.tsx
+ M apps/desktop/src/PortableCopyDialog.tsx
+ M apps/desktop/src/QuizStudio.tsx
+ M apps/desktop/src/SlideEditor.tsx
+ M apps/desktop/src/StudySession.tsx
+ M apps/desktop/src/artifact-library/catalog.ts
+ M apps/desktop/src/job-status.ts
+ M apps/desktop/src/library-search.css
+ M apps/desktop/src/quizzes/AttemptQuestions.tsx
+ M apps/desktop/src/quizzes/QuizOverview.tsx
+ M apps/desktop/src/quizzes/attempt-questions.css
+ M apps/desktop/src/quizzes/studio.css
+ M apps/desktop/src/types.ts
+ M crates/notebook-core/src/anchors.rs
+ M crates/notebook-core/src/anchors/roles.rs
+ M crates/notebook-core/src/api.rs
+ M crates/notebook-core/src/api/notes.rs
+ M crates/notebook-core/src/artifacts.rs
+ M crates/notebook-core/src/ask.rs
+ M crates/notebook-core/src/citation_resolve.rs
+ M crates/notebook-core/src/index_rebuild.rs
+ M crates/notebook-core/src/job_steps.rs
+ M crates/notebook-core/src/learning.rs
+ M crates/notebook-core/src/learning/objectives.rs
+ M crates/notebook-core/src/learning/policy.rs
+ M crates/notebook-core/src/learning/review_events.rs
+ M crates/notebook-core/src/learning/review_queue.rs
+ M crates/notebook-core/src/lib.rs
+ M crates/notebook-core/src/library_search.rs
+ M crates/notebook-core/src/library_search/lexical.rs
+ M crates/notebook-core/src/note_origins.rs
+ M crates/notebook-core/src/notebook_chat.rs
+ M crates/notebook-core/src/notebook_chat/settings.rs
+ M crates/notebook-core/src/podcast.rs
+ M crates/notebook-core/src/podcast/outline.rs
+ M crates/notebook-core/src/portable_copy.rs
+ M crates/notebook-core/src/quizzes.rs
+ M crates/notebook-core/src/quizzes/backup.rs
+ M crates/notebook-core/src/quizzes/routes.rs
+ M crates/notebook-core/src/quizzes/store.rs
+ M crates/notebook-core/src/research_reports.rs
+ M crates/notebook-core/src/research_reports/comparison.rs
+ M crates/notebook-core/src/retrieval.rs
+ M crates/notebook-core/src/retrieval/lexical_index.rs
+ M crates/notebook-core/src/retrieval/lexical_index/background.rs
+ M crates/notebook-core/src/retrieval/lexical_index/schema.rs
+ M crates/notebook-core/src/slides.rs
+ M crates/notebook-core/src/studio_jobs.rs
+ M docs/architecture-and-migration.md
+ M docs/contract.md
+ M package.json
+ M tests/artifacts.test.mjs
+ M tests/comparison.test.mjs
+ M tests/data-analysis.test.mjs
+ M tests/desktop.test.mjs
+ M tests/epub-chapters.test.mjs
+ M tests/interactive-artifacts.test.mjs
+ M tests/job-phase-contract.test.mjs
+ M tests/job-steps.test.mjs
+ M tests/large-workspace.test.mjs
+ M tests/learning-flashcards.test.mjs
+ M tests/learning-objectives.test.mjs
+ M tests/learning-overviews.test.mjs
+ M tests/learning.test.mjs
+ M tests/library-index.test.mjs
+ M tests/library-search.test.mjs
+ M tests/note-evidence.test.mjs
+ M tests/podcast-segments.test.mjs
+ M tests/podcast-voice.test.mjs
+ M tests/portable-copy.test.mjs
+ M tests/pptx-structure.test.mjs
+ M tests/quizzes.test.mjs
+ M tests/review-queue.test.mjs
+ M tests/slide-plans.test.mjs
+ M tests/ui-doc-blocks.mjs
+ M tests/ui-learning-overviews.mjs
+ M tests/ui-library-index.mjs
+ M tests/ui-podcast-voice.mjs
+ M tests/ui-quizzes.mjs
+ M tests/ui-render-stability.mjs
+ M tests/ui-review-queue.mjs
+ M tests/ui-sidebar-accessibility.mjs
+ M tests/ui-slide-plans.mjs
+ M tests/ui-smoke.mjs
+ M tests/ui-workspace.mjs
+?? agent-handoff/PI_DEEPTUTOR_LOCAL_GAPS.md
+?? agent-handoff/PI_REVIEW_64AF6E2.md
+?? agent-handoff/review/delivery-report-round1-20261214.md
+?? agent-handoff/verification/gates-20261214/final-round1/
+?? agent-handoff/verification/gates-20261215/
+?? agent-handoff/verification/goal-baseline-20261214/
+?? agent-handoff/verification/review-64af6e2-20261214/
+?? apps/desktop/src/AnalysisPanel.tsx
+?? apps/desktop/src/ComparisonStudio.tsx
+?? apps/desktop/src/InteractivePreview.tsx
+?? apps/desktop/src/LearningJournal.tsx
+?? apps/desktop/src/LearningMemory.tsx
+?? apps/desktop/src/LearningPath.tsx
+?? apps/desktop/src/OutboundTools.tsx
+?? apps/desktop/src/SelectionActions.tsx
+?? apps/desktop/src/analysis-panel.css
+?? apps/desktop/src/quizzes/WrongAnswers.tsx
+?? apps/desktop/src/quizzes/wrong-answers.css
+?? apps/desktop/src/selection-actions.css
+?? crates/notebook-core/src/anchors/figures.rs
+?? crates/notebook-core/src/artifacts/reuse.rs
+?? crates/notebook-core/src/learning/journal.rs
+?? crates/notebook-core/src/learning/path.rs
+?? crates/notebook-core/src/learning/projection.rs
+?? crates/notebook-core/src/learning/relations.rs
+?? crates/notebook-core/src/memory.rs
+?? crates/notebook-core/src/podcast/scope.rs
+?? crates/notebook-core/src/quizzes/wrong.rs
+?? crates/notebook-core/src/research_reports/measurements.rs
+?? crates/notebook-core/src/retrieval/lexical_index/status.rs
+?? crates/notebook-core/src/slides/plan_check.rs
+?? docs/desktop-accessibility.md
+?? docs/extensions-status.md
+?? docs/performance-guard.md
+?? tests/artifact-dependencies.test.mjs
+?? tests/eval/perf-guard.mjs
+?? tests/figure-citation.test.mjs
+?? tests/learning-deck-budget.test.mjs
+?? tests/learning-relations.test.mjs
+?? tests/memory.test.mjs
+?? tests/ui-artifact-continue.mjs
+?? tests/ui-comparisons.mjs
+?? tests/ui-data-analysis.mjs
+?? tests/ui-flashcard-generation.mjs
+?? tests/ui-interactive-artifacts.mjs
+?? tests/ui-keyboard.mjs
+?? tests/ui-learning-journal.mjs
+?? tests/ui-learning-memory.mjs
+?? tests/ui-learning-path.mjs
+?? tests/ui-library-lexical.mjs
+?? tests/ui-outbound-tools.mjs
+?? tests/ui-reading-selection.mjs
+?? tests/ui-wrong-answers.mjs

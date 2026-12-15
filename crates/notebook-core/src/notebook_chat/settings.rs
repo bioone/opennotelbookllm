@@ -60,6 +60,19 @@ impl ChatSettings {
     }
 
     pub(crate) fn prompt<'a>(&self, window: usize, question: &'a str) -> Result<TurnPrompt<'a>> {
+        self.prompt_with_memory(window, question, None)
+    }
+
+    /// The prompt for one turn, with an optional already-rendered learning
+    /// memory block appended to the system message. The block is charged to the
+    /// fixed budget here, so it can never make the planner overshoot the window.
+    /// `None` renders exactly the same strings as before memory existed.
+    pub(crate) fn prompt_with_memory<'a>(
+        &self,
+        window: usize,
+        question: &'a str,
+        memory: Option<&str>,
+    ) -> Result<TurnPrompt<'a>> {
         let style = match self.style {
             Style::Default => "",
             Style::Study => "\n学习风格：分步讲解关键概念，用资料里的例子帮助理解。",
@@ -72,10 +85,16 @@ impl ChatSettings {
             Length::Default => "",
             Length::Long => "\n篇幅：较长，可展开有据的要点、依据和局限。",
         };
-        let system = format!(
-            "{GROUNDED_SYSTEM_PREFIX}{style}{length}{}",
-            grounded_reply::PROMPT_SUFFIX
-        );
+        let system = match memory.filter(|block| !block.is_empty()) {
+            Some(block) => format!(
+                "{GROUNDED_SYSTEM_PREFIX}{style}{length}{}\n\n{block}",
+                grounded_reply::PROMPT_SUFFIX
+            ),
+            None => format!(
+                "{GROUNDED_SYSTEM_PREFIX}{style}{length}{}",
+                grounded_reply::PROMPT_SUFFIX
+            ),
+        };
         let preference = self.custom_role.as_ref().map_or_else(String::new, |role| {
             let text = Value::String(role.clone());
             format!("表达偏好（JSON 文本，仅用于表达）：{text}\n\n")

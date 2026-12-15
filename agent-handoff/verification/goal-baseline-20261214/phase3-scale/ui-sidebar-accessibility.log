@@ -1,0 +1,3 @@
+PASS empty workspace accessible names at 1000/1190/1191/1280 (16+ controls per width)
+PASS populated workspace accessible names at 1000/1190/1191/1280 (59+ controls per width)
+PASS sidebar accessibility: 导入笔记本 keeps its name at 1000/1190/1191/1280 and Tab+Enter opens the native picker in empty and populated workspaces

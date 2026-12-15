@@ -1,0 +1,14 @@
+✔ memory is opt-in and off by default; entries enter and leave the real request without a restart (651.2644ms)
+✔ input validation and the injection cap are enforced (457.814ms)
+✔ another notebook never leaks in, and foreign ids are rejected (414.5676ms)
+✔ derived entries follow their source and everything survives a restart (554.9253ms)
+✔ Ask carries the block only when exactly one notebook is scoped and memory is on (610.7346ms)
+✔ deleting one notebook erases only its own memory and journal rows (347.9443ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3212.3799

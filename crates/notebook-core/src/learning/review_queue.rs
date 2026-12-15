@@ -2,7 +2,7 @@
 //! decisions kept as history so a policy change can be recomputed from the
 //! original events and the previous reason stays readable. Skip and defer are
 //! recorded actions; neither counts as completion.
-use super::policy::{self, EvidenceKind, ReviewEvent};
+use super::policy;
 use crate::{ApiError, AppState, Result, id, now};
 use axum::{
     Json, Router,
@@ -44,6 +44,7 @@ pub(crate) fn install(tx: &Connection) -> Result<()> {
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/notebooks/{notebook_id}/review-queue", get(queue))
+        .route("/api/notebooks/{notebook_id}/review-queue/export", get(export))
         .route("/api/notebooks/{notebook_id}/review-queue/{objective_id}/skip", post(skip))
         .route("/api/notebooks/{notebook_id}/review-queue/{objective_id}/defer", post(defer))
 }
@@ -52,6 +53,7 @@ fn clock_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
+#[cfg(test)]
 fn parse_ms(value: &str) -> Option<i64> {
     DateTime::parse_from_rfc3339(value).ok().map(|time| time.timestamp_millis())
 }
@@ -69,37 +71,15 @@ fn objective_in_notebook(tx: &Connection, notebook_id: &str, objective_id: &str)
 /// Evaluate one objective and append a decision row only when the decision
 /// changed from the latest stored one. Repeating the read therefore keeps the
 /// queue unique and the history stable.
-fn evaluate_objective(tx: &Connection, notebook_id: &str, objective_id: &str, title: &str, now_ms: i64) -> Result<Value> {
-    let mut stmt = tx.prepare(
-        "SELECT attempt_id,question_id,evidence_kind,created_at FROM objective_evidence
-         WHERE objective_id=?1 ORDER BY created_at,id",
-    )?;
-    let rows = stmt
-        .query_map([objective_id], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-            ))
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    drop(stmt);
-    let events = rows
-        .iter()
-        .map(|(attempt_id, question_id, kind, created_at)| ReviewEvent {
-            kind: match kind.as_str() {
-                "independent" => EvidenceKind::Independent,
-                "assisted" => EvidenceKind::Assisted,
-                "unknown" => EvidenceKind::Unknown,
-                _ => EvidenceKind::Incorrect,
-            },
-            at: parse_ms(created_at).unwrap_or(0),
-            question_key: question_id.clone(),
-            attempt_id: attempt_id.clone(),
-        })
-        .collect::<Vec<_>>();
-    let decision = policy::evaluate(&events, now_ms);
+fn evaluate_objective(tx: &Connection, notebook_id: &str, objective_id: &str, title: &str, now_ms: i64, persist: bool) -> Result<Value> {
+    // The shared assessment owns the ordering (submission time, severity, row
+    // identity) and the validity rule; the queue only renders it.
+    let assessment = super::objectives::assess(tx, objective_id, now_ms)?;
+    let decision = &assessment.decision;
+    // The row explains the basis of its decision: the exact row (and the
+    // attempt it scored) the policy used. When no current row is left, it is
+    // the invalidated row the "check the original" suggestion points at.
+    let basis = assessment.latest.as_ref().or(assessment.invalidated.as_ref());
     let deferred: Option<Option<i64>> = tx
         .query_row(
             "SELECT MAX(until_ms) FROM review_actions WHERE objective_id=?1 AND action='defer'",
@@ -108,7 +88,6 @@ fn evaluate_objective(tx: &Connection, notebook_id: &str, objective_id: &str, ti
         )
         .optional()?;
     let due_at = decision.due_at.max(deferred.flatten().unwrap_or(0));
-    let last_evidence_at = events.iter().map(|event| event.at).max().unwrap_or(0);
     let latest: Option<(i64, String, String, i64, String)> = tx
         .query_row(
             "SELECT policy_version,state,next_action,due_at,reason FROM review_decisions
@@ -118,7 +97,7 @@ fn evaluate_objective(tx: &Connection, notebook_id: &str, objective_id: &str, ti
         )
         .optional()?;
     let current = (policy::POLICY_VERSION, decision.state.to_owned(), decision.next_action.to_owned(), due_at, decision.reason.clone());
-    if latest.as_ref() != Some(&current) {
+    if persist && latest.as_ref() != Some(&current) {
         tx.execute(
             "INSERT INTO review_decisions(id,notebook_id,objective_id,policy_version,state,next_action,due_at,reason,decided_at)
              VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
@@ -144,9 +123,47 @@ fn evaluate_objective(tx: &Connection, notebook_id: &str, objective_id: &str, ti
         "due": due_at <= now_ms,
         "reason": decision.reason,
         "policy_version": policy::POLICY_VERSION,
-        "evidence_count": events.len(),
-        "last_evidence_at": last_evidence_at,
+        "evidence_count": assessment.current_count,
+        "last_evidence_at": assessment.latest.as_ref().map(|detail| detail.at_ms).unwrap_or(0),
+        "basis_evidence_id": basis.map(|detail| detail.id.clone()),
+        "basis_attempt_id": basis.map(|detail| detail.attempt_id.clone()),
+        "basis_question_id": basis.map(|detail| detail.question_id.clone()),
+        "basis_kind": basis.map(|detail| detail.kind.clone()),
+        "basis_at_ms": basis.map(|detail| detail.at_ms).filter(|at| *at > 0),
+        "basis_stale": assessment.invalidated.is_some(),
     }))
+}
+
+/// Every active objective evaluated once, in the queue's stable order. Shared by
+/// the queue, the daily plan and the calendar export so all three read the same
+/// decisions. `persist` keeps the append-only decision history only on the
+/// queue's own write path; a plan or an export evaluates in memory and stays a
+/// read.
+pub(crate) fn queue_items(tx: &Connection, notebook_id: &str, now_ms: i64, persist: bool) -> Result<Vec<Value>> {
+    let objectives = {
+        let mut stmt = tx.prepare(
+            "SELECT id,title FROM learning_objectives WHERE notebook_id=?1 AND status='active' ORDER BY created_at,id",
+        )?;
+        stmt.query_map([notebook_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+    };
+    let mut items = Vec::new();
+    for (objective_id, title) in objectives {
+        items.push(evaluate_objective(tx, notebook_id, &objective_id, &title, now_ms, persist)?);
+    }
+    items.sort_by(|one, two| {
+        (
+            !one["due"].as_bool().unwrap_or(false),
+            one["due_at"].as_i64().unwrap_or(0),
+            one["objective_id"].as_str().unwrap_or_default(),
+        )
+            .cmp(&(
+                !two["due"].as_bool().unwrap_or(false),
+                two["due_at"].as_i64().unwrap_or(0),
+                two["objective_id"].as_str().unwrap_or_default(),
+            ))
+    });
+    Ok(items)
 }
 
 async fn queue(State(state): State<AppState>, Path(notebook_id): Path<String>) -> Result<Json<Value>> {
@@ -154,29 +171,7 @@ async fn queue(State(state): State<AppState>, Path(notebook_id): Path<String>) -
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         crate::store::notebook(&tx, &notebook_id)?;
         let now_ms = clock_ms();
-        let objectives = {
-            let mut stmt = tx.prepare(
-                "SELECT id,title FROM learning_objectives WHERE notebook_id=?1 AND status='active' ORDER BY created_at,id",
-            )?;
-            stmt.query_map([&notebook_id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
-                .collect::<std::result::Result<Vec<_>, _>>()?
-        };
-        let mut items = Vec::new();
-        for (objective_id, title) in objectives {
-            items.push(evaluate_objective(&tx, &notebook_id, &objective_id, &title, now_ms)?);
-        }
-        items.sort_by(|one, two| {
-            (
-                !one["due"].as_bool().unwrap_or(false),
-                one["due_at"].as_i64().unwrap_or(0),
-                one["objective_id"].as_str().unwrap_or_default(),
-            )
-                .cmp(&(
-                    !two["due"].as_bool().unwrap_or(false),
-                    two["due_at"].as_i64().unwrap_or(0),
-                    two["objective_id"].as_str().unwrap_or_default(),
-                ))
-        });
+        let items = queue_items(&tx, &notebook_id, now_ms, true)?;
         tx.commit()?;
         Ok(json!({
             "policy_version": policy::POLICY_VERSION,
@@ -184,6 +179,125 @@ async fn queue(State(state): State<AppState>, Path(notebook_id): Path<String>) -
             "items": items,
         }))
     }).await?))
+}
+
+fn ics_escape(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace(';', "\\;")
+        .replace(',', "\\,")
+        .replace(['\r', '\n'], "\\n")
+}
+
+fn ics_text(name: &str, value: &str) -> String {
+    format!("{name}:{}", ics_escape(value))
+}
+
+fn ics_stamp(ms: i64) -> String {
+    DateTime::from_timestamp_millis(ms)
+        .map(|time| time.format("%Y%m%dT%H%M%SZ").to_string())
+        .unwrap_or_else(|| "19700101T000000Z".to_owned())
+}
+
+/// Fold a content line to 75 UTF-8 octets on character boundaries (RFC 5545).
+fn ics_fold(line: &str) -> String {
+    let data = line.as_bytes();
+    if data.len() <= 75 {
+        return line.to_owned();
+    }
+    let mut chunks = Vec::new();
+    let mut start = 0usize;
+    let mut limit = 75usize;
+    while start < data.len() {
+        if data.len() - start <= limit {
+            chunks.push(String::from_utf8_lossy(&data[start..]).into_owned());
+            break;
+        }
+        let mut end = start + limit;
+        while end > start && (data[end] & 0xC0) == 0x80 {
+            end -= 1;
+        }
+        chunks.push(String::from_utf8_lossy(&data[start..end]).into_owned());
+        start = end;
+        limit = 74;
+    }
+    let (first, rest) = chunks.split_first().expect("line is not empty");
+    let mut folded = first.clone();
+    for chunk in rest {
+        folded.push_str("\r\n ");
+        folded.push_str(chunk);
+    }
+    folded
+}
+
+fn ics_filename(title: &str) -> String {
+    let cleaned = title
+        .chars()
+        .map(|ch| if matches!(ch, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\r' | '\n') { '-' } else { ch })
+        .take(60)
+        .collect::<String>();
+    format!("{}-复习队列.ics", cleaned.trim())
+}
+
+/// An on-demand calendar file for the pending (already due) review items. The
+/// content is derived only from stored rows: one stable UID per objective so a
+/// repeated export can never duplicate an item, and no network reference of
+/// any kind.
+pub(crate) fn export_calendar(tx: &Connection, notebook_id: &str, now_ms: i64) -> Result<Value> {
+    let title: String = tx.query_row("SELECT name FROM notebooks WHERE id=?1", [notebook_id], |row| row.get(0))?;
+    let mut lines = vec![
+        "BEGIN:VCALENDAR".to_owned(),
+        "VERSION:2.0".to_owned(),
+        "PRODID:-//Open Notebook Rust//Review Queue//EN".to_owned(),
+        "CALSCALE:GREGORIAN".to_owned(),
+        ics_text("X-WR-CALNAME", &format!("{title} 复习队列")),
+    ];
+    let mut item_count = 0i64;
+    for item in queue_items(tx, notebook_id, now_ms, false)? {
+        if item["due"].as_bool() != Some(true) {
+            continue;
+        }
+        let objective_id = item["objective_id"].as_str().unwrap_or_default();
+        let due_at = item["due_at"].as_i64().unwrap_or(0);
+        // DTSTAMP is derived from the item, never from the export clock, so two
+        // exports of the same queue are byte-identical.
+        let stamp = item["last_evidence_at"].as_i64().filter(|value| *value > 0).unwrap_or(due_at);
+        let description = format!(
+            "状态 {}；建议 {}；原因 {}；策略版本 v{}",
+            item["state"].as_str().unwrap_or(""),
+            item["next_action"].as_str().unwrap_or(""),
+            item["reason"].as_str().unwrap_or(""),
+            policy::POLICY_VERSION,
+        );
+        lines.push("BEGIN:VEVENT".to_owned());
+        lines.push(format!("UID:review-{objective_id}@open-notebook"));
+        lines.push(format!("DTSTAMP:{}", ics_stamp(stamp)));
+        lines.push(format!("DTSTART:{}", ics_stamp(due_at)));
+        lines.push(format!("DTEND:{}", ics_stamp(due_at + 30 * 60_000)));
+        lines.push(ics_text("SUMMARY", item["title"].as_str().unwrap_or("复习")));
+        lines.push(ics_text("DESCRIPTION", &description));
+        lines.push("END:VEVENT".to_owned());
+        item_count += 1;
+    }
+    lines.push("END:VCALENDAR".to_owned());
+    let content = lines.iter().map(|line| ics_fold(line)).collect::<Vec<_>>().join("\r\n") + "\r\n";
+    Ok(json!({
+        "policy_version": policy::POLICY_VERSION,
+        "item_count": item_count,
+        "filename": ics_filename(&title),
+        "content": content,
+    }))
+}
+
+async fn export(State(state): State<AppState>, Path(notebook_id): Path<String>) -> Result<Json<Value>> {
+    Ok(Json(
+        state
+            .db_read(move |db| {
+                crate::store::notebook(db, &notebook_id)?;
+                export_calendar(db, &notebook_id, clock_ms())
+            })
+            .await?,
+    ))
 }
 
 async fn skip(State(state): State<AppState>, Path((notebook_id, objective_id)): Path<(String, String)>) -> Result<Json<Value>> {
@@ -196,7 +310,7 @@ async fn skip(State(state): State<AppState>, Path((notebook_id, objective_id)): 
              VALUES(?1,?2,?3,'skip',?4,NULL,?5)",
             params![id(), notebook_id, objective_id, clock_ms(), now()],
         )?;
-        let item = evaluate_objective(&tx, &notebook_id, &objective_id, &title, clock_ms())?;
+        let item = evaluate_objective(&tx, &notebook_id, &objective_id, &title, clock_ms(), true)?;
         tx.commit()?;
         Ok(item)
     }).await?;
@@ -216,12 +330,18 @@ async fn defer(
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         crate::store::notebook(&tx, &notebook_id)?;
         let title = objective_in_notebook(&tx, &notebook_id, &objective_id)?;
+        // Server time decides whether the deferral is in the future; the client
+        // clock is never trusted for scheduling.
+        let at_ms = clock_ms();
+        if until <= at_ms {
+            return Err(ApiError::validation("until_ms 必须是未来的毫秒时间戳"));
+        }
         tx.execute(
             "INSERT INTO review_actions(id,notebook_id,objective_id,action,at_ms,until_ms,created_at)
              VALUES(?1,?2,?3,'defer',?4,?5,?6)",
-            params![id(), notebook_id, objective_id, clock_ms(), until, now()],
+            params![id(), notebook_id, objective_id, at_ms, until, now()],
         )?;
-        let item = evaluate_objective(&tx, &notebook_id, &objective_id, &title, clock_ms())?;
+        let item = evaluate_objective(&tx, &notebook_id, &objective_id, &title, clock_ms(), true)?;
         tx.commit()?;
         Ok(item)
     }).await?;

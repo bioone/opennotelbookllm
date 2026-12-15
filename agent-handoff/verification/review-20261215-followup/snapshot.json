@@ -1,0 +1,9 @@
+{
+  "head": "64af6e2b023bcd13d70b737462607632f3d2f976",
+  "definition": "SHA-256 of UTF-8 sorted relative POSIX path, space, lowercase SHA-256, LF per file. git ls-files -co --exclude-standard -- apps/desktop crates tests scripts package*.json Cargo.toml Cargo.lock rust-toolchain.toml. Files only. Desktop output separate.",
+  "worktree_sha256": "6fdd4e6f7a6d99a3ff6386d6f5d9175665bda19bff7684df8ddea75164ff66cd",
+  "worktree_count": 683,
+  "executable_sha256": "99d5ae5bb58c5dca148d8c31d76381cd392e604459f9b270dfb40bce8e5f782f",
+  "renderer_files": 8,
+  "renderer_sha256": "4a7828c5d5212cd31f9f4456bc44a8a42d4f612e7dd72a1f5ec3abecae8a3554"
+}

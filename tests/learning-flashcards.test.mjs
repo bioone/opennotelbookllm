@@ -119,3 +119,42 @@ test('R3-T20: review events keep their card revision, retries are idempotent and
     await reopened.cleanup()
   }
 })
+
+test('R3-T20: review events are CAS on the card revision and request ids are content-addressed', { timeout: 35_000 }, async t => {
+  const { request, book, source } = await setup(t, () => '{}')
+  const deck = await request('POST', cardsBase(book), {
+    title: '修订 CAS',
+    cards: [
+      { prompt: 'CAS 是什么？', answer: '比较并交换', citation: 'MIDDLE-MARKER-7', source_id: source.id },
+      { prompt: '标记在哪里？', answer: '章节中间', citation: '乙'.repeat(8), source_id: source.id },
+      { prompt: '修订后旧事件呢？', answer: '保留原修订', citation: '乙'.repeat(16), source_id: source.id },
+    ],
+  })
+  const card = deck.cards[0]
+  assert.equal(card.revision, 1)
+  const events = eventsBase(card)
+
+  const first = await request('POST', events, { grade: 'known', request_id: 'view-one', card_revision: 1 })
+  assert.equal(first.event.card_revision, 1)
+  const retry = await request('POST', events, { grade: 'known', request_id: 'view-one', card_revision: 1 })
+  assert.equal(retry.idempotent, true)
+  assert.equal(retry.event.id, first.event.id)
+  const conflicting = await request('POST', events, { grade: 'again', request_id: 'view-one', card_revision: 1 })
+    .then(() => null, caught => caught)
+  assert.equal(conflicting?.status, 409, 'the same request id with a different grade must conflict')
+
+  await request('PATCH', `/api/learning-decks/${deck.id}/cards/${card.id}`, { answer: '比较并交换（修订）' })
+  const stale = await request('POST', events, { grade: 'again', request_id: 'delayed', card_revision: 1 })
+    .then(() => null, caught => caught)
+  assert.equal(stale?.status, 409, 'a stale revision must not grade the new revision')
+  const after = await request('GET', events)
+  assert.equal(after.current_revision, 2)
+  assert.equal(after.events.length, 1, 'a refused event writes nothing')
+  assert.equal(after.mastery, 'known', 'a refused event never changes mastery')
+
+  const current = await request('POST', events, { grade: 'again', request_id: 'delayed', card_revision: 2 })
+  assert.equal(current.event.card_revision, 2)
+  assert.equal(current.mastery, 'review')
+  const legacy = await request('POST', events, { grade: 'known', request_id: 'legacy-no-revision' })
+  assert.equal(legacy.event.card_revision, 2, 'clients that send no revision keep grading the current revision')
+})

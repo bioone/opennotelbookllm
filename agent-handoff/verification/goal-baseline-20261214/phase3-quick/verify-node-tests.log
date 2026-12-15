@@ -1,0 +1,29 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (466.3592ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (341.9866ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (269.913ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (275.3981ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (250.5785ms)
+✔ R3-T16: unpacked PPTX keeps every shape inside the canvas for long titles, 12 bullets and big numbers (323.7073ms)
+✔ R3-T16: the legacy two-page demo deck also exports inside the canvas (244.428ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (495.7118ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (342.2775ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (372.069ms)
+✔ R3-T16: repeated review and generate are idempotent, and a missing cell blocks export until repaired (334.5595ms)
+✔ R3-T16: 5–8 pages are reviewed before any page or PPTX exists, 4/9 and unsourced facts are rejected (360.6021ms)
+✔ R3-T16: plan revisions are optimistic, a reparsed source stales the review, and history exports pinned (268.3085ms)
+✔ R3-T16: reordering and editing one page keep every other page identity and hash (264.6848ms)
+✔ R3-T16: facts must exist in the pinned source; page 999 and absent quotes are rejected (189.6294ms)
+✔ R3-T16: approval names the seen revision, is idempotent and refuses stale or unlinked reviews (189.589ms)
+✔ R3-T16: a stored plan whose facts are not in the source can never be approved or exported (188.8681ms)
+✔ T14-A: editing the unit keeps the value, citation and the other page, including in the PPTX (428.7623ms)
+✔ unit edits are independent of other decks and of edited or deleted notes (290.8945ms)
+✔ T14-C: the outline is stored, and editing or deleting one page leaves every other page untouched (220.098ms)
+✔ R2-T18: a notebook lists its decks and a new deck never replaces an existing one (230.9451ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1934.866

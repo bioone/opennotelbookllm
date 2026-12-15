@@ -1,0 +1,333 @@
+> node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check
+exit_code=0
+{
+  "comparison": {
+    "incorrect_conversion": {
+      "status": 400,
+      "code": "validation"
+    },
+    "duplicate": [
+      "not_comparable"
+    ],
+    "only_one_value": [
+      "not_comparable"
+    ],
+    "wrong_version_control": {
+      "status": 404,
+      "code": "not_found"
+    }
+  },
+  "slides": {
+    "blocked_at_creation": 400
+  },
+  "podcast_omitted": {
+    "stored_sources": 0,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "needs_correction",
+    "stale": false,
+    "lines": 0
+  },
+  "podcast_unlink": {
+    "stored_sources": 1,
+    "job": {
+      "status": 409,
+      "code": "conflict"
+    },
+    "script_calls": 0,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "outlined",
+    "stale": true,
+    "lines": 0
+  },
+  "podcast_tail": {
+    "stored_sources": 1,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "needs_correction",
+    "stale": false,
+    "lines": 0
+  },
+  "cards": {
+    "control_status": 409,
+    "control_code": "usage_budget_exhausted",
+    "calls_before": 0,
+    "model_calls": 0,
+    "request_limit": 0,
+    "counted": 0,
+    "decks": 0,
+    "status": 409,
+    "code": "usage_budget_exhausted"
+  },
+  "learning": {
+    "before": "developing",
+    "after": "not_assessed",
+    "total": 3,
+    "stale": 3,
+    "listed_independent": 0,
+    "notebook_id_correct": true,
+    "notebook_id_equals_goal": false,
+    "copied_goals": 0
+  }
+}
+PASS T15-version-control
+PASS T15-conversion
+PASS T15-duplicate
+PASS T15-missing
+PASS T16-invalid-facts
+PASS T17-unlinked
+PASS T17-tail
+PASS T20-cap-control
+PASS T20-budget
+PASS T18-identity
+PASS T19-stale
+
+> node agent-handoff/verification/review-64af6e2-20261214/learning-invariants.mjs --check
+exit_code=0
+{
+  "observation": {
+    "empty_goal": {
+      "different_due_dates": 1,
+      "decision_row_counts": [
+        1,
+        1,
+        1
+      ]
+    },
+    "defer": {
+      "past_accepted": false,
+      "past_status": 400,
+      "future_accepted": true
+    },
+    "revisions": {
+      "old_revision": 1,
+      "after_edit": 2,
+      "after_edit_self_rating": "known",
+      "previous_event_revision": 1,
+      "stale_review_accepted": false,
+      "stale_status": 409,
+      "events_after": 1
+    }
+  },
+  "tests": {
+    "T19-read-does-not-shift-due-or-append": true,
+    "T19-past-defer-rejected": true,
+    "T19-future-control": true,
+    "T20-idempotent-control": true,
+    "T20-history-control": true,
+    "T20-stale-view-cannot-grade-new-revision": true
+  }
+}
+
+> node agent-handoff/verification/review-20261215-followup/continuity.mjs --check
+exit_code=0
+{
+  "seen": {
+    "quantities": {
+      "full_142": {
+        "verdict": "conflict",
+        "value": 142,
+        "locator": {
+          "start": 0,
+          "end": 6
+        },
+        "condition": "常温"
+      },
+      "converted": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 5,
+          "end": 12
+        },
+        "condition": "常温"
+      },
+      "wrong_whole_value": {
+        "status": 400,
+        "code": "validation"
+      },
+      "suffix_only": {
+        "status": 400,
+        "code": "validation"
+      },
+      "uncertainty": {
+        "status": 400,
+        "code": "validation"
+      },
+      "upper_bound": {
+        "status": 400,
+        "code": "validation"
+      },
+      "different_condition_same_input": {
+        "verdict": "comparable",
+        "value": 42,
+        "locator": {
+          "start": 5,
+          "end": 10
+        },
+        "condition": "常温"
+      }
+    },
+    "ownership": {
+      "before": {
+        "keys": [
+          "learning.journal.v1:<book>:2026-12-14",
+          "learning.relations.v1:<book>",
+          "memory.v1:<book>"
+        ],
+        "memory_text_present": true,
+        "journal_text_present": true
+      },
+      "after": {
+        "keys": [],
+        "memory_text_present": false,
+        "journal_text_present": false
+      },
+      "deleted_http_status": 404,
+      "sibling_kept": true
+    },
+    "rewrite_normal": {
+      "rewriteCalls": 1,
+      "before_revision": 1,
+      "after_revision": 2,
+      "section": "supported",
+      "dependency": "current",
+      "counted": 2
+    },
+    "rewrite_unlink": {
+      "rewriteCalls": 1,
+      "error_status": 409,
+      "before_revision": 1,
+      "after_revision": 1,
+      "section": "supported",
+      "dependency": "snapshot_only",
+      "counted": 2
+    }
+  },
+  "contracts": {
+    "quantity_controls": true,
+    "no_partial_number": true,
+    "uncertainty_not_point_estimate": true,
+    "range_not_point_estimate": true,
+    "delete_control": true,
+    "no_orphaned_learning_settings": true,
+    "rewrite_control": true,
+    "prevent_stale_publication": true
+  }
+}
+
+> node agent-handoff/verification/review-20261215-followup/learning-flow.mjs --check
+exit_code=0
+{
+  "initial": [
+    {
+      "state": "needs_practice",
+      "uses_latest_submission": true,
+      "count": 2
+    },
+    {
+      "state": "needs_practice",
+      "uses_latest_submission": true,
+      "count": 2
+    }
+  ],
+  "afterUnlink": [
+    {
+      "state": "not_assessed",
+      "uses_latest_submission": true,
+      "count": 0
+    },
+    {
+      "state": "not_assessed",
+      "uses_latest_submission": true,
+      "count": 0
+    }
+  ],
+  "stale_flags": [
+    true,
+    true
+  ],
+  "copy": {
+    "included": false,
+    "travels": false,
+    "counts": [
+      "sources",
+      "linked",
+      "unlinked",
+      "notes",
+      "sessions",
+      "messages",
+      "artifacts",
+      "artifact_revisions",
+      "evidence",
+      "versions",
+      "reports",
+      "report_candidates"
+    ],
+    "items": [
+      "source"
+    ]
+  },
+  "deleted_book_wrong_note_rows": 0,
+  "contracts": {
+    "chronological_control": true,
+    "same_history_same_decision": true,
+    "no_current_credit_for_removed_basis": true,
+    "export_round_trip_control": true,
+    "note_disclosed_if_exported": true,
+    "no_orphan_wrong_answer_note": true
+  }
+}
+
+> node agent-handoff/verification/review-20261215-followup/desktop-flow.mjs --check && node tests/ui-comparisons.mjs && node tests/ui-slide-plans.mjs && node tests/ui-artifact-continue.mjs && node tests/ui-portable-copy.mjs && node tests/ui-learning-journal.mjs && node tests/ui-learning-objectives.mjs && node tests/ui-review-queue.mjs
+exit_code=0
+{
+  "comparison": {
+    "verdict": null,
+    "text": "资料原文“180 ± 42 ms”是均值±误差的写法，误差不能当作单个测量值；请在原文中核对中心值和不确定度后再比较"
+  },
+  "refresh_returned_initial_text": false,
+  "checks": {
+    "saved_control": true,
+    "refresh_preserves_draft": true,
+    "uncertainty_not_compared": true
+  }
+}
+PASS comparison: per-item conditions and locators shown, uncertainty refused, source opens and returns
+PASS the plan is created through the desktop editor
+PASS the plan view follows the reordered pages after reopening
+PASS slide plans: UI plan creation, boundaries, single-page edit, review gate, confirm, regenerate hash
+PASS per-unit dependency state, continue-from-evidence identity, single-unit regeneration with history and return path
+PASS portable copy: manifest preview with personal disclosure and mode choice, stale-preview re-check, independent copy, honest citation resolution
+PASS the desktop shows the server plan, the weak point and separate reading/independent counters
+PASS refreshing today's plan keeps an unsaved journal draft
+PASS saving the journal keeps exactly one entry for the local day
+PASS refreshing after an explicit save still shows the saved text
+PASS switching notebooks never leaks the unsaved draft
+PASS crossing to another day never leaks the draft
+PASS regeneration with a dirty draft keeps it
+PASS a failed save keeps the draft and shows the error
+NOTE the host did not emit a download event; the route content was still checked through the bridge
+PASS the ICS export is reachable, local and byte-identical when repeated
+PASS restart keeps the edited entry, and regeneration adds no duplicate
+PASS the daily plan's next step opens the cited source
+PASS phase-3 learning-journal UI: plan + weak points + separate counters, editable idempotent journal, restart persistence, duplicate-free export
+PASS legacy attempt without help records stays server-derived unknown in the UI, shows its attempt, question revision, question number and objective revision anchors, and reopening does not reclassify it as independent
+PASS removing the linked source keeps the historical attempt, original question revision and score visible, marks only the affected current basis expired, and leaves the unknown rows intact
+PASS created a versioned learning objective in the learning overview, linked a submitted quiz attempt, showed reading/self-assessment/assisted/independent evidence separately with server-derived help state, kept rebinding idempotent, marked stale bases after revision, refused a draft attempt and a cross-notebook attempt without leaking answers, and exposed the panel in the accessibility tree
+PASS the queue row names the evidence id, attempt, question and kind behind the decision
+PASS seeded evidence shows the server-derived state, next action, due time and reason trace verbatim
+PASS independent_check opens the linked quiz and starts a check attempt
+PASS t0+23:59:59 stays developing/independent_check while t0+24:00:00 becomes demonstrated/review
+PASS repeated consumption of the same event keeps exactly one queue item with the same evidence count
+PASS skip appends an action without marking the objective complete
+PASS defer moves the due time while the state stays demonstrated and never completes
+PASS restart keeps the same single queue item with the same due time, no duplicates
+PASS the review-queue explanation and its skip/defer actions are exposed in the accessibility tree
+PASS review_source opens the recorded source at the cited evidence
+PASS R3-T19 review-queue UI: verbatim state/action/due/reason with policy version and evidence trace, the 24-hour boundary, unique queue across repeated events and restart, append-only skip/defer

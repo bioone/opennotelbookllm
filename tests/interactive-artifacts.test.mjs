@@ -49,16 +49,22 @@ test('R3-T25: offline interactive artifact is scriptless, exportable and stable 
 
   const artifact = await request('POST', `/api/notebooks/${book.id}/interactive-artifacts`, { title: '分组结果', analysis_id: analysis.id })
   const html = artifact.html
+  assert.equal(artifact.template, 'chart_table_v1', 'the only registered template is the default')
+  assert.deepEqual(artifact.data, analysis.result, 'the artifact carries the saved analysis result, not a recomputation')
   assert.match(html, /<details><summary>数据表<\/summary>/)
   assert.match(html, /<svg role="img" aria-label="分组数值图"/)
-  assert.match(html, /Content-Security-Policy" content="default-src 'none'/)
+  const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)?.[1]
+  assert.equal(csp, "default-src 'none'; style-src 'unsafe-inline'", 'the page carries the backend-defined CSP verbatim')
   assert.doesNotMatch(html, /<script/i)
   assert.doesNotMatch(html, /https?:\/\//i)
+  assert.doesNotMatch(html, /fetch\(/i)
+  assert.doesNotMatch(html, /<link|<iframe|<img/i)
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/, 'the cell text is escaped, not executed')
   assert.ok(artifact.input_digest)
 
   const exported = await request('GET', `/api/interactive-artifacts/${artifact.id}/export`)
   assert.equal(exported.media_type, 'text/html')
+  assert.match(exported.filename, /\.html$/)
   assert.equal(Buffer.from(exported.base64, 'base64').toString('utf8'), html)
   assert.equal(exported.input_digest, artifact.input_digest)
 

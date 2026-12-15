@@ -1,0 +1,47 @@
+# perf-guard task command log (R3-T12 phase 2, task-perf-guard)
+# cwd: E:/electron/notebook/open-notebook-rust
+# Date: 2026-12-14. All exit codes as observed.
+
+# --- calibration / raw receipt -------------------------------------------------
+node tests/eval/lexical-bench.mjs --smoke --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-guard/smoke-fresh.json
+# exit 0  (log: smoke-fresh.log)
+
+# --- green guard runs ----------------------------------------------------------
+npm run test:perf -- --out agent-handoff/verification/goal-baseline-20261214/perf-guard/test-perf.report.json --receipt agent-handoff/verification/goal-baseline-20261214/perf-guard/test-perf.bench.json --bench-log agent-handoff/verification/goal-baseline-20261214/perf-guard/test-perf.bench.log
+# exit 0  (log: test-perf.log; 89 pass, 4 warn, 0 fail)
+npm run test:perf
+# exit 0  (log: test-perf-default.log; 90 pass, 3 warn, 0 fail)
+node tests/eval/perf-guard.mjs --quality-only --out agent-handoff/verification/goal-baseline-20261214/perf-guard/quality-only.report.json --receipt agent-handoff/verification/goal-baseline-20261214/perf-guard/quality-only.bench.json --bench-log agent-handoff/verification/goal-baseline-20261214/perf-guard/quality-only.bench.log
+# exit 0  (log: quality-only.log; 54 pass, 0 warn, 0 fail)
+node tests/eval/perf-guard.mjs --size 10000 --out agent-handoff/verification/goal-baseline-20261214/perf-guard/size-10000.report.json --receipt agent-handoff/verification/goal-baseline-20261214/perf-guard/size-10000.bench.json --bench-log agent-handoff/verification/goal-baseline-20261214/perf-guard/size-10000.bench.log
+# exit 0  (log: size-10000.log; 91 pass, 0 warn, 0 fail)
+node tests/eval/perf-guard.mjs --replay agent-handoff/verification/goal-baseline-20261214/perf-guard/test-perf.bench.json --out agent-handoff/verification/goal-baseline-20261214/perf-guard/test-perf-replay.report.json
+# exit 0  (log: test-perf-replay.log; 88 pass, 4 warn, 0 fail, 1 info)
+
+# --- RED: corrupted copy of judgments through the real harness -----------------
+node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('tests/eval/lexical/judgments.json','utf8'));for(let i=0;i<3;i++){j[i].en[1]='qqq'+i+' wxyz'+i+' nonsense lookup';j[i].en[2]='why did zzz'+i+' become qqq'+i+'?';}fs.writeFileSync('agent-handoff/verification/goal-baseline-20261214/perf-guard/red-corrupt-judgments.json',JSON.stringify(j,null,1)+'\n')"
+# exit 0  (temp corrupt copy; the real tests/eval/lexical/judgments.json was not modified)
+node tests/eval/perf-guard.mjs --judgments <repo>/agent-handoff/verification/goal-baseline-20261214/perf-guard/red-corrupt-judgments.json --out agent-handoff/verification/goal-baseline-20261214/perf-guard/red-corrupt-judgments.report.json --receipt agent-handoff/verification/goal-baseline-20261214/perf-guard/red-corrupt-judgments.bench.json --bench-log agent-handoff/verification/goal-baseline-20261214/perf-guard/red-corrupt-judgments.bench.log
+# exit 1  (log: red-corrupt-judgments.report.log; 74 pass, 0 warn, 19 fail)
+
+# --- RED: doctored receipt replay ----------------------------------------------
+node -e "<doctor smoke-fresh.json: dataset 500, 11 marker samples, selected scope 25, excluded hits 1, foreground_rows 600, argv without --require-background, 99 quality samples, frequent global P50 500 ms; write red-doctored-receipt.json>"
+node tests/eval/perf-guard.mjs --replay <repo>/agent-handoff/verification/goal-baseline-20261214/perf-guard/red-doctored-receipt.json --out agent-handoff/verification/goal-baseline-20261214/perf-guard/red-doctored-receipt.report.json
+# exit 1  (log: red-doctored-receipt.log; 42 pass, 4 warn, 12 fail)
+
+# --- tree not disturbed --------------------------------------------------------
+node --test tests/library-search.test.mjs tests/library-index.test.mjs
+# exit 0  (log: library-search-index.log; tests 20, pass 20, fail 0)
+node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check
+# exit 0  (log: observe-check.log; 11/11 PASS)
+node agent-handoff/verification/review-64af6e2-20261214/learning-invariants.mjs --check
+# exit 0  (log: learning-invariants.log; 6/6 true; 11 + 6 = 17/17 diagnostics)
+
+# --- extra scope check (not required by the task) ------------------------------
+npm run test:guards
+# exit 1  (log: test-guards.log; 19/20 pass. The only failure is the pre-existing
+# tests/job-phase-contract.test.mjs, which reads only crates/notebook-core/src/**
+# and apps/desktop/src/types.ts; the second phase union it collides with exists
+# only in the uncommitted working tree. Reproduces standalone; unrelated to this
+# task. gate-coverage.test.mjs passes, confirming tests/eval/perf-guard.mjs is
+# reachable via test:perf and not collected as a .test.mjs.)

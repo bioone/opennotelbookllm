@@ -95,9 +95,12 @@ try {
   } finally { await seed.cleanup() }
 
   // Pin the seeded evidence to the fixed instant while the core is stopped.
+  // Decision order follows the attempt submission time, so the fixture pins
+  // that field (binding time is no longer the event time).
   db = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
   db.exec('PRAGMA busy_timeout = 10000')
-  db.prepare('UPDATE objective_evidence SET created_at=? WHERE objective_id=?').run(iso(T0), objective.id)
+  db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id IN (SELECT DISTINCT attempt_id FROM objective_evidence WHERE objective_id=?)')
+    .run(iso(T0), objective.id)
 
   let page = await launch()
   const call = (method, url, body) => page.evaluate(([verb, route, payload]) => window.notebook
@@ -151,7 +154,32 @@ try {
   assert.ok(initialText.includes('依据事件 3 条'), initialText)
   assert.match(initialText, /到期时间 \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/, initialText)
   assert.ok(initialText.includes('已到期'), initialText)
+  // The row explains its basis: evidence id, attempt, question and kind.
+  const basis = item().locator('[data-basis-kind="independent"]')
+  assert.equal(await basis.count(), 1, 'the row names the independent evidence basis')
+  const basisText = await basis.innerText()
+  assert.match(basisText, /证据 [a-f0-9-]{8}/, basisText)
+  assert.match(basisText, /作答 [a-f0-9-]{8}/, basisText)
+  assert.match(basisText, /题目 [a-f0-9-]{8}/, basisText)
+  console.log('PASS the queue row names the evidence id, attempt, question and kind behind the decision')
   console.log('PASS seeded evidence shows the server-derived state, next action, due time and reason trace verbatim')
+
+  // Phase-3 P1 #1: the suggested action runs. independent_check opens the quiz
+  // the evidence came from in the existing quiz modal, and a check attempt can
+  // actually be started there.
+  await button(queue(), `独立检验 ${objectiveTitle}`).click()
+  const quizDialog = page.getByRole('dialog', { name: '测验', exact: true })
+  await quizDialog.getByRole('heading', { name: quizName }).waitFor()
+  await quizDialog.getByRole('button', { name: '重新测验', exact: true }).click()
+  await quizDialog.getByRole('button', { name: '交卷', exact: true }).waitFor()
+  assert.equal(await quizDialog.getByRole('button', { name: '交卷', exact: true }).isDisabled(), false)
+  console.log('PASS independent_check opens the linked quiz and starts a check attempt')
+  await quizDialog.getByRole('button', { name: '返回测验概览', exact: true }).click()
+  await quizDialog.getByRole('button', { name: '关闭窗口', exact: true }).click()
+  await quizDialog.waitFor({ state: 'hidden' })
+  await button(studio(), '新建学习概览').click()
+  await queue().waitFor()
+  await item().waitFor()
 
   // A second submitted attempt linked to the objective at t0+23:59:59 is still
   // developing; at exactly t0+24:00:00 the same evidence demonstrates.
@@ -160,14 +188,14 @@ try {
   assert.equal(submitted.status, 'submitted')
   const rebindSecond = await must('POST', `${objectiveBase}/${objective.id}/evidence`, { attempt_id: second.id })
   assert.equal(rebindSecond.created, 3)
-  db.prepare('UPDATE objective_evidence SET created_at=? WHERE objective_id=? AND attempt_id=?').run(iso(T0 + DAY_MS - 1000), objective.id, second.id)
+  db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id=?').run(iso(T0 + DAY_MS - 1000), second.id)
   await button(queue(), '刷新复习队列').click()
   await waitForDecision('developing', 'independent_check', T0 + DAY_MS - 1000 + 3 * DAY_MS)
   const beforeBoundary = await readItem()
   assert.equal(beforeBoundary.state, 'developing')
   assert.equal(beforeBoundary.action, 'independent_check')
 
-  db.prepare('UPDATE objective_evidence SET created_at=? WHERE objective_id=? AND attempt_id=?').run(iso(T0 + DAY_MS), objective.id, second.id)
+  db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id=?').run(iso(T0 + DAY_MS), second.id)
   await button(queue(), '刷新复习队列').click()
   await waitForDecision('demonstrated', 'review', T0 + DAY_MS + 7 * DAY_MS)
   const demonstrated = await readItem()
@@ -241,6 +269,34 @@ try {
   assert.ok(aria.includes(`跳过 ${objectiveTitle}`), 'the skip action has an accessible name')
   assert.ok(aria.includes(`延期 24 小时 ${objectiveTitle}`), 'the defer action has an accessible name')
   console.log('PASS the review-queue explanation and its skip/defer actions are exposed in the accessibility tree')
+
+  // Phase-3 P1 #1: review_source opens the source the recorded incorrect
+  // evidence came from, at the citation the attempt actually stored.
+  const third = await must('POST', `${quizPath}/attempts`, {})
+  const wrongAnswers = third.questions.map(question => question.kind === 'fill_blank'
+    ? { question_id: question.id, text: '错误的回答' }
+    : { question_id: question.id, selected_ids: [question.options.at(-1).id] })
+  const wrongGraded = await must('POST', `${quizPath}/attempts/${third.id}/submit`, { base_version: third.version, answers: wrongAnswers })
+  assert.equal(wrongGraded.status, 'submitted')
+  // Bind exactly the wrong question whose recorded citation is the wet source.
+  // All wrong rows of one attempt now share the submission time, so binding a
+  // single wrong question keeps the basis (and the source the queue opens)
+  // deterministic instead of depending on a random question id.
+  const wetQuestion = third.questions.find(question => question.kind === 'fill_blank')
+  const reboundWrong = await must('POST', `${objectiveBase}/${objective.id}/evidence`, { attempt_id: third.id, question_ids: [wetQuestion.id] })
+  assert.equal(reboundWrong.created, 1, 'the incorrect question binds one evidence row')
+  db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id=?').run(iso(T0 + 2 * DAY_MS), third.id)
+  await button(queue(), '刷新复习队列').click()
+  await page.waitForFunction(id => {
+    const found = document.querySelector(`[data-objective-id="${id}"]`)
+    return !!found && found.getAttribute('data-state') === 'needs_practice' && found.getAttribute('data-next-action') === 'review_source'
+  }, objective.id)
+  assert.ok((await item().innerText()).includes('建议动作 review_source（回原文复习）'))
+  await button(queue(), `回原文复习 ${objectiveTitle}`).click()
+  const sourceDialog = page.getByRole('dialog', { name: '湿润记录', exact: true })
+  await sourceDialog.waitFor()
+  assert.ok((await sourceDialog.innerText()).includes(wetQuote), 'the recorded citation is on screen')
+  console.log('PASS review_source opens the recorded source at the cited evidence')
 
   console.log('PASS R3-T19 review-queue UI: verbatim state/action/due/reason with policy version and evidence trace, the 24-hour boundary, unique queue across repeated events and restart, append-only skip/defer')
 } catch (error) {

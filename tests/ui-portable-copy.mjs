@@ -1,6 +1,8 @@
 // T21-A desktop evidence: preview the portable manifest, copy the notebook
 // into this workspace as a new one, re-resolve the report's citation, and see
 // both the honest status and the fact that the two notebooks edit independently.
+// T23 adds the personal-progress disclosure: share mode withholds it, migration
+// names it, and a note edited after the preview forces a re-preview.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
@@ -11,6 +13,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright'
 import { binary, electronEnv, mockProvider, root, startCore } from './fixtures.mjs'
+import { publishedStudioJob } from './studio-learning-jobs.mjs'
 
 const require = createRequire(import.meta.url)
 const bookName = '复制清单验收'
@@ -23,8 +26,24 @@ const reportMarkdown = `## 核心结论
 样本 B 为 7 mM。[2]
 `
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
+const wrongMarker = 'T23-UI-错因-滑动标记'
 
-const provider = await mockProvider({ reply: () => reportMarkdown })
+const provider = await mockProvider({ reply: body => {
+  const system = String(body.messages[0]?.content || '')
+  if (system.startsWith('Quiz generation.')) {
+    const evidence = JSON.parse(body.messages.at(-1).content).evidence
+    const cite = quote => ({ ref: evidence.find(item => item.excerpt.includes(quote)).ref, quote })
+    return JSON.stringify({ questions: [
+      { kind: 'single_choice', prompt: '样本 A 的测量值是多少？', hint: '查看样本记录。', options: ['42 mM', '7 mM'],
+        correct_option_indexes: [0], explanation: '样本 A 为 42 mM。', citations: [cite('42 mM')] },
+      { kind: 'single_choice', prompt: '样本 B 的测量值是多少？', hint: '对照两份记录。', options: ['42 mM', '7 mM'],
+        correct_option_indexes: [1], explanation: '样本 B 为 7 mM。', citations: [cite('7 mM')] },
+      { kind: 'single_choice', prompt: '42 mM 属于哪个样本？', hint: '看测量记录的开头。', options: ['样本 A', '样本 B'],
+        correct_option_indexes: [0], explanation: '样本 A 的测量值是 42 mM。', citations: [cite('42 mM')] },
+    ] })
+  }
+  return reportMarkdown
+} })
 const area = await mkdtemp(path.join(tmpdir(), 'on-portable-copy-ui-'))
 const dataDir = path.join(area, 'workspace')
 let app
@@ -46,12 +65,24 @@ try {
   const seed = await startCore(dataDir)
   try {
     const call = seed.core.request.bind(seed.core)
-    await call('POST', '/api/providers', { name: '复制模型', kind: 'openai', base_url: provider.base_url, chat_model: 'copy-model', is_default: true })
+    const model = await call('POST', '/api/providers', { name: '复制模型', kind: 'openai', base_url: provider.base_url, chat_model: 'copy-model', is_default: true })
     const book = await call('POST', '/api/notebooks', { name: bookName })
-    await call('POST', '/api/sources', { notebook_id: book.id, title: '论文甲', kind: 'text', content: '样本 A 的测量值是 42 mM。' })
-    await call('POST', '/api/sources', { notebook_id: book.id, title: '论文乙', kind: 'text', content: '样本 B 的测量值是 7 mM。' })
+    const first = await call('POST', '/api/sources', { notebook_id: book.id, title: '论文甲', kind: 'text', content: '样本 A 的测量值是 42 mM。' })
+    const second = await call('POST', '/api/sources', { notebook_id: book.id, title: '论文乙', kind: 'text', content: '样本 B 的测量值是 7 mM。' })
     await call('POST', '/api/notes', { notebook_id: book.id, title: '原始笔记', content: '原文的观察记录。' })
     await call('POST', `/api/notebooks/${book.id}/artifacts`, { kind: 'report', title: '浓度比较' })
+    // T23: a real submitted attempt with one help step and one 错因 note.
+    const quiz = await publishedStudioJob(call, `/api/notebooks/${book.id}/quizzes`,
+      { title: '复制清单小测', source_ids: [first.id, second.id], kinds: ['single_choice'], question_count: 3, provider_id: model.id }, 'quiz', 1)
+    const attempts = `/api/notebooks/${book.id}/quizzes/${quiz.id}/attempts`
+    const attempt = await call('POST', attempts, {})
+    const [question] = attempt.questions
+    await call('POST', `${attempts}/${attempt.id}/help`, { question_id: question.id, kind: 'hint' })
+    const graded = await call('POST', `${attempts}/${attempt.id}/submit`, { base_version: attempt.version,
+      answers: attempt.questions.map(item => ({ question_id: item.id, selected_ids: [item.options[0].id] })) })
+    const [wrong] = graded.result.feedback.filter(row => !row.correct)
+    assert.ok(wrong, 'the fixture submits at least one wrong answer')
+    await call('PUT', `/api/notebooks/${book.id}/wrong-answers/${attempt.id}/questions/${wrong.question_id}/note`, { note: wrongMarker })
   } finally { await seed.cleanup() }
 
   const page = await launch()
@@ -75,6 +106,33 @@ try {
   assert.match(omitted, /原件字节/)
   assert.match(omitted, /模型连接与密钥/)
   assert.match(omitted, /向量索引/)
+
+  // T23: share is the default and explicitly withholds the personal progress.
+  assert.equal(await dialog.getByTestId('mode-share').isChecked(), true, 'share is the default mode')
+  const withheld = await dialog.getByTestId('portable-personal-withheld').innerText()
+  assert.match(withheld, /错因笔记 1/)
+  assert.match(withheld, /作答 1/)
+  assert.match(withheld, /迁移模式/)
+
+  // T23: migration previews the note item by item; then the note is edited
+  // behind the preview's back and confirming must show the updated manifest
+  // before anything is imported.
+  await dialog.getByTestId('mode-migration').check()
+  const personalItem = dialog.getByTestId('personal-item-wrong_answer_note')
+  await personalItem.waitFor()
+  const beforeEdit = await personalItem.locator('code').innerText()
+  const noteDb = new DatabaseSync(path.join(dataDir, 'notebook.sqlite3'))
+  try {
+    const row = noteDb.prepare("SELECT key FROM app_settings WHERE key LIKE 'quiz.error_note.v1:%'").get()
+    assert.ok(row, 'the seeded 错因 note lives in app_settings')
+    noteDb.prepare('UPDATE app_settings SET value=? WHERE key=?')
+      .run(JSON.stringify({ note: `${wrongMarker}-已编辑`, updated_at: new Date().toISOString() }), row.key)
+  } finally { noteDb.close() }
+  await dialog.getByRole('button', { name: '复制到本工作区', exact: true }).click()
+  await dialog.getByTestId('portable-stale').waitFor()
+  assert.equal(await notebookTabs.count(), 1, 'a stale preview never imports silently')
+  const afterEdit = await personalItem.locator('code').innerText()
+  assert.notEqual(afterEdit, beforeEdit, 'the dialog shows the updated manifest')
 
   // Copy: a second notebook with the same name appears and becomes active.
   await dialog.getByRole('button', { name: '复制到本工作区', exact: true }).click()
@@ -128,4 +186,4 @@ try {
   await provider.close()
   await rm(area, { recursive: true, force: true })
 }
-console.log('PASS portable copy: manifest preview, independent copy, honest citation resolution')
+console.log('PASS portable copy: manifest preview with personal disclosure and mode choice, stale-preview re-check, independent copy, honest citation resolution')

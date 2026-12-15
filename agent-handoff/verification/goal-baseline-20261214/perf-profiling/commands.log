@@ -1,0 +1,61 @@
+=== 2026-12-15T00:20:11+08:00 perf-profiling session start; cwd=/e/electron/notebook/open-notebook-rust; node=v26.13.1; rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+=== 2026-12-15T00:20:15+08:00
+$ node tests/eval/lexical-bench.mjs --smoke --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/smoke-pre-instrument.json
+exit=0
+=== 2026-12-15T00:21:33+08:00
+$ CARGO_BUILD_JOBS=5 cargo build --locked -p open-notebook-core   # instrumentation build
+exit=0
+=== 2026-12-15T00:22:25+08:00
+$ node --test tests/library-search.test.mjs tests/library-index.test.mjs   # after instrumentation
+exit=0
+=== 2026-12-15T00:22:32+08:00
+$ node tests/eval/lexical-bench.mjs --smoke --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/smoke-instrumented.json
+exit=0
+=== 2026-12-15T00:22:43+08:00
+$ node tests/eval/lexical-bench.mjs --size 10000 --cold-runs 3 --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/10000-before.json
+exit=0
+=== 2026-12-15T00:23:07+08:00
+$ node tests/eval/lexical-bench.mjs --size 50000 --cold-runs 3 --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/50000-before.json
+exit=0
+=== 2026-12-15T00:24:52+08:00
+$ node tests/eval/lexical-bench.mjs --size 100000 --cold-runs 3 --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/100000-before.json
+exit=0
+=== 2026-12-15T00:30:33+08:00
+$ CARGO_BUILD_JOBS=5 cargo build --locked -p open-notebook-core   # streaming optimization build
+exit=0
+=== 2026-12-15T00:30:58+08:00
+$ CARGO_BUILD_JOBS=5 cargo test --locked -p open-notebook-core --lib retrieval::tests
+exit=0
+=== 2026-12-15T00:31:59+08:00
+$ node --test tests/library-search.test.mjs tests/library-index.test.mjs   # after optimization
+exit=0
+=== 2026-12-15T00:32:06+08:00
+$ node tests/eval/lexical-bench.mjs --smoke --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/smoke-after.json
+exit=0
+=== 2026-12-15T00:32:12+08:00
+$ node tests/eval/lexical-bench.mjs --size 10000 --cold-runs 3 --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/10000-after.json
+exit=0
+=== 2026-12-15T00:32:32+08:00
+$ node tests/eval/lexical-bench.mjs --size 50000 --cold-runs 3 --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/50000-after.json
+exit=0
+=== 2026-12-15T00:34:03+08:00
+$ node tests/eval/lexical-bench.mjs --size 100000 --cold-runs 3 --require-background --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/100000-after.json
+exit=0
+=== 2026-12-15T00:37:54+08:00
+$ CARGO_BUILD_JOBS=5 cargo build --locked -p open-notebook-core   # refresh binary after test-only addition
+$ CARGO_BUILD_JOBS=5 cargo test --locked -p open-notebook-core --lib retrieval::tests
+exit=0
+=== 2026-12-15T00:38:30+08:00
+$ node tests/eval/lexical-bench.mjs --quality-only --out agent-handoff/verification/goal-baseline-20261214/perf-profiling/quality-after.json
+exit=0
+=== 2026-12-15T00:39:15+08:00
+$ node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check
+exit=0
+=== 2026-12-15T00:39:25+08:00
+$ node agent-handoff/verification/review-64af6e2-20261214/learning-invariants.mjs --check
+exit=0
+=== 2026-12-15T00:39:28+08:00  FINAL VERIFY
+$ CARGO_BUILD_JOBS=5 cargo build --locked -p open-notebook-core
+build exit=0
+$ node --test tests/library-search.test.mjs tests/library-index.test.mjs
+node-test exit=0

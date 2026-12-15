@@ -1,0 +1,17 @@
+✔ R3-T20: zero request limit rejects chapter generation before any dispatch (212.4678ms)
+✔ R3-T20: an available budget still generates once and retries idempotently (225.8904ms)
+✔ R3-T20: a Studio map and a deck generation cannot spend the last slot twice (211.6988ms)
+✔ R3-T20: a dispatched deck cancelled mid-request keeps honest usage and publishes nothing (227.4173ms)
+✔ R3-T20: core termination during a deck request preserves unknown usage without replay (263.9674ms)
+✔ R3-T20: chapter generation sends only the slice and rejects citations outside it (236.5931ms)
+✔ R3-T20: review events keep their card revision, retries are idempotent and the session resumes (256.6969ms)
+✔ R3-T20: review events are CAS on the card revision and request ids are content-addressed (174.7047ms)
+✔ tests\studio-learning-jobs.mjs (76.4126ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1240.9015

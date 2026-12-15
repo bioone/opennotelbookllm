@@ -1,0 +1,86 @@
+✖ prerequisite edges reject self, cycles, missing and cross-notebook targets; add and remove are idempotent (286.893ms)
+✖ deleting an objective removes its edges while rewriting it keeps them and does not satisfy old prerequisites (253.3371ms)
+✖ the study path is deterministic, orders prerequisites before dependents and weak points first (231.2879ms)
+✖ a stored cycle is refused before any ordering and the graph stays readable (247.477ms)
+✖ continue learning reports the latest submitted attempt and links the exact quiz, restart-safe (263.4873ms)
+✖ continue learning falls back to the exact unread chapter of the most recent overview (300.3108ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1679.2574
+
+✖ failing tests:
+
+test at tests\learning-relations.test.mjs:121:1
+✖ prerequisite edges reject self, cycles, missing and cross-notebook targets; add and remove are idempotent (286.893ms)
+  Error: 学习目标不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-relations.test.mjs:128:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\learning-relations.test.mjs:174:1
+✖ deleting an objective removes its edges while rewriting it keeps them and does not satisfy old prerequisites (253.3371ms)
+  Error: 后端返回了无效数据。
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-relations.test.mjs:180:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 405
+  }
+
+test at tests\learning-relations.test.mjs:223:1
+✖ the study path is deterministic, orders prerequisites before dependents and weak points first (231.2879ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-relations.test.mjs:230:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\learning-relations.test.mjs:275:1
+✖ a stored cycle is refused before any ordering and the graph stays readable (247.477ms)
+  Error: 后端返回了无效数据。
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-relations.test.mjs:279:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 405
+  }
+
+test at tests\learning-relations.test.mjs:304:1
+✖ continue learning reports the latest submitted attempt and links the exact quiz, restart-safe (263.4873ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-relations.test.mjs:308:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\learning-relations.test.mjs:340:1
+✖ continue learning falls back to the exact unread chapter of the most recent overview (300.3108ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-relations.test.mjs:351:21)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }

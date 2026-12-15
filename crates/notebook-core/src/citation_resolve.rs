@@ -70,6 +70,13 @@ fn glyph_text(geometry: &Value) -> String {
         .unwrap_or_default()
 }
 
+/// The non-whitespace characters of `text`, in order. A citation and a
+/// slide-plan quote are both compared on this form, because extractors place
+/// line breaks and run separators differently on the two sides.
+pub(crate) fn squash(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 /// How many times `phrase` occurs in the glyph text before `before`. Matches are
 /// counted the way `locate` searches them, one character at a time, so the two
 /// agree even when a phrase overlaps itself.
@@ -120,7 +127,7 @@ fn pin_citation(
     if placed.is_empty() {
         return None;
     }
-    let squashed = placed.iter().map(|(_, c)| *c).collect::<String>();
+    let squashed = squash(&glyph);
     let cited = content
         .chars()
         .filter(|c| !c.is_whitespace())
@@ -240,6 +247,100 @@ fn page_locator(
         // to a page-level claim.
         Err(_) => inexact(Some(page), NO_MATCH),
     }
+}
+
+/// The figure or table reference inside the cited excerpt, resolved against the
+/// same current parse the locator reads. Two files can both say "图 2", so only
+/// the cited source's own blocks may place the number; a page without a text
+/// layer, or a number the parse does not carry, is stated as not found instead
+/// of borrowing another file's caption.
+fn figure_resolution(db: &Connection, source_id: &str, page: Option<i64>, content: &str) -> Option<Value> {
+    let reference = anchors::figures::parse_reference(content)?;
+    let found = page.and_then(|page| {
+        let geometry = store::page_geometry(db, source_id, page).ok().flatten()?;
+        let blocks = anchors::page_blocks(page, &geometry, None).ok()?;
+        Some(anchors::figures::resolve(&blocks, &reference))
+    });
+    Some(match found {
+        Some(resolution) => anchors::figures::json(&resolution),
+        None => json!({
+            "kind": reference.kind.as_str(),
+            "number": reference.number,
+            "panel": reference.panel,
+            "status": "not_found",
+            "scope": null,
+            "page": page,
+            "box": null,
+            "label": reference.label(),
+            "unit": null,
+            "footnotes": [],
+            "reason": "当前解析版本没有可核对该编号的页内结构",
+        }),
+    })
+}
+
+/// The cue window of a caption source that covers the cited excerpt. Consecutive
+/// matched cues collapse to their union; a citation that matches no cue, or
+/// only non-consecutive cues, says so and carries no millisecond value.
+fn media_timecode(db: &Connection, source_id: &str, content: &str) -> Option<Value> {
+    let (kind, raw): (Option<String>, Option<String>) = db
+        .query_row(
+            "SELECT media_kind, media_cues FROM sources WHERE id=?1",
+            [source_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .ok()??;
+    let kind = kind?;
+    let cues: Vec<(i64, i64, String)> = raw
+        .and_then(|encoded| serde_json::from_str::<Vec<Value>>(&encoded).ok())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|cue| {
+                    Some((
+                        cue["start_ms"].as_i64()?,
+                        cue["end_ms"].as_i64()?,
+                        cue["text"].as_str()?.to_owned(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if cues.is_empty() {
+        return Some(json!({
+            "status": "no_timing", "kind": kind, "start_ms": null, "end_ms": null,
+            "cue_count": 0, "reason": "该版本的转写没有可核对的时间码",
+        }));
+    }
+    let cited = squash(content);
+    let matched: Vec<usize> = cues
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, _, text))| {
+            let cue = squash(text);
+            !cue.is_empty() && (cited.contains(&cue) || cue.contains(&cited))
+        })
+        .map(|(index, _)| index)
+        .collect();
+    if matched.is_empty() {
+        return Some(json!({
+            "status": "unmatched", "kind": kind, "start_ms": null, "end_ms": null,
+            "cue_count": 0, "reason": "该版本的转写里没有可核对的时间码",
+        }));
+    }
+    if matched.windows(2).any(|pair| pair[1] != pair[0] + 1) {
+        return Some(json!({
+            "status": "ambiguous", "kind": kind, "start_ms": null, "end_ms": null,
+            "cue_count": matched.len(), "reason": "正文对应多条不相邻的字幕，无法确定一条时间码",
+        }));
+    }
+    let first = cues[*matched.first().expect("checked above")].clone();
+    let last = cues[*matched.last().expect("checked above")].1;
+    Some(json!({
+        "status": "matched", "kind": kind, "start_ms": first.0, "end_ms": last,
+        "cue_count": matched.len(), "reason": null,
+    }))
 }
 
 fn unavailable(reason: &str, citation: &Value) -> Result<Value> {
@@ -420,7 +521,30 @@ fn resolve_source(
     let start = usize::try_from(chunk_start).ok().and_then(|offset| {
         offset.checked_add(usize::try_from(relative).ok()?)
     });
-    let locator = page_locator(db, source_id, page, citation["content"].as_str().unwrap_or_default(), start);
+    let excerpt = citation["content"].as_str().unwrap_or_default();
+    let mut locator = page_locator(db, source_id, page, excerpt, start);
+    let figure = figure_resolution(db, source_id, page, excerpt);
+    if let Some(figure) = &figure {
+        match figure["status"].as_str() {
+            // A caption or a real panel is a proven region: the locator adopts
+            // its box. A group union or a whole page is not one phrase, so the
+            // locator says it is inexact and the figure object carries the box.
+            Some("caption" | "panel") => {
+                locator["exact"] = json!(true);
+                locator["box"] = figure["box"].clone();
+                locator["scope"] = figure["scope"].clone();
+                locator["kind"] = figure["kind"].clone();
+                locator["number"] = figure["number"].clone();
+                locator["label"] = figure["label"].clone();
+                locator["reason"] = Value::Null;
+            }
+            Some("group" | "whole_page") => {
+                locator = inexact(page, figure["reason"].as_str().unwrap_or("该图组无法逐字定位"));
+            }
+            _ => {}
+        }
+    }
+    let media = media_timecode(db, source_id, excerpt);
     let mut result = json!({
         "status": status,
         "open_current": true,
@@ -431,6 +555,12 @@ fn resolve_source(
         "locator": locator,
         "citation": citation,
     });
+    if let Some(figure) = figure {
+        result["figure"] = figure;
+    }
+    if let Some(media) = media {
+        result["media_timecode"] = media;
+    }
     // For a book, the place to open is a chapter. The chapter is read from the
     // same current parse the excerpt was matched against.
     if let (Some(version_id), Some(start)) = (&current_version, start) {

@@ -1,0 +1,24 @@
+stage: launched
+stage: artifact preview attached
+stage: frame found
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+frame.evaluate: Target page, context or browser has been closed
+Browser logs:
+
+<launching> "E:\electron\notebook\open-notebook-rust\node_modules\electron\dist\electron.exe" "--inspect=0" "--remote-debugging-port=0" "E:\electron\notebook\open-notebook-rust\tests\electron-harness.cjs" 
+<launched> pid=40456
+[pid=40456][out] 
+[pid=40456][err] Debugger listening on ws://127.0.0.1:57040/f4224b9d-d18f-49e0-8614-4e6cbc87a674
+[pid=40456][err] For help, see: https://nodejs.org/learn/getting-started/debugging
+[pid=40456][err] Debugger attached.
+[pid=40456][err] 
+[pid=40456][err] DevTools listening on ws://127.0.0.1:57042/devtools/browser/c5f2534e-bc70-47d2-bc6e-d2a18d948152
+    at assertOfflineFrame (E:\electron\notebook\open-notebook-rust\tests\ui-interactive-artifacts.mjs:94:27)
+    at async file:///E:/electron/notebook/open-notebook-rust/tests/ui-interactive-artifacts.mjs:180:3 {
+  log: []
+}
+
+Node.js v26.13.1

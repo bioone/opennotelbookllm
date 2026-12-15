@@ -1057,7 +1057,16 @@ try {
   })
   // R2-T26: the receipt proves completion; an outer timeout that kills the
   // process leaves no complete record instead of looking like a pass.
-  await writeFile(path.join(output,'ui-validation.json'),JSON.stringify({complete:true,status:'passed',platform:process.platform,architecture:process.arch,headless:process.platform==='linux'&&!process.env.DISPLAY,provider:'local deterministic HTTP fixture',stubs:['OS single-instance lock','native file picker'],steps:records.length,tests:records},null,2))
+  const environment = await (async () => {
+    const electronWindow = await app.browserWindow(page)
+    return {
+      electron: await electronWindow.evaluate(win => process.versions.electron),
+      window_visible: await electronWindow.evaluate(win => win.isVisible()),
+      document_hidden: await page.evaluate(() => document.hidden),
+      display: process.env.DISPLAY ?? null,
+    }
+  })()
+  await writeFile(path.join(output,'ui-validation.json'),JSON.stringify({complete:true,status:'passed',platform:process.platform,architecture:process.arch,headless:process.platform==='linux'&&!process.env.DISPLAY,headless_variant:process.platform==='linux'&&!process.env.DISPLAY?{status:'passed',mode:'offscreen'}:{status:'not_run',reason:'tests/electron-harness.cjs substitutes an offscreen window only for linux && !DISPLAY; this run is the visible-window outcome'},...environment,provider:'local deterministic HTTP fixture',stubs:['OS single-instance lock','native file picker'],steps:records.length,tests:records},null,2))
   console.log(`PASS ui-smoke complete: ${records.length} steps recorded in ${path.join(output,'ui-validation.json')}`)
 } catch(error) {
   if(page) {

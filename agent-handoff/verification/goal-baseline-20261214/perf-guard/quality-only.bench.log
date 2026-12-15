@@ -1,0 +1,5 @@
+[stdout]
+{"output":"E:\\electron\\notebook\\open-notebook-rust\\agent-handoff\\verification\\goal-baseline-20261214\\perf-guard\\quality-only.bench.json","status":"relevance_scored","synthetic_relevance":{"count":100,"top1":98,"top5":100,"recall_at_1":0.98,"recall_at_5":1,"mrr_at_5":0.9866666666666667,"source_recall_at_5":1},"warm_global":[],"warm_selected":[],"frequent_global":[],"frequent_selected":[]}
+
+[stderr]
+

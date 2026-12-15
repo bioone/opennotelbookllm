@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Chunk, EpubChapter, SavedCitationResolution, SourceCitation, SourceDetail, SourceExcerptCitation } from './types'
+import { SelectionActions, type ReadingSelection, type SelectionAction } from './SelectionActions'
 import './epub-reader.css'
+import './selection-actions.css'
 
 export type ReaderChapter = EpubChapter & { from: number; to: number }
 export type ChapterQuote = { ordinal: number; offset: number; text: string }
@@ -65,17 +67,62 @@ export function savedChapterQuote(detail: SourceDetail, chapters: ReaderChapter[
   return chapterQuote(detail, chapters, proof.start, citation.content, proof.chapter)
 }
 
-export function EpubReader({ content, chapters, current, quote, onSelect, onAsk, onReturn }: {
+export function EpubReader({ content, chapters, current, quote, onSelect, onAsk, onReturn, sourceId, versionId, onSelectionAction, canCardSelection, selectionBusy }: {
   content: string; chapters: ReaderChapter[]; current: ReaderChapter; quote?: ChapterQuote | null
   onSelect: (ordinal: number) => void; onAsk?: () => void; onReturn?: () => void
+  sourceId?: string; versionId?: string | null
+  onSelectionAction?: (selection: ReadingSelection, action: SelectionAction) => void
+  canCardSelection?: boolean
+  selectionBusy?: string
 }) {
   const mark = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const prose = useRef<HTMLDivElement>(null)
+  const [selection, setSelection] = useState<{ quote: string; start: number; exact: boolean; rect: { left: number; top: number } } | null>(null)
   const activeQuote = quote?.ordinal === current.ordinal ? quote : null
   useEffect(() => {
     if (activeQuote) mark.current?.scrollIntoView({ block: 'nearest' })
     else heading.current?.scrollIntoView({ block: 'nearest' })
   }, [activeQuote, current.ordinal])
+  // A chapter switch is a different text: the old selection cannot carry.
+  useEffect(() => { setSelection(null) }, [current.ordinal, content])
+  // Scrolling moves the passage under the popover, so the selection retires.
+  useEffect(() => {
+    if (!selection) return
+    const dismiss = () => setSelection(null)
+    window.addEventListener('scroll', dismiss, true)
+    window.addEventListener('wheel', dismiss, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', dismiss, true)
+      window.removeEventListener('wheel', dismiss)
+    }
+  }, [selection])
+
+  /** A DOM selection over the chapter text, mapped back to source scalars. */
+  function captureSelection() {
+    const host = prose.current
+    const picked = window.getSelection()
+    if (!host || !sourceId || !picked || picked.isCollapsed || picked.rangeCount === 0) return
+    const range = picked.getRangeAt(0)
+    if (!host.contains(range.commonAncestorContainer)) return
+    const text = picked.toString()
+    if (!text.trim()) return
+    const before = range.cloneRange()
+    before.selectNodeContents(host)
+    before.setEnd(range.startContainer, range.startOffset)
+    const units = before.toString().length
+    const slice = content.slice(current.from, current.to)
+    const start = current.start_char + Array.from(slice.slice(0, units)).length
+    const exact = slice.slice(units, units + text.length) === text
+    const box = range.getBoundingClientRect()
+    setSelection({ quote: text, start, exact, rect: { left: box.left, top: box.bottom + 6 } })
+  }
+
+  const captured: ReadingSelection | null = selection && sourceId
+    ? { kind: 'epub', source_id: sourceId, version_id: versionId ?? '', quote: selection.quote,
+        chapter: { ordinal: current.ordinal, title: current.title, start_char: current.start_char, end_char: current.end_char },
+        source_start_char: selection.exact ? selection.start : null }
+    : null
   return <div className="epub-reader">
     <nav aria-label="EPUB 目录" className="epub-toc">
       <h4>目录</h4>
@@ -90,7 +137,7 @@ export function EpubReader({ content, chapters, current, quote, onSelect, onAsk,
         {onAsk && <button type="button" className="button secondary" onClick={onAsk}>就本章提问</button>}
         {onReturn && <button type="button" className="text-button" onClick={onReturn}>返回资料对话</button>}
       </div>
-      <div className="epub-prose">{activeQuote ? <>{content.slice(current.from, activeQuote.offset)}
+      <div className="epub-prose" ref={prose} onMouseUp={captureSelection}>{activeQuote ? <>{content.slice(current.from, activeQuote.offset)}
         <mark ref={mark}>{activeQuote.text}</mark>{content.slice(activeQuote.offset + activeQuote.text.length, current.to)}</>
         : content.slice(current.from, current.to)}</div>
       <footer><button type="button" disabled={current.ordinal === 0} className="text-button"
@@ -98,5 +145,11 @@ export function EpubReader({ content, chapters, current, quote, onSelect, onAsk,
         <button type="button" disabled={current.ordinal + 1 >= chapters.length} className="text-button"
           onClick={() => onSelect(current.ordinal + 1)}>下一章</button></footer>
     </section>
+    {captured && onSelectionAction && <SelectionActions selection={captured} rect={selection!.rect} busy={selectionBusy}
+      canCard={Boolean(canCardSelection)} unreliable={!selection!.exact} disabled={!selection!.exact}
+      onSave={() => onSelectionAction(captured, 'save')}
+      onAsk={() => onSelectionAction(captured, 'ask')}
+      onCard={() => onSelectionAction(captured, 'card')}
+      onDismiss={() => setSelection(null)} />}
   </div>
 }

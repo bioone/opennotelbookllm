@@ -1,0 +1,29 @@
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `open-notebook-core` (lib test) generated 1 warning (run `cargo fix --lib -p open-notebook-core --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.60s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 11 tests
+test research_reports::comparison::tests::a_missing_value_is_unknown ... ok
+test research_reports::comparison::tests::conversion_records_its_path_and_keeps_the_original_queryable ... ok
+test research_reports::comparison::tests::conflicting_values_under_the_same_condition_keep_both_items ... ok
+test research_reports::comparison::tests::a_single_observation_is_not_comparable ... ok
+test research_reports::comparison::tests::a_second_condition_keeps_a_comparable_pair_apart_from_a_missing_value ... ok
+test research_reports::comparison::tests::different_conditions_are_not_compared_directly ... ok
+test research_reports::comparison::tests::one_value_and_one_missing_value_is_not_comparable ... ok
+test research_reports::comparison::tests::repeated_locators_collapse_but_distinct_cells_stay_two_observations ... ok
+test research_reports::comparison::tests::unregistered_units_under_one_condition_are_a_unit_mismatch ... ok
+test research_reports::comparison::tests::revoking_a_source_removes_only_its_own_items ... ok
+test research_reports::comparison::tests::every_grouped_item_echoes_its_source_and_version ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 289 filtered out; finished in 0.00s
+

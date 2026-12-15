@@ -1,0 +1,90 @@
+> node agent-handoff/verification/review-64af6e2-20261214/observe.mjs --check
+exit_code=1
+
+{
+  "comparison": {
+    "incorrect_conversion": [
+      "comparable"
+    ],
+    "duplicate": [
+      "comparable"
+    ],
+    "only_one_value": [
+      "comparable"
+    ],
+    "wrong_version_control": {
+      "status": 404,
+      "code": "not_found"
+    }
+  },
+  "slides": {
+    "plan": "reviewed",
+    "pages": 5,
+    "export_received": true
+  },
+  "podcast_omitted": {
+    "stored_sources": 0,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": true,
+    "extra_sent": true,
+    "state": "needs_review",
+    "stale": false,
+    "lines": 2
+  },
+  "podcast_unlink": {
+    "stored_sources": 1,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": true,
+    "extra_sent": false,
+    "state": "needs_review",
+    "stale": false,
+    "lines": 2
+  },
+  "podcast_tail": {
+    "stored_sources": 1,
+    "job": "completed",
+    "script_calls": 1,
+    "marker_sent": false,
+    "extra_sent": false,
+    "state": "needs_review",
+    "stale": false,
+    "lines": 2
+  },
+  "cards": {
+    "control_status": 409,
+    "control_code": "usage_budget_exhausted",
+    "calls_before": 0,
+    "model_calls": 1,
+    "request_limit": 0,
+    "counted": 0,
+    "decks": 1,
+    "cards": 3,
+    "changed_grade_retry": {
+      "same_event": true,
+      "idempotent": true
+    }
+  },
+  "learning": {
+    "before": "developing",
+    "after": "developing",
+    "total": 3,
+    "stale": 3,
+    "listed_independent": 3,
+    "notebook_id_correct": false,
+    "notebook_id_equals_goal": true,
+    "copied_goals": 0
+  }
+}
+PASS T15-version-control
+FAIL T15-conversion
+FAIL T15-duplicate
+FAIL T15-missing
+FAIL T16-invalid-facts
+FAIL T17-unlinked
+FAIL T17-tail
+PASS T20-cap-control
+FAIL T20-budget
+FAIL T18-identity
+FAIL T19-stale
