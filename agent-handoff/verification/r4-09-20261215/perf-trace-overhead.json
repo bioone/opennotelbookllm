@@ -1,0 +1,22 @@
+{
+  "mode": "alternating_rounds",
+  "rounds": 5,
+  "explain_off_ms": [
+    4.71,
+    3.71,
+    3.89,
+    3.67,
+    3.38
+  ],
+  "explain_on_ms": [
+    4.09,
+    3.32,
+    3.68,
+    3.01,
+    4.31
+  ],
+  "median_off_ms": 3.71,
+  "median_on_ms": 3.68,
+  "overhead_ms": -0.03,
+  "notes": "single warm index; overhead includes trace construction and JSON only, no new I/O"
+}

@@ -1,0 +1,14 @@
+=== build core ===
+warning: `open-notebook-core` (lib) generated 12 warnings (run `cargo fix --lib -p open-notebook-core` to apply 2 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s
+EXIT=0
+=== build web ===
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 681ms[39m
+EXIT=0
+=== typecheck ===
+
+> open-notebook-desktop@0.1.0 typecheck
+> tsc --noEmit
+
+EXIT=0

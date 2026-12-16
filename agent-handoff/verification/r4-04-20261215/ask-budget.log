@@ -1,0 +1,152 @@
+✔ T29 Studio and research share the notebook cap before any request is sent (262.4666ms)
+✔ T29 Studio podcast script and speech have distinct receipts per line and no invented token price (320.4115ms)
+✔ T29 Studio rejects an unaffordable speech batch before charging the first line (325.4234ms)
+✔ T29 Studio a running speech batch owns its remaining slots and releases only unsent lines on failure (319.2093ms)
+✖ T29 shared research quota reserves a slot before dispatch, survives restart and never stores prompts (180.2768ms)
+✖ T29 missing or partial provider usage is marked, live search counted, replay and invalid limits excluded (182.707ms)
+✖ T29 a rejected provider reply consumes one request with unknown tokens and cost (195.4079ms)
+✖ T29 cancelling an in-flight call keeps the reservation and its unknown cost (172.8031ms)
+✖ T29 a cap reached after synthesis saves the supported part without sending search (193.3574ms)
+✖ T29 interrupted requests stay unknown across restart without refund or replay (169.5399ms)
+✔ Ask reserves output separately for 4K, 8K and 16K stage models (235.7001ms)
+✔ Ask rejects a planning prompt that only exceeds the budget after JSON escaping (232.9092ms)
+✔ Ask skips a higher-ranked oversized excerpt and only accepts sent references (309.5201ms)
+✔ Ask reports answering budget exhaustion when no matched excerpt fits (249.2115ms)
+✔ Ask refuses an over-budget synthesis without dropping findings or publishing a partial result (248.9749ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 9
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3699.7968
+
+✖ failing tests:
+
+test at tests\research\usage.mjs:51:1
+✖ T29 shared research quota reserves a slot before dispatch, survives restart and never stores prompts (180.2768ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Promise.all (index 0)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:55:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:77:1
+✖ T29 missing or partial provider usage is marked, live search counted, replay and invalid limits excluded (182.707ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:83:45)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:100:1
+✖ T29 a rejected provider reply consumes one request with unknown tokens and cost (195.4079ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:102:45)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:110:1
+✖ T29 cancelling an in-flight call keeps the reservation and its unknown cost (172.8031ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:119:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:135:1
+✖ T29 a cap reached after synthesis saves the supported part without sending search (193.3574ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:138:45)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:148:1
+✖ T29 interrupted requests stay unknown across restart without refund or replay (169.5399ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:157:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

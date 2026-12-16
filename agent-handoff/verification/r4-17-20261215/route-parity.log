@@ -1,0 +1,47 @@
+✔ the oracle can go both ways, so a green parity result means something (2.4327ms)
+✔ the extraction really sees the router (0.3973ms)
+✖ every mounted route is either allowlisted or a declared exception (9.218ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.3109ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (2.1265ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 131.9921
+
+✖ failing tests:
+
+test at tests\route-parity.test.mjs:187:1
+✖ every mounted route is either allowlisted or a declared exception (9.218ms)
+  AssertionError [ERR_ASSERTION]: the core mounts routes the desktop bridge refuses and nothing here declares why
+  + actual - expected
+  
+  + [
+  +   'GET /api/notebooks/{}/writing-samples  (crates\\notebook-core\\src\\artifacts.rs)',
+  +   'POST /api/notebooks/{}/writing-samples  (crates\\notebook-core\\src\\artifacts.rs)',
+  +   'DELETE /api/notebooks/{}/writing-samples/{}  (crates\\notebook-core\\src\\artifacts.rs)',
+  +   'POST /api/notebooks/{}/edit-signals  (crates\\notebook-core\\src\\artifacts.rs)',
+  +   'POST /api/notebooks/{}/context-preview  (crates\\notebook-core\\src\\personalization.rs)',
+  +   'GET /api/notebooks/{}/reading-depth  (crates\\notebook-core\\src\\personalization.rs)',
+  +   'POST /api/notebooks/{}/reading-depth  (crates\\notebook-core\\src\\personalization.rs)',
+  +   'DELETE /api/notebooks/{}/reading-depth  (crates\\notebook-core\\src\\personalization.rs)'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/route-parity.test.mjs:191:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'GET /api/notebooks/{}/writing-samples  (crates\\notebook-core\\src\\artifacts.rs)', 'POST /api/notebooks/{}/writing-samples  (crates\\notebook-core\\src\\artifacts.rs)', 'DELETE /api/notebooks/{}/writing-samples/{}  (crates\\notebook-core\\src\\artifacts.rs)', 'POST /api/notebooks/{}/edit-signals  (crates\\notebook-core\\src\\artifacts.rs)', 'POST /api/notebooks/{}/context-preview  (crates\\notebook-core\\src\\personalization.rs)', 'GET /api/notebooks/{}/reading-depth  (crates\\notebook-core\\src\\personalization.rs)', 'POST /api/notebooks/{}/reading-depth  (crates\\notebook-core\\src\\personalization.rs)', 'DELETE /api/notebooks/{}/reading-depth  (crates\\notebook-core\\src\\personalization.rs)' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

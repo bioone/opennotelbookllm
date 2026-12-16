@@ -1,0 +1,41 @@
+[
+  {
+    "antipattern": "side-tab",
+    "name": "Side-tab accent border",
+    "description": "A bar down one side of a rounded box. Use a full border, a background tint, or a leading icon or label instead.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "E:\\electron\\notebook\\open-notebook-rust\\apps\\desktop\\src\\job-notifications.css",
+    "line": 42,
+    "snippet": ".notification-row[data-unread=\"true\"] — border-inline-start 3px stripe on a row or cell (left edge)",
+    "importedBy": [
+      "JobNotifications.tsx"
+    ]
+  },
+  {
+    "antipattern": "side-tab",
+    "name": "Side-tab accent border",
+    "description": "A bar down one side of a rounded box. Use a full border, a background tint, or a leading icon or label instead.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "E:\\electron\\notebook\\open-notebook-rust\\apps\\desktop\\src\\learning-overviews\\studio.css",
+    "line": 31,
+    "snippet": "border-inline-start: 3px solid",
+    "importedBy": [
+      "LearningOverviewStudio.tsx"
+    ]
+  },
+  {
+    "antipattern": "overused-font",
+    "name": "Overused font",
+    "description": "Inter, Roboto, Fraunces, Geist, Plus Jakarta Sans, and Space Grotesk are used on so many sites they no longer feel distinctive. Each new wave of AI-generated UIs converges on the same handful of faces. Choose a face that gives your interface personality.",
+    "severity": "warning",
+    "category": "slop",
+    "file": "E:\\electron\\notebook\\open-notebook-rust\\apps\\desktop\\src\\styles.css",
+    "line": 2,
+    "snippet": "font-family: Inter",
+    "importedBy": [
+      "main.tsx"
+    ]
+  }
+]

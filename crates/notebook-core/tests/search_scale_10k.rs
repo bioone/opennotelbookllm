@@ -234,11 +234,28 @@ async fn ten_thousand_chunks_with_a_narrow_scope_that_reads_a_twentieth() {
             assert_eq!(last["mode"], json!(mode), "{last}");
             let receipt = &last["receipt"];
             let rows = &receipt["rows_read"];
-            // T07's acceptance line: what is read follows the selection.
+            // R4-T10: the index ranks the whole selected scope, but only the
+            // bodies of the returned page are fetched. A read must still never
+            // exceed its scope, and the ranked scope must be exactly the
+            // selection (no leakage in, no over-fetch out).
+            let scope_rows = if scoped { SCOPED_SOURCES * CHUNKS_PER_SOURCE } else { CHUNKS };
+            assert!(
+                rows["chunks"].as_u64().unwrap_or(u64::MAX) <= scope_rows as u64,
+                "chunk rows read must stay inside the scope: {receipt}"
+            );
+            // The text path ranks from the index and fetches only the returned
+            // page bodies (R4-T10). The hybrid half still loads the scope
+            // bodies for its dense side; that remaining cost is documented in
+            // R4-T10's residual risk and must not read outside the scope.
             assert_eq!(
                 rows["chunks"],
-                json!(if scoped { SCOPED_SOURCES * CHUNKS_PER_SOURCE } else { CHUNKS }),
-                "chunk rows read must follow the scope: {receipt}"
+                if mode == "text" { receipt["page"]["returned"].clone() } else { json!(scope_rows) },
+                "chunk body reads follow the mode's contract: {receipt}"
+            );
+            assert_eq!(
+                receipt["candidates"],
+                json!(scope_rows),
+                "the ranked scope is the selection: {receipt}"
             );
             assert_eq!(
                 rows["vectors"],
@@ -254,7 +271,7 @@ async fn ten_thousand_chunks_with_a_narrow_scope_that_reads_a_twentieth() {
             assert_eq!(rows["notes"], json!(0));
             assert_eq!(rows["insights"], json!(0));
             assert_eq!(rows["read_total"], json!(rows["chunks"].as_u64().unwrap() + rows["vectors"].as_u64().unwrap()));
-            assert_eq!(receipt["candidates"], rows["chunks"]);
+            assert!(receipt["candidates"].as_u64().unwrap_or(0) >= rows["chunks"].as_u64().unwrap_or(0));
             assert_eq!(receipt["fallback"], Value::Null);
             if mode == "text" {
                 assert_eq!(

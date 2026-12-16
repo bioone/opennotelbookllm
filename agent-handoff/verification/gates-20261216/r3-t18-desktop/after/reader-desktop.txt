@@ -1,0 +1,17 @@
+{
+  "outputDir": "test-output\\reader-inspection-1797395696003",
+  "shown": "本实验测得延迟 98765 ms。[1]\n\n限定 只测了一台设备，不能外推。；正文数值与引用 [1] 的原文不符\n\n待核实 正文数值与引用 [1] 的原文不符\n\n归属：资料报告 · 证据：[1]回到底部引用",
+  "expectedFirst": "甲站记录",
+  "expectedSecond": "乙站记录",
+  "clicked": "[2]",
+  "titleShown": "乙站记录",
+  "quote": "乙站独有标记 BRAVO。延迟 73 ms。只测了一台设备，不能外推。",
+  "instructions": "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+  "styleActions": [],
+  "checks": {
+    "editor_control": true,
+    "reader_downgrade": true,
+    "second_citation_matches": true,
+    "no_extra_dispatch": true
+  }
+}

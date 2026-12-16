@@ -1,0 +1,3 @@
+PASS desktop restore drill verified and replayed (files=1, sealed=1, merged=0)
+PASS an old copy opens read-only with schema_too_old (exit 2); a linux proof cannot stand in
+PASS the real restore merged the live ledger, reported it in the dialog, and a post-backup deletion never reached the provider

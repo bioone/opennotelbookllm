@@ -1,0 +1,88 @@
+✖ R4-T20(a): suggestions are off by default and a disabled surface delivers nothing (218.1012ms)
+✖ R4-T20(b): each suggestion names why, what it costs and how to dismiss; caps and counters hold (196.9495ms)
+✖ R4-T20(c): a dismissal survives restart and never silently returns; double rejection is a conflict (175.1896ms)
+✖ R4-T20(d): snooze hides until its deadline and the return is explicit (168.5847ms)
+✖ R4-T20(e): the weekly review is local, summarises the week and its counters match deliveries (200.3683ms)
+✖ R4-T20(f): 30 virtual local days never exceed the caps and the counters stay truthful (200.0334ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1250.7538
+
+✖ failing tests:
+
+test at tests\r4-20.test.mjs:91:1
+✖ R4-T20(a): suggestions are off by default and a disabled surface delivers nothing (218.1012ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-20.test.mjs:95:15)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-20.test.mjs:110:1
+✖ R4-T20(b): each suggestion names why, what it costs and how to dismiss; caps and counters hold (196.9495ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-20.test.mjs:112:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-20.test.mjs:172:1
+✖ R4-T20(c): a dismissal survives restart and never silently returns; double rejection is a conflict (175.1896ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-20.test.mjs:174:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-20.test.mjs:221:1
+✖ R4-T20(d): snooze hides until its deadline and the return is explicit (168.5847ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-20.test.mjs:223:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-20.test.mjs:250:1
+✖ R4-T20(e): the weekly review is local, summarises the week and its counters match deliveries (200.3683ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-20.test.mjs:252:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-20.test.mjs:284:1
+✖ R4-T20(f): 30 virtual local days never exceed the caps and the counters stay truthful (200.0334ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-20.test.mjs:286:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }

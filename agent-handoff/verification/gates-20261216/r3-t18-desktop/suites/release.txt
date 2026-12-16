@@ -1,0 +1,10 @@
+=== release ===
+ℹ tests 22
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 3
+ℹ todo 0
+ℹ duration_ms 3997.8058
+EXIT=0

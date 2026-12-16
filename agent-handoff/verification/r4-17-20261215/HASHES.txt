@@ -1,0 +1,38 @@
+# R4-T17 evidence hashes (2026-12-15, Windows)
+
+## source files (exclusive ownership)
+6c4e441d502c838a29f179941699494896f77f3de4953ac9243019be091ed1be *crates/notebook-core/src/note_revisions.rs
+92fd5385b18df5cc0b0e0015f9adfd2ec80dd4b1bd93da94ccb5d67ad2c09f3a *crates/notebook-core/src/artifacts.rs
+f1404432b6308aa621769de5c97a5cd84eda53dfc14c420e2894349d2fcbbe26 *crates/notebook-core/src/personalization/authorship.rs
+b436e0dec14d3bb2cff687cfb422f32f77a7d4c0ed6400d39e8b9b666270e1fb *crates/notebook-core/src/personalization/diff.rs
+008ba84fde597afd46e36521a338058f9797ff4d1cb01b04f3efe7b5b577defe *apps/desktop/src/ArtifactEditor.tsx
+69c749859934cdfc02a2ad21e99f99af028233e17d7384ab1538045b3b72705b *apps/desktop/src/NoteDialog.tsx
+86d3d53498ce46b7249c35d26ef4ac0c75e54fb72ec5345d37426ee4cdfa36bf *apps/desktop/src/writing/Sources.tsx
+56f3c47e830b9622fb8fd1bed1468716d939f92c9898406622bd620a0a64afef *tests/r4-17.test.mjs
+
+## core binaries
+606432c577e02a77c0e274aa69824c3e38bf65fd827609f4acab1d618396775a *target/debug/open-notebook-core.exe
+efb227cda9ad0ca4ff407f6eb9a41ee24ce53032dcf174e429ca3a97922e9bc7 *test-output/r4-17/pre-fix-core.exe
+
+## logs
+b33476e0cac7e8d34623b89617f3b19cff216d121670bbaca4f5d39b2c7efa99 *agent-handoff/verification/r4-17-20261215/focused-adjacent.log
+dc1cfffde5d0df52e9f8e582012877de134c021960405717b35342c65531a833 *agent-handoff/verification/r4-17-20261215/focused.log
+55f9565752f7304e4f813065103900ed30dd4a72750ce2425c847fcd7c3be18d *agent-handoff/verification/r4-17-20261215/green-1.log
+5d00982712f727142b441b2ee29f1fad1d92bad9f44d739b636cb3a44b58c7d7 *agent-handoff/verification/r4-17-20261215/green.log
+ef1c4371a6cdfda924729ee7f3e2e2351ffa8e26f8322542f84bb3cafa7b19c7 *agent-handoff/verification/r4-17-20261215/red.log
+0224b6ff6971e09a0a776395fe581033d3a177f7b13839b4802b5a6ee65a55bc *agent-handoff/verification/r4-17-20261215/route-parity.log
+9c5aa1e2ad01190a158f1138ae5b888f5f5e56dcb2bee1c4b4bb2d58b0b6d609 *agent-handoff/verification/r4-17-20261215/rust-unit.log
+6ec7ff79986282a0f897f1b1ab5d214d525aa56a0593ba69e5c76f0b05d2c3da *agent-handoff/verification/r4-17-20261215/typecheck.log
+
+## git change shape (my files; other agents' uncommitted work shares artifacts.rs)
+155	5	apps/desktop/src/ArtifactEditor.tsx
+47	1	apps/desktop/src/NoteDialog.tsx
+552	122	crates/notebook-core/src/artifacts.rs
+20	4	crates/notebook-core/src/note_revisions.rs
+ M apps/desktop/src/ArtifactEditor.tsx
+ M apps/desktop/src/NoteDialog.tsx
+ M crates/notebook-core/src/artifacts.rs
+ M crates/notebook-core/src/note_revisions.rs
+?? apps/desktop/src/writing/
+?? crates/notebook-core/src/personalization/
+?? tests/r4-17.test.mjs

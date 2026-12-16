@@ -1,0 +1,45 @@
+{
+  "notices": [
+    "general · 保持本篇体裁的一般编辑偏好证据收集中 · 支持作品 1 个 · 反例作品 0 个依据：1 条编辑信号\n启用\n拒绝",
+    "general · 保持本篇体裁的一般编辑偏好证据收集中 · 支持作品 2 个 · 反例作品 0 个依据：2 条编辑信号\n启用\n拒绝",
+    "general · 保持本篇体裁的一般编辑偏好待确认 · 支持作品 3 个 · 反例作品 0 个依据：3 条编辑信号\n启用\n拒绝"
+  ],
+  "signals": 3,
+  "fromEditor": {
+    "rules": [
+      {
+        "slot": "general",
+        "action": "prefer",
+        "state": "needs_confirmation",
+        "works": 3
+      }
+    ],
+    "genreWorks": [
+      [
+        "brief",
+        3
+      ]
+    ]
+  },
+  "apiAssigned": {
+    "rules": [
+      {
+        "slot": "general",
+        "action": "prefer",
+        "state": "needs_confirmation",
+        "works": 3
+      }
+    ],
+    "genreWorks": [
+      [
+        "brief",
+        3
+      ]
+    ]
+  },
+  "checks": {
+    "edits_saved": true,
+    "explicit_genre_control": true,
+    "desktop_rule_reachable": true
+  }
+}

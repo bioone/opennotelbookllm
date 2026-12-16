@@ -1,0 +1,61 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux",
+  "binary_sha256": "07194681815a9840f27e065ecc849d73b8414f0ca24c82aee540fdcc2c854dda",
+  "fixture_sha256": "22fe455b5fd41db1c3705ec49e3da2c493308efc02f5ad137a20ce1ecb24e048",
+  "a": "Figure 1. Same extracted caption.",
+  "b": "Figure 1. Same extracted caption. OCR_B_ONLY",
+  "rows": [
+    {
+      "name": "identical",
+      "status": "completed",
+      "error": null,
+      "created": false,
+      "same_id": true,
+      "provider_calls": [
+        "/v1/chat/completions"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    },
+    {
+      "name": "drift, embed=true",
+      "status": "failed",
+      "error": "资料的片段版本不同，无法保存本次导入索引",
+      "same_id": false,
+      "provider_calls": [
+        "/v1/chat/completions",
+        "/v1/embeddings"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    },
+    {
+      "name": "drift, embed=false",
+      "status": "completed",
+      "error": null,
+      "created": false,
+      "same_id": true,
+      "provider_calls": [
+        "/v1/chat/completions"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromB",
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [
+        "insight"
+      ],
+      "mismatch": true
+    }
+  ]
+}

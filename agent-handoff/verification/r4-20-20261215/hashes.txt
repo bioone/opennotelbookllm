@@ -1,0 +1,22 @@
+== environment ==
+v26.13.1
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+platform: MINGW64_NT-10.0-26300 3.6.10-5a1665c8.x86_64 x86_64 / Windows 10.0
+
+== hashes ==
+0d65bd9e94b583793c63b98f142e0d3345434c2872378bccf4a2792852f97b58 *target/debug/open-notebook-core.exe
+01402df1e0c0038098486f74026bb846b3bdad2b593f629e86da5231d34b134b *crates/notebook-core/src/personalization/nudge.rs
+640f8f9b4cec07aa63106c794fc5dee97d331e19912d268b7c479ddad3541c2e *crates/notebook-core/src/personalization.rs
+5cafe01cc59b98f12ee589cae965a4c796631bb580ba287260c23545f72966bb *crates/notebook-core/src/learning/projection.rs
+241c1da1bf8f340b76e2556caff40efb72a5277b3fdfd4ab9b85c581a015de33 *apps/desktop/src/learning/Suggestion.tsx
+2ccc284c32308d9f13796d04cacc2d94ab2035989b4c9af60b5410efcb360f03 *apps/desktop/src/LearningJournal.tsx
+619802026f4f49f26505d47a025a06e7585d8f5afb20de01665b4cff448dff61 *apps/desktop/src/JobNotifications.tsx
+4d511cf591cd8c462c67e8c7a9dceefe5d1220eefde9b7ee2e53fe76f7114593 *tests/r4-20.test.mjs
+5dca6dc49e33be3944124e045b243870be4336d910bfb9a5079a9d1c17bacf69 *agent-handoff/verification/r4-20-20261215/build-alt.log
+a93f11aa7fb90ea9482e43cee1e477777b2c3789f3519b573e9e6fdf0f35c2cf *agent-handoff/verification/r4-20-20261215/focused-r4-20.log
+fc94dcdf6132cfc6ab7702237924dbbf4edf985f4558bb276a5a6c75369e6884 *agent-handoff/verification/r4-20-20261215/green-r4-20.log
+5693cff1903f9feffc82581947a2e484d8368fa612929b51c66e567aadf9996a *agent-handoff/verification/r4-20-20261215/red-r4-20.log
+4bfdae73892c0b148187df2647c73ecb3e26e02b44224fee7998bc254d9c3450 *agent-handoff/verification/r4-20-20261215/route-parity-policy-gap.log
+6ec7ff79986282a0f897f1b1ab5d214d525aa56a0593ba69e5c76f0b05d2c3da *agent-handoff/verification/r4-20-20261215/typecheck.log
+8e30326b516238b2683b756c82a3a05ba7b767cbf42a58c5e6f93437a75ce7d1 *agent-handoff/verification/r4-20-20261215/unit-nudge.log

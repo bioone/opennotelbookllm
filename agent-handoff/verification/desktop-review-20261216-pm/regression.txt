@@ -1,0 +1,674 @@
+> node --test --test-concurrency=2 tests/r4-01.test.mjs tests/r4-02.test.mjs tests/r4-03.test.mjs tests/r4-04.test.mjs tests/r4-05.test.mjs tests/r4-06.test.mjs tests/r4-07.test.mjs tests/r4-08.test.mjs tests/r4-09.test.mjs tests/r4-10.test.mjs tests/r4-11.test.mjs tests/r4-12.test.mjs tests/r4-13.test.mjs tests/r4-14.test.mjs tests/r4-15.test.mjs tests/r4-16.test.mjs tests/r4-17.test.mjs tests/r4-18.test.mjs tests/r4-19.test.mjs tests/r4-20.test.mjs tests/r4-21.test.mjs tests/r4-22.test.mjs tests/r4-scenario.test.mjs tests/restore-privacy.test.mjs tests/r3-t18-learning-transfer.test.mjs tests/r3-t18-preference-loop.test.mjs tests/r3-t18-report-verification.test.mjs tests/r3-t18-style-boundaries.test.mjs tests/review-queue.test.mjs tests/learning.test.mjs tests/learning-objectives.test.mjs tests/learning-relations.test.mjs tests/artifacts.test.mjs tests/artifact-dependencies.test.mjs tests/memory.test.mjs tests/quizzes.test.mjs tests/learning-flashcards.test.mjs tests/portable-copy.test.mjs tests/ask-budget.test.mjs tests/studio-jobs.mjs
+exit_code=0
+✔ phase3-studio: a unit dependency projection is deterministic, flags only the moved source, and leaves untouched unit hashes exact (546.4344ms)
+✔ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (449.6456ms)
+✔ phase3-studio: regenerating one unit appends a revision, keeps the other unit byte-identical, and keeps history readable (473.71ms)
+✔ phase3-studio: a stale unit regenerates against the current parse and only that unit moves (454.3825ms)
+✔ phase3-studio: a failed or cancelled regeneration publishes no revision (834.3167ms)
+✔ phase3-studio: unlinking the only source after dispatch conflicts, keeps revision 1, and a re-linked retry still publishes revision 2 (494.3733ms)
+✔ phase3-studio: a source republished while the rewrite is in flight conflicts and keeps the old revision stale (444.7424ms)
+✔ phase3-studio: deleting the source while the rewrite is in flight conflicts and keeps the old revision readable (517.9158ms)
+✔ phase3-studio: a user edit during the rewrite wins, and the late model answer is not published (464.6496ms)
+✔ phase3-studio: a cancelled rewrite and a core restart keep revision 1, and the retried request publishes revision 2 (2672.7378ms)
+✔ phase3-studio: a source already unlinked before dispatch is refused without any provider call (400.3869ms)
+✔ Studio documents: background requests share the same task, usage and immutable result (688.6906ms)
+✔ T09-A: a generated report keeps untouched sections and evidence when one section is edited (482.8047ms)
+✔ T09-A: generation failure publishes nothing and a legacy markdown note round-trips with its citation (419.9666ms)
+✔ T09-A: artifact versions survive notebook export and import (414.5479ms)
+✔ Studio cancellation discards a successful reply for a new artifact received after the cancellation receipt (414.0509ms)
+✔ Studio cancellation discards a successful reply for a new revision received after the cancellation receipt (431.8266ms)
+✔ Studio cancellation discards a failed reply received after the cancellation receipt (389.8262ms)
+✔ R2-T21: a structured creation sees only the chosen sources, and an empty scope is refused (474.0634ms)
+✔ T26: deleting an artifact removes it from the notebook library and its detail (388.6949ms)
+✔ T29 Studio and research share the notebook cap before any request is sent (555.2265ms)
+✔ T29 Studio podcast script and speech have distinct receipts per line and no invented token price (603.9418ms)
+✔ T29 Studio rejects an unaffordable speech batch before charging the first line (504.3612ms)
+✔ T29 Studio a running speech batch owns its remaining slots and releases only unsent lines on failure (549.1896ms)
+✔ T29 shared research quota reserves a slot before dispatch, survives restart and never stores prompts (612.367ms)
+✔ T29 missing or partial provider usage is marked, live search counted, replay and invalid limits excluded (451.0711ms)
+✔ T29 a rejected provider reply consumes one request with unknown tokens and cost (412.4649ms)
+✔ T29 cancelling an in-flight call keeps the reservation and its unknown cost (452.2126ms)
+✔ T29 a cap reached after synthesis saves the supported part without sending search (392.1152ms)
+✔ T29 interrupted requests stay unknown across restart without refund or replay (504.0766ms)
+✔ Ask reserves output separately for 4K, 8K and 16K stage models (421.0383ms)
+✔ Ask rejects a planning prompt that only exceeds the budget after JSON escaping (490.3831ms)
+✔ Ask skips a higher-ranked oversized excerpt and only accepts sent references (565.5343ms)
+✔ Ask reports answering budget exhaustion when no matched excerpt fits (445.8872ms)
+✔ Ask refuses an over-budget synthesis without dropping findings or publishing a partial result (436.1964ms)
+✔ R3-T20: chapter generation sends only the slice and rejects citations outside it (439.6072ms)
+✔ R3-T20: review events keep their card revision, retries are idempotent and the session resumes (486.8162ms)
+✔ R3-T20: review events are CAS on the card revision and request ids are content-addressed (400.2801ms)
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (765.7217ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (524.2978ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (522.2046ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (539.2036ms)
+✔ R3-T19: the decision follows the attempt submission time, so binding order and a later binding agree (748.0965ms)
+✔ R3-T19: removing, relinking and re-versioning a cited source change current credit but keep history (609.904ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (501.0453ms)
+PASS add/list/remove, idempotent repeat, and self/cycle/missing/cross-notebook refusals
+✔ prerequisite edges reject self, cycles, missing and cross-notebook targets; add and remove are idempotent (533.8134ms)
+PASS deleting an objective removes its edges, rewriting keeps them without satisfying stale evidence
+✔ deleting an objective removes its edges while rewriting it keeps them and does not satisfy old prerequisites (549.669ms)
+PASS path: deterministic id tie-break, weak points first, prerequisites before dependents, removal recomputes
+✔ the study path is deterministic, orders prerequisites before dependents and weak points first (588.7681ms)
+PASS a stored cycle is refused before ordering, stays readable, and can be repaired
+✔ a stored cycle is refused before any ordering and the graph stays readable (450.4349ms)
+PASS continue learning: empty state, attempt position, exact quiz link, restart-safe
+✔ continue learning reports the latest submitted attempt and links the exact quiz, restart-safe (627.9194ms)
+PASS continue learning: chapter position and exact next chapter, card grade, restart-safe
+✔ continue learning falls back to the exact unread chapter of the most recent overview (832.8916ms)
+✔ deleting a notebook removes its own relation document and leaves the sibling graph byte-identical (506.4571ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (541.7555ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (618.4886ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (689.6546ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (669.3922ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (954.1748ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (555.083ms)
+✔ memory is opt-in and off by default; entries enter and leave the real request without a restart (746.9352ms)
+✔ input validation and the injection cap are enforced (663.2081ms)
+✔ another notebook never leaks in, and foreign ids are rejected (489.5059ms)
+✔ derived entries follow their source and everything survives a restart (611.8062ms)
+✔ Ask carries the block only when exactly one notebook is scoped and memory is on (666.8381ms)
+✔ deleting one notebook erases only its own memory and journal rows (398.0703ms)
+✔ portable copy uses the notebook import size limit only on the import routes (5.6688ms)
+✔ portable import reaches the Rust manifest validator beyond the default 32 MiB limit (866.1087ms)
+✔ same-workspace portable copy isolates text sources, insights and transcripts (501.0493ms)
+✔ same-workspace portable copy isolates pdf sources, insights and transcripts (435.4564ms)
+✔ same-workspace portable copy isolates web sources, insights and transcripts (428.3927ms)
+✔ v22 report import rejects broken completed views atomically and keeps legacy snapshots (494.407ms)
+✔ portable copy and JSON import preserve a 501-revision note (622.1755ms)
+✔ copy rekeys only valid, distinct records and keeps ordinary JSON relinking (396.6176ms)
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (477.0116ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (1119.7109ms)
+✔ T21-A: a copy without a manifest is refused (450.2581ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (716.6348ms)
+✔ T23: the manifest discloses personal progress and the mode chooses what travels (984.9111ms)
+✔ R3-T13/T29: quiz tasks publish and meter only the revision they generated (609.2597ms)
+✔ Studio quizzes grade three formats against the attempted revision and retain scoped source feedback (1119.3541ms)
+✔ quiz generation rejects an invalid key and an unsupported quotation before publication (420.8992ms)
+✔ quiz publication rechecks the selected associations after generation (407.8792ms)
+✔ phase3-quiz: wrong answers are collected once per attempt and question, notes stay editable, and help steps are separate records (454.6767ms)
+✔ phase3-quiz: re-practice keeps the original attempt, an independent pass resolves without self-rating, and two windows cannot double-collect (552.1187ms)
+✔ phase3-quiz: the wrong-answer note and the re-practice scope survive export and restore (778.7519ms)
+✔ phase3-quiz: deleting a notebook removes only its own wrong-answer rows and help records (509.6891ms)
+✔ R3-T18(a): a transcription of the same record is a review, never transfer (693.6325ms)
+✔ R3-T18(b): a reworded question about the same record stays developing (580.6164ms)
+✔ R3-T18(c): a genuinely new record with a new prompt still demonstrates across a day (559.4944ms)
+✔ R3-T18(i): three desktop preference saves form one confirmable, revocable genre rule (746.2453ms)
+✔ R3-T18(d): a rejected claim keeps its state through the reading view and all three exports (945.0818ms)
+✔ R3-T18(e): a normal blind pair dispatches twice, meters twice and never sends the sample by default (655.5865ms)
+✔ R3-T18(f): a zero cap refuses the review before dispatch and a single-request cap stops the pair (583.3601ms)
+✔ R3-T18(g): a sample withdrawn during the control call aborts the pair without sending it (516.9054ms)
+✔ R3-T18(h): deleting the notebook removes the authorship, style and memory documents (536.1948ms)
+✔ R4-T01: unlinking during the first in-flight line stops the remaining dispatches and never publishes (755.0141ms)
+✔ R4-T01: unlinking during the final in-flight line blocks publication inside the write transaction (549.6835ms)
+✔ R4-T01: unlinking and relinking the same source mid-run does not revive the stopped task (497.9408ms)
+✔ R4-T01: a relink before admission does not inherit the old script approval (420.9736ms)
+✔ R4-T01: a revoked re-synthesis keeps the previous finished episode playable (644.3189ms)
+R4-T02 perf {"identical_imports":10,"sources":1,"stored_text":"Figure 1. Same extracted caption.","derivation_calls":10,"embedding_calls":0}
+✔ R4-T02: a changed re-parse is refused instead of being bound to the stored text (1259.3775ms)
+✔ R4-T03: a contradicted measurement is not supported, the limitation survives, and the checks stay separate (458.3636ms)
+✔ R4-T03: the positive control 42 ms stays supported, locatable and span-verified (414.3783ms)
+✔ R4-T03: a limitation the report dropped is reported instead of silently disappearing (456.8022ms)
+✔ R4-T03: an imported legacy report keeps its trailing limitation and reads back (343.5618ms)
+✔ R4-T04 deleting an entry cuts the same session replay at a recorded floor (538.9391ms)
+✔ R4-T04 editing a derived note source pauses injection until re-confirmation (470.6167ms)
+✔ R4-T04 the budget scan continues past oversized entries and matches the real request (411.5938ms)
+✔ R4-T04 an unrelated notebook keeps working while another notebook revokes (419.8197ms)
+✔ R4-T04 a single-notebook Ask follows the current selection and never replays revoked entries (621.2952ms)
+✔ R4-T04 a revocation during dispatch seals the answer that was in flight (436.7946ms)
+✔ R4-T04 the streaming chat shares the same revocation floor (385.4702ms)
+✔ R4-T04 no reading or model action writes a preference without explicit consent (391.3621ms)
+✔ R4-T05: two blanks stay unanswered and a hinted error keeps its help as the only evidence (572.8504ms)
+✔ R4-T05: a later independent answer is new evidence and the earlier hinted error stays traceable (509.2742ms)
+✔ R4-T05: an unrelated objective only receives the answered items, and a foreign notebook is refused (493.7512ms)
+✔ R4-T05: legacy attempts without help records stay unknown and are never promoted to independent (456.7132ms)
+✔ R4-T05: empty selections and blank text are omissions, a foreign question id is refused (461.7292ms)
+✔ R4-T05: rebinding downgrades an old blank-as-error row in place and keeps its identity (483.1315ms)
+▶ R4-T06: one materialized series feeds chart, table, statistics and export
+  ✔ missing stays a break point, the negative stays negative (1.6747ms)
+  ✔ table, chart and statistics read the same seven key fields (0.3777ms)
+  ✔ the export is byte-identical and point-identical to the chart (13.59ms)
+  ✔ desktop geometry and export geometry are the same test vector (69.7237ms)
+  ✔ unknown or out-of-order steps are refused with a located error (40.3273ms)
+  ✔ a no-chart branch materializes the same series; an all-missing series explains itself (38.8025ms)
+✔ R4-T06: one materialized series feeds chart, table, statistics and export (608.4976ms)
+✔ R4-T07: concurrency 1 queues parallel reports and never runs two remote calls at once (709.4298ms)
+✔ R4-T07: the same idempotency key returns one digest job and a changed selection is a conflict (435.5152ms)
+✔ R4-T07: the effective output limit is sent on the request and recorded in the ledger (611.4664ms)
+✔ R4-T07: cancelling a queued report never dispatches it once a slot frees (404.1904ms)
+✔ R4-T07: a Studio job shares the same slot pool as deep research (637.3777ms)
+✔ R4-T08: a saved comparison keeps the source version it points at across restart and reclaim (1264.7793ms)
+✔ R4-T08: a cited prefix never starves later reclaimable versions (705.3531ms)
+✔ R4-T08: a single-notebook copy names the derived categories it does not carry (478.1624ms)
+✔ R4-T09: the explain trace is recomputable and its stages never overcount (452.6726ms)
+✔ R4-T09: enabling the trace does not change the ranking (371.0978ms)
+✔ R4-T09: a failed round does not lose the next trace and keeps its own error (360.2397ms)
+✔ R4-T09: cold and warm searches both trace, and the dense branch reports coverage rows (479.1578ms)
+✔ R4-T10: a broad high-frequency query ranks first and fetches only the page bodies (1901.2739ms)
+✔ R4-T10: one unrelated note neither disables indexed ranking nor multiplies body reads (1775.269ms)
+✔ R4-T10: owner-scoped stats de-duplicate a source shared by two notebooks (456.3693ms)
+✔ R4-T10: an index that is not ready degrades explicitly and still returns the full ranking (1143.4714ms)
+✔ R4-T11 a revoked basis and its summary dependents leave every request, while history stays (575.5412ms)
+✔ R4-T11 cyclic dependencies terminate and the whole closure is isolated (447.03ms)
+✔ R4-T11 one key keeps one active value and opposite genres coexist (461.4113ms)
+✔ R4-T11 default is off, every item explains its basis, and legacy documents stay readable (608.8727ms)
+✔ R4-T11 an old backup restore is sealed until the user explicitly accepts it (1052.4852ms)
+[R4-T12] (a) quick coverage={"mode":"partial","read_percent":37,"read_sources":3,"total_sources":8,"sent_chunks":3,"total_chunks":8,"unread":5}
+✔ R4-T12(a): read/unread accounting equals the set actually sent to the model (604.866ms)
+✔ R4-T12(b): sources that disagree are explained in the plan before any averaging (412.0089ms)
+✔ R4-T12(c): claim items point at a legal source version and keep their limitations (356.6351ms)
+✔ R4-T12(d): switching purpose changes the outline inside the same budget, and the digest confirms it (421.0003ms)
+[R4-T12] (e) quick calls=1 bytes=5760 max_tokens=1200 sent=3/12 mode=partial read_percent=25
+[R4-T12] (e) guided calls=1 bytes=13869 max_tokens=4000 sent=10/12 mode=partial read_percent=79
+[R4-T12] (e) deep calls=1 bytes=17124 max_tokens=8192 sent=12/12 mode=complete read_percent=100
+✔ R4-T12(e): quick, guided and deep each stay inside their own request budget (652.693ms)
+[R4-T12] (f) huge unread_ranges=[[9,11],[13,16],[18,22],[24,27],[29,38],[40,43]] read_percent=32 broken_reason=not_ready
+✔ R4-T12(f): a >50k source and an unparseable source are named as not fully read (653.6198ms)
+✔ R4-T12 notes: an annotation travels as evidence, is named, and an edit cannot silently change the plan (488.538ms)
+✔ R4-T13: one revision carries the same required facts through brief/core/deep (672.1379ms)
+✔ R4-T13: the three rendered exports keep identical facts, stay scriptless and call nobody (570.4315ms)
+✔ R4-T13: unknown components, orphan claims and missing caveats are refused or degraded (423.2441ms)
+✔ R4-T13: claim anchors still resolve to the original passage after a restart (566.0983ms)
+[R4-T13] long-revision claims=180 blocks=45 spec_ms=136 export_ms=167
+✔ R4-T13: a long revision hits the contract caps with visible degradation and still renders (1032.6099ms)
+✔ R4-T14(a): a broken submission time can never promote, and repairing it keeps the pair explainable (553.1355ms)
+✔ R4-T14(b): the same question under a new id is one family and one context, never migration (552.7719ms)
+✔ R4-T14(c): a correct answer one hour after an error does not restore demonstrated (593.8302ms)
+✔ R4-T14(d): retained cross-day success in a genuinely new context is explainable and later counter-evidence wins (595.1498ms)
+✔ R4-T14(e): a high-confidence wrong answer stays wrong and never becomes independent (464.9924ms)
+✔ R4-T14(f): reverse-order binding is idempotent and reaches the same decision (534.5609ms)
+✔ R4-T15(a): a passed, not-yet-due first path item is never the next action (683.4746ms)
+✔ R4-T15(b): the last deferral decides the due instant, not the maximum one (386.1495ms)
+✔ R4-T15(c): the suggested action returns to its legal source passage (614.1127ms)
+✔ R4-T15(d): the action explains itself and replays identically after a restart (794.1692ms)
+✔ R4-T15(e): skip takes effect without moving the due instant, and reads write no suggestion history (658.0614ms)
+✔ R4-T15(e2): before anything exists the suggestion surface is empty and plan reads stay read-only (391.2391ms)
+PERF R4-T15 1000 nodes: learning-path 2274 ms, learning-continue 2062 ms
+✔ R4-T15(f): the selector stays deterministic and bounded on 1000 nodes (6984.2198ms)
+✔ R4-T16: preview before apply, per-concept depth and a reversible direction (3899.1689ms)
+ℹ 200 concept switches: 2899 ms; first deltas 0, -132, 132, -132, 132, -132
+✔ R4-T17: a mixed artifact is attributed segment by segment and a one-character edit never becomes the whole piece (488.676ms)
+✔ R4-T17: a trusted sample only comes from verified user writing, and the corpus stores pointers and statistics, never text (427.5239ms)
+✔ R4-T17: pasted model text with one character changed is refused as ai_overlap, so AI content can never become the user style (423.9923ms)
+✔ R4-T17: a one-character manual note edit does not upgrade the note, and edit intents stay distinguishable (363.3725ms)
+✔ R4-T17: attribution survives a restart and a revision restore, and restore never upgrades the piece (568.7473ms)
+✔ R4-T17: three independent works trigger confirmation, fact corrections never do, and a held-out family never leaks (451.2249ms)
+✔ R4-T17: revoking a sample leaves no residue, survives restart, and a later restore cannot resurrect it (506.7748ms)
+# R4-T17 20 works processed offline in 270 ms; samples=17; egress=0
+✔ R4-T17: twenty works are processed offline with no egress and report timing (613.2812ms)
+✔ R4-T18: per-genre rules list what applies and why, and opposite genres stay independent (615.6435ms)
+✔ R4-T18: AI text can never become a style source; only a verified user span becomes an example (463.7743ms)
+# R4-T18 blind branch: chose label a -> adjusted; rule state active; equivalent=true
+✔ R4-T18: a blind A/B review hides which draft was adjusted and records the choice as an edit signal (523.1749ms)
+✔ R4-T18: a style rewrite that changes a number or drops a caveat is refused before a review is offered (1524.234ms)
+✔ R4-T18: generation applies only the active same-genre rules through the template path and records explain_ids (517.2697ms)
+✔ R4-T19: after a re-parse or unlink the saved revision names the affected sections, sentence claims and anchors (518.2894ms)
+✔ R4-T19: candidate regeneration returns a unified diff and leaves the current revision current (470.8671ms)
+✔ R4-T19: an undecided manual conflict is an explicit 409 and keep preserves the user text (456.0153ms)
+✔ R4-T19: a concurrent edit invalidates a pending candidate instead of overwriting it (459.111ms)
+✔ R4-T19: accept merges only the reviewed section and a restart resumes the same decision (619.4485ms)
+✔ R4-T20(a): suggestions are off by default and a disabled surface delivers nothing (478.898ms)
+✔ R4-T20(b): each suggestion names why, what it costs and how to dismiss; caps and counters hold (494.3065ms)
+✔ R4-T20(c): a dismissal survives restart and never silently returns; double rejection is a conflict (534.0318ms)
+✔ R4-T20(d): snooze hides until its deadline and the return is explicit (397.7574ms)
+✔ R4-T20(e): the weekly review is local, summarises the week and its counters match deliveries (461.5893ms)
+✔ R4-T20(f): 30 virtual local days never exceed the caps and the counters stay truthful (1022.9083ms)
+✔ R4-T21: missing, refused, not-run and not-ready attempts never become passes (2.9329ms)
+✔ R4-T21: a zero denominator is NA, never a pass (0.2741ms)
+✔ R4-T21: withdrawal keeps the participant in the denominator and out of the raw outcomes (1.4411ms)
+✔ R4-T21: a model score cannot substitute for a human result and a locked family cannot leak (0.4315ms)
+✔ R4-T21: facts right but the reader did not understand is recorded honestly (1.5174ms)
+✔ R4-T21: the paired reading design keeps bounds for missing arms and names every downgrade (1.2469ms)
+✔ R4-T21: the delayed 8-pair study is Not Run without authorization and the receipt is deterministic (1.2291ms)
+✔ R4-T22: a healthy copy restores with matching counts, readable media and a sealed ledger (1292.2197ms)
+✔ R4-T22: an old or newer copy opens read-only with a named reason and is never migrated (2033.816ms)
+✔ R4-T22: foreign key damage and an unreadable handoff are refused, not restored (1584.5959ms)
+✔ R4-T22: a database that fails its own integrity check is refused before anything is installed (714.0354ms)
+✔ R4-T22: the drill manifest is deterministic and the desktop hands over the same raw rows (1123.8927ms)
+✔ R4-scenario: the plan states the paper difference and names the personal annotation (427.2039ms)
+✔ R4-scenario: the report keeps the confirmed plan, the annotation, and honest coverage (429.362ms)
+✔ R4-scenario: the article keeps the same facts across brief/core/deep and returns to the source (459.8046ms)
+✔ R4-scenario scale: 100+ sources with unreadable material report honest, partial coverage (2011.0608ms)
+✔ R4-T22: a deletion made after the backup stays deleted once the restore is acknowledged (1272.7387ms)
+✔ R4-T22: a deletion made before the backup stays deleted on a new machine without a current ledger (925.9509ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (680.8465ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (525.156ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (530.0368ms)
+✔ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (580.0162ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (520.9398ms)
+✔ T13 Studio: synchronous clients still get the entity; jobs and events contain only its reference (466.0897ms)
+✔ T13 Studio: a podcast outline and its existing speech job expose compatible result references (491.9294ms)
+✔ T13 Studio: concurrent submissions share the dispatch and cannot cancel a published entity (479.2086ms)
+✔ T13 Studio: a queued or pre-dispatch operation is interrupted without claiming a paid request (530.364ms)
+✔ T13 Studio: cancellation wins over a delayed provider and is not a retry command (399.2947ms)
+✔ T13 Studio: a publication fault rolls back the map, its result and completion event (433.6179ms)
+✔ T13 Studio: restart during a model request preserves unknown status without replay (577.795ms)
+ℹ tests 226
+ℹ suites 0
+ℹ pass 226
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 76386.2809
+
+> npm run typecheck
+exit_code=0
+
+> open-notebook-rs@0.1.0 typecheck
+> npm run typecheck --workspace apps/desktop
+
+
+> open-notebook-desktop@0.1.0 typecheck
+> tsc --noEmit
+
+> npm run test:guards
+exit_code=0
+
+> open-notebook-rs@0.1.0 test:guards
+> node --test tests/route-parity.test.mjs tests/core-freshness.test.mjs tests/gate-coverage.test.mjs tests/toolchain-pin.test.mjs tests/job-phase-contract.test.mjs
+
+✔ a binary newer than every watched source is accepted (86.3757ms)
+✔ a binary older than the newest source is refused, and the message says what to run (43.7491ms)
+✔ a path dependency outside crates/** still makes the binary stale (47.0374ms)
+✔ files under an ignored directory do not count as sources (53.7385ms)
+✔ editing a Cargo integration test leaves the production executable fresh (57.2803ms)
+✔ a binary that was never built is left to the spawn error, not reported as stale (39.6867ms)
+✔ the walker finds this repository's own sources (69.2911ms)
+✔ the rule fails for each kind of gap it is meant to catch (1.936ms)
+✔ the gate reaches every test file and UI scenario under tests/ (0.9406ms)
+✔ every test file a script or workflow names still exists (0.2298ms)
+✔ the rule catches a phase the renderer does not declare (2.6399ms)
+✔ the extraction sees the ask phases that once went missing (117.9574ms)
+✔ every phase the core writes is declared in the renderer union (98.7077ms)
+✔ the oracle can go both ways, so a green parity result means something (6.2695ms)
+✔ the extraction really sees the router (0.7173ms)
+✔ every mounted route is either allowlisted or a declared exception (18.3314ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.5114ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (4.4775ms)
+✔ the comparison catches a channel bump applied to only one side (1.248ms)
+✔ the CI toolchain pin agrees with rust-toolchain.toml (3.4609ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 586.4055
+
+> npm run test:desktop
+exit_code=0
+
+> open-notebook-rs@0.1.0 test:desktop
+> node --test tests/desktop.test.mjs tests/podcast-recording.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs
+
+✔ forced core shutdown waits for exit before the SQLite workspace can be removed (2164.871ms)
+✔ R3 M2: allow a single job event cursor and scoped review and usage actions (9.3228ms)
+✔ backup refuses active desktop or core work before pausing the workspace (0.8055ms)
+✔ native job notices are opt-in, generic, click-scoped and survive restarting the preference reader (16.9776ms)
+✔ the renderer can schedule Studio work and read notices through exact routes (1.871ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (124.8703ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (89.3371ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (0.4067ms)
+✔ podcast recording allows one short-lived audio-only grant for the trusted top frame (0.5182ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (7.5258ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (1.2961ms)
+✔ renderer bridge permits only the scoped source chat methods (1.0432ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (1.0702ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.7736ms)
+✔ Ask IPC allows exact research and save methods only (0.5016ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.3103ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.2922ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (50.5783ms)
+✔ unavailable OS encryption never writes plaintext API keys (10.1663ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (264.6721ms)
+✔ workspace backup round-trip keeps learning progress and passes integrity checks (827.2146ms)
+✔ reader depth, offline export and style rules pass with bounded queries and keep rejecting the rest (1.9221ms)
+✔ R3-T14: PDF workers stop before and after spawn and discard late messages (3.3928ms)
+✔ R3-T14: oversize and malformed PDF inputs fail without producing pages (216.8224ms)
+✔ R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue (23.0611ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (1995.7198ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (1074.5858ms)
+✔ finish flushes the final PCM16 samples before reporting completion (5.4774ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (263.2122ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3722.8029
+
+> python scripts/check-handoff-consistency.py --self-test
+exit_code=0
+PASS self-test baseline：干净副本通过
+PASS self-test checkpoint-conflict：被拒绝（STATE.json 的 checkpoint.receipt 没有指向当前任务回执）
+PASS self-test conflicting-queue：被拒绝（活动队列必须唯一且为 agent-handoff/review/development_backlog.json；实际 ['agent-handoff\\review\\development_backlog.json', 'agent-handoff\\review2\\development_backlog.json']）
+PASS self-test first-task-conflict：被拒绝（development_backlog.first_code_task 应为 R3-T02：R3-T99）
+PASS self-test duplicate-task-id：被拒绝（R3 任务必须恰好为 R3-T01–R3-T35 且唯一：实际 35 张）
+PASS self-test state-conflict：被拒绝（STATE.json.first_product_task 应为 R3-T02：R3-T99）
+PASS self-test version-drift：被拒绝（STATE.json.database_schema=52 与代码 schema v53 不一致）
+PASS self-test stale-doc：被拒绝（README.md 仍含过期声明：SQLite v40）
+PASS self-test false-issue-closure：被拒绝（问题 R3-I01 标 open，但其全部任务已 verified：应闭合或说明残留）
+
+PASS self-test：注入的 8 类冲突全部被拒绝，干净副本通过
+
+> python scripts/check-r4-integration.py --self-test
+exit_code=0
+PASS 95 份原件摘要、35 张原票、22 张提案、31 条依赖、26 个指标及桌面范围
+当前下一票 R3-T19 桌面原票 {'verified': 17, 'in_progress': 15}
+PASS 自测 5 个冲突样本均被拒绝
+关联提案 R4-T05, R4-T14, R4-T15, R4-T20
+
+> Previous three Electron review scripts plus tests/r3-t18-mainline.mjs, tests/ui-second-citation.mjs and tests/ui-reader-contract.mjs
+exit_code=0
+BEGIN reader-desktop
+{
+  "outputDir": "test-output\\reader-inspection-1797398710721",
+  "shown": "本实验测得延迟 98765 ms。[1]\n\n限定 只测了一台设备，不能外推。；正文数值与引用 [1] 的原文不符\n\n待核实 正文数值与引用 [1] 的原文不符\n\n原文 甲站独有标记 ALPHA。延迟 42 ms。只测了一台设备，不能外推。\n\n归属：资料报告 · 证据：[1]回到底部引用",
+  "expectedFirst": "甲站记录",
+  "expectedSecond": "乙站记录",
+  "clicked": "[2]",
+  "titleShown": "乙站记录",
+  "quote": "乙站独有标记 BRAVO。延迟 73 ms。只测了一台设备，不能外推。",
+  "instructions": "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+  "styleActions": [],
+  "checks": {
+    "editor_control": true,
+    "reader_downgrade": true,
+    "second_citation_matches": true,
+    "no_extra_dispatch": true
+  }
+}
+END reader-desktop 0
+BEGIN writing-editor
+{
+  "notices": [
+    "general · 保持本篇体裁的一般编辑偏好证据收集中 · 支持作品 1 个 · 反例作品 0 个依据：1 条编辑信号\n启用\n拒绝",
+    "general · 保持本篇体裁的一般编辑偏好证据收集中 · 支持作品 2 个 · 反例作品 0 个依据：2 条编辑信号\n启用\n拒绝",
+    "general · 保持本篇体裁的一般编辑偏好待确认 · 支持作品 3 个 · 反例作品 0 个依据：3 条编辑信号\n启用\n拒绝"
+  ],
+  "signals": 3,
+  "fromEditor": {
+    "rules": [
+      {
+        "slot": "general",
+        "action": "prefer",
+        "state": "needs_confirmation",
+        "works": 3
+      }
+    ],
+    "genreWorks": [
+      [
+        "brief",
+        3
+      ]
+    ]
+  },
+  "apiAssigned": {
+    "rules": [
+      {
+        "slot": "general",
+        "action": "prefer",
+        "state": "needs_confirmation",
+        "works": 3
+      }
+    ],
+    "genreWorks": [
+      [
+        "brief",
+        3
+      ]
+    ]
+  },
+  "checks": {
+    "edits_saved": true,
+    "explicit_genre_control": true,
+    "desktop_rule_reachable": true
+  }
+}
+END writing-editor 0
+BEGIN desktop-audit
+{
+  "dir": "test-output\\ui-audit-1797398718475",
+  "keyboard": {
+    "ctrlKAndEscape": true,
+    "readerAfterEnter": {
+      "focusInReader": true,
+      "focused": "读完了，为什么换个场景还是不会用？\n第 1 版 · 摘",
+      "top": 164,
+      "viewportHeight": 960,
+      "claimTop": 426
+    },
+    "returnToReport": true
+  },
+  "checks": {
+    "keyboard_control": true,
+    "opens_reader_in_view": true,
+    "depth_ready": true,
+    "export_allowed": true,
+    "style_rules_load": true,
+    "readable_dark_claims": true
+  },
+  "integration": {
+    "depthVisible": true,
+    "depthError": [],
+    "exportErrors": [],
+    "styleErrors": []
+  },
+  "detector": {
+    "workspace": {
+      "status": 2,
+      "json": true,
+      "error": "Capture note: hover-layout-shift hovered and focused the first 22 of 88 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+    },
+    "reader": {
+      "status": 2,
+      "json": true,
+      "error": "Capture note: hover-layout-shift hovered and focused the first 22 of 128 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+    }
+  },
+  "summary": {
+    "empty": [
+      [
+        1480,
+        960
+      ],
+      52,
+      15,
+      7,
+      0
+    ],
+    "workspace": [
+      [
+        1480,
+        960
+      ],
+      86,
+      31,
+      16,
+      0
+    ],
+    "workspace-1000": [
+      [
+        1000,
+        680
+      ],
+      57,
+      19,
+      14,
+      0
+    ],
+    "editor-full": [
+      [
+        1480,
+        960
+      ],
+      50,
+      15,
+      14,
+      0
+    ],
+    "reader-full": [
+      [
+        1480,
+        960
+      ],
+      35,
+      0,
+      8,
+      0
+    ],
+    "reader-dark": [
+      [
+        1480,
+        960
+      ],
+      35,
+      0,
+      8,
+      0
+    ],
+    "reader-1000": [
+      [
+        1000,
+        680
+      ],
+      22,
+      0,
+      3,
+      0
+    ],
+    "zoom200": [
+      [
+        740,
+        480
+      ],
+      35,
+      2,
+      10,
+      0
+    ]
+  }
+}
+END desktop-audit 0
+BEGIN r3-t18-mainline
+END r3-t18-mainline 0
+BEGIN ui-second-citation
+END ui-second-citation 0
+BEGIN ui-reader-contract
+END ui-reader-contract 0
+
+> node tests/eval/lexical-bench.mjs --size 100000 --cold-runs 1 --require-background --out test-output/pi/review-20261216-pm/lexical-100k.json
+exit_code=0
+Imported 100000 pages in 53346.864 ms. First usable 3282.732 ms, index observed clean 46793.851 ms
+{"output":"E:\\electron\\notebook\\open-notebook-rust\\test-output\\pi\\review-20261216-pm\\lexical-100k.json","status":"marker_checks_passed","cold":{"n":1,"p50_ms":3251.304,"p95_ms":3251.304,"max_ms":3251.304},"first_usable":{"n":1,"p50_ms":3282.732,"p95_ms":3282.732,"max_ms":3282.732},"index_ready":{"n":1,"p50_ms":46793.851,"p95_ms":46793.851,"max_ms":46793.851},"postings_confirmed":{"n":1,"p50_ms":46976.177,"p95_ms":46976.177,"max_ms":46976.177},"synthetic_relevance":{"count":100,"top1":98,"top5":100,"recall_at_1":0.98,"recall_at_5":1,"mrr_at_5":0.9866666666666667,"source_recall_at_5":1},"warm_global":[{"n":12,"p50_ms":168.45,"p95_ms":183.089,"max_ms":183.089}],"warm_selected":[{"n":12,"p50_ms":47.118,"p95_ms":49.399,"max_ms":49.399}],"frequent_global":[{"n":3,"p50_ms":2140.334,"p95_ms":2402.962,"max_ms":2402.962}],"frequent_selected":[{"n":3,"p50_ms":375.778,"p95_ms":463.56,"max_ms":463.56}]}
+
+> node tests/eval/perf-guard.mjs --replay test-output/pi/review-20261216-pm/lexical-100k.json --out test-output/pi/review-20261216-pm/guard.json
+exit_code=1
+== perf-guard (size:100000) ==
+baseline: agent-handoff\verification\goal-baseline-20261214
+INFO bench.replayed                                 evaluated existing receipt test-output\pi\review-20261216-pm\lexical-100k.json without running the benchmark
+PASS structure.task                                 task=R3-T12 evaluation=R3-E12
+PASS structure.status                               status=marker_checks_passed (expected marker_checks_passed) exit_code=0 error=none
+PASS structure.mode_flag                            argv includes --size: true
+PASS structure.require_background_flag              argv includes --require-background: true
+PASS structure.dataset                              passages=100000/100000 sources=100/100 pages_per_source=1000 selected=5/5
+PASS structure.cold_runs                            runs=1 declared=1
+PASS structure.module_sha256.metrics.mjs            unchanged
+PASS structure.module_sha256.readiness.mjs          unchanged
+PASS structure.module_sha256.relevance.mjs          unchanged
+PASS structure.module_sha256.workload.mjs           unchanged
+PASS structure.module_sha256.trial.mjs              unchanged
+PASS structure.module_sha256.judgments.json         unchanged
+PASS structure.source_sha256                        unchanged
+PASS quality.harness_kind                           status=scored kind=synthetic_bilingual_fixed_judgments
+PASS quality.judge_documents                        documents=25/25 passages=50/50
+PASS quality.judgments_sha256                       dataset=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea frozen=a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea
+PASS quality.samples                                samples=100/100 exhaustive_parity_cases=100/100
+PASS quality.exhaustive_parity_cases                cases=100/100
+PASS quality.rank_domain                            every sample has rank/source_rank in 0..5 and source rank is not before the evidence rank
+PASS quality.unique_queries                         unique=100/100
+PASS quality.aggregate_recomputed                   reported top1=98 top5=100 mrr=0.9867 source=1.0000
+PASS quality.overall.count                          count=100/100
+PASS quality.overall.top1                           top1=98 floor=98
+PASS quality.overall.top5                           top5=100 floor=100
+PASS quality.overall.recall_at_5                    recall_at_5=1 floor=1
+PASS quality.overall.mrr_at_5                       mrr@5=0.9867 floor=0.98
+PASS quality.overall.source_recall_at_5             source_recall@5=1.0000 floor=1
+PASS quality.per_sample_source                      sources found for 100/100 samples
+PASS quality.by_language.zh.count                   count=50/50
+PASS quality.by_language.zh.top5                    top5=50/50
+PASS quality.by_language.zh.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_language.zh.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_language.zh.top1                    top1=49 floor=49
+PASS quality.by_language.zh.aggregate_recomputed    reported top1=49 top5=50 mrr=0.9867
+PASS quality.by_language.en.count                   count=50/50
+PASS quality.by_language.en.top5                    top5=50/50
+PASS quality.by_language.en.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_language.en.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_language.en.top1                    top1=49 floor=49
+PASS quality.by_language.en.aggregate_recomputed    reported top1=49 top5=50 mrr=0.9867
+PASS quality.by_form.lookup.count                   count=50/50
+PASS quality.by_form.lookup.top5                    top5=50/50
+PASS quality.by_form.lookup.recall_at_5             recall_at_5=1 floor=1
+PASS quality.by_form.lookup.source_recall_at_5      source_recall@5=1.0000 floor=1
+PASS quality.by_form.lookup.top1                    top1=50 floor=50
+PASS quality.by_form.lookup.aggregate_recomputed    reported top1=50 top5=50 mrr=1.0000
+PASS quality.by_form.question.count                 count=50/50
+PASS quality.by_form.question.top5                  top5=50/50
+PASS quality.by_form.question.recall_at_5           recall_at_5=1 floor=1
+PASS quality.by_form.question.source_recall_at_5    source_recall@5=1.0000 floor=1
+PASS quality.by_form.question.top1                  top1=48 floor=48
+PASS quality.by_form.question.aggregate_recomputed  reported top1=48 top5=50 mrr=0.9733
+PASS run[0].warm_global_markers                     markers=12/12 top1_exact=12 samples=12 passages=100000/100000
+PASS run[0].warm_selected_markers                   markers=12/12 top1_exact=12 samples=12 passages=5000/5000
+PASS run[0].warm_global_hits                        every exact marker probe returns exactly 1 hit
+PASS run[0].warm_selected_hits                      every scoped exact marker probe returns exactly 1 hit
+PASS run[0].frequent_global                         samples=3/3 passages=100000/100000 hits=100,100,100
+PASS run[0].frequent_selected                       samples=3/3 passages=5000/5000 hits=5,5,5
+PASS run[0].warm_rows_read                          rows_read identity holds for 24 warm samples
+PASS run[0].out_of_scope_zero                       excluded hits=0 chunks=0 read_total=0
+PASS run[0].out_of_scope_scope                      corpus_passages=5000/5000 maintenance_rows=0
+PASS run[0].exhaustive_parity                       parity=true grouped_records=5
+PASS run[0].after_restart                           hits=1 chunks=1
+PASS run[0].counts                                  chunks=100000/100000 documents=100000 pending=0
+PASS run[0].input_sha256                            input=844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f frozen=844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f
+PASS run[0].readiness_counts                        initial=1792+98208 final=100000 pending=0
+PASS run[0].require_background                      foreground_rows=0 <= 512 (--require-background), cold maintenance_rows=0
+PASS run[0].foreground_rows_zero                    foreground_rows=0; >0 means wait moved into the first request within the 512-row contract
+WARN run[0].import_did_not_index                    documents already indexed before first dispatch=1792; >0 means import waited for part of the index
+PASS run[0].background_after_dispatch               remaining_nonforeground_rows=98208; <=0 means background indexing beat the first dispatch
+PASS run[0].cold_marker_found                       cold hits=1
+PASS run[0].cold_background_build                   path=scan fallback=background_build
+FAIL envelope.import_ms                             fresh=53346.864 ms vs recorded 25002.254 (2.13x), delta=28344.610 ms, class=readiness floor=150 ms
+WARN envelope.cold_http_p50                         fresh=3251.304 ms vs recorded 1768.238 (1.84x), delta=1483.066 ms, class=warm floor=50 ms
+WARN envelope.first_usable_p50                      fresh=3282.732 ms vs recorded 1779.688 (1.84x), delta=1503.044 ms, class=readiness floor=150 ms
+FAIL envelope.index_ready_p50                       fresh=46793.851 ms vs recorded 19204.496 (2.44x), delta=27589.355 ms, class=readiness floor=150 ms
+FAIL envelope.postings_confirmed_p50                fresh=46976.177 ms vs recorded 19269.055 (2.44x), delta=27707.122 ms, class=readiness floor=150 ms
+FAIL envelope.warm_global_p50                       fresh=168.450 ms vs recorded 58.390 (2.88x), delta=110.060 ms, class=warm floor=50 ms
+FAIL envelope.warm_global_p95                       fresh=183.089 ms vs recorded 70.860 (2.58x), delta=112.229 ms, class=warm floor=50 ms
+WARN envelope.warm_selected_p50                     fresh=47.118 ms vs recorded 4.063 (11.60x), delta=43.055 ms, class=warm floor=50 ms
+WARN envelope.warm_selected_p95                     fresh=49.399 ms vs recorded 6.220 (7.94x), delta=43.179 ms, class=warm floor=50 ms
+PASS envelope.frequent_global_p50                   fresh=2140.334 ms vs recorded 2083.326 (1.03x), delta=57.008 ms, class=frequent floor=100 ms
+PASS envelope.frequent_global_p95                   fresh=2402.962 ms vs recorded 2256.650 (1.06x), delta=146.312 ms, class=frequent floor=100 ms
+FAIL envelope.frequent_selected_p50                 fresh=375.778 ms vs recorded 163.005 (2.31x), delta=212.773 ms, class=frequent floor=100 ms
+FAIL envelope.frequent_selected_p95                 fresh=463.560 ms vs recorded 203.512 (2.28x), delta=260.048 ms, class=frequent floor=100 ms
+WARN envelope.relevance_p50                         fresh=7.708 ms vs recorded 2.913 (2.65x), delta=4.795 ms, class=warm floor=50 ms
+WARN envelope.relevance_p95                         fresh=8.976 ms vs recorded 3.761 (2.39x), delta=5.215 ms, class=warm floor=50 ms
+PASS envelope.rss_after_index_ready                 fresh=38936576 baseline=37740544 ratio=1.03x (warn only above 2x)
+PASS envelope.rss_after_frequent                    fresh=42369024 baseline=69144576 ratio=0.61x (warn only above 2x)
+PASS baseline.quality_consistent                    receipt top1=98 top5=100 mrr=0.9867 | compare top1=98 top5=100 mrr=0.9867
+FAIL baseline.doc.import_ms                         fresh=53346.864 ms vs documented final 24273.5 (2.20x) [100k import (ms)]
+WARN baseline.doc.first_usable_p50                  fresh=3282.732 ms vs documented final 1750.1 (1.88x) [100k first usable (ms)]
+FAIL baseline.doc.index_ready_p50                   fresh=46793.851 ms vs documented final 19408 (2.41x) [100k index ready (ms)]
+FAIL baseline.doc.warm_global_p50                   fresh=168.450 ms vs documented final 58 (2.90x) [100k warm global P50 (ms)]
+WARN baseline.doc.warm_selected_p50                 fresh=47.118 ms vs documented final 4.7 (10.03x) [100k warm selected P50 (ms)]
+WARN baseline.doc_drift.warm_selected_p50           documented final 4.7 vs recorded receipt 4.063 differ by more than 10%
+PASS baseline.doc.frequent_global_p50               fresh=2140.334 ms vs documented final 2238.1 (0.96x) [100k frequent global P50 (ms)]
+FAIL baseline.doc.frequent_selected_p50             fresh=375.778 ms vs documented final 156.8 (2.40x) [100k frequent selected P50 (ms)]
+summary: 77 pass, 10 warn, 11 fail, 1 info
+report: test-output\pi\review-20261216-pm\guard.json (exit 1)

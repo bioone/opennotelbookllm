@@ -180,6 +180,10 @@ export function QuizStudio({ notebookId, initialQuizId, providers, sources, pres
       <p>第 {attempt.revision} 版 · {attempt.total} 题 · {answering ? '作答中' : '已交卷'}</p>
       {attempt.practice && <p className="quiz-practice" role="status">错题再练 · 重点 {attempt.practice.question_ids.length} 题</p>}</div>
       {attempt.status === 'submitted' && attempt.result && <strong className="quiz-score">得分 {attempt.result.correct} / {attempt.result.total}</strong>}
+      {attempt.status === 'submitted' && attempt.result && attempt.answers.length < attempt.total &&
+        <span className="quiz-unanswered" role="status" data-unanswered={attempt.total - attempt.answers.length} style={{ alignSelf: 'center' }}>
+          未答 {attempt.total - attempt.answers.length} 题（不计错，也不计独立证据）
+        </span>}
       <button type="button" className="text-button" disabled={busy} onClick={() => setBook(true)}>错题本</button>
       <button type="button" className="text-button" disabled={busy} onClick={overview}>{dirty ? '保存并返回概览' : '返回测验概览'}</button>
     </header>

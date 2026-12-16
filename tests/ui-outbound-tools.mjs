@@ -85,7 +85,14 @@ try {
   if (await studio().getByRole('button', { name: '查看与生成', exact: true }).count() === 0) missing.push('studio 资料清单 entry')
   await library().getByRole('button', { name: new RegExp(artifactTitle) }).click()
   await editor().waitFor()
-  if (await editor().getByRole('button', { name: '删除作品', exact: true }).count() === 0) missing.push('artifact editor 删除作品')
+  // The editor mounts before its detail fetch resolves; wait for the entry
+  // instead of counting a mid-load dialog (a timed-out wait still reports it).
+  try {
+    await editor().getByRole('button', { name: '删除作品', exact: true }).waitFor({ timeout: 20000 })
+  } catch {
+    const state = await editor().evaluate(node => node.innerText).catch(() => 'unreadable')
+    missing.push(`artifact editor 删除作品 [${state.slice(0, 120).replaceAll('\n', ' | ')}]`)
+  }
   await editor().getByRole('button', { name: '关闭窗口' }).click()
   await editor().waitFor({ state: 'detached' })
   assert.deepEqual(missing, [], `missing desktop entries: ${missing.join('; ')}`)

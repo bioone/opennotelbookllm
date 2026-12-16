@@ -1,0 +1,18 @@
+# R4-T18 blind branch: chose label a -> control; rule state blocked; equivalent=true
+ℹ pass 5
+ℹ fail 0
+# R4-T18 blind branch: chose label a -> adjusted; rule state active; equivalent=true
+ℹ pass 5
+ℹ fail 0
+# R4-T18 blind branch: chose label a -> control; rule state blocked; equivalent=true
+ℹ pass 5
+ℹ fail 0
+# R4-T18 blind branch: chose label a -> adjusted; rule state active; equivalent=true
+ℹ pass 5
+ℹ fail 0
+# R4-T18 blind branch: chose label a -> adjusted; rule state active; equivalent=true
+ℹ pass 5
+ℹ fail 0
+# R4-T18 blind branch: chose label a -> control; rule state blocked; equivalent=true
+ℹ pass 5
+ℹ fail 0

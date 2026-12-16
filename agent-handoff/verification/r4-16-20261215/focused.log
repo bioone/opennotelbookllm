@@ -1,0 +1,31 @@
+✔ R4-T11 a revoked basis and its summary dependents leave every request, while history stays (327.1792ms)
+✔ R4-T11 cyclic dependencies terminate and the whole closure is isolated (195.5284ms)
+✔ R4-T11 one key keeps one active value and opposite genres coexist (201.0938ms)
+✔ R4-T11 default is off, every item explains its basis, and legacy documents stay readable (347.7448ms)
+✔ R4-T11 an old backup restore is sealed until the user explicitly accepts it (478.7797ms)
+✔ R4-T13: one revision carries the same required facts through brief/core/deep (342.5642ms)
+✔ R4-T13: the three rendered exports keep identical facts, stay scriptless and call nobody (311.5748ms)
+✔ R4-T13: unknown components, orphan claims and missing caveats are refused or degraded (240.3128ms)
+✔ R4-T13: claim anchors still resolve to the original passage after a restart (284.9074ms)
+[R4-T13] long-revision claims=180 blocks=45 spec_ms=51 export_ms=62
+✔ R4-T13: a long revision hits the contract caps with visible degradation and still renders (403.0712ms)
+✔ R4-T14(a): a broken submission time can never promote, and repairing it keeps the pair explainable (378.4928ms)
+✔ R4-T14(b): the same question under a new id is one family and one context, never migration (344.4816ms)
+✔ R4-T14(c): a correct answer one hour after an error does not restore demonstrated (361.502ms)
+✔ R4-T14(d): retained cross-day success in a genuinely new context is explainable and later counter-evidence wins (389.3799ms)
+✔ R4-T14(e): a high-confidence wrong answer stays wrong and never becomes independent (277.2207ms)
+✔ R4-T14(f): reverse-order binding is idempotent and reaches the same decision (306.439ms)
+✔ R4-T16: preview before apply, per-concept depth and a reversible direction (1841.0083ms)
+ℹ 200 concept switches: 1292 ms; first deltas 0, -132, 132, -132, 132, -132
+✔ R4-scenario: the plan states the paper difference and names the personal annotation (206.2246ms)
+✔ R4-scenario: the report keeps the confirmed plan, the annotation, and honest coverage (227.6372ms)
+✔ R4-scenario: the article keeps the same facts across brief/core/deep and returns to the source (224.1394ms)
+✔ R4-scenario scale: 100+ sources with unreadable material report honest, partial coverage (939.3935ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9030.1921

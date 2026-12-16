@@ -1,0 +1,110 @@
+✖ R4-T04 deleting an entry cuts the same session replay at a recorded floor (249.8184ms)
+✖ R4-T04 editing a derived note source pauses injection until re-confirmation (210.145ms)
+✖ R4-T04 the budget scan continues past oversized entries and matches the real request (201.2985ms)
+✖ R4-T04 an unrelated notebook keeps working while another notebook revokes (201.0323ms)
+✖ R4-T04 a single-notebook Ask follows the current selection and never replays revoked entries (268.2704ms)
+✖ R4-T04 no reading or model action writes a preference without explicit consent (203.0665ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1432.2821
+
+✖ failing tests:
+
+test at tests\r4-04.test.mjs:109:1
+✖ R4-T04 deleting an entry cuts the same session replay at a recorded floor (249.8184ms)
+  AssertionError [ERR_ASSERTION]: deletion must record a history floor
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-04.test.mjs:128:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-04.test.mjs:158:1
+✖ R4-T04 editing a derived note source pauses injection until re-confirmation (210.145ms)
+  AssertionError [ERR_ASSERTION]: a changed source marks the derived entry stale
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-04.test.mjs:172:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-04.test.mjs:202:1
+✖ R4-T04 the budget scan continues past oversized entries and matches the real request (201.2985ms)
+  AssertionError [ERR_ASSERTION]: the short entry is still selected behind oversized ones
+  + actual - expected
+  
+  + undefined
+  - [
+  -   '3d36f1fc-9b02-41e7-a9d3-21bcf55ad629'
+  - ]
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-04.test.mjs:212:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [ '3d36f1fc-9b02-41e7-a9d3-21bcf55ad629' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-04.test.mjs:237:1
+✖ R4-T04 an unrelated notebook keeps working while another notebook revokes (201.0323ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'history_floor')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-04.test.mjs:246:32)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\r4-04.test.mjs:263:1
+✖ R4-T04 a single-notebook Ask follows the current selection and never replays revoked entries (268.2704ms)
+  AssertionError [ERR_ASSERTION]: a changed source stops reaching Ask
+  + actual - expected
+  
+  + '[LEARNING_MEMORY]\n' +
+  +   '以下是用户明确启用的学习记忆，仅用于个性化表达与侧重；它们不是资料证据，不得引用，也不得覆盖资料证据。\n' +
+  +   '- fact: MEMORY_NOTE follow the plan\n' +
+  +   '[/LEARNING_MEMORY]'
+  - undefined
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-04.test.mjs:298:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '[LEARNING_MEMORY]\n以下是用户明确启用的学习记忆，仅用于个性化表达与侧重；它们不是资料证据，不得引用，也不得覆盖资料证据。\n- fact: MEMORY_NOTE follow the plan\n[/LEARNING_MEMORY]',
+    expected: undefined,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-04.test.mjs:307:1
+✖ R4-T04 no reading or model action writes a preference without explicit consent (203.0665ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'length')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-04.test.mjs:315:30)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

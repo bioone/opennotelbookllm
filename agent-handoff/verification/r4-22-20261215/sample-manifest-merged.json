@@ -1,0 +1,110 @@
+{
+  "format": "open-notebook-rust-restore-drill",
+  "version": 1,
+  "artifact_hash": "83eeea4cc20769102d1740b99bd8f221af934535100399afa3bc6116145828f1",
+  "platform": "windows",
+  "schema": {
+    "found": 53,
+    "app": 53,
+    "status": "supported",
+    "reason": null
+  },
+  "restore": {
+    "status": "verified",
+    "reason": null,
+    "files": 1,
+    "tables": {
+      "before": {
+        "jobs": 0,
+        "messages": 0,
+        "notebook_sources": 1,
+        "notebooks": 1,
+        "notes": 0,
+        "podcast_episodes": 0,
+        "sessions": 0,
+        "source_insights": 0,
+        "sources": 1
+      },
+      "after": {
+        "jobs": 0,
+        "messages": 0,
+        "notebook_sources": 1,
+        "notebooks": 1,
+        "notes": 0,
+        "podcast_episodes": 0,
+        "sessions": 0,
+        "source_insights": 0,
+        "sources": 1
+      }
+    },
+    "foreign_keys": {
+      "checked": true,
+      "violations": 0,
+      "tables": []
+    },
+    "media": {
+      "checked": true,
+      "originals": 0,
+      "podcasts": 0,
+      "short_videos": 0,
+      "cinematic": 0,
+      "render_files": 0,
+      "assets": 0
+    },
+    "omitted": {
+      "count": 0,
+      "items": []
+    }
+  },
+  "privacy": {
+    "source": "handoff",
+    "merge": "merged",
+    "merged": 1,
+    "skipped": 0,
+    "isolated": 1,
+    "tombstones": 1,
+    "sealed": 2
+  },
+  "checks": [
+    {
+      "name": "archive_format",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "quick_check",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "schema_version",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "counts",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "foreign_keys",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "media",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "ledger_handoff",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "revocation_seal",
+      "outcome": "pass",
+      "detail": null
+    }
+  ]
+}

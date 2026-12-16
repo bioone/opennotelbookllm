@@ -1,0 +1,459 @@
+PASS 95 份原件摘要、35 张原票、22 张提案、31 条依赖、26 个指标及桌面范围
+当前下一票 R3-T19 桌面原票 {'verified': 17, 'in_progress': 15}
+{
+  "scope": "R3 是唯一活动队列。R4 为设计与新增验收建议，不能据原票状态自动判定完成。",
+  "r3_current": {
+    "R3-T19": {
+      "task_id": "R3-T19",
+      "title": "为评估证据建立可解释的复习策略",
+      "status": "in_progress",
+      "phase": "M3",
+      "priority": "P2",
+      "feature_ids": [
+        "G47",
+        "G48",
+        "G49",
+        "G62"
+      ],
+      "issue_ids": [
+        "R3-I17"
+      ],
+      "evaluation_ids": [
+        "R3-E19"
+      ],
+      "depends_on": [
+        "R3-T18"
+      ],
+      "goal": "为评估证据建立可解释的复习策略",
+      "existing_files": [
+        "crates/notebook-core/src/learning.rs",
+        "crates/notebook-core/src/job_notifications.rs",
+        "apps/desktop/src/StudySession.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/learning/policy.rs",
+        "crates/notebook-core/src/learning/review_queue.rs"
+      ],
+      "implementation": "LearningPolicy从不可变attempt evidence计算assessed状态与next action，单列learner_override；规则版本化，确定性生成due_at review_tasks。先实现简单可解释策略，再考虑更复杂调度算法。",
+      "acceptance_criteria": [
+        "自评会了与独立测验通过分别显示",
+        "旧unknown不自动转为independent",
+        "重启和时区变化不重复到期事件",
+        "跳过复习不算完成",
+        "提示作答与独立作答产生不同状态",
+        "政策升级可重算但保留原始记录"
+      ],
+      "test_plan": [
+        "自评会了与独立测验通过分别显示",
+        "旧unknown不自动转为independent",
+        "重启和时区变化不重复到期事件",
+        "跳过复习不算完成",
+        "提示作答与独立作答产生不同状态",
+        "政策升级可重算但保留原始记录"
+      ],
+      "contract_or_schema_change": "objective_assessments/review_tasks增量表，策略版本与basis_event_id持久化。",
+      "risk": "阈值是产品政策非学习效果科学结论；需真实教学评估。",
+      "rollback": "恢复前一policy版本重新计算投影；原作答和自评不改。",
+      "effort_estimate": "3–5 人日",
+      "commands_after_change": [
+        "运行本票对应生产入口的确定性回归，再运行受影响 Rust/React 编译；第14章列完整集成门禁。"
+      ],
+      "definition_of_done": [
+        "先保存修复前可复现的反例或缺失能力证据；新断言验证正确契约，不能拿诊断脚本 exit 0 当修复成功。",
+        "保存准确命令、平台、源码/输入摘要、输出摘要、退出码、已执行断言与限制。未跑真实模型或平台就写 Not Run。",
+        "旧 workspace/schema v50 与 bundle v22 可读，迁移按集成后的实际版本分配；失败不覆盖旧原件、旧成果或已提交作答。",
+        "实际 UI 入口相关票必须从该入口验收；更新 handoff/STATE.json 和 WORKLOG，引用回执后才能标 verified。"
+      ],
+      "prohibited_shortcuts": [
+        "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
+        "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
+        "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
+      ],
+      "last_note": "Audit fix: review-queue explanation UI test (state/action/due/reason/policy version, 24h boundary, restart uniqueness, append-only skip/defer) + tests/ui-review-queue.mjs (8 PASS); full gate green. Human policy-soundness judgement not_run. Stays in_progress."
+    }
+  },
+  "r3_dependencies_not_verified": {
+    "R3-T19": []
+  },
+  "r4_proposals": [
+    {
+      "task_id": "R4-T05",
+      "title": "分离未作答、帮助和判分",
+      "status": "proposed",
+      "phase": "A",
+      "owner": "L",
+      "priority": "P0",
+      "complexity": "M",
+      "product_goal": "生成可信的学习证据",
+      "user_scenario": "测验只答一题并打开提示",
+      "current_implementation": "提交、反馈和目标绑定已经贯通",
+      "gap": "两道空答计错，提示后错答丢失帮助，整卷可绑无关目标",
+      "design_basis": "11 § 题级观察。两道空答计错，提示后错答丢失帮助，整卷可绑无关目标。因此先做生成可信的学习证据，以「旧尝试可追溯，v2 独立错误仅计实答，重绑幂等」决定是否放行。",
+      "evidence_level": "实验",
+      "reference_project": "DeepTutor",
+      "reference_source": "https://github.com/HKUDS/DeepTutor/blob/1961fbe95a16f03c9e0b79834c4b9344454e42a0/deeptutor/learning/tests/test_mastery_pass_and_partial_completion.py#L97-L178",
+      "local_evidence": "verification/probe.log",
+      "existing_files": [
+        "crates/notebook-core/src/quizzes/model.rs",
+        "crates/notebook-core/src/learning/objectives.rs",
+        "apps/desktop/src/LearningGoals.tsx",
+        "apps/desktop/src/QuizStudio.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/learning/observation.rs",
+        "tests/r4-05.test.mjs"
+      ],
+      "implementation": "按题读取已提交答案与帮助事件，显式选择题到目标，未答不入错题或负证据，未知旧记录保留",
+      "data_structure": "Observation{item,answer_state,help_state,grade,objective_rev}",
+      "api_proposal": "既有 evidence 加 selected binding 与逐题原因",
+      "database_change": "过渡从原记录重算，后接 pla_attempt_observation",
+      "ui": "默认不整卷绑定，空题标未答，帮助独立显示",
+      "depends_on": [],
+      "related_r3": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "issue_ids": [
+        "R4-I05"
+      ],
+      "evaluation_ids": [
+        "Q09",
+        "Q11",
+        "Q15"
+      ],
+      "risk": "旧分数口径变化",
+      "rollback": "保留旧成绩并停用自动推断",
+      "acceptance_criteria": [
+        "旧尝试可追溯，v2 独立错误仅计实答，重绑幂等",
+        "正例成立：有提示错误1，未答2",
+        "反例被阻止或明确降级：三条错误或提示消失",
+        "操作验证：按提示答错，打开错题本和学习日志。同时保存失败及恢复画面或可重放事件。"
+      ],
+      "unit_test": "遗漏、多选空数组、空白字符与错误提示",
+      "integration_test": "真实 HTTP 交一题加两空，再绑异目标",
+      "user_test": "按提示答错，打开错题本和学习日志",
+      "positive_example": "有提示错误1，未答2",
+      "failure_counterexample": "三条错误或提示消失",
+      "performance_validation": "100题单次批量加载帮助，计 SQL 次数",
+      "definition_of_done": [
+        "在原入口和失败夹具留存修前/修后结果，单元、集成、用户路径均明确状态。",
+        "验收：旧尝试可追溯，v2 独立错误仅计实答，重绑幂等。性能记录：100题单次批量加载帮助，计 SQL 次数。",
+        "合入前按19章复跑相关 R3 原条件与全量门禁，未执行项单列；不得把本包诊断当产品通过。"
+      ],
+      "prohibited_shortcuts": [
+        "把未答改成正确或直接删除旧记录",
+        "禁止用修改预期、绕过授权或删除失败样本换取通过。"
+      ]
+    },
+    {
+      "task_id": "R4-T14",
+      "title": "测量独立解释和迁移",
+      "status": "proposed",
+      "phase": "B",
+      "owner": "L",
+      "priority": "P1",
+      "complexity": "L",
+      "product_goal": "把回忆、理解、迁移分开",
+      "user_scenario": "看懂了例子，能否处理没见过的问题",
+      "current_implementation": "v1 用题ID与跨日判定",
+      "gap": "同题新ID或错误时间可升级，错后快速恢复",
+      "design_basis": "11 § 迁移。同题新ID或错误时间可升级，错后快速恢复。因此先做把回忆、理解、迁移分开，以「无证据升级0，跨日保留可解释且不吞反证」决定是否放行。",
+      "evidence_level": "实验",
+      "reference_project": "DeepTutor",
+      "reference_source": "https://github.com/HKUDS/DeepTutor/blob/1961fbe95a16f03c9e0b79834c4b9344454e42a0/tests/capabilities/test_mastery_semantic_assessment.py#L401-L455",
+      "local_evidence": "verification/learning_policy_probe.log",
+      "existing_files": [
+        "crates/notebook-core/src/learning/policy.rs",
+        "crates/notebook-core/src/learning/objectives.rs",
+        "crates/notebook-core/src/learning/projection.rs",
+        "apps/desktop/src/LearningGoals.tsx",
+        "apps/desktop/src/StudySession.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/learning/state_v2.rs",
+        "crates/notebook-core/src/learning/rubric.rs",
+        "apps/desktop/src/learning/Explain.tsx",
+        "tests/r4-14.test.mjs"
+      ],
+      "implementation": "记录题族、情境、可核对解释点、提示和可信时间；新错误使相关独立证据待复核，按概念输出证据向量",
+      "data_structure": "LearnState/v2 + Observation",
+      "api_proposal": "目标详情附 v2 证据与未知理由，旧 grade 保留",
+      "database_change": "pla_attempt_observation，复用旧题和版本",
+      "ui": "先作答、可跳过、给画线证据或量表复核",
+      "depends_on": [
+        "R4-T05"
+      ],
+      "related_r3": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "issue_ids": [
+        "R4-I14"
+      ],
+      "evaluation_ids": [
+        "Q09",
+        "Q10",
+        "Q11",
+        "Q12"
+      ],
+      "risk": "误判开放式答案",
+      "rollback": "回退仅显示客观作答，关闭自动升级",
+      "acceptance_criteria": [
+        "无证据升级0，跨日保留可解释且不吞反证",
+        "正例成立：无提示跨情境达标，隔日保持",
+        "反例被阻止或明确降级：题干换 ID 就叫迁移",
+        "操作验证：讲给同事后判断另一站点例子并看说明。同时保存失败及恢复画面或可重放事件。"
+      ],
+      "unit_test": "坏日期、跨日边界、同题改写与高信心误答",
+      "integration_test": "重放 learning_policy_probe，加真新情境、逆序绑定",
+      "user_test": "讲给同事后判断另一站点例子并看说明",
+      "positive_example": "无提示跨情境达标，隔日保持",
+      "failure_counterexample": "题干换 ID 就叫迁移",
+      "performance_validation": "1万事件投影与增量结果相同",
+      "definition_of_done": [
+        "在原入口和失败夹具留存修前/修后结果，单元、集成、用户路径均明确状态。",
+        "验收：无证据升级0，跨日保留可解释且不吞反证。性能记录：1万事件投影与增量结果相同。",
+        "合入前按19章复跑相关 R3 原条件与全量门禁，未执行项单列；不得把本包诊断当产品通过。"
+      ],
+      "prohibited_shortcuts": [
+        "用模型自评、词面相似或自信替代理解",
+        "禁止用修改预期、绕过授权或删除失败样本换取通过。"
+      ]
+    },
+    {
+      "task_id": "R4-T15",
+      "title": "把下一步接回原文",
+      "status": "proposed",
+      "phase": "B",
+      "owner": "L",
+      "priority": "P1",
+      "complexity": "M",
+      "product_goal": "继续学习总有可执行的下一步",
+      "user_scenario": "明天从已通过的先修回到未学内容",
+      "current_implementation": "路径、今日和复习分别排序",
+      "gap": "路径首项可能已通过且未到期，延期取最大值",
+      "design_basis": "11/16 § 恢复。路径首项可能已通过且未到期，延期取最大值。因此先做继续学习总有可执行的下一步，以「两个入口一致，跳过生效，草稿不丢」决定是否放行。",
+      "evidence_level": "静态与设计",
+      "reference_project": "DeepTutor",
+      "reference_source": "https://github.com/HKUDS/DeepTutor/blob/1961fbe95a16f03c9e0b79834c4b9344454e42a0/deeptutor/learning/scheduler.py#L141-L187",
+      "local_evidence": "verification/learning_policy_probe.log",
+      "existing_files": [
+        "crates/notebook-core/src/learning/path.rs",
+        "crates/notebook-core/src/learning/review_queue.rs",
+        "crates/notebook-core/src/learning/projection.rs",
+        "apps/desktop/src/LearningPath.tsx",
+        "apps/desktop/src/LearningJournal.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/learning/next_action.rs",
+        "apps/desktop/src/learning/Resume.tsx",
+        "tests/r4-15.test.mjs"
+      ],
+      "implementation": "先校验依赖、可打开和到期，再按问题与学习证据排序；跳过本轮和覆盖延期采用最后有效动作，拓扑顺序只用于展示",
+      "data_structure": "NextAction{target,reason,due,anchor,valid_until}",
+      "api_proposal": "今日与路径复用一个 selector，返回空态",
+      "database_change": "沿用 journal 和 review_events，新动作带版本",
+      "ui": "可继续、稍后、本次跳过、修复材料",
+      "depends_on": [
+        "R4-T14"
+      ],
+      "related_r3": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20",
+        "R3-T21"
+      ],
+      "issue_ids": [
+        "R4-I15"
+      ],
+      "evaluation_ids": [
+        "Q08",
+        "Q11",
+        "Q26"
+      ],
+      "risk": "过度推荐到期项",
+      "rollback": "保留手工列表与书签",
+      "acceptance_criteria": [
+        "两个入口一致，跳过生效，草稿不丢",
+        "正例成立：推荐 B，注明前提",
+        "反例被阻止或明确降级：回到 A 死循环或不可点击",
+        "操作验证：从路径与今日分别点击返回同一锚点。同时保存失败及恢复画面或可重放事件。"
+      ],
+      "unit_test": "A已通过未到期、B可学、C锁定，允许全完成",
+      "integration_test": "模拟时钟、延期缩短、删除原文、重开草稿",
+      "user_test": "从路径与今日分别点击返回同一锚点",
+      "positive_example": "推荐 B，注明前提",
+      "failure_counterexample": "回到 A 死循环或不可点击",
+      "performance_validation": "1000节点和环输入，记录排序耗时",
+      "definition_of_done": [
+        "在原入口和失败夹具留存修前/修后结果，单元、集成、用户路径均明确状态。",
+        "验收：两个入口一致，跳过生效，草稿不丢。性能记录：1000节点和环输入，记录排序耗时。",
+        "合入前按19章复跑相关 R3 原条件与全量门禁，未执行项单列；不得把本包诊断当产品通过。"
+      ],
+      "prohibited_shortcuts": [
+        "用拓扑第一个节点做行动推荐",
+        "禁止用修改预期、绕过授权或删除失败样本换取通过。"
+      ]
+    },
+    {
+      "task_id": "R4-T20",
+      "title": "低打扰建议和本地周回顾",
+      "status": "proposed",
+      "phase": "D",
+      "owner": "P",
+      "priority": "P2",
+      "complexity": "M",
+      "product_goal": "让提示节约时间",
+      "user_scenario": "遇到前置缺口或过时结论",
+      "current_implementation": "已有任务通知与今日安排",
+      "gap": "无学习价值和打扰成本的选择规则",
+      "design_basis": "05 § 主动。无学习价值和打扰成本的选择规则。因此先做让提示节约时间，以「关闭后展示0，单会话≤1，每天≤2；净收益未知不默认开」决定是否放行。",
+      "evidence_level": "静态与设计",
+      "reference_project": "DeepTutor",
+      "reference_source": "https://github.com/HKUDS/DeepTutor/blob/1961fbe95a16f03c9e0b79834c4b9344454e42a0/tests/services/test_suggestions.py#L376-L456",
+      "local_evidence": "verification/learning_policy_probe.log",
+      "existing_files": [
+        "crates/notebook-core/src/job_notifications.rs",
+        "crates/notebook-core/src/learning/projection.rs",
+        "apps/desktop/src/JobNotifications.tsx",
+        "apps/desktop/src/LearningJournal.tsx"
+      ],
+      "new_files": [
+        "crates/notebook-core/src/personalization/nudge.rs",
+        "apps/desktop/src/learning/Suggestion.tsx",
+        "tests/r4-20.test.mjs"
+      ],
+      "implementation": "按05生成本地候选，校验证据、可执行性、冷却和禁用，用户点击后才进入花费预览",
+      "data_structure": "Nudge{rule,ref,basis_rev,action,next_ms}",
+      "api_proposal": "GET suggestions 和 PATCH dismiss/snooze/disable",
+      "database_change": "pla_nudge，仅本地可清理",
+      "ui": "最多一条非阻断提示，明确理由与关闭",
+      "depends_on": [
+        "R4-T15",
+        "R4-T16",
+        "R4-T19"
+      ],
+      "related_r3": [
+        "R3-T13",
+        "R3-T19",
+        "R3-T21"
+      ],
+      "issue_ids": [
+        "R4-I20"
+      ],
+      "evaluation_ids": [
+        "Q16",
+        "Q20",
+        "Q26"
+      ],
+      "risk": "提示疲劳",
+      "rollback": "关闭推荐，保留数据完整性警告",
+      "acceptance_criteria": [
+        "关闭后展示0，单会话≤1，每天≤2；净收益未知不默认开",
+        "正例成立：新证据出现给核对入口",
+        "反例被阻止或明确降级：无证据、静默期或关闭后打扰",
+        "操作验证：忽略、延后、永久关闭，再读同段。同时保存失败及恢复画面或可重放事件。"
+      ],
+      "unit_test": "时区、跨日、重复事件和双拒绝",
+      "integration_test": "虚拟时钟30天，重启与授权撤回",
+      "user_test": "忽略、延后、永久关闭，再读同段",
+      "positive_example": "新证据出现给核对入口",
+      "failure_counterexample": "无证据、静默期或关闭后打扰",
+      "performance_validation": "无模型被动计算，记录每次触发耗时",
+      "definition_of_done": [
+        "在原入口和失败夹具留存修前/修后结果，单元、集成、用户路径均明确状态。",
+        "验收：关闭后展示0，单会话≤1，每天≤2；净收益未知不默认开。性能记录：无模型被动计算，记录每次触发耗时。",
+        "合入前按19章复跑相关 R3 原条件与全量门禁，未执行项单列；不得把本包诊断当产品通过。"
+      ],
+      "prohibited_shortcuts": [
+        "按用户打开次数优化",
+        "禁止用修改预期、绕过授权或删除失败样本换取通过。"
+      ]
+    }
+  ],
+  "r4_metrics": [
+    {
+      "id": "Q08",
+      "domain": "阅读",
+      "name": "吸引力与退出",
+      "method": "真人",
+      "metric": "主动点开下一段的次数 / 实际呈现可停节点；到达自主设置终点的篇数 / 已启动篇数",
+      "criterion": "同时列未开始、满足后早退与受挫退出，和迁移联看",
+      "counterexample": "自动翻页和停留长被算作喜欢"
+    },
+    {
+      "id": "Q09",
+      "domain": "学习",
+      "name": "独立解释",
+      "method": "真人",
+      "metric": "首答按四项量表 0–4；分别报告已独立作答数 / 全部计划数及各组分布",
+      "criterion": "D0、D1、D7、D30 分列，不用阅读进度代替",
+      "counterexample": "看过答案再复述"
+    },
+    {
+      "id": "Q10",
+      "domain": "学习",
+      "name": "新情境迁移",
+      "method": "真人",
+      "metric": "同对材料 C 减 B 的 D7 首答迁移分，满分 4；同时报有效对 / 8 与缺失界",
+      "criterion": "主终点，按下方个人试用规则",
+      "counterexample": "原题换 ID、同义改写、已有提示"
+    },
+    {
+      "id": "Q11",
+      "domain": "学习",
+      "name": "延迟保留与依赖",
+      "method": "真人",
+      "metric": "同一材料 D30 减 D0 独立解释分；提示后才达标 / 有独立首答的定向再试，按时间点列分母",
+      "criterion": "等值新题，记录中间复习，分开报告未提示与提示后分数",
+      "counterexample": "只保留四次全做且有进步的材料"
+    },
+    {
+      "id": "Q12",
+      "domain": "学习",
+      "name": "自信校准",
+      "method": "真人",
+      "metric": "答前预测达标概率 p 的均方误差 mean((p−y)²)，y 为迁移 ≥3 且无关键错误；另列 p≥0.8 中未达标数 / 高信心数",
+      "criterion": "需同时给预测覆盖率和难度；低样本只展示原值",
+      "counterexample": "只在容易题报告信心"
+    },
+    {
+      "id": "Q15",
+      "domain": "写作",
+      "name": "错误学习与复用",
+      "method": "混合",
+      "metric": "错误生效规则 / 所有生效规则；未经许可的长片段复用 / 输出篇数",
+      "criterion": "否定、临时委托、AI 草稿、参考文献进入长期偏好均为 0",
+      "counterexample": "同一段保存 20 次被算 20 个来源"
+    },
+    {
+      "id": "Q16",
+      "domain": "记忆",
+      "name": "准确、相关与召回",
+      "method": "混合",
+      "metric": "可追溯且适用的实发项 / 全部实发项；实发必需项 / 预列必需项；产生正确影响的任务 / 应使用任务",
+      "criterion": "关键纠正立即生效，互斥、无关与越权分层报告",
+      "counterexample": "所有记忆都不发以获得精度"
+    },
+    {
+      "id": "Q20",
+      "domain": "主动",
+      "name": "净帮助",
+      "method": "真人",
+      "metric": "建议完成 / 实际展示，打扰 / 实际展示，误报 / 人工复核建议；与关闭建议时完成相同任务的耗时配对",
+      "criterion": "无依据和关闭后仍出现均 0，按 05 频控",
+      "counterexample": "频繁重复同一建议赚点击率"
+    },
+    {
+      "id": "Q26",
+      "domain": "研究",
+      "name": "专题复开",
+      "method": "混合",
+      "metric": "正确区分新增与换版数 / 已知变化数，完整定位的受影响主张 / 全部应受影响主张，无关区块变更数",
+      "criterion": "100 + 5 中一篇换版，当前 104 个作品，未波及的手写块不变",
+      "counterexample": "只按文件数陈述新增五篇，旧结论自动覆盖"
+    }
+  ]
+}

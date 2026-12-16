@@ -1,0 +1,106 @@
+✔ Studio documents: background requests share the same task, usage and immutable result (489.2229ms)
+✔ T09-A: a generated report keeps untouched sections and evidence when one section is edited (252.5432ms)
+✔ T09-A: generation failure publishes nothing and a legacy markdown note round-trips with its citation (225.506ms)
+✔ T09-A: artifact versions survive notebook export and import (247.7467ms)
+✔ Studio cancellation discards a successful reply for a new artifact received after the cancellation receipt (230.934ms)
+✔ Studio cancellation discards a successful reply for a new revision received after the cancellation receipt (238.4615ms)
+✔ Studio cancellation discards a failed reply received after the cancellation receipt (232.7265ms)
+✔ R2-T21: a structured creation sees only the chosen sources, and an empty scope is refused (253.936ms)
+✔ T26: deleting an artifact removes it from the notebook library and its detail (207.1284ms)
+[E06] {"id":"e06_4k_zh_answer_on_last_page","window":4096,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2197,"input_budget_bytes":3072,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2205,"margin_estimate_tokens":867,"encoding":"utf8-bytes-estimate","sent_pages":[1,14]}
+✔ e06_4k_zh_answer_on_last_page (252.458ms)
+[E06] {"id":"e06_4k_en_answer_on_last_page","window":4096,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2412,"input_budget_bytes":3072,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2420,"margin_estimate_tokens":652,"encoding":"utf8-bytes-estimate","sent_pages":[4,14]}
+✔ e06_4k_en_answer_on_last_page (225.8124ms)
+[E06] {"id":"e06_8k_zh_answer_on_last_page","window":8192,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":5956,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":5,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":5,"request_estimate_tokens":5964,"margin_estimate_tokens":180,"encoding":"utf8-bytes-estimate","sent_pages":[8,12,6,5,14]}
+✔ e06_8k_zh_answer_on_last_page (206.8373ms)
+[E06] {"id":"e06_8k_en_answer_on_last_page","window":8192,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":5310,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":4,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":4,"request_estimate_tokens":5318,"margin_estimate_tokens":826,"encoding":"utf8-bytes-estimate","sent_pages":[11,8,10,14]}
+✔ e06_8k_en_answer_on_last_page (199.9131ms)
+[E06] {"id":"e06_16k_zh_answer_on_last_page","window":16384,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":12228,"input_budget_bytes":12288,"mode":"ranked_with_tail","sections_total":14,"sections_covered":10,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":10,"request_estimate_tokens":12236,"margin_estimate_tokens":52,"encoding":"utf8-bytes-estimate","sent_pages":[9,12,10,5,4,1,3,2,7,14]}
+✔ e06_16k_zh_answer_on_last_page (202.4983ms)
+[E06] {"id":"e06_16k_en_answer_on_last_page","window":16384,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":11086,"input_budget_bytes":12288,"mode":"ranked_with_tail","sections_total":14,"sections_covered":8,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":1,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":8,"request_estimate_tokens":11094,"margin_estimate_tokens":1194,"encoding":"utf8-bytes-estimate","sent_pages":[12,5,2,10,4,1,8,14]}
+✔ e06_16k_en_answer_on_last_page (216.565ms)
+[E06] {"id":"e06_8k_zh_answer_on_first_page","window":8192,"lang":"zh","pages":14,"chunks":14,"characters":3455,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2835,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2843,"margin_estimate_tokens":3301,"encoding":"utf8-bytes-estimate","sent_pages":[1,14]}
+✔ e06_8k_zh_answer_on_first_page (199.3828ms)
+✔ e06_8k_zh_long_history (281.4985ms)
+✔ e06_8k_zh_whole_document_fits (208.2038ms)
+✔ e06_over_budget_question_is_refused_before_any_outbound_call (186.1387ms)
+✔ e06_endpoint_guard_rejects_when_the_budget_shrinks (223.4067ms)
+[T06 tail] document=8764 chars/12 chunks window=8192 input_budget=6144 evidence_estimate=4147 fixed_estimate=667 sent_pages=[3,12] sent=2 covered_sections=[page:3,page:12] mode=ranked_with_tail items=1 swaps=1 tails=1/1 margin=1330
+✔ T06 tail: an answer that only exists on the last page reaches the model (257.2963ms)
+✔ T06 tail: a document that fits is sent whole and reports complete coverage (205.0955ms)
+[T06 tail] page-less document=10457 chars/9 chunks sent_ordinals=[segment:0-2,segment:3-5,segment:6-8] sent=3 mode=ranked_with_tail swaps=1
+✔ T06 tail: a page-less document is routed by position and reports its parts (222.6389ms)
+✔ T06 tail: the budget reports itself as an estimate with the margin it implies (205.09ms)
+✔ T06 tail: an over-budget question says the number is an estimate (189.5432ms)
+✔ R4-T03: a contradicted measurement is not supported, the limitation survives, and the checks stay separate (286.7479ms)
+✔ R4-T03: the positive control 42 ms stays supported, locatable and span-verified (202.6462ms)
+✔ R4-T03: a limitation the report dropped is reported instead of silently disappearing (240.5674ms)
+✔ R4-T03: an imported legacy report keeps its trailing limitation and reads back (231.4993ms)
+[R4-T12] (a) quick coverage={"mode":"partial","read_percent":37,"read_sources":3,"total_sources":8,"sent_chunks":3,"total_chunks":8,"unread":5}
+✔ R4-T12(a): read/unread accounting equals the set actually sent to the model (322.4611ms)
+✔ R4-T12(b): sources that disagree are explained in the plan before any averaging (219.9901ms)
+✔ R4-T12(c): claim items point at a legal source version and keep their limitations (177.6425ms)
+✔ R4-T12(d): switching purpose changes the outline inside the same budget, and the digest confirms it (213.6992ms)
+[R4-T12] (e) quick calls=1 bytes=5760 max_tokens=1200 sent=3/12 mode=partial read_percent=25
+[R4-T12] (e) guided calls=1 bytes=13870 max_tokens=4000 sent=10/12 mode=partial read_percent=79
+[R4-T12] (e) deep calls=1 bytes=17125 max_tokens=8192 sent=12/12 mode=complete read_percent=100
+✔ R4-T12(e): quick, guided and deep each stay inside their own request budget (333.4327ms)
+[R4-T12] (f) huge unread_ranges=[[9,11],[13,16],[18,22],[24,27],[29,38],[40,43]] read_percent=32 broken_reason=not_ready
+✔ R4-T12(f): a >50k source and an unparseable source are named as not fully read (348.7275ms)
+✔ R4-T12 notes: an annotation travels as evidence, is named, and an edit cannot silently change the plan (274.9651ms)
+✔ T11-E: two supplementary rounds close the gaps and the report says why it stopped (253.5718ms)
+✔ T11-E: a spent budget stops the rounds and the open gap is reported, not hidden (188.9665ms)
+✔ T11-E: a round that finds nothing readable stops instead of pretending to continue (186.5195ms)
+✔ T11-E: a citation outside the evidence refuses the report and publishes nothing (217.9766ms)
+✔ T11-E: a recording that is not a recording is refused before any work (185.6103ms)
+▶ R2-T07: the report synthesis stays inside the configured window in every size, language and round count
+  ✔ 4096 · zh · 0 round(s) (196.3611ms)
+  ✔ 4096 · zh · 1 round(s) (176.9048ms)
+  ✔ 4096 · zh · 2 round(s) (182.2139ms)
+  ✔ 4096 · en · 0 round(s) (177.5319ms)
+  ✔ 4096 · en · 1 round(s) (180.2065ms)
+  ✔ 4096 · en · 2 round(s) (226.8622ms)
+  ✔ 8192 · zh · 0 round(s) (185.8135ms)
+  ✔ 8192 · zh · 1 round(s) (206.8212ms)
+  ✔ 8192 · zh · 2 round(s) (192.4979ms)
+  ✔ 8192 · en · 0 round(s) (170.2184ms)
+  ✔ 8192 · en · 1 round(s) (167.7959ms)
+  ✔ 8192 · en · 2 round(s) (191.3881ms)
+  ✔ 16384 · zh · 0 round(s) (196.9079ms)
+  ✔ 16384 · zh · 1 round(s) (210.5237ms)
+  ✔ 16384 · zh · 2 round(s) (181.6681ms)
+  ✔ 16384 · en · 0 round(s) (176.5515ms)
+  ✔ 16384 · en · 1 round(s) (192.8003ms)
+  ✔ 16384 · en · 2 round(s) (191.9852ms)
+✔ R2-T07: the report synthesis stays inside the configured window in every size, language and round count (3590.3345ms)
+✔ R2-T07: evidence that does not fit is excluded from the read list and never sent (249.5986ms)
+✔ R2-T07: a window in which nothing fits ends explicitly instead of fabricating a report (215.2956ms)
+✔ R2-T08: a source excerpt, two insights and a note keep their kind, id and title (201.5328ms)
+✔ R2-T08: a unlink during generation stops the report from publishing (222.4853ms)
+✔ R2-T08: a rename during generation stops the report from publishing (218.2466ms)
+✔ R2-T08: a relink during generation stops the report from publishing (231.6564ms)
+✔ R2-T08: a edit-note during generation stops the report from publishing (248.2994ms)
+✔ R2-T08: a reparse-source during generation stops the report from publishing (252.0774ms)
+✔ R2-T13: a repeated gap does not starve the next one, and every stop reason says why (853.2882ms)
+✔ R2-T14: reports are found per notebook after a restart and an interrupted run is not replayed (393.2133ms)
+✔ R3-T02: a report cannot borrow a number outside its own citations (238.8009ms)
+✔ R3-T04: an empty first search cannot starve a pending gap or erase its own failure (215.1073ms)
+✔ R3-T04: repeated URLs do not consume another synthesis, unattempted gaps remain visible (209.2118ms)
+✔ R3-T06: roll back every candidate on failure at second candidate (215.1171ms)
+✔ R3-T06: roll back every candidate on failure at completion (215.5407ms)
+✔ R3-T13: repeated submission shares one job and rejects a changed command (265.7861ms)
+✔ R3-T13: background submission, durable result, cursor replay and late cancellation (262.9ms)
+✔ R3-T13: paging a long event stream never skips the undelivered tail (224.8372ms)
+✔ R3-T13: cancellation while the provider is busy never publishes the late reply (229.1601ms)
+✔ R3-T13: a crash during a model call preserves unknown_remote and never replays it (327.9029ms)
+✔ R3-T13: deleting a notebook terminates its pending steps and removes the report (217.5112ms)
+✔ R3-T13: failing the job commit rolls back both the report and candidates (238.7489ms)
+✔ R2-T15: report pages enter the inbox linked to their report and round, and only a read page can be approved (286.3584ms)
+ℹ tests 83
+ℹ suites 0
+ℹ pass 83
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20188.1639

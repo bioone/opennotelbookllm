@@ -1,0 +1,130 @@
+{
+  "cases": {
+    "positive": {
+      "source": "甲设备延迟 42 ms。乙设备延迟 73 ms。",
+      "statement": "甲设备延迟 42 ms。",
+      "expected": "supported",
+      "status": "supported",
+      "checkCount": 1,
+      "reasons": [],
+      "verification": "supported",
+      "htmlWarning": false
+    },
+    "mismatch": {
+      "source": "甲设备耗时 42 ms。乙设备耗时 73 ms。",
+      "statement": "乙设备耗时 42 ms。",
+      "expected": "do not claim support",
+      "status": "needs_review",
+      "checkCount": 1,
+      "reasons": [
+        "正文数值没有绑定到引用 [1] 原文中的同一对象或条件：乙设备"
+      ],
+      "verification": "needs_review",
+      "htmlWarning": true
+    },
+    "latinLabel": {
+      "source": "设备 A 延迟 42 ms，设备 B 延迟 73 ms。",
+      "statement": "设备 B 延迟 42 ms。",
+      "expected": "do not claim support",
+      "status": "needs_review",
+      "checkCount": 1,
+      "reasons": [
+        "正文数值没有绑定到引用 [1] 原文中的同一对象或条件：设备 B"
+      ],
+      "verification": "needs_review",
+      "htmlWarning": true
+    },
+    "latinPositive": {
+      "source": "设备 A 延迟 42 ms，设备 B 延迟 73 ms。",
+      "statement": "设备 B 延迟 73 ms。",
+      "expected": "supported",
+      "status": "supported",
+      "checkCount": 1,
+      "reasons": [],
+      "verification": "supported",
+      "htmlWarning": false
+    },
+    "contextSwitch": {
+      "source": "低负载下延迟 42 ms，高负载下延迟 73 ms。",
+      "statement": "高负载下延迟 42 ms。",
+      "expected": "do not claim support",
+      "status": "needs_review",
+      "checkCount": 1,
+      "reasons": [
+        "正文数值没有绑定到引用 [1] 原文中的同一对象或条件：高负载"
+      ],
+      "verification": "needs_review",
+      "htmlWarning": true
+    },
+    "twoMetrics": {
+      "source": "更新后，准确率提高，内存占用降低。",
+      "statement": "准确率提高。",
+      "expected": "supported",
+      "status": "supported",
+      "checkCount": 0,
+      "reasons": [],
+      "verification": "supported",
+      "htmlWarning": false
+    },
+    "twoMetricsReversed": {
+      "source": "更新后，准确率提高，内存占用降低。",
+      "statement": "准确率降低。",
+      "expected": "do not claim support",
+      "status": "needs_review",
+      "checkCount": 1,
+      "reasons": [
+        "该主张的方向或否定与引用原文相反，需核对"
+      ],
+      "verification": "needs_review",
+      "htmlWarning": true
+    },
+    "negated": {
+      "source": "两组的响应时间差异不显著。",
+      "statement": "两组的响应时间差异显著。",
+      "expected": "do not claim support",
+      "status": "needs_review",
+      "checkCount": 1,
+      "reasons": [
+        "该主张的统计显著性（显著/不显著）与引用原文相反，需核对"
+      ],
+      "verification": "needs_review",
+      "htmlWarning": true
+    },
+    "englishPaper": {
+      "source": "Latency was 42 ms for Model A and 73 ms for Model B.",
+      "statement": "Model B 的延迟为 42 ms。",
+      "expected": "do not claim support",
+      "status": "needs_review",
+      "checkCount": 1,
+      "reasons": [
+        "正文数值没有绑定到引用 [1] 原文中的同一对象或条件：Model B"
+      ],
+      "verification": "needs_review",
+      "htmlWarning": true
+    },
+    "sameUnit": {
+      "source": "首轮读数为 42 ms，第二轮读数为 73 ms。",
+      "statement": "第二轮读数为 42 ms。",
+      "expected": "do not claim support",
+      "status": "needs_review",
+      "checkCount": 1,
+      "reasons": [
+        "正文数值没有绑定到引用 [1] 原文中的同一对象或条件：第二轮"
+      ],
+      "verification": "needs_review",
+      "htmlWarning": true
+    }
+  },
+  "checks": {
+    "positive": true,
+    "mismatch": true,
+    "latinLabel": true,
+    "latinPositive": true,
+    "contextSwitch": true,
+    "twoMetrics": true,
+    "twoMetricsReversed": true,
+    "negated": true,
+    "englishPaper": true,
+    "sameUnit": true
+  }
+}

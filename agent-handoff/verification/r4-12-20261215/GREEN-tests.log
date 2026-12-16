@@ -1,0 +1,20 @@
+[R4-T12] (a) quick coverage={"mode":"partial","read_percent":37,"read_sources":3,"total_sources":8,"sent_chunks":3,"total_chunks":8,"unread":5}
+✔ R4-T12(a): read/unread accounting equals the set actually sent to the model (342.2493ms)
+✔ R4-T12(b): sources that disagree are explained in the plan before any averaging (231.4497ms)
+✔ R4-T12(c): claim items point at a legal source version and keep their limitations (196.8392ms)
+✔ R4-T12(d): switching purpose changes the outline inside the same budget, and the digest confirms it (249.6419ms)
+[R4-T12] (e) quick calls=1 bytes=5760 max_tokens=1200 sent=3/12 mode=partial read_percent=25
+[R4-T12] (e) guided calls=1 bytes=13870 max_tokens=4000 sent=10/12 mode=partial read_percent=79
+[R4-T12] (e) deep calls=1 bytes=17125 max_tokens=8192 sent=12/12 mode=complete read_percent=100
+✔ R4-T12(e): quick, guided and deep each stay inside their own request budget (351.388ms)
+[R4-T12] (f) huge unread_ranges=[[9,11],[13,16],[18,22],[24,27],[29,38],[40,43]] read_percent=32 broken_reason=not_ready
+✔ R4-T12(f): a >50k source and an unparseable source are named as not fully read (358.0509ms)
+✔ R4-T12 notes: an annotation travels as evidence, is named, and an edit cannot silently change the plan (287.212ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2120.256

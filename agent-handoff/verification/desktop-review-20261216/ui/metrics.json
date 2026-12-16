@@ -1,0 +1,4359 @@
+{
+  "dir": "test-output\\ui-audit-1797386349525",
+  "surfaces": {
+    "empty": {
+      "viewport": [
+        1480,
+        960
+      ],
+      "documentHidden": false,
+      "bodyWidth": 1480,
+      "surfaceBox": [
+        0,
+        0,
+        1480,
+        960
+      ],
+      "bodyHeight": 960,
+      "tabTargets": 43,
+      "small": [
+        {
+          "node": "button.icon-button.mini.theme-toggle",
+          "label": "外观：跟随系统",
+          "box": [
+            162,
+            903,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.text-button",
+          "label": "添加已有资料",
+          "box": [
+            294,
+            214,
+            66,
+            21
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "选择对话",
+          "box": [
+            1104,
+            130,
+            57,
+            22
+          ]
+        },
+        {
+          "node": "button.pref-toggle",
+          "label": "回答偏好",
+          "box": [
+            470,
+            774,
+            142,
+            21
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "直接使用上下文\n检索所选范围",
+          "box": [
+            1039,
+            884,
+            91,
+            23
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "对话模型",
+          "box": [
+            470,
+            931,
+            115,
+            17
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "管理模板",
+          "box": [
+            1416,
+            174,
+            40,
+            19
+          ]
+        }
+      ],
+      "overflowing": [],
+      "lowContrastCandidates": 43,
+      "measured": 52,
+      "rows": [
+        {
+          "node": "strong.",
+          "text": "Open Notebook",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 10.92,
+          "flag": false
+        },
+        {
+          "node": "span.",
+          "text": "你的个人研究空间",
+          "size": 9,
+          "fg": "rgb(136, 145, 131)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.95,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "全局资料库",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "全库搜索",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "我的笔记本",
+          "size": 10,
+          "fg": "rgb(138, 147, 134)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.87,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "2",
+          "size": 10,
+          "fg": "rgb(138, 147, 134)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.87,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "已归档",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "导入笔记本",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "工作区备份",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "管理分析模板",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "播客提纲",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "模型与设置",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "导入记录",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "连接应用",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "外部工具",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "任务中心",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "任务通知",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "small.notification-badge",
+          "text": "1",
+          "size": 11,
+          "fg": "rgb(255, 255, 255)",
+          "bg": "rgb(49, 91, 70)",
+          "ratio": 7.73,
+          "flag": false
+        },
+        {
+          "node": "span.",
+          "text": "本机工作区",
+          "size": 9,
+          "fg": "rgb(144, 155, 134)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.62,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "v45.6.1",
+          "size": 8,
+          "fg": "rgb(165, 173, 158)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.09,
+          "flag": true
+        },
+        {
+          "node": "div.breadcrumb",
+          "text": "我的研究空间",
+          "size": 9,
+          "fg": "rgb(154, 162, 147)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.64,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "笔记本",
+          "size": 9,
+          "fg": "rgb(114, 127, 113)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 4.21,
+          "flag": true
+        },
+        {
+          "node": "h1.",
+          "text": "空白资料本",
+          "size": 23,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "收集资料，提出问题，留下自己的发现。",
+          "size": 10,
+          "fg": "rgb(147, 156, 144)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "搜索资料",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "kbd.",
+          "text": "⌘ K",
+          "size": 9,
+          "fg": "rgb(164, 173, 157)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.32,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "学习记忆",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "复制清单",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "资料",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 11.97,
+          "flag": false
+        },
+        {
+          "node": "span.count-badge",
+          "text": "0",
+          "size": 9,
+          "fg": "rgb(146, 158, 135)",
+          "bg": "rgb(240, 243, 235)",
+          "ratio": 2.51,
+          "flag": true
+        },
+        {
+          "node": "button.add-source-button",
+          "text": "添加资料",
+          "size": 11,
+          "fg": "rgb(89, 115, 78)",
+          "bg": "rgb(246, 248, 241)",
+          "ratio": 4.92,
+          "flag": false
+        },
+        {
+          "node": "button.text-button",
+          "text": "添加已有资料",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.22,
+          "flag": true
+        },
+        {
+          "node": "h3.",
+          "text": "你的研究，从资料开始",
+          "size": 12,
+          "fg": "rgb(113, 130, 101)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 4.08,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "添加 PDF、文字或网页，让每一次提问都有据可循。",
+          "size": 11,
+          "fg": "rgb(141, 154, 129)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 2.93,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "PDF",
+          "size": 7,
+          "fg": "rgb(164, 173, 155)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "TXT / MD",
+          "size": 7,
+          "fg": "rgb(164, 173, 155)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "网页",
+          "size": 7,
+          "fg": "rgb(164, 173, 155)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "资料保存在当前设备",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.32,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "对话",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.eyebrow",
+          "text": "与资料一起思考",
+          "size": 8,
+          "fg": "rgb(146, 160, 129)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.78,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "让研究更进一步",
+          "size": 23,
+          "fg": "rgb(82, 101, 73)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 6.33,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "先添加资料或新建笔记，\n再设置希望模型参考的上下文。",
+          "size": 11,
+          "fg": "rgb(141, 154, 129)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.97,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "回答偏好",
+          "size": 11,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "研究 · 标准",
+          "size": 10,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "span.context-count",
+          "text": "0 份资料 · 0 条笔记",
+          "size": 10,
+          "fg": "rgb(156, 166, 143)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 2.51,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "回答请以原始资料为准",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.37,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "工作室",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 11.76,
+          "flag": false
+        },
+        {
+          "node": "span.studio-badge",
+          "text": "把发现留下来",
+          "size": 8,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "从资料生成笔记",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "管理模板",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.17,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "结构化作品",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "已保存的笔记保留在此工作区",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        }
+      ]
+    },
+    "workspace": {
+      "viewport": [
+        1480,
+        960
+      ],
+      "documentHidden": false,
+      "bodyWidth": 1480,
+      "surfaceBox": [
+        0,
+        0,
+        1480,
+        960
+      ],
+      "bodyHeight": 960,
+      "tabTargets": 63,
+      "small": [
+        {
+          "node": "button.icon-button.mini.theme-toggle",
+          "label": "外观：跟随系统",
+          "box": [
+            162,
+            903,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.text-button",
+          "label": "添加已有资料",
+          "box": [
+            294,
+            214,
+            66,
+            21
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 研究限制与样本选择说明 建立语义索引",
+          "box": [
+            390,
+            331,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 研究限制与样本选择说明",
+          "box": [
+            412,
+            331,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 理解与速度能否同时提高 建立语义索引",
+          "box": [
+            390,
+            394,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 理解与速度能否同时提高",
+          "box": [
+            412,
+            394,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 个性化阅读的适用边界 建立语义索引",
+          "box": [
+            390,
+            458,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 个性化阅读的适用边界",
+          "box": [
+            412,
+            458,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 学习迁移与延迟回忆 · 试读记录 建立语义索引",
+          "box": [
+            390,
+            521,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 学习迁移与延迟回忆 · 试读记录",
+          "box": [
+            412,
+            521,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "选择对话",
+          "box": [
+            1104,
+            130,
+            57,
+            22
+          ]
+        },
+        {
+          "node": "button.pref-toggle",
+          "label": "回答偏好",
+          "box": [
+            470,
+            774,
+            142,
+            21
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "直接使用上下文\n检索所选范围",
+          "box": [
+            1039,
+            884,
+            91,
+            23
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "对话模型",
+          "box": [
+            470,
+            931,
+            115,
+            17
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "管理模板",
+          "box": [
+            1416,
+            174,
+            40,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "生成",
+          "box": [
+            1417,
+            898,
+            39,
+            20
+          ]
+        }
+      ],
+      "overflowing": [],
+      "lowContrastCandidates": 69,
+      "measured": 86,
+      "rows": [
+        {
+          "node": "strong.",
+          "text": "Open Notebook",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 10.92,
+          "flag": false
+        },
+        {
+          "node": "span.",
+          "text": "你的个人研究空间",
+          "size": 9,
+          "fg": "rgb(136, 145, 131)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.95,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "全局资料库",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "全库搜索",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "我的笔记本",
+          "size": 10,
+          "fg": "rgb(138, 147, 134)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.87,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "2",
+          "size": 10,
+          "fg": "rgb(138, 147, 134)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.87,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "已归档",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "导入笔记本",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "工作区备份",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "管理分析模板",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "播客提纲",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "模型与设置",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "导入记录",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "连接应用",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "外部工具",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "任务中心",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "任务通知",
+          "size": 12,
+          "fg": "rgb(119, 129, 115)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 3.66,
+          "flag": true
+        },
+        {
+          "node": "small.notification-badge",
+          "text": "1",
+          "size": 11,
+          "fg": "rgb(255, 255, 255)",
+          "bg": "rgb(49, 91, 70)",
+          "ratio": 7.73,
+          "flag": false
+        },
+        {
+          "node": "span.",
+          "text": "本机工作区",
+          "size": 9,
+          "fg": "rgb(144, 155, 134)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.62,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "v45.6.1",
+          "size": 8,
+          "fg": "rgb(165, 173, 158)",
+          "bg": "rgb(242, 244, 237)",
+          "ratio": 2.09,
+          "flag": true
+        },
+        {
+          "node": "div.breadcrumb",
+          "text": "我的研究空间",
+          "size": 9,
+          "fg": "rgb(154, 162, 147)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.64,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "笔记本",
+          "size": 9,
+          "fg": "rgb(114, 127, 113)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 4.21,
+          "flag": true
+        },
+        {
+          "node": "h1.",
+          "text": "文献阅读与学习效果",
+          "size": 23,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "收集资料，提出问题，留下自己的发现。",
+          "size": 10,
+          "fg": "rgb(147, 156, 144)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "搜索资料",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "kbd.",
+          "text": "⌘ K",
+          "size": 9,
+          "fg": "rgb(164, 173, 157)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.32,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "学习记忆",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "复制清单",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "资料",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 11.97,
+          "flag": false
+        },
+        {
+          "node": "span.count-badge",
+          "text": "4",
+          "size": 9,
+          "fg": "rgb(146, 158, 135)",
+          "bg": "rgb(240, 243, 235)",
+          "ratio": 2.51,
+          "flag": true
+        },
+        {
+          "node": "button.add-source-button",
+          "text": "添加资料",
+          "size": 11,
+          "fg": "rgb(89, 115, 78)",
+          "bg": "rgb(246, 248, 241)",
+          "ratio": 4.92,
+          "flag": false
+        },
+        {
+          "node": "button.text-button",
+          "text": "添加已有资料",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.22,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "4 已选",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.32,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：研究限制与样本选择说明（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "研究限制与样本选择说明",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：理解与速度能否同时提高（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "理解与速度能否同时提高",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：个性化阅读的适用边界（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "个性化阅读的适用边界",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：学习迁移与延迟回忆 · 试读记录（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "学习迁移与延迟回忆 · 试读记录",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "仅洞见不发送原文；工作室分析使用全文资料",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.32,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "对话",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.eyebrow",
+          "text": "与资料一起思考",
+          "size": 8,
+          "fg": "rgb(146, 160, 129)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.78,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "从一个问题开始探索",
+          "size": 23,
+          "fg": "rgb(82, 101, 73)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 6.33,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "已选 4 份资料和 0 条笔记。提出问题，追溯证据。",
+          "size": 11,
+          "fg": "rgb(141, 154, 129)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.97,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "这些资料的主要观点是什么？",
+          "size": 11,
+          "fg": "rgb(122, 141, 104)",
+          "bg": "rgb(250, 251, 247)",
+          "ratio": 3.46,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "它们有哪些共识与分歧？",
+          "size": 11,
+          "fg": "rgb(122, 141, 104)",
+          "bg": "rgb(250, 251, 247)",
+          "ratio": 3.46,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "还有哪些问题值得继续研究？",
+          "size": 11,
+          "fg": "rgb(122, 141, 104)",
+          "bg": "rgb(250, 251, 247)",
+          "ratio": 3.46,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "回答偏好",
+          "size": 11,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "研究 · 标准",
+          "size": 10,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "span.context-count",
+          "text": "4 份资料 · 0 条笔记",
+          "size": 10,
+          "fg": "rgb(156, 166, 143)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 2.51,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "回答请以原始资料为准",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.37,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "工作室",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 11.76,
+          "flag": false
+        },
+        {
+          "node": "span.studio-badge",
+          "text": "把发现留下来",
+          "size": 8,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "从资料生成笔记",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "管理模板",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.17,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "摘要",
+          "size": 12,
+          "fg": "rgb(104, 120, 93)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 4.19,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "使用此分析模板",
+          "size": 9,
+          "fg": "rgb(152, 165, 138)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "学习指南",
+          "size": 12,
+          "fg": "rgb(100, 126, 114)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 3.92,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "使用此分析模板",
+          "size": 9,
+          "fg": "rgb(145, 166, 154)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "跨资料比较",
+          "size": 12,
+          "fg": "rgb(151, 133, 103)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "使用此分析模板",
+          "size": 9,
+          "fg": "rgb(180, 166, 141)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 2.12,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Paper Analysis",
+          "size": 12,
+          "fg": "rgb(104, 120, 93)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 4.19,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "分析技术或学术论文。",
+          "size": 9,
+          "fg": "rgb(152, 165, 138)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Key Insights",
+          "size": 12,
+          "fg": "rgb(100, 126, 114)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 3.92,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "提取重要洞见与可执行事项。",
+          "size": 9,
+          "fg": "rgb(145, 166, 154)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Dense Summary",
+          "size": 12,
+          "fg": "rgb(151, 133, 103)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "生成信息密集的摘要。",
+          "size": 9,
+          "fg": "rgb(180, 166, 141)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 2.12,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Reflection Questions",
+          "size": 12,
+          "fg": "rgb(104, 120, 93)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 4.19,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "提出可用于进一步探索的反思问题。",
+          "size": 9,
+          "fg": "rgb(152, 165, 138)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Table of Contents",
+          "size": 12,
+          "fg": "rgb(100, 126, 114)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 3.92,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "按原文顺序列出各主题。",
+          "size": 9,
+          "fg": "rgb(145, 166, 154)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Simple Summary",
+          "size": 12,
+          "fg": "rgb(151, 133, 103)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "生成简短的摘要。",
+          "size": 9,
+          "fg": "rgb(180, 166, 141)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 2.12,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "结构化作品",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "生成",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.17,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "已保存的笔记保留在此工作区",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        }
+      ]
+    },
+    "workspace-1000": {
+      "viewport": [
+        1000,
+        680
+      ],
+      "documentHidden": false,
+      "bodyWidth": 994,
+      "surfaceBox": [
+        0,
+        0,
+        994,
+        680
+      ],
+      "bodyHeight": 790,
+      "tabTargets": 55,
+      "small": [
+        {
+          "node": "button.text-button",
+          "label": "添加已有资料",
+          "box": [
+            147,
+            214,
+            66,
+            21
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 研究限制与样本选择说明 建立语义索引",
+          "box": [
+            232,
+            331,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 研究限制与样本选择说明",
+          "box": [
+            254,
+            331,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 理解与速度能否同时提高 建立语义索引",
+          "box": [
+            232,
+            394,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 理解与速度能否同时提高",
+          "box": [
+            254,
+            394,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 个性化阅读的适用边界 建立语义索引",
+          "box": [
+            232,
+            458,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 个性化阅读的适用边界",
+          "box": [
+            254,
+            458,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 学习迁移与延迟回忆 · 试读记录 建立语义索引",
+          "box": [
+            232,
+            521,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 学习迁移与延迟回忆 · 试读记录",
+          "box": [
+            254,
+            521,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "选择对话",
+          "box": [
+            655,
+            130,
+            57,
+            22
+          ]
+        },
+        {
+          "node": "button.pref-toggle",
+          "label": "回答偏好",
+          "box": [
+            306,
+            494,
+            142,
+            21
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "直接使用上下文\n检索所选范围",
+          "box": [
+            593,
+            604,
+            91,
+            23
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "对话模型",
+          "box": [
+            306,
+            651,
+            115,
+            17
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "管理模板",
+          "box": [
+            934,
+            174,
+            40,
+            19
+          ]
+        }
+      ],
+      "overflowing": [],
+      "lowContrastCandidates": 42,
+      "measured": 57,
+      "rows": [
+        {
+          "node": "div.breadcrumb",
+          "text": "我的研究空间",
+          "size": 9,
+          "fg": "rgb(154, 162, 147)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.64,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "笔记本",
+          "size": 9,
+          "fg": "rgb(114, 127, 113)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 4.21,
+          "flag": true
+        },
+        {
+          "node": "h1.",
+          "text": "文献阅读与学习效果",
+          "size": 23,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "收集资料，提出问题，留下自己的发现。",
+          "size": 10,
+          "fg": "rgb(147, 156, 144)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "搜索资料",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "kbd.",
+          "text": "⌘ K",
+          "size": 9,
+          "fg": "rgb(164, 173, 157)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.32,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "学习记忆",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "复制清单",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "资料",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 11.97,
+          "flag": false
+        },
+        {
+          "node": "span.count-badge",
+          "text": "4",
+          "size": 9,
+          "fg": "rgb(146, 158, 135)",
+          "bg": "rgb(240, 243, 235)",
+          "ratio": 2.51,
+          "flag": true
+        },
+        {
+          "node": "button.add-source-button",
+          "text": "添加资料",
+          "size": 11,
+          "fg": "rgb(89, 115, 78)",
+          "bg": "rgb(246, 248, 241)",
+          "ratio": 4.92,
+          "flag": false
+        },
+        {
+          "node": "button.text-button",
+          "text": "添加已有资料",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.22,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "4 已选",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.32,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：研究限制与样本选择说明（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "研究限制与样本选择说明",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：理解与速度能否同时提高（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "理解与速度能否同时提高",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：个性化阅读的适用边界（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "个性化阅读的适用边界",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：学习迁移与延迟回忆 · 试读记录（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "学习迁移与延迟回忆 · 试读记录",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "仅洞见不发送原文；工作室分析使用全文资料",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.32,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "对话",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.eyebrow",
+          "text": "与资料一起思考",
+          "size": 8,
+          "fg": "rgb(146, 160, 129)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.78,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "从一个问题开始探索",
+          "size": 23,
+          "fg": "rgb(82, 101, 73)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 6.33,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "已选 4 份资料和 0 条笔记。提出问题，追溯证据。",
+          "size": 11,
+          "fg": "rgb(141, 154, 129)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.97,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "这些资料的主要观点是什么？",
+          "size": 11,
+          "fg": "rgb(122, 141, 104)",
+          "bg": "rgb(250, 251, 247)",
+          "ratio": 3.46,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "它们有哪些共识与分歧？",
+          "size": 11,
+          "fg": "rgb(122, 141, 104)",
+          "bg": "rgb(250, 251, 247)",
+          "ratio": 3.46,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "回答偏好",
+          "size": 11,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "研究 · 标准",
+          "size": 10,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "span.context-count",
+          "text": "4 份资料 · 0 条笔记",
+          "size": 10,
+          "fg": "rgb(156, 166, 143)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 2.51,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "回答请以原始资料为准",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.37,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "工作室",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 11.76,
+          "flag": false
+        },
+        {
+          "node": "span.studio-badge",
+          "text": "把发现留下来",
+          "size": 7,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "从资料生成笔记",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "管理模板",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.17,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "摘要",
+          "size": 12,
+          "fg": "rgb(104, 120, 93)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 4.19,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "使用此分析模板",
+          "size": 7,
+          "fg": "rgb(152, 165, 138)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "学习指南",
+          "size": 12,
+          "fg": "rgb(100, 126, 114)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 3.92,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "使用此分析模板",
+          "size": 7,
+          "fg": "rgb(145, 166, 154)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "跨资料比较",
+          "size": 12,
+          "fg": "rgb(151, 133, 103)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "使用此分析模板",
+          "size": 7,
+          "fg": "rgb(180, 166, 141)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 2.12,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Paper Analysis",
+          "size": 12,
+          "fg": "rgb(104, 120, 93)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 4.19,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "分析技术或学术论文。",
+          "size": 7,
+          "fg": "rgb(152, 165, 138)",
+          "bg": "rgb(237, 243, 230)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Key Insights",
+          "size": 12,
+          "fg": "rgb(100, 126, 114)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 3.92,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "提取重要洞见与可执行事项。",
+          "size": 7,
+          "fg": "rgb(145, 166, 154)",
+          "bg": "rgb(237, 243, 240)",
+          "ratio": 2.3,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "Dense Summary",
+          "size": 12,
+          "fg": "rgb(151, 133, 103)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "生成信息密集的摘要。",
+          "size": 7,
+          "fg": "rgb(180, 166, 141)",
+          "bg": "rgb(245, 241, 232)",
+          "ratio": 2.12,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "已保存的笔记保留在此工作区",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        }
+      ]
+    },
+    "editor-full": {
+      "viewport": [
+        1480,
+        960
+      ],
+      "documentHidden": false,
+      "bodyWidth": 1480,
+      "surfaceBox": [
+        350,
+        67,
+        780,
+        826
+      ],
+      "bodyHeight": 960,
+      "tabTargets": 18,
+      "small": [
+        {
+          "node": "button.text-button",
+          "label": "删除作品",
+          "box": [
+            827,
+            254,
+            62,
+            21
+          ]
+        },
+        {
+          "node": "button.text-button",
+          "label": "关闭",
+          "box": [
+            897,
+            254,
+            22,
+            21
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "编辑此节",
+          "box": [
+            388,
+            410,
+            40,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "按证据重做此节",
+          "box": [
+            533,
+            410,
+            70,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "核对引用",
+          "box": [
+            388,
+            544,
+            40,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "打开原文：学习迁移与延迟回忆 · 试读记录",
+          "box": [
+            451,
+            544,
+            40,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "用这条证据继续制作：学习迁移与延迟回忆 · 试读记录",
+          "box": [
+            513,
+            544,
+            90,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "编辑此节",
+          "box": [
+            388,
+            690,
+            40,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "按证据重做此节",
+          "box": [
+            533,
+            690,
+            70,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "核对引用",
+          "box": [
+            388,
+            825,
+            40,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "打开原文：学习迁移与延迟回忆 · 试读记录",
+          "box": [
+            451,
+            825,
+            40,
+            19
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "用这条证据继续制作：学习迁移与延迟回忆 · 试读记录",
+          "box": [
+            513,
+            825,
+            90,
+            19
+          ]
+        }
+      ],
+      "overflowing": [],
+      "lowContrastCandidates": 28,
+      "measured": 41,
+      "rows": [
+        {
+          "node": "h2.",
+          "text": "结构化作品",
+          "size": 18,
+          "fg": "rgb(72, 100, 64)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 6.62,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "逐节修订、版本回溯与证据复核。",
+          "size": 11,
+          "fg": "rgb(141, 159, 125)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "读完了，为什么换个场景还是不会用？",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "研究报告 · 第 1 版 · 模型生成 · fixt",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.",
+          "text": "归因：模型原稿 152 字（自写比例 0%）",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "学习阅读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "风格规则与盲评",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "导出 Markdown",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "导出 HTML",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.text-button",
+          "text": "删除作品",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "button.text-button",
+          "text": "关闭",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "h3.",
+          "text": "问题从哪里来",
+          "size": 14,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.artifact-status.supported",
+          "text": "有证据支持",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.artifact-unit-state.unit-current",
+          "text": "依据 · 当前",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.artifact-authorship",
+          "text": "模型原稿 · 模型原稿 27 字（自写比例 0%）",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "你读完了一篇论文，合上页面还能解释作者的判断吗？[1",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "编辑此节",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "按证据重做此节",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "li.",
+          "text": "学习迁移与延迟回忆 · 试读记录",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "[1]",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "blockquote.",
+          "text": "试读后，甲组在当天正确复述了 8 个要点。只有本次记",
+          "size": 13,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "核对引用",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "打开原文：学习迁移与延迟回忆 · 试读记录",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "用这条证据继续制作：学习迁移与延迟回忆 · 试读记录",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "h3.",
+          "text": "当天的结果能说明什么",
+          "size": 14,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.artifact-status.supported",
+          "text": "有证据支持",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.artifact-unit-state.unit-current",
+          "text": "依据 · 当前",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "small.artifact-authorship",
+          "text": "模型原稿 · 模型原稿 20 字（自写比例 0%）",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "甲组在当天正确复述了 8 个要点。[1]",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "编辑此节",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "按证据重做此节",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "li.",
+          "text": "学习迁移与延迟回忆 · 试读记录",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "[1]",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "blockquote.",
+          "text": "试读后，甲组在当天正确复述了 8 个要点。只有本次记",
+          "size": 13,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "核对引用",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "打开原文：学习迁移与延迟回忆 · 试读记录",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "用这条证据继续制作：学习迁移与延迟回忆 · 试读记录",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "h3.",
+          "text": "复述和理解的区别",
+          "size": 14,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "h4.",
+          "text": "版本历史",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "button.active",
+          "text": "第 1 版",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(238, 243, 232)",
+          "ratio": 10.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "模型生成",
+          "size": 11,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(238, 243, 232)",
+          "ratio": 2.82,
+          "flag": true
+        }
+      ]
+    },
+    "reader-full": {
+      "viewport": [
+        1480,
+        960
+      ],
+      "documentHidden": false,
+      "bodyWidth": 1480,
+      "surfaceBox": [
+        376,
+        164,
+        723,
+        1757
+      ],
+      "bodyHeight": 960,
+      "tabTargets": 14,
+      "small": [
+        {
+          "node": "button.text-button.small-text",
+          "label": "查看引用原文 ev-c9cd2553-e0d6-43",
+          "box": [
+            532,
+            426,
+            11,
+            19
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到底部引用",
+          "box": [
+            550,
+            425,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到引用主张",
+          "box": [
+            376,
+            490,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "查看引用原文 ev-f56f326f-9388-49",
+          "box": [
+            532,
+            628,
+            11,
+            19
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到底部引用",
+          "box": [
+            550,
+            628,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到引用主张",
+          "box": [
+            376,
+            693,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "查看引用原文 ev-fd945f8b-55cb-49",
+          "box": [
+            532,
+            831,
+            11,
+            19
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到底部引用",
+          "box": [
+            550,
+            831,
+            78,
+            17
+          ]
+        }
+      ],
+      "overflowing": [],
+      "lowContrastCandidates": 21,
+      "measured": 36,
+      "rows": [
+        {
+          "node": "h3.",
+          "text": "读完了，为什么换个场景还是不会用？",
+          "size": 18.72,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "第 1 版 · 摘要 df0ebf204f95… ·",
+          "size": 13.3333,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 4.35,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "速读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "精读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "深读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "导出离线 HTML",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "打印",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.text-button",
+          "text": "返回作品",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "p.form-hint",
+          "text": "纯静态组件：不执行模型生成的 HTML/MDX，不加",
+          "size": 11,
+          "fg": "rgb(141, 159, 125)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "p.form-hint",
+          "text": "阅读深度不可用：不允许的应用请求。",
+          "size": 11,
+          "fg": "rgb(141, 159, 125)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "h4.",
+          "text": "问题从哪里来",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "你读完了一篇论文，合上页面还能解释作者的判断吗？[1",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 11.42,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "只有本次记录，不能外推。",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "限定",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "归属：资料报告 · 证据：",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "查看引用原文 ev-c9cd2553-e0d6-43",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 3.08,
+          "flag": true
+        },
+        {
+          "node": "a.",
+          "text": "回到底部引用",
+          "size": 13,
+          "fg": "rgb(0, 0, 238)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 8.86,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "你读完了一篇论文，合上页面还能解释作者的判断吗？[1",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "a.",
+          "text": "回到引用主张",
+          "size": 13,
+          "fg": "rgb(0, 0, 238)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 9.4,
+          "flag": false
+        },
+        {
+          "node": "h4.",
+          "text": "当天的结果能说明什么",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "甲组在当天正确复述了 8 个要点。[1]",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 11.42,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "只有本次记录，不能外推。",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "限定",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "归属：资料报告 · 证据：",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "查看引用原文 ev-f56f326f-9388-49",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 3.08,
+          "flag": true
+        },
+        {
+          "node": "a.",
+          "text": "回到底部引用",
+          "size": 13,
+          "fg": "rgb(0, 0, 238)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 8.86,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "甲组在当天正确复述了 8 个要点。[1]",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "a.",
+          "text": "回到引用主张",
+          "size": 13,
+          "fg": "rgb(0, 0, 238)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 9.4,
+          "flag": false
+        },
+        {
+          "node": "h4.",
+          "text": "复述和理解的区别",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "把论文再读一遍很熟悉，换一个例子，能解释为什么结果可",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 11.42,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "只有本次记录，不能外推。",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "限定",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "归属：资料报告 · 证据：",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "查看引用原文 ev-fd945f8b-55cb-49",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 3.08,
+          "flag": true
+        },
+        {
+          "node": "a.",
+          "text": "回到底部引用",
+          "size": 13,
+          "fg": "rgb(0, 0, 238)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 8.86,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "把论文再读一遍很熟悉，换一个例子，能解释为什么结果可",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        }
+      ]
+    },
+    "reader-dark": {
+      "viewport": [
+        1480,
+        960
+      ],
+      "documentHidden": false,
+      "bodyWidth": 1480,
+      "surfaceBox": [
+        376,
+        164,
+        723,
+        1757
+      ],
+      "bodyHeight": 960,
+      "tabTargets": 14,
+      "small": [
+        {
+          "node": "button.text-button.small-text",
+          "label": "查看引用原文 ev-c9cd2553-e0d6-43",
+          "box": [
+            532,
+            426,
+            11,
+            19
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到底部引用",
+          "box": [
+            550,
+            425,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到引用主张",
+          "box": [
+            376,
+            490,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "查看引用原文 ev-f56f326f-9388-49",
+          "box": [
+            532,
+            628,
+            11,
+            19
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到底部引用",
+          "box": [
+            550,
+            628,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到引用主张",
+          "box": [
+            376,
+            693,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "查看引用原文 ev-fd945f8b-55cb-49",
+          "box": [
+            532,
+            831,
+            11,
+            19
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到底部引用",
+          "box": [
+            550,
+            831,
+            78,
+            17
+          ]
+        }
+      ],
+      "overflowing": [],
+      "lowContrastCandidates": 24,
+      "measured": 36,
+      "rows": [
+        {
+          "node": "h3.",
+          "text": "读完了，为什么换个场景还是不会用？",
+          "size": 18.72,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 12.94,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "第 1 版 · 摘要 df0ebf204f95… ·",
+          "size": 13.3333,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 3.73,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "速读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "精读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "深读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "导出离线 HTML",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "打印",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.text-button",
+          "text": "返回作品",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 4.98,
+          "flag": false
+        },
+        {
+          "node": "p.form-hint",
+          "text": "纯静态组件：不执行模型生成的 HTML/MDX，不加",
+          "size": 11,
+          "fg": "rgb(141, 159, 125)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 5.71,
+          "flag": false
+        },
+        {
+          "node": "p.form-hint",
+          "text": "阅读深度不可用：不允许的应用请求。",
+          "size": 11,
+          "fg": "rgb(141, 159, 125)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 5.71,
+          "flag": false
+        },
+        {
+          "node": "h4.",
+          "text": "问题从哪里来",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 12.94,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "你读完了一篇论文，合上页面还能解释作者的判断吗？[1",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 1.18,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "只有本次记录，不能外推。",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "限定",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "归属：资料报告 · 证据：",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "查看引用原文 ev-c9cd2553-e0d6-43",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 3.08,
+          "flag": true
+        },
+        {
+          "node": "a.",
+          "text": "回到底部引用",
+          "size": 13,
+          "fg": "rgb(139, 139, 253)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 2.75,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "你读完了一篇论文，合上页面还能解释作者的判断吗？[1",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 12.94,
+          "flag": false
+        },
+        {
+          "node": "a.",
+          "text": "回到引用主张",
+          "size": 13,
+          "fg": "rgb(139, 139, 253)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 5.57,
+          "flag": false
+        },
+        {
+          "node": "h4.",
+          "text": "当天的结果能说明什么",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 12.94,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "甲组在当天正确复述了 8 个要点。[1]",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 1.18,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "只有本次记录，不能外推。",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "限定",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "归属：资料报告 · 证据：",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "查看引用原文 ev-f56f326f-9388-49",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 3.08,
+          "flag": true
+        },
+        {
+          "node": "a.",
+          "text": "回到底部引用",
+          "size": 13,
+          "fg": "rgb(139, 139, 253)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 2.75,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "甲组在当天正确复述了 8 个要点。[1]",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 12.94,
+          "flag": false
+        },
+        {
+          "node": "a.",
+          "text": "回到引用主张",
+          "size": 13,
+          "fg": "rgb(139, 139, 253)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 5.57,
+          "flag": false
+        },
+        {
+          "node": "h4.",
+          "text": "复述和理解的区别",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 12.94,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "把论文再读一遍很熟悉，换一个例子，能解释为什么结果可",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 1.18,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "只有本次记录，不能外推。",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "限定",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "归属：资料报告 · 证据：",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "查看引用原文 ev-fd945f8b-55cb-49",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 3.08,
+          "flag": true
+        },
+        {
+          "node": "a.",
+          "text": "回到底部引用",
+          "size": 13,
+          "fg": "rgb(139, 139, 253)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 2.75,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "把论文再读一遍很熟悉，换一个例子，能解释为什么结果可",
+          "size": 16,
+          "fg": "rgb(223, 232, 223)",
+          "bg": "rgb(27, 34, 30)",
+          "ratio": 12.94,
+          "flag": false
+        }
+      ]
+    },
+    "reader-1000": {
+      "viewport": [
+        1000,
+        680
+      ],
+      "documentHidden": false,
+      "bodyWidth": 994,
+      "surfaceBox": [
+        133,
+        145,
+        723,
+        1757
+      ],
+      "bodyHeight": 790,
+      "tabTargets": 11,
+      "small": [
+        {
+          "node": "button.text-button.small-text",
+          "label": "查看引用原文 ev-c9cd2553-e0d6-43",
+          "box": [
+            289,
+            406,
+            11,
+            19
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到底部引用",
+          "box": [
+            307,
+            406,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到引用主张",
+          "box": [
+            133,
+            471,
+            78,
+            17
+          ]
+        },
+        {
+          "node": "button.text-button.small-text",
+          "label": "查看引用原文 ev-f56f326f-9388-49",
+          "box": [
+            289,
+            609,
+            11,
+            19
+          ]
+        },
+        {
+          "node": "a.",
+          "label": "回到底部引用",
+          "box": [
+            307,
+            608,
+            78,
+            17
+          ]
+        }
+      ],
+      "overflowing": [],
+      "lowContrastCandidates": 17,
+      "measured": 26,
+      "rows": [
+        {
+          "node": "h3.",
+          "text": "读完了，为什么换个场景还是不会用？",
+          "size": 18.72,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "第 1 版 · 摘要 df0ebf204f95… ·",
+          "size": 13.3333,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 4.35,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "速读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "精读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "深读",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "导出离线 HTML",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.button.secondary",
+          "text": "打印",
+          "size": 11,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "button.text-button",
+          "text": "返回作品",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.26,
+          "flag": true
+        },
+        {
+          "node": "p.form-hint",
+          "text": "纯静态组件：不执行模型生成的 HTML/MDX，不加",
+          "size": 11,
+          "fg": "rgb(141, 159, 125)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "p.form-hint",
+          "text": "阅读深度不可用：不允许的应用请求。",
+          "size": 11,
+          "fg": "rgb(141, 159, 125)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "h4.",
+          "text": "问题从哪里来",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "你读完了一篇论文，合上页面还能解释作者的判断吗？[1",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 11.42,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "只有本次记录，不能外推。",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "限定",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "归属：资料报告 · 证据：",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "查看引用原文 ev-c9cd2553-e0d6-43",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 3.08,
+          "flag": true
+        },
+        {
+          "node": "a.",
+          "text": "回到底部引用",
+          "size": 13,
+          "fg": "rgb(15, 15, 240)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 8.44,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "你读完了一篇论文，合上页面还能解释作者的判断吗？[1",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "a.",
+          "text": "回到引用主张",
+          "size": 13,
+          "fg": "rgb(15, 15, 240)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 8.95,
+          "flag": false
+        },
+        {
+          "node": "h4.",
+          "text": "当天的结果能说明什么",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "甲组在当天正确复述了 8 个要点。[1]",
+          "size": 16,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 11.42,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "只有本次记录，不能外推。",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "strong.",
+          "text": "限定",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "p.",
+          "text": "归属：资料报告 · 证据：",
+          "size": 13,
+          "fg": "rgb(109, 125, 114)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 4.1,
+          "flag": true
+        },
+        {
+          "node": "button.text-button.small-text",
+          "text": "查看引用原文 ev-f56f326f-9388-49",
+          "size": 10,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 3.08,
+          "flag": true
+        },
+        {
+          "node": "a.",
+          "text": "回到底部引用",
+          "size": 13,
+          "fg": "rgb(15, 15, 240)",
+          "bg": "rgb(246, 249, 246)",
+          "ratio": 8.44,
+          "flag": false
+        }
+      ]
+    },
+    "zoom200": {
+      "viewport": [
+        740,
+        480
+      ],
+      "documentHidden": false,
+      "bodyWidth": 734,
+      "surfaceBox": [
+        0,
+        0,
+        734,
+        480
+      ],
+      "bodyHeight": 790,
+      "tabTargets": 36,
+      "small": [
+        {
+          "node": "button.text-button",
+          "label": "添加已有资料",
+          "box": [
+            134,
+            214,
+            66,
+            21
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 研究限制与样本选择说明 建立语义索引",
+          "box": [
+            203,
+            333,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 研究限制与样本选择说明",
+          "box": [
+            225,
+            333,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "为 理解与速度能否同时提高 建立语义索引",
+          "box": [
+            203,
+            396,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "移除资料 理解与速度能否同时提高",
+          "box": [
+            225,
+            396,
+            20,
+            20
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "选择对话",
+          "box": [
+            431,
+            130,
+            57,
+            22
+          ]
+        },
+        {
+          "node": "button.pref-toggle",
+          "label": "回答偏好",
+          "box": [
+            275,
+            293,
+            142,
+            21
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "直接使用上下文\n检索所选范围",
+          "box": [
+            395,
+            404,
+            91,
+            23
+          ]
+        },
+        {
+          "node": "select.",
+          "label": "对话模型",
+          "box": [
+            275,
+            451,
+            115,
+            17
+          ]
+        },
+        {
+          "node": "button.icon-button.mini",
+          "label": "刷新成果库",
+          "box": [
+            697,
+            409,
+            20,
+            20
+          ]
+        }
+      ],
+      "overflowing": [
+        [
+          "div.composer-toolbar",
+          243,
+          254
+        ]
+      ],
+      "lowContrastCandidates": 17,
+      "measured": 35,
+      "rows": [
+        {
+          "node": "div.breadcrumb",
+          "text": "我的研究空间",
+          "size": 9,
+          "fg": "rgb(154, 162, 147)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.64,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "笔记本",
+          "size": 9,
+          "fg": "rgb(114, 127, 113)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 4.21,
+          "flag": true
+        },
+        {
+          "node": "h1.",
+          "text": "文献阅读与学习效果",
+          "size": 20,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "p.",
+          "text": "收集资料，提出问题，留下自己的发现。",
+          "size": 10,
+          "fg": "rgb(147, 156, 144)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 2.84,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "搜索资料",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "学习记忆",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "复制清单",
+          "size": 9,
+          "fg": "rgb(135, 150, 122)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.15,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "资料",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 11.97,
+          "flag": false
+        },
+        {
+          "node": "span.count-badge",
+          "text": "4",
+          "size": 9,
+          "fg": "rgb(146, 158, 135)",
+          "bg": "rgb(240, 243, 235)",
+          "ratio": 2.51,
+          "flag": true
+        },
+        {
+          "node": "button.add-source-button",
+          "text": "添加资料",
+          "size": 11,
+          "fg": "rgb(89, 115, 78)",
+          "bg": "rgb(246, 248, 241)",
+          "ratio": 4.92,
+          "flag": false
+        },
+        {
+          "node": "button.text-button",
+          "text": "添加已有资料",
+          "size": 11,
+          "fg": "rgb(125, 150, 105)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.22,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "4 已选",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.32,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：研究限制与样本选择说明（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "研究限制与样本选择说明",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "button.source-context-level.full",
+          "text": "资料上下文：理解与速度能否同时提高（全文）",
+          "size": 10,
+          "fg": "rgb(72, 99, 67)",
+          "bg": "rgb(238, 244, 231)",
+          "ratio": 5.96,
+          "flag": false
+        },
+        {
+          "node": "strong.",
+          "text": "理解与速度能否同时提高",
+          "size": 12,
+          "fg": "rgb(86, 102, 78)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 5.74,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "文本1 个片段",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "·",
+          "size": 10,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(245, 248, 239)",
+          "ratio": 3.13,
+          "flag": true
+        },
+        {
+          "node": "span.",
+          "text": "仅洞见不发送原文；工作室分析使用全文资料",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 3.32,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "对话",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "span.",
+          "text": "回答偏好",
+          "size": 11,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 12.11,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "研究 · 标准",
+          "size": 10,
+          "fg": "rgb(137, 147, 139)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 3.18,
+          "flag": true
+        },
+        {
+          "node": "span.context-count",
+          "text": "4 份资料 · 0 条笔记",
+          "size": 10,
+          "fg": "rgb(156, 166, 143)",
+          "bg": "rgb(253, 254, 251)",
+          "ratio": 2.51,
+          "flag": true
+        },
+        {
+          "node": "h2.",
+          "text": "工作室",
+          "size": 13,
+          "fg": "rgb(38, 58, 50)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 11.76,
+          "flag": false
+        },
+        {
+          "node": "button.",
+          "text": "新建电影式视频",
+          "size": 12,
+          "fg": "color(srgb 0.361765 0.420588 0.397059)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 20.95,
+          "flag": false
+        },
+        {
+          "node": "button.",
+          "text": "新建一组",
+          "size": 12,
+          "fg": "color(srgb 0.361765 0.420588 0.397059)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 20.95,
+          "flag": false
+        },
+        {
+          "node": "span.",
+          "text": "学习卡片",
+          "size": 11,
+          "fg": "color(srgb 0.240784 0.377333 0.284784)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 20.96,
+          "flag": false
+        },
+        {
+          "node": "button.",
+          "text": "从表格生成",
+          "size": 12,
+          "fg": "color(srgb 0.361765 0.420588 0.397059)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 20.95,
+          "flag": false
+        },
+        {
+          "node": "span.",
+          "text": "幻灯片",
+          "size": 11,
+          "fg": "color(srgb 0.240784 0.377333 0.284784)",
+          "bg": "rgb(255, 255, 255)",
+          "ratio": 20.96,
+          "flag": false
+        },
+        {
+          "node": "p.form-hint",
+          "text": "从带单位的表格生成一份幻灯片，关闭或重启后仍能从这里",
+          "size": 11,
+          "fg": "color(srgb 0.361765 0.420588 0.397059)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 20.33,
+          "flag": false
+        },
+        {
+          "node": "h3.",
+          "text": "成果库",
+          "size": 14.04,
+          "fg": "color(srgb 0.240784 0.377333 0.284784)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 20.34,
+          "flag": false
+        },
+        {
+          "node": "small.",
+          "text": "1 / 1 项",
+          "size": 11,
+          "fg": "color(srgb 0.361765 0.420588 0.397059)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 20.33,
+          "flag": false
+        },
+        {
+          "node": "span.",
+          "text": "已保存的笔记保留在此工作区",
+          "size": 9,
+          "fg": "rgb(129, 145, 117)",
+          "bg": "rgb(251, 252, 248)",
+          "ratio": 3.27,
+          "flag": true
+        }
+      ]
+    }
+  },
+  "keyboard": {
+    "ctrlKAndEscape": true,
+    "readerAfterEnter": {
+      "focusInReader": false,
+      "focused": "学习阅读",
+      "top": 2060,
+      "viewportHeight": 960,
+      "claimTop": 2264
+    },
+    "returnToReport": true
+  },
+  "detector": {
+    "workspace": {
+      "status": 2,
+      "json": true,
+      "error": "Capture note: hover-layout-shift hovered and focused the first 14 of 88 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+    },
+    "reader": {
+      "status": 2,
+      "json": true,
+      "error": "Capture note: hover-layout-shift hovered and focused the first 14 of 156 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+    }
+  },
+  "integration": {
+    "depthVisible": false,
+    "depthError": [
+      "阅读深度不可用：不允许的应用请求。"
+    ],
+    "exportErrors": [
+      "不允许的应用请求。"
+    ],
+    "styleErrors": [
+      "不允许的应用请求。"
+    ]
+  },
+  "checks": {
+    "keyboard_control": true,
+    "opens_reader_in_view": false,
+    "depth_ready": false,
+    "export_allowed": false,
+    "style_rules_load": false,
+    "readable_dark_claims": false
+  }
+}

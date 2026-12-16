@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, dialog, safeStorage, protocol, session, Men
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { CoreProcess } = require('./core-process.cjs')
+const { execFile } = require('node:child_process')
 const { KeyVault, providerScope } = require('./key-vault.cjs')
 const { createFileImports, FILE_EXTENSIONS } = require('./file-imports.cjs')
 const { DOCUMENT_EXTENSIONS, extractDocument, readUtilityResult } = require('./document-imports.cjs')
@@ -47,6 +48,175 @@ const desktopNotifications = createDesktopJobNotifications({
   },
 })
 const PODCAST_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
+
+// The restore drill contract. The prefix and the handoff format are owned by
+// `personalization::repo::REVOKED_PREFIX` and `workspace_backup`'s
+// HANDOFF_FORMAT; tests/r4-22.test.mjs reads this file and both sources and
+// refuses to pass when the three drift apart.
+const REVOCATION_LEDGER_PREFIX = 'personalization.revoked.v1:'
+const RESTORE_HANDOFF_FILE = 'restore-ledger.json'
+const RESTORE_HANDOFF_FORMAT = 'open-notebook-rust-revocation-handoff'
+const RESTORE_DRILL_FORMAT = 'open-notebook-rust-restore-drill'
+
+/** The platform label the release proof carries: the same names Rust's
+ *  `std::env::consts::OS` reports, so a proof cannot be signed off on one
+ *  platform and used as another's. */
+function currentPlatform() {
+  return ({ win32: 'windows', darwin: 'macos' })[process.platform] || process.platform
+}
+
+function resolveCoreBinary() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'core', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`)
+    : (process.env.ON_CORE_BIN || path.join(root, 'target/release', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`))
+}
+
+/** Run a core workspace worker and keep what it printed. `--workspace-unpack`
+ *  answers with one JSON line: the restore drill manifest. */
+function runWorkspaceDrill(binary, ...args) {
+  return new Promise((resolve, reject) => {
+    execFile(binary, args, { env: {}, windowsHide: true, shell: false, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+      let manifest
+      for (const line of String(stdout).split(/\r?\n/)) {
+        try {
+          const value = JSON.parse(line)
+          if (value?.format === RESTORE_DRILL_FORMAT) manifest = value
+        } catch { /* not the manifest */ }
+      }
+      if (error || manifest?.restore?.status !== 'verified') {
+        const failure = new Error(stderr.trim() || '工作区恢复校验未通过，未替换当前工作区。')
+        failure.manifest = manifest
+        reject(failure)
+        return
+      }
+      resolve(manifest)
+    })
+  })
+}
+
+/** The current workspace's deletion ledger, copied row for row out of
+ *  `app_settings`. Returns `undefined` when there is no database yet (a new
+ *  machine), and an explicit error payload when the ledger exists but cannot be
+ *  read: that must stop the restore instead of releasing items the current
+ *  workspace deleted. */
+async function revocationHandoff(dataDir) {
+  const database = path.join(dataDir, 'notebook.sqlite3')
+  try {
+    if (!(await fs.stat(database)).isFile()) return undefined
+  } catch { return undefined }
+  let db
+  try {
+    const { DatabaseSync } = require('node:sqlite')
+    db = new DatabaseSync(database, { readOnly: true })
+    db.exec('PRAGMA busy_timeout=4000')
+    const rows = db.prepare('SELECT key,value FROM app_settings WHERE key LIKE ?').all(`${REVOCATION_LEDGER_PREFIX}%`)
+    return {
+      format: RESTORE_HANDOFF_FORMAT,
+      version: 1,
+      ledgers: rows.map(row => ({ notebook_id: String(row.key).slice(REVOCATION_LEDGER_PREFIX.length), value: String(row.value) })),
+    }
+  } catch (error) {
+    return { format: RESTORE_HANDOFF_FORMAT, version: 1, error: String(error?.message || error) }
+  } finally { db?.close() }
+}
+
+/** Stage the handoff for the worker. The staging directory is created by this
+ *  process and is empty, which is exactly what the worker requires. */
+async function stageRevocationHandoff(staging, dataDir) {
+  if (!dataDir) return false
+  const handoff = await revocationHandoff(dataDir)
+  if (!handoff) return false
+  await fs.writeFile(path.join(staging, RESTORE_HANDOFF_FILE), JSON.stringify(handoff), { encoding: 'utf8', mode: 0o600, flag: 'wx' })
+  return true
+}
+
+/** What the restore dialog tells the user the drill checked. */
+function drillSummary(manifest, staged) {
+  const media = manifest.restore.media
+  const mediaCount = media.originals + media.podcasts + media.short_videos + media.cinematic + media.render_files
+  return [
+    `校验：${manifest.restore.files} 个文件，${mediaCount} 个媒体，外键 0 冲突`,
+    `${manifest.privacy.sealed} 条个性化记录已隔离待确认`,
+    staged ? `已合并当前删除记录 ${manifest.privacy.merged} 条` : '没有当前删除账本，历史记录默认隔离',
+  ].join('；')
+}
+
+function restoreDrillRequest(env) {
+  if (!env.ON_RESTORE_DRILL_ARCHIVE) return undefined
+  const archive = path.resolve(env.ON_RESTORE_DRILL_ARCHIVE)
+  return {
+    archive,
+    source: env.ON_RESTORE_DRILL_SOURCE ? path.resolve(env.ON_RESTORE_DRILL_SOURCE) : undefined,
+    target: path.resolve(env.ON_RESTORE_DRILL_TARGET || `${archive}.restored-${process.pid}`),
+    out: env.ON_RESTORE_DRILL_OUT ? path.resolve(env.ON_RESTORE_DRILL_OUT) : undefined,
+    expectPlatform: env.ON_RESTORE_DRILL_EXPECT_PLATFORM || currentPlatform(),
+  }
+}
+
+/** The replayable release drill, run from the desktop entry without a window:
+ *  back the source workspace up (when given), restore it through the same
+ *  worker the product uses, and print a release proof that stays on disk for
+ *  the next run to compare.
+ *
+ *  Exit codes: 0 verified, 2 read-only degrade (too old or too new), 1 failed
+ *  or a proof that does not belong to the platform this run speaks for. */
+async function runDesktopDrill(request) {
+  const binary = resolveCoreBinary()
+  const report = {
+    format: 'open-notebook-rust-desktop-drill',
+    version: 1,
+    platform: currentPlatform(),
+    expected_platform: request.expectPlatform,
+    artifact: request.archive,
+    status: 'failed',
+  }
+  let code = 1
+  let manifest
+  try {
+    if (request.source) {
+      await runWorkspaceWorker(binary, '--workspace-backup', request.source, request.archive)
+      report.backup = 'written'
+    }
+    await fs.mkdir(request.target, { recursive: true })
+    for (const entry of await fs.readdir(request.target)) {
+      await fs.rm(path.join(request.target, entry), { recursive: true, force: true })
+    }
+    report.handoff = await stageRevocationHandoff(request.target, request.source) ? 'staged' : 'absent'
+    manifest = await runWorkspaceDrill(binary, '--workspace-unpack', request.archive, request.target)
+    Object.assign(report, {
+      schema: manifest.schema,
+      restore: manifest.restore.status,
+      privacy: manifest.privacy,
+      checks: manifest.checks,
+    })
+    if (manifest.platform !== request.expectPlatform) {
+      report.error = `此恢复证明来自 ${manifest.platform}，不能作为 ${request.expectPlatform} 的发布证据。`
+      code = 1
+    } else {
+      report.status = 'verified'
+      code = 0
+    }
+  } catch (error) {
+    manifest = error.manifest
+    report.error = error.message
+    if (manifest) {
+      Object.assign(report, {
+        status: manifest.restore.status === 'read_only' ? 'read_only' : 'failed',
+        reason: manifest.restore.reason,
+        schema: manifest.schema,
+        restore: manifest.restore.status,
+        privacy: manifest.privacy,
+        checks: manifest.checks,
+      })
+      code = manifest.restore.status === 'read_only' ? 2 : 1
+    }
+  }
+  report.manifest = manifest || null
+  const line = `${JSON.stringify(report)}\n`
+  await new Promise(resolve => process.stdout.write(line, resolve))
+  if (request.out) await fs.writeFile(request.out, `${JSON.stringify(report, null, 2)}\n`, { encoding: 'utf8' })
+  return code
+}
 
 
 function register(channel, callback, workspace = false) {
@@ -161,7 +331,11 @@ function registerBridge() {
     if (answer.response !== 1) return false
     const staging = await fs.mkdtemp(`${dataDir}.incoming-`)
     try {
-      await runWorkspaceWorker(core.binary, '--workspace-unpack', result.filePaths[0], staging)
+      // The current ledger travels with the restore: the worker merges it, so a
+      // deletion made after the backup cannot come back, and refuses the whole
+      // restore when the ledger exists but cannot be read.
+      const staged = await stageRevocationHandoff(staging, dataDir)
+      const manifest = await runWorkspaceDrill(core.binary, '--workspace-unpack', result.filePaths[0], staging)
       const previousPath = await withPausedScheduler(async () => {
         await pauseWorkspace()
         desktopNotifications.clear()
@@ -178,7 +352,9 @@ function registerBridge() {
       })
       await core.request('POST', '/api/jobs/scheduler/resume', {})
       if (window && !window.isDestroyed()) {
-        await dialog.showMessageBox(window, { type: 'info', message: '工作区已恢复', detail: `恢复前的工作区保存在\n${previousPath}` })
+        // The previous-workspace path stays the last line: the existing UI test
+        // reads it from there, and the drill summary is additive above it.
+        await dialog.showMessageBox(window, { type: 'info', message: '工作区已恢复', detail: `${drillSummary(manifest, staged)}\n恢复前的工作区保存在\n${previousPath}` })
       }
     } finally {
       resumeWorkspace()
@@ -355,7 +531,16 @@ async function createWindow() {
 }
 
 app.on('web-contents-created', (_, contents) => contents.on('will-attach-webview', event => event.preventDefault()))
-if (!app.requestSingleInstanceLock()) app.quit()
+const restoreDrill = restoreDrillRequest(process.env)
+if (restoreDrill) {
+  // The release drill runs from this entry without a window and without the
+  // user's normal data directory: the only state it touches is what the caller
+  // named. See runDesktopDrill for the exit codes.
+  app.whenReady().then(async () => {
+    const code = await runDesktopDrill(restoreDrill)
+    app.exit(code)
+  })
+} else if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus() } })
   app.whenReady().then(async () => {
@@ -368,7 +553,7 @@ else {
     await fs.mkdir(dataDir, {recursive:true,mode:0o700})
     vault = new KeyVault(path.join(dataDir, 'providers.secrets.json'), safeStorage)
     await vault.init()
-    const binary = app.isPackaged ? path.join(process.resourcesPath, 'core', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`) : (process.env.ON_CORE_BIN || path.join(root, 'target/release', `open-notebook-core${process.platform === 'win32' ? '.exe' : ''}`))
+    const binary = resolveCoreBinary()
     core = new CoreProcess(binary, dataDir, { deferScheduler: true })
     try {
       await startWorkspaceCore(vault)

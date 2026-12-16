@@ -11,12 +11,19 @@ import {
   editJournalDraft, initialJournalState, journalKey, loadJournalEntry, markJournalSaved,
   type JournalDraftState, type JournalLoadSource,
 } from './learning-journal/journal-draft'
+import { LearningSuggestions } from './learning/Suggestion'
 import type { SavedCitationResolution, SourceCitation } from './types'
 
 type Step = {
   action: string; label: string; objective_id: string | null; quiz_id: string | null
   attempt_id: string | null; evidence_id: string | null; question_id: string | null; source_id: string | null
   overview_id?: string | null; chapter_id?: string | null
+  title?: string | null; state?: string | null; due_at?: number | null; due?: boolean
+  reason?: string; reasons?: string[]; valid_until?: number | null
+}
+type ExcludedStep = {
+  objective_id: string; title?: string; state?: string; code: string; reason: string
+  due_at?: number | null; due?: boolean; next_action?: string | null
 }
 type DueItem = {
   objective_id: string; title: string; state: string; next_action: string; due_at: number; due: boolean
@@ -32,6 +39,7 @@ type Plan = {
   day: string; tz_offset_minutes: number; day_start_ms: number; day_end_ms: number
   due: DueItem[]; due_count: number; weak_points: WeakPoint[]; weak_point_count: number
   next_action: Step | null
+  next_action_excluded?: ExcludedStep[]
 }
 type ProgressItem = {
   objective_id: string; title: string
@@ -203,10 +211,10 @@ export function LearningJournal({ notebookId, locked = false, onOpenQuiz, onOpen
     finally { if (isCurrent(token, requestKey)) setBusy(false) }
   }
 
-  async function exportCalendar() {
+  async function exportCalendar(scope: 'due' | 'all' = 'due') {
     setBusy(true); setError(''); setNotice('')
     try {
-      const file = await request<{ filename: string; content: string; item_count: number }>('GET', `${base}/review-queue/export`)
+      const file = await request<{ filename: string; content: string; item_count: number; scope?: string }>('GET', scope === 'all' ? `${base}/review-queue/export?scope=all` : `${base}/review-queue/export`)
       if (!alive.current) return
       // The export is a local file: opaque content becomes a download and is
       // never sent anywhere. A repeated export reuses the same UIDs.
@@ -215,7 +223,9 @@ export function LearningJournal({ notebookId, locked = false, onOpenQuiz, onOpen
       anchor.href = url; anchor.download = file.filename
       document.body.appendChild(anchor); anchor.click(); anchor.remove()
       URL.revokeObjectURL(url)
-      setNotice(`已导出 ${file.item_count} 项到期复习（每项一个稳定 UID，重复导出不会重复建项）。`)
+      setNotice(scope === 'all'
+        ? `已导出 ${file.item_count} 项全部到期日程（含本轮已跳过项；每项一个稳定 UID，重复导出不会重复建项）。`
+        : `已导出 ${file.item_count} 项到期复习（不含本轮已跳过项；每项一个稳定 UID，重复导出不会重复建项）。`)
     } catch (cause) { if (alive.current) setError(errorMessage(cause)) }
     finally { if (alive.current) setBusy(false) }
   }
@@ -270,6 +280,19 @@ export function LearningJournal({ notebookId, locked = false, onOpenQuiz, onOpen
     {notice && <p role="status" className="form-hint" style={{ margin: 0 }}>{notice}</p>}
     {journal.notice && <p role="status" className="form-hint" style={{ margin: 0 }}>{journal.notice}</p>}
 
+    <LearningSuggestions notebookId={notebookId} locked={locked} onOpenAction={action => void runStep({
+      action: action.action,
+      label: action.label,
+      objective_id: action.objective_id ?? null,
+      quiz_id: action.quiz_id ?? null,
+      attempt_id: action.attempt_id ?? null,
+      evidence_id: action.evidence_id ?? null,
+      question_id: action.question_id ?? null,
+      source_id: action.source_id ?? null,
+      overview_id: action.overview_id ?? null,
+      chapter_id: action.chapter_id ?? null,
+    })} />
+
     <section aria-label="今日学习安排" style={{ display: 'grid', gap: 6 }}>
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <h4 style={{ margin: 0 }}>今日安排</h4>
@@ -311,6 +334,17 @@ export function LearningJournal({ notebookId, locked = false, onOpenQuiz, onOpen
               <span>下一步：{plan.next_action.label}</span>
               <StepButton step={plan.next_action} disabled={disabled} onRun={step => void runStep(step)} />
             </p>}
+          {plan.next_action?.reason && <p className="form-hint" data-next-action-reason style={{ margin: 0 }}>
+            推荐理由：{plan.next_action.reason}
+          </p>}
+          {(plan.next_action_excluded?.length ?? 0) > 0 && <details data-plan-excluded={plan.next_action_excluded?.length}>
+            <summary>本次没有推荐的目标（{plan.next_action_excluded?.length}）</summary>
+            <ul aria-label="今日没有推荐的目标" style={{ margin: '4px 0 0', paddingInlineStart: 18 }}>
+              {(plan.next_action_excluded ?? []).map(row => <li key={row.objective_id} data-excluded-code={row.code}>
+                {row.title ?? row.objective_id}：{row.reason}
+              </li>)}
+            </ul>
+          </details>}
         </>}
     </section>
 
@@ -346,9 +380,13 @@ export function LearningJournal({ notebookId, locked = false, onOpenQuiz, onOpen
         <button type="button" className="button secondary" disabled={disabled} onClick={() => void regenerate()}>
           <RefreshCw size={14} />重新生成日志
         </button>
-        <button type="button" className="button secondary" disabled={disabled} aria-label="导出日历 (.ics)"
-          onClick={() => void exportCalendar()}>
-          <CalendarDays size={14} />导出日历 (.ics)
+        <button type="button" className="button secondary" disabled={disabled} aria-label="导出待复习 (.ics)"
+          onClick={() => void exportCalendar('due')}>
+          <CalendarDays size={14} />导出待复习 (.ics)
+        </button>
+        <button type="button" className="button secondary" disabled={disabled} aria-label="导出全部日程 (.ics)"
+          onClick={() => void exportCalendar('all')}>
+          <CalendarDays size={14} />导出全部日程 (.ics)
         </button>
       </div>
       {entry && <small>{entry.user_edited ? '当前内容是你的修改，重新生成不会覆盖。' : '当前内容与自动生成的日志一致。'}</small>}

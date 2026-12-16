@@ -1,0 +1,100 @@
+{
+  "format": "open-notebook-rust-restore-drill",
+  "version": 1,
+  "artifact_hash": "a5e573ce9f8ff10921d28a0b0067e0a336d4de7fc63b2559cd6ab0037895a2fe",
+  "platform": "windows",
+  "schema": {
+    "found": 0,
+    "app": 53,
+    "status": "too_old",
+    "reason": "schema_too_old"
+  },
+  "restore": {
+    "status": "read_only",
+    "reason": "schema_too_old",
+    "files": 1,
+    "tables": {
+      "before": {
+        "jobs": 0,
+        "messages": 0,
+        "notebook_sources": 1,
+        "notebooks": 1,
+        "notes": 0,
+        "podcast_episodes": 0,
+        "sessions": 0,
+        "source_insights": 0,
+        "sources": 1
+      },
+      "after": {}
+    },
+    "foreign_keys": {
+      "checked": true,
+      "violations": 0,
+      "tables": []
+    },
+    "media": {
+      "checked": false,
+      "originals": 0,
+      "podcasts": 0,
+      "short_videos": 0,
+      "cinematic": 0,
+      "render_files": 0,
+      "assets": 0
+    },
+    "omitted": {
+      "count": 0,
+      "items": []
+    }
+  },
+  "privacy": {
+    "source": "archive",
+    "merge": "not_applied",
+    "merged": 0,
+    "skipped": 0,
+    "isolated": 0,
+    "tombstones": 1,
+    "sealed": 0
+  },
+  "checks": [
+    {
+      "name": "archive_format",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "quick_check",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "schema_version",
+      "outcome": "read_only",
+      "detail": null
+    },
+    {
+      "name": "foreign_keys",
+      "outcome": "pass",
+      "detail": null
+    },
+    {
+      "name": "counts",
+      "outcome": "skip",
+      "detail": "read_only"
+    },
+    {
+      "name": "media",
+      "outcome": "skip",
+      "detail": "read_only"
+    },
+    {
+      "name": "ledger_handoff",
+      "outcome": "skip",
+      "detail": "read_only"
+    },
+    {
+      "name": "revocation_seal",
+      "outcome": "skip",
+      "detail": "read_only"
+    }
+  ]
+}

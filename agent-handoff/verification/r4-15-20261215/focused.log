@@ -1,0 +1,67 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (365.7691ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (269.2324ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (278.6186ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (280.8479ms)
+✔ R3-T19: the decision follows the attempt submission time, so binding order and a later binding agree (482.5214ms)
+✔ R3-T19: removing, relinking and re-versioning a cited source change current credit but keep history (322.7152ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (286.887ms)
+✔ R3-T13/T29: a learning overview has one durable task and one dispatch (279.4621ms)
+✖ R3-T11: focus reaches the middle of a long source and reports only sent excerpts (283.6289ms)
+✔ Studio learning overview resumes a cited chapter and keeps completion and activity links notebook-scoped (324.2362ms)
+✔ v13 copies the overview, selected activities, original card revisions and study progress (467.7159ms)
+PASS the path and relations read/write touch neither chapter citations nor progress, and add no lesson store
+✔ phase-3 relations and path leave the overview chapter binding and progress semantics byte-identical (228.0636ms)
+✔ learning overviews reject unsupported excerpts and a source detached and relinked mid-generation (210.3765ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (285.9246ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (381.9149ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (341.9729ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (357.9158ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (455.3555ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (334.7525ms)
+✔ R4-T14(a): a broken submission time can never promote, and repairing it keeps the pair explainable (317.012ms)
+✔ R4-T14(b): the same question under a new id is one family and one context, never migration (391.2798ms)
+✔ R4-T14(c): a correct answer one hour after an error does not restore demonstrated (384.7514ms)
+✔ R4-T14(d): retained cross-day success in a genuinely new context is explainable and later counter-evidence wins (339.6989ms)
+✔ R4-T14(e): a high-confidence wrong answer stays wrong and never becomes independent (267.1956ms)
+✔ R4-T14(f): reverse-order binding is idempotent and reaches the same decision (277.2231ms)
+✔ R4-T15(a): a passed, not-yet-due first path item is never the next action (426.2774ms)
+✔ R4-T15(b): the last deferral decides the due instant, not the maximum one (175.9157ms)
+✔ R4-T15(c): the suggested action returns to its legal source passage (369.0652ms)
+✔ R4-T15(d): the action explains itself and replays identically after a restart (455.8641ms)
+✔ R4-T15(e): skip takes effect without moving the due instant, and reads write no suggestion history (400.8722ms)
+✔ R4-T15(e2): before anything exists the suggestion surface is empty and plan reads stay read-only (183.7095ms)
+PERF R4-T15 1000 nodes: learning-path 1024 ms, learning-continue 944 ms
+✔ R4-T15(f): the selector stays deterministic and bounded on 1000 nodes (3116.3954ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (403.0193ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (293.2134ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (350.2124ms)
+✔ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (281.0164ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (256.9359ms)
+ℹ tests 37
+ℹ suites 0
+ℹ pass 36
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15487.7952
+
+✖ failing tests:
+
+test at tests\learning-overviews.test.mjs:110:1
+✖ R3-T11: focus reaches the middle of a long source and reports only sent excerpts (283.6289ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(window === 131072 ? actual.length === 20 : actual.length < 20)
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/learning-overviews.test.mjs:163:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

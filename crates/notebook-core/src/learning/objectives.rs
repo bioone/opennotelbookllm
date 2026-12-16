@@ -2,11 +2,14 @@
 //! question to them.
 //!
 //! Evidence is derived server-side at bind time: the attempt, its quiz revision,
-//! the question and the help state are read from the database, never from the
-//! client. An attempt from before help tracking existed is `unknown` and is
-//! never retroactively called independent. Rebinding the same question is
-//! idempotent, and editing an objective or regenerating its quiz keeps old
-//! evidence readable while marking its current basis stale.
+//! the question, the submitted answer and the help state are read from the
+//! database, never from the client. An attempt from before help tracking
+//! existed is `unknown` and is never retroactively called independent;
+//! unanswered questions stay unanswered and never become errors. Rebinding the
+//! same question is idempotent, and editing an objective or regenerating its
+//! quiz keeps old evidence readable while marking its current basis stale.
+use super::observation::{self, AnswerState};
+use super::{rubric, state_v2};
 use crate::{ApiError, AppState, Result, id, now, optional_text, required};
 use axum::{
     Json, Router,
@@ -15,6 +18,7 @@ use axum::{
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 const MAX_TITLE: usize = 200;
 const MAX_DESCRIPTION: usize = 2_000;
@@ -139,6 +143,7 @@ fn map_evidence(row: &rusqlite::Row<'_>, current_revision: i64) -> rusqlite::Res
         "created_at": row.get::<_, String>(7)?,
         "submitted_at": submitted_at,
         "submitted_at_ms": submitted_ms,
+        "time_trusted": submitted_ms.is_some(),
         "objective_revision": stored_revision,
         "stale": stored_revision != current_revision || quiz_current != Some(quiz_revision) || !basis_current,
     }))
@@ -204,11 +209,19 @@ pub(crate) struct EvidenceDetail {
     pub(crate) id: String,
     pub(crate) attempt_id: String,
     pub(crate) quiz_id: String,
+    pub(crate) quiz_revision: i64,
     pub(crate) question_id: String,
     pub(crate) kind: String,
     pub(crate) created_at: String,
     pub(crate) submitted_at: Option<String>,
     pub(crate) at_ms: i64,
+    /// Stable key of the question family (normalized prompt). Empty when the
+    /// blueprint cannot be read.
+    pub(crate) family: String,
+    pub(crate) family_label: String,
+    /// Stable key of the cited source set. Empty when no source can be read.
+    pub(crate) context: String,
+    pub(crate) context_sources: Vec<String>,
 }
 
 fn detail_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EvidenceDetail> {
@@ -223,7 +236,57 @@ fn detail_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EvidenceDetail> 
         created_at: row.get(5)?,
         submitted_at,
         at_ms,
+        quiz_revision: row.get(7)?,
+        family: String::new(),
+        family_label: String::new(),
+        context: String::new(),
+        context_sources: Vec::new(),
     })
+}
+
+/// The committed question blueprints of one quiz revision, keyed by question
+/// id. Read from `quiz_revisions.questions_json`; no new storage is needed for
+/// the family/context derivation.
+fn question_blueprints(db: &Connection, quiz_id: &str, revision: i64) -> Result<HashMap<String, Value>> {
+    let encoded: Option<String> = db
+        .query_row(
+            "SELECT questions_json FROM quiz_revisions WHERE quiz_id=?1 AND revision=?2",
+            params![quiz_id, revision],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let mut blueprints = HashMap::new();
+    if let Some(encoded) = encoded {
+        if let Ok(items) = serde_json::from_str::<Vec<Value>>(&encoded) {
+            for item in items {
+                if let Some(question_id) = item["id"].as_str() {
+                    blueprints.insert(question_id.to_owned(), item);
+                }
+            }
+        }
+    }
+    Ok(blueprints)
+}
+
+/// Fill the family/context fields of already-loaded rows from their committed
+/// blueprints, reading each quiz revision at most once.
+fn fill_rubrics(db: &Connection, details: &mut [EvidenceDetail]) -> Result<()> {
+    let mut cache: HashMap<(String, i64), HashMap<String, Value>> = HashMap::new();
+    for detail in details.iter_mut() {
+        let key = (detail.quiz_id.clone(), detail.quiz_revision);
+        if !cache.contains_key(&key) {
+            cache.insert(key.clone(), question_blueprints(db, &key.0, key.1)?);
+        }
+        let Some(question) = cache.get(&key).and_then(|map| map.get(&detail.question_id)) else {
+            continue;
+        };
+        let rubric = rubric::rubric_of(question);
+        detail.family = rubric.family;
+        detail.family_label = rubric.family_label;
+        detail.context = rubric.context;
+        detail.context_sources = rubric.context_sources;
+    }
+    Ok(())
 }
 
 /// Current evidence rows of one objective in the shared total order (submission
@@ -231,7 +294,7 @@ fn detail_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EvidenceDetail> 
 /// the Rust order is the one both the policy and the projections use.
 pub(crate) fn effective_evidence_details(db: &Connection, objective_id: &str) -> Result<Vec<EvidenceDetail>> {
     let mut stmt = db.prepare(&format!(
-        "SELECT e.id,e.attempt_id,e.quiz_id,e.question_id,e.evidence_kind,e.created_at,a.updated_at
+        "SELECT e.id,e.attempt_id,e.quiz_id,e.question_id,e.evidence_kind,e.created_at,a.updated_at,e.quiz_revision
          FROM objective_evidence e LEFT JOIN quiz_attempts a ON a.id=e.attempt_id
          WHERE e.objective_id=?1 AND {} ORDER BY e.id",
         current_evidence_sql()
@@ -240,6 +303,7 @@ pub(crate) fn effective_evidence_details(db: &Connection, objective_id: &str) ->
         .query_map([objective_id], detail_from_row)?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     super::projection::order_details(&mut rows);
+    fill_rubrics(db, &mut rows)?;
     Ok(rows)
 }
 
@@ -248,7 +312,7 @@ pub(crate) fn effective_evidence_details(db: &Connection, objective_id: &str) ->
 /// turns into a "check the original first" suggestion pointing at this row.
 pub(crate) fn latest_invalidated_basis(db: &Connection, objective_id: &str) -> Result<Option<EvidenceDetail>> {
     let mut stmt = db.prepare(&format!(
-        "SELECT e.id,e.attempt_id,e.quiz_id,e.question_id,e.evidence_kind,e.created_at,a.updated_at
+        "SELECT e.id,e.attempt_id,e.quiz_id,e.question_id,e.evidence_kind,e.created_at,a.updated_at,e.quiz_revision
          FROM objective_evidence e LEFT JOIN quiz_attempts a ON a.id=e.attempt_id
          WHERE e.objective_id=?1 AND {CURRENT_REVISION_SQL} AND NOT ({BASIS_VALID_SQL}) ORDER BY e.id"
     ))?;
@@ -256,6 +320,7 @@ pub(crate) fn latest_invalidated_basis(db: &Connection, objective_id: &str) -> R
         .query_map([objective_id], detail_from_row)?
         .collect::<std::result::Result<Vec<_>, _>>()?;
     super::projection::order_details(&mut rows);
+    fill_rubrics(db, &mut rows)?;
     Ok(rows.pop())
 }
 
@@ -268,6 +333,11 @@ pub(crate) struct EvidenceAssessment {
     pub(crate) latest: Option<EvidenceDetail>,
     pub(crate) invalidated: Option<EvidenceDetail>,
     pub(crate) current_count: usize,
+    /// The current rows the decision was computed from, in the shared order.
+    pub(crate) details: Vec<EvidenceDetail>,
+    /// The v2 explanation of the same decision (families, contexts, dimensions,
+    /// conflicts). Deterministic for the same rows.
+    pub(crate) vector: Value,
 }
 
 pub(crate) fn assess(db: &Connection, objective_id: &str, now_ms: i64) -> Result<EvidenceAssessment> {
@@ -279,6 +349,11 @@ pub(crate) fn assess(db: &Connection, objective_id: &str, now_ms: i64) -> Result
             at: detail.at_ms,
             question_key: detail.question_id.clone(),
             attempt_id: detail.attempt_id.clone(),
+            family: detail.family.clone(),
+            family_label: detail.family_label.clone(),
+            context: detail.context.clone(),
+            context_sources: detail.context_sources.clone(),
+            evidence_id: detail.id.clone(),
         })
         .collect::<Vec<_>>();
     let anchor = current_revision_created_at(db, objective_id)?
@@ -287,6 +362,7 @@ pub(crate) fn assess(db: &Connection, objective_id: &str, now_ms: i64) -> Result
     let current_count = events.len();
     let mut decision = super::policy::evaluate(&events, now_ms, anchor);
     let mut invalidated = None;
+    let mut basis_invalidated = false;
     if current_count == 0 {
         if let Some(row) = latest_invalidated_basis(db, objective_id)? {
             // Nothing current is left: do not pretend the goal is simply
@@ -300,30 +376,109 @@ pub(crate) fn assess(db: &Connection, objective_id: &str, now_ms: i64) -> Result
                 reason: "当前依据的原文已移除或更新，先核对原文".to_owned(),
             };
             invalidated = Some(row);
+            basis_invalidated = true;
         }
     }
-    let latest = details.into_iter().next_back();
+    let vector = state_v2::build_vector(&events, &decision, basis_invalidated);
+    let latest = details.last().cloned();
     Ok(EvidenceAssessment {
         decision,
         latest,
         invalidated,
         current_count,
+        details,
+        vector,
     })
+}
+
+/// Revision number and creation time of the objective's current revision.
+/// Review actions are scoped to the revision they were recorded on, and the
+/// creation time is the stable anchor for a decision that has no datable
+/// evidence, so repeated reads cannot drift with the wall clock.
+pub(crate) fn current_revision(db: &Connection, objective_id: &str) -> Result<Option<(i64, String)>> {
+    Ok(db
+        .query_row(
+            "SELECT o.revision, r.created_at FROM learning_objectives o
+             JOIN learning_objective_revisions r ON r.objective_id=o.id AND r.revision=o.revision
+             WHERE o.id=?1",
+            [objective_id],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()?)
 }
 
 /// Creation time of the objective's current revision. The queue uses it as the
 /// stable anchor for a decision that has no datable evidence, so repeated reads
 /// cannot drift with the wall clock.
 pub(crate) fn current_revision_created_at(db: &Connection, objective_id: &str) -> Result<Option<String>> {
-    Ok(db
-        .query_row(
-            "SELECT r.created_at FROM learning_objectives o
-             JOIN learning_objective_revisions r ON r.objective_id=o.id AND r.revision=o.revision
-             WHERE o.id=?1",
-            [objective_id],
-            |row| row.get(0),
-        )
-        .optional()?)
+    Ok(current_revision(db, objective_id)?.map(|(_, created_at)| created_at))
+}
+
+/// Add the derived rubric identity of one committed question to an evidence
+/// row. Only the bounded family label, the cited source ids, and a point count
+/// are exposed; the checkable point text and every answer key stay server-side.
+fn attach_rubric_fields(db: &Connection, rows: &mut [Value]) -> Result<()> {
+    let mut cache: HashMap<(String, i64), HashMap<String, Value>> = HashMap::new();
+    for row in rows.iter_mut() {
+        let Some(quiz_id) = row["quiz_id"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let Some(revision) = row["quiz_revision"].as_i64() else {
+            continue;
+        };
+        let Some(question_id) = row["question_id"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let key = (quiz_id, revision);
+        if !cache.contains_key(&key) {
+            cache.insert(key.clone(), question_blueprints(db, &key.0, key.1)?);
+        }
+        let rubric = cache
+            .get(&key)
+            .and_then(|map| map.get(&question_id))
+            .map(rubric::rubric_of)
+            .unwrap_or_default();
+        row["family"] = json!(rubric.family);
+        row["family_label"] = json!(rubric.family_label);
+        row["context"] = json!(rubric.context);
+        row["context_sources"] = json!(rubric.context_sources);
+        row["has_checkable_points"] = json!(!rubric.points.is_empty());
+        row["point_count"] = json!(rubric.points.len());
+    }
+    Ok(())
+}
+
+/// The committed answer items of one attempt, keyed by question id. Used only
+/// to read a stored self-reported confidence beside the committed grade.
+fn attempt_answer_items(db: &Connection, attempt_id: &str) -> Result<HashMap<String, Value>> {
+    let encoded: Option<String> = db
+        .query_row("SELECT answers_json FROM quiz_attempts WHERE id=?1", [attempt_id], |row| row.get(0))
+        .optional()?;
+    let mut items = HashMap::new();
+    if let Some(encoded) = encoded {
+        if let Ok(stored) = serde_json::from_str::<Vec<Value>>(&encoded) {
+            for item in stored {
+                if let Some(question_id) = item["question_id"].as_str() {
+                    items.insert(question_id.to_owned(), item);
+                }
+            }
+        }
+    }
+    Ok(items)
+}
+
+/// Add the derived rubric identity and the self-report note of one bind
+/// observation to its response row.
+fn annotate_observation(row: &mut Value, blueprints: &HashMap<String, Value>, question_id: &str, verdict: state_v2::Verdict) {
+    let rubric = blueprints.get(question_id).map(rubric::rubric_of).unwrap_or_default();
+    row["family"] = json!(rubric.family);
+    row["family_label"] = json!(rubric.family_label);
+    row["context"] = json!(rubric.context);
+    row["context_sources"] = json!(rubric.context_sources);
+    row["has_checkable_points"] = json!(!rubric.points.is_empty());
+    row["point_count"] = json!(rubric.points.len());
+    row["confidence"] = json!(verdict.confidence.as_str());
+    row["confidence_note"] = json!(verdict.confidence_note());
 }
 
 fn evidence_rows(db: &Connection, notebook_id: &str, objective_id: &str, current_revision: i64) -> Result<Vec<Value>> {
@@ -332,9 +487,11 @@ fn evidence_rows(db: &Connection, notebook_id: &str, objective_id: &str, current
          ORDER BY CASE WHEN a.updated_at IS NULL OR trim(a.updated_at)='' THEN 0 ELSE 1 END, a.updated_at, e.created_at, e.id",
         evidence_select()
     ))?;
-    Ok(stmt
+    let mut rows = stmt
         .query_map(params![objective_id, notebook_id], |row| map_evidence(row, current_revision))?
-        .collect::<std::result::Result<Vec<_>, _>>()?)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    attach_rubric_fields(db, &mut rows)?;
+    Ok(rows)
 }
 
 fn evidence_one(
@@ -427,9 +584,13 @@ async fn detail(State(state): State<AppState>, Path((notebook_id, objective_id))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let evidence = evidence_rows(db, &notebook_id, &objective_id, revision)?;
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let assessment = assess(db, &objective_id, now_ms)?;
         let mut result = objective;
         result["revisions"] = json!(revisions);
         result["evidence"] = json!(evidence);
+        result["state_model_version"] = json!(state_v2::STATE_MODEL_VERSION);
+        result["state_v2"] = assessment.vector;
         Ok(result)
     }).await?))
 }
@@ -499,8 +660,17 @@ async fn remove(
     Ok(Json(payload))
 }
 
-/// Bind the correct questions of one submitted attempt to this objective.
-/// The kind is derived here, not accepted from the client.
+/// Bind the observations of one submitted attempt to this objective. Every
+/// kind is derived here from the committed answers, grading result and help
+/// events, never from the client. Without an explicit `question_ids` list the
+/// reported set is every question of the attempt, but only the ones that were
+/// actually answered create evidence: a blank can never be imported as an
+/// error. The two blank questions of the R4-T05 scenario are reported as
+/// `omitted` with no evidence row, a hinted wrong answer keeps its help, and a
+/// legacy attempt without help records stays `unknown`. Rebinding reuses the
+/// same row; an older row whose kind the committed records contradict (a blank
+/// once stored as an error) is downgraded in place instead of being deleted or
+/// counted twice.
 async fn bind(
     State(state): State<AppState>,
     Path((notebook_id, objective_id)): Path<(String, String)>,
@@ -514,9 +684,9 @@ async fn bind(
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let objective = load_objective(&tx, &notebook_id, &objective_id)?;
         let objective_revision = objective["revision"].as_i64().unwrap_or(1);
-        let attempt: Option<(String, i64, i64, Option<String>, String)> = tx
+        let attempt: Option<(String, i64, String, String)> = tx
             .query_row(
-                "SELECT a.status,a.revision,a.help_tracked,a.result_json,q.id
+                "SELECT a.status,a.revision,a.updated_at,q.id
                  FROM quiz_attempts a JOIN quizzes q ON q.id=a.quiz_id
                  WHERE a.id=?1 AND q.notebook_id=?2",
                 params![attempt_id, notebook_id],
@@ -524,77 +694,142 @@ async fn bind(
                     Ok((
                         row.get::<_, String>(0)?,
                         row.get::<_, i64>(1)?,
-                        row.get::<_, i64>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
                     ))
                 },
             )
             .optional()?;
-        let (status, quiz_revision, help_tracked, result_json, quiz_id) = attempt.ok_or_else(|| ApiError::missing("作答"))?;
+        let (status, quiz_revision, submitted_at, quiz_id) = attempt.ok_or_else(|| ApiError::missing("作答"))?;
         if status != "submitted" {
             return Err(ApiError::validation("只有已提交的作答可以绑定证据"));
         }
-        let graded: Value = result_json
-            .as_deref()
-            .and_then(|raw| serde_json::from_str(raw).ok())
-            .ok_or_else(|| ApiError::validation("作答缺少判分结果"))?;
-        let answers = graded["feedback"].as_array().cloned().unwrap_or_default();
-        let questions = answers
-            .iter()
-            .filter_map(|item| Some((item["question_id"].as_str()?.to_owned(), item["correct"].as_bool()?)))
-            .collect::<Vec<_>>();
-        if questions.is_empty() {
+        let observed = observation::attempt_observations(&tx, &attempt_id)?;
+        if observed.is_empty() {
             return Err(ApiError::validation("这份作答没有可绑定的题目"));
         }
         let selected = match &requested {
             Some(list) => list.clone(),
-            None => questions.iter().map(|(question_id, _)| question_id.clone()).collect(),
+            None => observed
+                .iter()
+                .map(|item| item.question_id.clone())
+                .collect(),
         };
         for question_id in &selected {
-            if !questions.iter().any(|(existing, _)| existing == question_id) {
+            if !observed.iter().any(|item| &item.question_id == question_id) {
                 return Err(ApiError::validation("作答中不存在指定的题目"));
             }
         }
-        let mut evidence = Vec::new();
+        if selected.is_empty() || !selected.iter().any(|question_id| {
+            observed
+                .iter()
+                .find(|item| &item.question_id == question_id)
+                .is_some_and(|item| item.evidence_kind().is_some())
+        }) {
+            return Err(ApiError::validation("所选题目还没有已作答的答案，未作答不计入证据"));
+        }
+        let submitted_ms = super::projection::parse_ms(&submitted_at);
+        let blueprints = question_blueprints(&tx, &quiz_id, quiz_revision)?;
+        let answer_items = attempt_answer_items(&tx, &attempt_id)?;
+        let mut evidence = Vec::with_capacity(selected.len());
         let mut created = 0i64;
+        let mut skipped = 0i64;
+        let mut reconciled = 0i64;
         for question_id in &selected {
-            let correct = questions.iter().find(|(existing, _)| existing == question_id).map(|(_, correct)| *correct).unwrap_or(false);
-            let helped = correct
-                && help_tracked != 0
-                && tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM quiz_attempt_help WHERE attempt_id=?1 AND question_id=?2)",
-                    params![attempt_id, question_id],
-                    |row| row.get::<_, bool>(0),
-                )?;
-            let kind = if !correct {
-                "incorrect"
-            } else if help_tracked == 0 {
-                "unknown"
-            } else if helped {
-                "assisted"
-            } else {
-                "independent"
-            };
-            let inserted = tx.execute(
-                "INSERT OR IGNORE INTO objective_evidence(id,objective_id,objective_revision,notebook_id,attempt_id,quiz_id,quiz_revision,question_id,evidence_kind,help_seen,created_at)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
-                params![
-                    id(),
-                    objective_id,
-                    objective_revision,
-                    notebook_id,
-                    attempt_id,
-                    quiz_id,
-                    quiz_revision,
-                    question_id,
-                    kind,
-                    i64::from(helped),
-                    now()
-                ],
-            )?;
-            created += inserted as i64;
-            evidence.push(evidence_one(&tx, &objective_id, &attempt_id, question_id, objective_revision)?);
+            let item = observed
+                .iter()
+                .find(|existing| &existing.question_id == question_id)
+                .expect("validated above");
+            // A stored self-report rides beside the committed grade; it never
+            // changes the kind. The HTTP answer schema rejects unknown fields,
+            // so today this is `unknown` unless an imported record carries one.
+            let confidence = answer_items
+                .get(question_id)
+                .map(state_v2::confidence_of)
+                .unwrap_or(state_v2::Confidence::Unknown);
+            let verdict = state_v2::verdict(item, confidence);
+            match verdict.kind {
+                Some(kind) => {
+                    let inserted = tx.execute(
+                        "INSERT OR IGNORE INTO objective_evidence(id,objective_id,objective_revision,notebook_id,attempt_id,quiz_id,quiz_revision,question_id,evidence_kind,help_seen,created_at)
+                         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                        params![
+                            id(),
+                            objective_id,
+                            objective_revision,
+                            notebook_id,
+                            attempt_id,
+                            quiz_id,
+                            quiz_revision,
+                            question_id,
+                            kind,
+                            i64::from(item.help_seen()),
+                            now()
+                        ],
+                    )?;
+                    created += inserted as i64;
+                    // Recompute the help flag from the committed help events,
+                    // but only inside a row whose derived kind already agrees:
+                    // an older automatic inference must never silently gain a
+                    // different outcome from a rebind.
+                    let synced = tx.execute(
+                        "UPDATE objective_evidence SET help_seen=?4
+                         WHERE objective_id=?1 AND attempt_id=?2 AND question_id=?3
+                           AND evidence_kind=?5 AND help_seen<>?4",
+                        params![objective_id, attempt_id, question_id, i64::from(item.help_seen()), kind],
+                    )?;
+                    reconciled += synced as i64;
+                    let mut row = evidence_one(&tx, &objective_id, &attempt_id, question_id, objective_revision)?;
+                    row["evidence_id"] = row["id"].clone();
+                    row["answer_state"] = json!(item.answer_state.as_str());
+                    row["help_state"] = json!(item.help_state.as_str());
+                    row["grade"] = json!(item.grade.as_str());
+                    row["selected"] = json!(true);
+                    row["reason"] = json!(item.reason());
+                    annotate_observation(&mut row, &blueprints, question_id, verdict);
+                    evidence.push(row);
+                }
+                None => {
+                    // A question with no readable answer must not keep negative
+                    // evidence. A row an older bind recorded as `incorrect` is
+                    // downgraded in place to `unknown`: it stays traceable,
+                    // stops being an error and can never become a pass.
+                    let downgraded = if item.answer_state == AnswerState::Omitted {
+                        tx.execute(
+                            "UPDATE objective_evidence SET evidence_kind='unknown',help_seen=0
+                             WHERE objective_id=?1 AND attempt_id=?2 AND question_id=?3 AND evidence_kind='incorrect'",
+                            params![objective_id, attempt_id, question_id],
+                        )?
+                    } else {
+                        0
+                    };
+                    reconciled += downgraded as i64;
+                    skipped += 1;
+                    let mut row = json!({
+                        "id": Value::Null,
+                        "evidence_id": Value::Null,
+                        "attempt_id": attempt_id.clone(),
+                        "quiz_id": quiz_id.clone(),
+                        "quiz_revision": quiz_revision,
+                        "question_id": question_id.clone(),
+                        "kind": "omitted",
+                        "help_seen": item.help_seen(),
+                        "created_at": Value::Null,
+                        "submitted_at": submitted_at.clone(),
+                        "submitted_at_ms": submitted_ms,
+                        "objective_revision": objective_revision,
+                        "stale": false,
+                        "answer_state": item.answer_state.as_str(),
+                        "help_state": item.help_state.as_str(),
+                        "grade": item.grade.as_str(),
+                        "selected": true,
+                        "reason": item.reason(),
+                    });
+                    annotate_observation(&mut row, &blueprints, question_id, verdict);
+                    row["time_trusted"] = json!(submitted_ms.is_some());
+                    evidence.push(row);
+                }
+            }
         }
         tx.commit()?;
         Ok(json!({
@@ -602,8 +837,11 @@ async fn bind(
             "objective_revision": objective_revision,
             "attempt_id": attempt_id,
             "quiz_revision": quiz_revision,
-            "evidence": evidence,
+            "selected_count": selected.len(),
             "created": created,
+            "skipped": skipped,
+            "reconciled": reconciled,
+            "evidence": evidence,
         }))
     }).await?;
     Ok(Json(result))

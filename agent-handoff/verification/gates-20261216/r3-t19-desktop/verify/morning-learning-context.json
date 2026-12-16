@@ -1,0 +1,62 @@
+{
+  "quote": "甲站在干燥条件下的延迟为 80 ms。",
+  "original": "甲站在干燥条件下的延迟是多少？",
+  "reworded": "干燥时，甲站记录到了多长的延迟？",
+  "gapHours": 25,
+  "results": {
+    "same": {
+      "promotion": "developing",
+      "dimensions": {
+        "recall": 2,
+        "comprehension": 0,
+        "transfer": 0
+      },
+      "held": [
+        "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+      ],
+      "reason": "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+    },
+    "alt": {
+      "promotion": "developing",
+      "dimensions": {
+        "recall": 1,
+        "comprehension": 1,
+        "transfer": 0
+      },
+      "held": [
+        "两次独立正确仍落在同一任务条件与同一份引文原文上，换标点、换问法或重复原文只算巩固，不产生新的检验；请明确新增的条件或不同的判断"
+      ],
+      "reason": "两次独立正确仍落在同一任务条件与同一份引文原文上，换标点、换问法或重复原文只算巩固，不产生新的检验；请明确新增的条件或不同的判断"
+    },
+    "duplicate": {
+      "promotion": "developing",
+      "dimensions": {
+        "recall": 2,
+        "comprehension": 0,
+        "transfer": 0
+      },
+      "held": [
+        "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+      ],
+      "reason": "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+    },
+    "both": {
+      "promotion": "developing",
+      "dimensions": {
+        "recall": 1,
+        "comprehension": 1,
+        "transfer": 0
+      },
+      "held": [
+        "两次独立正确仍落在同一任务条件与同一份引文原文上，换标点、换问法或重复原文只算巩固，不产生新的检验；请明确新增的条件或不同的判断"
+      ],
+      "reason": "两次独立正确仍落在同一任务条件与同一份引文原文上，换标点、换问法或重复原文只算巩固，不产生新的检验；请明确新增的条件或不同的判断"
+    }
+  },
+  "checks": {
+    "exact_control": true,
+    "paraphrase_not_mastery": true,
+    "duplicated_source_not_transfer": true,
+    "no_transfer_for_reworded_copy": true
+  }
+}

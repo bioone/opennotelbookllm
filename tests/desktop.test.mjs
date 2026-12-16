@@ -632,3 +632,72 @@ test('workspace backup round-trip keeps learning progress and passes integrity c
     } finally { await restored.cleanup() }
   } finally { await rm(area, { recursive: true, force: true }) }
 })
+
+// R3-T18 follow-up (joint R4-T13/R4-T16/R4-T17): the three renderer paths the
+// 2026-12-16 review found blocked at the Electron bridge. Each carries a
+// bounded query; every one of them must pass while the neighbouring invalid
+// shapes (wrong value, extra key, duplicate key, bad escape, oversized field)
+// keep being rejected. This is the policy half; ui-second-citation /
+// desktop-audit exercise the real buttons.
+test('reader depth, offline export and style rules pass with bounded queries and keep rejecting the rest', () => {
+  const book = '/api/notebooks/11111111-1111-1111-1111-111111111111'
+  const artifact = '22222222-2222-2222-2222-222222222222'
+  const revision = '33333333-3333-3333-3333-333333333333'
+
+  // The exact requests the renderer issues.
+  assert.doesNotThrow(() => validateRequest('GET', `${book}/reading-depth?artifact_id=${artifact}&revision_id=${revision}&default_depth=brief`))
+  assert.doesNotThrow(() => validateRequest('GET', `${book}/reading-depth?artifact_id=${artifact}&revision_id=${revision}&default_depth=core`))
+  assert.doesNotThrow(() => validateRequest('GET', `${book}/reading-depth?artifact_id=${artifact}&revision_id=${revision}&default_depth=deep`))
+  assert.doesNotThrow(() => validateRequest('GET', `/api/artifacts/${artifact}/revisions/${revision}/article-export?level=brief`))
+  assert.doesNotThrow(() => validateRequest('GET', `/api/artifacts/${artifact}/revisions/${revision}/article-export?level=deep`))
+  assert.doesNotThrow(() => validateRequest('GET', `${book}/style-rules?genre=${encodeURIComponent('组会简报')}`))
+  // The same routes without a query were already reachable and still are.
+  assert.doesNotThrow(() => validateRequest('GET', `${book}/style-rules`))
+  assert.doesNotThrow(() => validateRequest('GET', `${book}/reading-depth`))
+
+  // An out-of-range depth or export level, a parameter the route does not
+  // declare, a repeated key, an invalid escape and an oversized value all stay
+  // refused — the fix must not turn validation off.
+  for (const path of [
+    `${book}/reading-depth?artifact_id=${artifact}&revision_id=${revision}&default_depth=all`,
+    `${book}/reading-depth?artifact_id=${artifact}&revision_id=${revision}&default_depth=brief&extra=1`,
+    `${book}/reading-depth?artifact_id=${artifact}&artifact_id=${artifact}&revision_id=${revision}&default_depth=brief`,
+    `${book}/reading-depth?artifact_id=%2e%2e&revision_id=${revision}&default_depth=brief`,
+    `${book}/style-rules?genre=`,
+    `${book}/style-rules?genre=x&other=1`,
+    `${book}/style-rules?genre=${'a'.repeat(4096)}`,
+    `/api/artifacts/${artifact}/revisions/${revision}/article-export?level=all`,
+    `/api/artifacts/${artifact}/revisions/${revision}/article-export?level=brief&verbose=1`,
+    `/api/artifacts/${artifact}/revisions/${revision}/article-export?level=%zz`,
+  ]) {
+    assert.throws(() => validateRequest('GET', path), `expected a rejection for ${path}`)
+  }
+  // Routes outside the query table keep the strict no-query treatment.
+  assert.throws(() => validateRequest('GET', `${book}/learning-objectives?x=1`))
+  assert.throws(() => validateRequest('GET', `/api/artifacts/${artifact}/article-export?level=brief`), 'the head export route keeps its stricter treatment')
+})
+
+// R3-T19: the calendar export defaults to the due items that were not skipped
+// this round; the full schedule is an explicit bounded opt-in. Everything else
+// on that route keeps the strict no-query treatment.
+test('review-queue export allows only the bounded scope opt-in', () => {
+  const book = '/api/notebooks/11111111-1111-1111-1111-111111111111'
+  for (const suffix of ['', '?', '?scope=due', '?scope=all', '?scope=%61ll']) {
+    assert.doesNotThrow(() => validateRequest('GET', `${book}/review-queue/export${suffix}`))
+  }
+  for (const suffix of ['?scope=everything', '?scope=', '?scope=all&x=1', '?scope=all&scope=due', '?scope=%zz']) {
+    assert.throws(() => validateRequest('GET', `${book}/review-queue/export${suffix}`), `expected a rejection for ${suffix}`)
+  }
+  assert.throws(() => validateRequest('POST', `${book}/review-queue/export`, {}))
+})
+
+// R3-T19 F11: excluding one basis signal of a style rule is a bounded POST on
+// the existing edit-signals family; nothing else on that family is opened up.
+test('edit-signal exclusion is allowed only at its exact route', () => {
+  const book = '/api/notebooks/11111111-1111-1111-1111-111111111111'
+  const signal = '22222222-2222-2222-2222-222222222222'
+  assert.doesNotThrow(() => validateRequest('POST', `${book}/edit-signals/${signal}/exclude`, {}))
+  assert.throws(() => validateRequest('GET', `${book}/edit-signals/${signal}/exclude`))
+  assert.throws(() => validateRequest('POST', `${book}/edit-signals/${signal}/exclude/extra`, {}))
+  assert.throws(() => validateRequest('POST', `${book}/edit-signals/${signal}/exclude?x=1`, {}))
+})

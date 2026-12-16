@@ -8,6 +8,7 @@ import { Link2, Plus, Save } from 'lucide-react'
 import { errorMessage, request } from './api'
 import { LearningPath } from './LearningPath'
 import { LearningJournal } from './LearningJournal'
+import { Explain, type EvidenceVector } from './learning/Explain'
 import type { LearningDeckSummary, LearningOverviewSummary, QuizAttemptSummary, QuizDetail, QuizSummary, SavedCitationResolution, Source, SourceCitation } from './types'
 
 type EvidenceKind = 'independent' | 'assisted' | 'unknown' | 'incorrect'
@@ -16,18 +17,28 @@ type Evidence = {
   id: string; attempt_id: string; quiz_id: string; quiz_revision: number; question_id: string
   kind: EvidenceKind; help_seen: boolean; created_at: string; submitted_at: string | null
   submitted_at_ms: number | null; objective_revision: number; stale: boolean
+  time_trusted?: boolean; family?: string; family_label?: string; context?: string; context_sources?: string[]
+  has_checkable_points?: boolean; point_count?: number
 }
 type ObjectiveRevision = { revision: number; title: string; description: string; created_at: string }
 type ObjectiveSummary = {
   id: string; title: string; description: string; revision: number; status: string; created_at: string; updated_at: string
   independent_count: number; assisted_count: number; unknown_count: number
 }
-type ObjectiveDetail = ObjectiveSummary & { revisions: ObjectiveRevision[]; evidence: Evidence[] }
+type ObjectiveDetail = ObjectiveSummary & { revisions: ObjectiveRevision[]; evidence: Evidence[]; state_v2?: EvidenceVector; state_model_version?: number }
 type AttemptDetail = {
   id: string; status: string; revision: number; correct?: number; total: number
   questions: { id: string }[]
+  answers: { question_id: string }[]
   result?: { feedback: { question_id: string; citations?: SourceCitation[] }[] }
 }
+// R4-T05: the server answers every selected question with its own observation,
+// and a blank is `omitted` with no evidence row instead of an incorrect score.
+type BindObservation = {
+  id: string | null; evidence_id: string | null; question_id: string; kind: string
+  help_seen: boolean; answer_state: string; help_state: string; grade: string; reason: string
+}
+type BindReceipt = { created: number; skipped: number; reconciled: number; evidence: BindObservation[] }
 type DeckDetail = { id: string; title: string; cards: { mastery: string }[] }
 type DeckStat = { id: string; title: string; total: number; rated: number }
 
@@ -87,6 +98,8 @@ function EvidenceRow({ item, number, quizzes, score, basisMissing }: {
     {item.submitted_at && <small>提交于 {item.submitted_at}</small>}
     {score && <span>作答得分 {score.correct ?? '—'} / {score.total}</span>}
     {item.stale && <strong role="status">当前依据已过期</strong>}
+    {item.time_trusted === false && <strong role="status">提交时间无法核对，未计入跨日判定</strong>}
+    {item.family_label && <small>题族 {item.family_label}{item.point_count ? ` · 可核对要点 ${item.point_count} 条` : ''}</small>}
     {basisMissing && <strong role="status">当前依据的资料已移除，已过期</strong>}
   </li>
 }
@@ -127,6 +140,9 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
   const [attempts, setAttempts] = useState<QuizAttemptSummary[]>([])
   const [attemptId, setAttemptId] = useState('')
   const [attemptsLoading, setAttemptsLoading] = useState(false)
+  // R4-T05: what the selected attempt actually answered. Blanks are shown as
+  // unanswered and never count as errors or as independent evidence.
+  const [attemptPreview, setAttemptPreview] = useState<{ answered: number; total: number } | null>(null)
   const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null)
   const [queueBusy, setQueueBusy] = useState(false)
   // Bumped after every mutation that changes the graph, a revision or the
@@ -199,7 +215,7 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
   }
 
   function selectObjective(id: string) {
-    setSelectedId(id); setNotice(''); setQuizId(''); setAttempts([]); setAttemptId('')
+    setSelectedId(id); setNotice(''); setQuizId(''); setAttempts([]); setAttemptId(''); setAttemptPreview(null)
     setDetail(null); setQuestionNumbers({}); setQuestionSourceIds({}); setAttemptScores({})
     void loadDetail(id)
   }
@@ -326,7 +342,7 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
   }
 
   async function selectQuiz(id: string) {
-    setQuizId(id); setAttemptId(''); setAttempts([]); setError(''); setNotice('')
+    setQuizId(id); setAttemptId(''); setAttempts([]); setAttemptPreview(null); setError(''); setNotice('')
     if (!id) return
     setAttemptsLoading(true)
     try {
@@ -336,15 +352,43 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
     finally { if (alive.current) setAttemptsLoading(false) }
   }
 
+  // The committed answers decide what a bind may claim: read them when the
+  // attempt is selected so the unanswered count is visible before any write.
+  async function previewAttempt(id: string) {
+    if (!id) { setAttemptPreview(null); return }
+    try {
+      const attempt = await request<AttemptDetail>('GET', `/api/notebooks/${notebookId}/quizzes/${quizId}/attempts/${id}`)
+      if (alive.current) setAttemptPreview({ answered: attempt.answers.length, total: attempt.total })
+    } catch { if (alive.current) setAttemptPreview(null) }
+  }
+
   async function bind() {
     if (!detail || !attemptId) return
     setBusy(true); setError(''); setNotice('')
     try {
-      const receipt = await request<{ created: number }>('POST', `${base}/${detail.id}/evidence`, { attempt_id: attemptId })
+      // Read the committed attempt first: only the questions it actually
+      // answered may create evidence, so the request names them explicitly
+      // instead of asking the server to bind the whole sheet.
+      const attempt = await request<AttemptDetail>('GET', `/api/notebooks/${notebookId}/quizzes/${quizId}/attempts/${attemptId}`)
       if (!alive.current) return
+      setAttemptPreview({ answered: attempt.answers.length, total: attempt.total })
+      const questionIds = attempt.answers.map(answer => answer.question_id)
+      if (!questionIds.length) {
+        setNotice('这份作答还没有已作答的题目；未作答不计错，也不会成为独立证据。')
+        return
+      }
+      const receipt = await request<BindReceipt>('POST', `${base}/${detail.id}/evidence`, {
+        attempt_id: attemptId,
+        question_ids: questionIds,
+      })
+      if (!alive.current) return
+      const skipped = receipt.skipped ?? 0
+      const stored = (receipt.evidence ?? []).some(item => item.evidence_id)
       setNotice(receipt.created > 0
-        ? `已绑定 ${receipt.created} 条证据。`
-        : '重复绑定同一份作答不会重复计数，原有证据与统计保持不变。')
+        ? `已绑定 ${receipt.created} 条证据。${skipped ? `未作答 ${skipped} 题不计入证据。` : ''}`
+        : stored
+          ? '重复绑定同一份作答不会重复计数，原有证据与统计保持不变。'
+          : `没有可计入的证据：未作答 ${skipped} 题不计入证据。`)
       await loadDetail(detail.id)
       await refreshList()
       void refreshQueue()
@@ -381,7 +425,7 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
           aria-label="刷新复习队列" onClick={() => void refreshQueue()}>刷新</button>
       </header>
       <p className="form-hint" style={{ margin: 0 }}>
-        状态、建议动作、到期时间与原因均由服务端策略计算后原样显示；跳过和延期只追加动作记录，不构成完成。
+        状态、建议动作、到期时间与原因均由服务端策略计算后原样显示；跳过和延期只追加动作记录，不构成完成。升级需要两次独立正确、不同题族与不同作答、间隔至少 24 小时，且都在最近一次错误之后。
       </p>
       {reviewQueue && <p role="status" aria-label="复习策略版本" style={{ margin: 0 }}>
         策略版本 {reviewQueue.policy_version} · 服务端时间 {new Date(reviewQueue.now_ms).toISOString()}
@@ -477,6 +521,7 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
         <small>当前第 {detail.revision} 版 · 共 {detail.revisions.length} 个版本</small>
         <p role="status" aria-label="证据计数" style={{ margin: 0 }}>共 {detail.evidence.length} 条证据</p>
       </header>
+      <Explain vector={detail.state_v2} sources={sources} />
       {editing
         ? <form className="form" aria-label="修订学习目标" onSubmit={saveRevision} style={{ gap: 10 }}>
           <label>修订后标题<input required disabled={disabled} value={editTitle}
@@ -513,16 +558,20 @@ export function LearningGoals({ notebookId, quizzes, overviews, decks = noDecks,
               {quizzes.map(quiz => <option key={quiz.id} value={quiz.id}>{quiz.title}（第 {quiz.revision} 版）</option>)}
             </select></label>
             {quizId && <label>选择作答<select value={attemptId} disabled={disabled || attemptsLoading}
-              onChange={event => { setAttemptId(event.target.value); setError(''); setNotice('') }}>
+              onChange={event => { const value = event.target.value; setAttemptId(value); setAttemptPreview(null); setError(''); setNotice(''); void previewAttempt(value) }}>
               <option value="">{attemptsLoading ? '正在读取作答…' : '请选择作答'}</option>
               {attempts.map((attempt, index) => <option key={attempt.id} value={attempt.id}>
-                第 {index + 1} 次作答 · {attempt.status === 'submitted' ? '已交卷' : '作答中（未提交）'}
+                第 {index + 1} 次作答 · {attempt.status === 'submitted' ? '已交卷' : '作答中（未提交）'} · 已答 {attempt.answered} / {attempt.total}
               </option>)}
             </select></label>}
             {quizId && !attemptsLoading && !attempts.length && <p className="form-hint" style={{ margin: 0 }}>这份测验还没有作答记录。</p>}
+            {attemptPreview && attemptPreview.answered < attemptPreview.total && <p className="form-hint" role="status"
+              data-unanswered={attemptPreview.total - attemptPreview.answered} style={{ margin: 0 }}>
+              这份作答有 {attemptPreview.total - attemptPreview.answered} 题未作答；未答不计错，也不会成为独立证据。
+            </p>}
             <div><button type="button" className="button primary" disabled={disabled || !attemptId} onClick={() => void bind()}>
               <Link2 size={14} />绑定整份作答</button></div>
-            <p className="form-hint" style={{ margin: 0 }}>帮助状态由服务端根据作答记录判定；未提交的作答不能绑定，重复绑定同一份作答不会重复计数。</p>
+            <p className="form-hint" style={{ margin: 0 }}>帮助状态由服务端根据作答记录判定；未提交的作答不能绑定，未作答的题目只报告不计入证据，重复绑定同一份作答不会重复计数。</p>
           </>}
       </section>
     </section>}

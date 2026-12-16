@@ -1,0 +1,8 @@
+# core binaries relevant to this ticket
+# pre-fix default (built 20:18; the RED runs used this exact file)
+0d401cbefa5a556fc5822e655bc287c5c611a714a5cdf3c8c75be9dae86cf1fd  target/debug/open-notebook-core.exe
+# post-fix default (built 21:11 after the lock cleared; the *-default GREEN runs used this exact file)
+e8c517e4f764e9962ae52005d5848263045495070b1060938b8c8434f078c8d3  target/debug/open-notebook-core.exe
+# post-fix isolated build (CARGO_TARGET_DIR=target/r4-14; used while the default file was locked)
+ee9e7fb6bf519d4129694f4d903f23da2d117679a0a406608489dc1f538f05cd  target/r4-14/debug/open-notebook-core.exe
+ee9e7fb6bf519d4129694f4d903f23da2d117679a0a406608489dc1f538f05cd  /tmp/r4-14-green-core.exe

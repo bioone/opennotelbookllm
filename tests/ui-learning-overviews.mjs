@@ -191,7 +191,9 @@ try {
   await answerRegion.getByText('银杏小径', { exact: true }).waitFor()
   assert.equal(await answerRegion.getByText('银杏小径', { exact: true }).count(), 1, 'only the current face shows')
   assert.equal(await embedded().getByRole('textbox', { name: '当前答案', exact: true }).count(), 0, 'answering stays separate from self-rating')
-  await button(embedded(), '记住了').click()
+  // R4-T14: the practice self-rating is explicitly labelled as a self-rating;
+  // it never counts as independent evidence.
+  await button(embedded(), '记住了（翻面后自评）').click()
   await embedded().getByRole('heading', { name: '在哪里转向？', exact: true }).waitFor()
   assert.equal(await embedded().getByText('银杏小径', { exact: true }).count(), 0, 'the next card starts hidden')
   const reviewEvents = await page.evaluate(id => window.notebook.request('GET', '/api/learning-cards/' + id + '/review-events'), deck.cards[0].id)

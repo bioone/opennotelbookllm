@@ -1,0 +1,40 @@
+✔ phase3-studio: a unit dependency projection is deterministic, flags only the moved source, and leaves untouched unit hashes exact (238.6241ms)
+✔ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (210.2829ms)
+✔ phase3-studio: regenerating one unit appends a revision, keeps the other unit byte-identical, and keeps history readable (214.785ms)
+✔ phase3-studio: a stale unit regenerates against the current parse and only that unit moves (215.5524ms)
+✔ phase3-studio: a failed or cancelled regeneration publishes no revision (395.2494ms)
+✔ phase3-studio: unlinking the only source after dispatch conflicts, keeps revision 1, and a re-linked retry still publishes revision 2 (220.7699ms)
+✔ phase3-studio: a source republished while the rewrite is in flight conflicts and keeps the old revision stale (213.1722ms)
+✔ phase3-studio: deleting the source while the rewrite is in flight conflicts and keeps the old revision readable (227.3444ms)
+✔ phase3-studio: a user edit during the rewrite wins, and the late model answer is not published (227.5364ms)
+✔ phase3-studio: a cancelled rewrite and a core restart keep revision 1, and the retried request publishes revision 2 (2340.782ms)
+✔ phase3-studio: a source already unlinked before dispatch is refused without any provider call (189.9988ms)
+✔ T09-C: one revision exports as Markdown and HTML with sources and a manifest (232.8075ms)
+✔ R2-T17: an export can pin the displayed revision, and a foreign revision is refused (218.0846ms)
+✔ an actual report due while the desktop is closed runs once and leaves a durable exact-revision notification (4626.9502ms)
+✔ an expired source scope fails before any model request and cancelled schedules stay cancelled (439.5681ms)
+✔ a scheduled job interrupted after remote dispatch is reported as unknown and never silently replays (849.6775ms)
+✔ scheduled study guides and FAQs publish the existing Studio types and a late cancelled reply publishes nothing (1043.1177ms)
+✔ R2-T21: a schedule signature follows the source scope and never silently widens it (193.7543ms)
+✔ portable copy uses the notebook import size limit only on the import routes (2.035ms)
+✔ portable import reaches the Rust manifest validator beyond the default 32 MiB limit (377.7647ms)
+✔ same-workspace portable copy isolates text sources, insights and transcripts (236.5984ms)
+✔ same-workspace portable copy isolates pdf sources, insights and transcripts (219.6489ms)
+✔ same-workspace portable copy isolates web sources, insights and transcripts (231.2605ms)
+✔ v22 report import rejects broken completed views atomically and keeps legacy snapshots (209.4324ms)
+✔ portable copy and JSON import preserve a 501-revision note (291.3808ms)
+✔ copy rekeys only valid, distinct records and keeps ordinary JSON relinking (194.1519ms)
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (210.0217ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (535.9065ms)
+✔ T21-A: a copy without a manifest is refused (202.2707ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (386.0727ms)
+✔ T23: the manifest discloses personal progress and the mode chooses what travels (574.8326ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16326.4127
+EXTRA_EXIT=0

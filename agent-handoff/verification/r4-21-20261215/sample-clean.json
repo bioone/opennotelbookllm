@@ -1,0 +1,5 @@
+{"run":"synthetic-n-of-1-clean","condition":"human","locked_families":["locked-01"],
+ "samples":[
+  {"id":"a","family":"dev-01","condition":"human","outcome_source":"human","ready":true,"status":"done","help":false,"evidence":["quote"],"outcome":{"transfer":3,"explanation":3}},
+  {"id":"b","family":"dev-02","condition":"human","outcome_source":"human","ready":true,"status":"missing"}
+ ]}

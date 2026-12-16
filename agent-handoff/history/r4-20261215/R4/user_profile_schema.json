@@ -1,0 +1,320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProfileView/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "as_of_ms",
+    "scope_id",
+    "epoch",
+    "consent",
+    "memory",
+    "knowledge",
+    "open_questions",
+    "excluded"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "as_of_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "scope_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "consent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "read",
+        "write",
+        "remote"
+      ],
+      "properties": {
+        "read": {
+          "type": "boolean"
+        },
+        "write": {
+          "type": "boolean"
+        },
+        "remote": {
+          "type": "boolean"
+        }
+      }
+    },
+    "memory": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/memory"
+      },
+      "uniqueItems": true
+    },
+    "knowledge": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "concept",
+          "objective_rev",
+          "state",
+          "evidence",
+          "needs"
+        ],
+        "properties": {
+          "concept": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "objective_rev": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "enum": [
+              "unknown",
+              "observed",
+              "assisted",
+              "independent",
+              "transfer",
+              "delayed_transfer",
+              "disputed",
+              "stale"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "uniqueItems": true
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "uniqueItems": true
+          }
+        }
+      },
+      "uniqueItems": true
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "uniqueItems": true
+    },
+    "excluded": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "memory": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "PersonalMemory/v1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "scope_id",
+        "facet",
+        "slot",
+        "audience",
+        "genre",
+        "language",
+        "value",
+        "origin",
+        "state",
+        "revision",
+        "basis",
+        "approved_ms",
+        "valid_from_ms",
+        "expires_ms",
+        "supersedes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "scope_id": {
+          "type": "string",
+          "pattern": "^(local|book:.+)$"
+        },
+        "facet": {
+          "enum": [
+            "background",
+            "experience",
+            "interest",
+            "goal",
+            "reading",
+            "writing",
+            "project"
+          ]
+        },
+        "slot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "genre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "value": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "uniqueItems": true
+            }
+          ]
+        },
+        "origin": {
+          "enum": [
+            "declared",
+            "inferred",
+            "legacy"
+          ]
+        },
+        "state": {
+          "enum": [
+            "candidate",
+            "active",
+            "muted",
+            "stale",
+            "superseded",
+            "disputed"
+          ]
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "basis": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "uniqueItems": true
+        },
+        "approved_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "valid_from_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expires_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "supersedes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "active"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "approved_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "basis": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

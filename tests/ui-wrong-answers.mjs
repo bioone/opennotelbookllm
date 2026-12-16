@@ -157,6 +157,9 @@ try {
   // first keeps its note and original answer.
   await button(dialog(), '错题本').click()
   await bookPanel().waitFor()
+  // The book is a read-time projection: wait for the second entry before
+  // counting so the assertion describes a loaded panel, not a mid-fetch one.
+  await bookPanel().getByRole('article').nth(1).waitFor()
   assert.equal(await bookPanel().getByRole('article').count(), 2, 'each wrong attempt is collected once')
   const graded = await call('GET', `/api/notebooks/${book.id}/wrong-answers`)
   assert.equal(graded.entries.length, 2)
@@ -175,6 +178,7 @@ try {
   await button(studio(), '打开测验 ' + quizName).click()
   await button(dialog(), '错题本').click()
   await bookPanel().waitFor()
+  await bookPanel().getByRole('article').nth(1).waitFor()
   assert.equal(await bookPanel().getByRole('article').count(), 2)
   assert.equal(await bookPanel().getByRole('textbox', { name: '错题备注' }).last().inputValue(), noteText)
   assert.equal(await bookPanel().getByRole('textbox', { name: '错题备注' }).first().inputValue(), '')
@@ -191,7 +195,9 @@ try {
   await dialog().getByText(/得分\s*3\s*\/\s*3/).waitFor()
   await button(dialog(), '错题本').click()
   await bookPanel().waitFor()
+  await bookPanel().getByText('已独立通过', { exact: true }).nth(1).waitFor()
   assert.equal(await bookPanel().getByText('已独立通过', { exact: true }).count(), 2)
+  await bookPanel().getByRole('article').nth(1).waitFor()
   assert.equal(await bookPanel().getByRole('article').count(), 2, 'resolving never removes or duplicates a collected error')
   const final = await call('GET', `/api/notebooks/${book.id}/wrong-answers`)
   assert.ok(final.entries.every(item => item.resolution.state === 'resolved_independent'))

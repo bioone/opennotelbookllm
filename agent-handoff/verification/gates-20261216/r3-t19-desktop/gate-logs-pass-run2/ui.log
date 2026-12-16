@@ -1,0 +1,218 @@
+
+> open-notebook-rs@0.1.0 test:ui
+> node tests/ui-smoke.mjs && node tests/ui-sidebar-accessibility.mjs && node tests/ui-keyboard.mjs && node tests/ui-render-stability.mjs && node tests/ui-document-import.mjs && node tests/ui-workspace.mjs && node tests/ui-doc-blocks.mjs && node tests/ui-claim-refusal.mjs && node tests/ui-context-coverage.mjs && node tests/ui-data-tables.mjs && node tests/ui-mind-maps.mjs && node tests/ui-quizzes.mjs && node tests/ui-wrong-answers.mjs && node tests/ui-learning-overviews.mjs && node tests/ui-podcast-voice.mjs && node tests/ui-short-videos.mjs && node tests/ui-infographics.mjs && node tests/ui-explainer-video.mjs && node tests/ui-cinematic-videos.mjs && node tests/ui-visual-answers.mjs && node tests/ui-grounded-refusals.mjs && node tests/ui-chat-settings.mjs && node tests/ui-job-notifications.mjs && node tests/ui-epub-chapters.mjs && node tests/ui-source-tags.mjs && node tests/ui-connectors.mjs && node tests/ui-portable-copy.mjs && node tests/ui-note-history.mjs && node tests/ui-reading-selection.mjs && node tests/ui-artifact-continue.mjs && node tests/ui-artifact-history.mjs && node tests/ui-ask-citations.mjs && node tests/ui-slide-outline.mjs && node tests/ui-source-guide.mjs && node tests/ui-deep-research.mjs && node tests/ui-slide-plans.mjs && node tests/ui-slide-export.mjs && node tests/ui-podcast-lines.mjs && node tests/ui-learning-objectives.mjs && node tests/ui-learning-path.mjs && node tests/ui-review-queue.mjs && node tests/ui-learning-journal.mjs && node tests/ui-learning-memory.mjs && node tests/ui-comparisons.mjs && node tests/ui-flashcard-generation.mjs && node tests/ui-library-lexical.mjs && node tests/ui-data-analysis.mjs && node tests/ui-interactive-artifacts.mjs && node tests/ui-outbound-tools.mjs && node tests/ui-recovery.mjs && node tests/ui-second-citation.mjs && node tests/ui-reader-contract.mjs && node tests/ui-style-panel.mjs && node tests/ui-reading-layers.mjs && node tests/r3-t18-mainline.mjs
+
+PAGE_URL notebook://app/index.html
+PASS Electron starts the actual Rust core and loads the sandboxed React application
+PASS Opens template management from the icon-only sidebar in a narrow window
+PASS Creates a notebook through the desktop UI
+PASS Reopens a podcast and plays its local audio without another model request
+PASS Saves the default import embedding mode from the compact sidebar
+PASS Manages templates and previews pasted text through the desktop bridge without saving
+PASS Imports a text source and scopes the chat to selected evidence
+PASS Native file picker routes a real Markdown file through extraction and Rust persistence
+PASS Electron utility process imports a real PDF and preserves the second page
+PASS Retries a failed semantic index even if workspace refresh is unavailable
+PASS Answers via a configured provider, displays citations and opens their source text
+PASS Saves an answer as an editable, persisted research note
+PASS T08-A: the saved answer keeps its original answer and snapshots across a restart
+PASS T08-B: opening the current original is gated on the server-side check
+PASS T08-A: the saved note is reachable from the search entry
+PASS T05-A/T05-B: the reader names the media kind, explains a failed track, and only a caption offers jumps
+PASS Searches actual notebook content and returns a source fragment
+PASS Finds a note, opts it into chat, and opens its unchanged citation snapshot after editing
+PASS Copies an insight once even if the workspace refresh fails
+PASS Tracks an accepted insight across reopening and cancels it despite workspace refresh failure
+PASS Opts into insight text search and opens the exact original under its owning source
+PASS Controls per-source and bulk context and opens a persistent insight citation
+PASS Does not silently send an excluded source again when the same source is relinked
+PASS Manages independent source chats and reopens their truncated evidence snapshot
+PASS Applies preselected and additional templates to each imported file as source-only insights
+PASS Manages library-only and shared sources through the real desktop bridge
+PASS Keeps two same-text PDF originals separate, then reclaims one on global deletion without losing the citation or user files
+PASS Reopens and retries a failed web refresh receipt while the saved copy stays readable
+PASS Publishes only successful files, reopens receipts, and retries the failed file into two selected notebooks
+PASS Parses multiple link lines and shows a separate failure receipt for each
+PASS Keeps research candidates and imports with their selected notebook despite late responses
+PASS Searches the library in compact Electron and opens exact cross-notebook records
+PASS A delayed search result cannot overwrite a newer notebook draft
+PASS Keeps vector and hybrid pages consistent across fallback, recovery and ranking changes
+PASS Rebuilds the index in compact Electron, reopens progress and follows a semantic note hit
+PASS Saves Ask in two notebooks, then reopens original answers, scoped citations and parsed passages after reload and edits
+PASS Streams real model fragments in notebook and source chats, stops, reloads and cancels Ask
+PASS T20-A: a citation opened from a long conversation returns to the same answer and keeps the unsent draft
+PASS T02-C: the egress policy control reads, writes and explains the policy, and a refusal offers the way out
+PASS T09/T10: edits one report section, keeps the other, and shows the job in the task center
+PASS Renders the workspace without runtime errors or horizontal overflow
+PASS ui-smoke complete: 41 steps recorded in E:\electron\notebook\open-notebook-rust\test-output\ui-validation.json
+PASS empty workspace accessible names at 1000/1190/1191/1280 (17+ controls per width)
+PASS populated workspace accessible names at 1000/1190/1191/1280 (52+ controls per width)
+PASS sidebar accessibility: 导入笔记本 keeps its name at 1000/1190/1191/1280 and Tab+Enter opens the native picker in empty and populated workspaces
+PASS keyboard shortcuts: Ctrl+K search open, Escape close with focus return, Tab+Enter result open, ArrowUp/ArrowDown notebook list
+PASS render stability: citation node stayed connected across 3 notification polls, hidden=false, rAF p95=6ms, center hit at 1000/1190/1191/1280; report in test-output/ui-render-stability.json
+PASS same-text PDFs open to their own originals; bars are 64 and 224 PDF points wide
+PASS rotated page anchors occurrence 1 and the box stays put through zoom (138px -> 186px)
+PASS a staged PDF from an address is extracted on the desktop signal and published by byte identity
+PASS 14 document extensions, 3 failed items, restart, backup/restore, and original lifecycle
+PASS workspace backup and replacement restore preserve PDF, Office and playable podcast bytes
+PASS two column blocks read 4 blocks in reading order; the left/right highlights sit at 0.118/0.654 and hold through zoom (703px -> 948px); an isolated figure caption renders its region at 0.118/0.328 with a label; PDF pixels match the original identity (normal/rotated/zoom/different file, red run 344px -> 464px)
+PASS T08/G29 distinguishes uncited answers from refusals, opens the same PDF box from chat and saved notes at 0.667/0.100, and restores the original answer and draft
+PASS context coverage: long document shows mode=ranked_with_tail 6/16 tail=true with page 14 named; short document shows mode=complete 2/2; after a restart the same answer shows none; endpoint rejections=0, provider failures=0
+PASS XLSX import, Studio range creation, manual edit, reload, source cell navigation, revision history and downloaded data/evidence sheets
+PASS generated a two-source mind map, collapsed and zoomed nodes, opened its source, edited and reopened a node, downloaded PNG, drafted without sending, and retained only the quote after unlinking
+PASS answered three quiz types without premature feedback, scored 2/3 across restarts, followed the original citation, retook and regenerated independently, and kept the old grade and quote after unlinking
+PASS answered wrongly through the real UI, saw the wrong-answer book with original/correct answer, explanation and citation return, recorded a persisted note, re-practiced the collected question in a labeled attempt, collected each mistake once across a restart, and resolved only on an independent pass
+PASS protected unsaved card and node edits without losing keyboard focus, returned from single-dialog citations to the selected node and chapter, tracked progress, created a quiz, restored all activities after restart, and drafted the chapter question
+Podcast checkpoint {"pause_ms":3179,"timeline_id":"ef2a2e2e-bac8-4522-b0af-813758136223","segment":{"position":0,"start_ms":0,"end_ms":6000},"expectedIndex":0}
+Podcast checkpoint {"pause_ms":8279,"timeline_id":"ef2a2e2e-bac8-4522-b0af-813758136223","segment":{"position":1,"start_ms":6000,"end_ms":15000},"expectedIndex":1}
+PASS synthetic microphone reached STT as 16 kHz PCM (13440/12416/12800 samples); audible host replies cited the two measured lines; natural end, early return and restart after failed STT restored 3179/8279/10443 ms
+PASS sourced storyboard, edited narration/captions, real Electron playback and unchanged download after restart; FFprobe 720x1280 57s, timed mov_text, two audible narration signals; decoded fact cards: The valley gauge recorded 42 mm of rain. Valley log / The ridge gauge recorded 17 mm of rain. Ridge log
+PASS created a technical landscape infographic from CSV and text, opened precise sources, changed 42 to 142 mM with original intact, rescaled the two bars and axis, zoomed, checked native SVG and 1440x900 PNG geometry/OCR, and reopened the saved edit
+PASS explainer video: spoken narration, verified MP4, duration check, scene evidence and downloads
+PASS approved regenerated Omni footage and a local moving clip, played and downloaded 1280x720 12.033333s MP4, verified moving shots/narration/captions and both source jumps; decoded frame credits: Oak field log The oak is 12 m from the path. / Gate field log The gate is 8 m from the trail.
+PASS imported three distinct original PNGs and a two-page PDF; identical labels produced opposite measured bar-height answers, a textless triangle was recognized, only the selected page-two crop reached the model, and detached evidence survived restart
+PASS grounded notebook and single-source turns, protected streaming refusal, opened both conflicting sources, preserved scope, saved unsupported Ask and reopened attributed notes after deleting the original chat
+PASS three notebook chat styles, independent output caps 512/1024/1365, scoped custom role, provider/source/mode switch, isolated book defaults, and seven SSE settings snapshots intact after restart and reset
+PASS research task usage shows actual counters, rejects invalid limits, persists and clears a notebook cap
+PASS scheduled a future report, closed before due and ran once after restart, kept its unread receipt across restart, opened the exact cited historical revision from another notebook, and inspected failed and cancelled notifications
+PASS real EPUB spine and same-file fragments, Unicode chapter ranges, scoped source chat, repeated-quote navigation from ordinary chat and saved note, process restart and native portable restore
+PASS source tags: classify, confirm, dismiss, filter and reload
+PASS connectors: desktop registration, scoped MCP calls, audit and revocation
+PASS portable copy: manifest preview with personal disclosure and mode choice, stale-preview re-check, independent copy, honest citation resolution
+PASS note history: legacy evidence, append-restore, export, draft isolation, conflicts and refresh failure
+PASS reading selection: EPUB and PDF passages save exact excerpts with pinned versions, the note returns to the saved chapter/page after an app restart, ask is prefilled with the quote, cards stay inside the selected range, and no selection crosses sources
+PASS per-unit dependency state, continue-from-evidence identity, single-unit regeneration with history and return path
+PASS restored a viewed historical revision with the current head as its CAS base, kept the view across a real conflict, and generated a scoped report from the chosen source only
+PASS Ask citations resolve on the server: unchanged opens, changed and unlinked keep the answer-time snapshot
+PASS slide outline: page hashes, single-page edit, delete, review and adopt
+PASS source guide: document size, generated coverage, page anchors, legacy records and source follow-ups
+PASS deep research: two supplementary rounds, numbered evidence, a stop reason, and read-before-approve inbox candidates
+PASS the plan is created through the desktop editor
+PASS a deleted page is restored by hand under its original identity
+PASS slide plans: UI plan creation, boundaries, single-page edit, review gate, confirm, regenerate hash
+PASS desktop plan export: create, review, reopen, export and independent unpack agree
+PASS the episode lists its three lines with frozen scope sources and per-line evidence markers
+PASS the first synthesis sends all three lines and the UI reports 3 TTS requests
+PASS editing one line saves it and leaves the other two lines byte-identical
+PASS only the edited line is re-synthesized; the UI reports 1 sent and 2 reused cached clips
+PASS a failed synthesis keeps the previous complete episode visible and playable
+PASS a save against a moved source version warns stale and the refused synthesis shows the 409 message; the old episode stays visible
+PASS podcast line editing UI: scope markers, single-line edit, per-line clip reuse, stale 409, failure fallback
+PASS legacy attempt without help records stays server-derived unknown in the UI, shows its attempt, question revision, question number and objective revision anchors, and reopening does not reclassify it as independent
+PASS removing the linked source keeps the historical attempt, original question revision and score visible, marks only the affected current basis expired, and leaves the unknown rows intact
+PASS created a versioned learning objective in the learning overview, linked a submitted quiz attempt, showed reading/self-assessment/assisted/independent evidence separately with server-derived help state, kept rebinding idempotent, marked stale bases after revision, refused a draft attempt and a cross-notebook attempt without leaking answers, and exposed the panel in the accessibility tree
+PASS created two objectives in the UI, linked a prerequisite, and read the ordered path with reasons
+PASS self-edge and cycle refusals are shown in the panel and leave the graph unchanged
+PASS 继续学习 opened the exact quiz the first path step cites
+PASS restart kept the prerequisite graph and the ordered path
+PASS removing the edge in the UI recomputed the path from mastery alone
+PASS the prerequisite editor, path and continue-learning entry are exposed in the accessibility tree
+PASS the queue row names the evidence id, attempt, question and kind behind the decision
+PASS seeded evidence shows the server-derived state, next action, due time and reason trace verbatim
+PASS independent_check opens the linked quiz and starts a check attempt
+PASS t0+23:59:59 stays developing/independent_check while t0+24:00:00 becomes demonstrated/review
+PASS repeated consumption of the same event keeps exactly one queue item with the same evidence count
+PASS skip appends an action without marking the objective complete
+PASS defer moves the due time while the state stays demonstrated and never completes
+PASS restart keeps the same single queue item with the same due time, no duplicates
+PASS the review-queue explanation and its skip/defer actions are exposed in the accessibility tree
+PASS review_source opens the recorded source at the cited evidence
+PASS R3-T19 review-queue UI: verbatim state/action/due/reason with policy version and evidence trace, the 24-hour boundary, unique queue across repeated events and restart, append-only skip/defer
+PASS the desktop shows the server plan, the weak point and separate reading/independent counters
+PASS refreshing today's plan keeps an unsaved journal draft
+PASS saving the journal keeps exactly one entry for the local day
+PASS refreshing after an explicit save still shows the saved text
+PASS switching notebooks never leaks the unsaved draft
+PASS crossing to another day never leaks the draft
+PASS regeneration with a dirty draft keeps it
+PASS a failed save keeps the draft and shows the error
+NOTE the host did not emit a download event; the route content was still checked through the bridge
+PASS the ICS export is reachable, local and byte-identical when repeated
+PASS restart keeps the edited entry, and regeneration adds no duplicate
+PASS the daily plan's next step opens the cited source
+PASS phase-3 learning-journal UI: plan + weak points + separate counters, editable idempotent journal, restart persistence, duplicate-free export
+PASS the panel starts off, states the default, and enables through the keyboard
+PASS an enabled entry reaches the real request and the reply echoes it
+PASS editing the text changes the next request immediately
+PASS deleting an entry removes it from the very next request
+PASS restart keeps the opt-in and the entry, and never widens the notebook scope
+PASS each notebook panel lists only its own entries
+PASS phase-3 learning-memory UI: opt-in off-by-default panel, keyboard reach, live request effect, edit/delete, restart persistence, notebook isolation
+PASS comparison: per-item conditions and locators shown, uncertainty refused, source opens and returns
+PASS flashcard generation: background deck job, selected-range prompt, task-center reopen
+PASS lexical index phases, failure reason, cancellation and ready state in the vector-index panel
+PASS T24 desktop: filter → group_by → aggregate → chart, digest/steps visible, identical replay, server refusals surfaced
+stage: launched
+stage: artifact preview attached
+stage: frame found
+stage: sandbox attr ok
+stage: csp ok
+stage: scripts ok
+stage: refs ok
+stage: body text ok
+stage: offline frame asserted
+stage: export starting
+stage: first phase complete, restarting
+stage: closed, relaunching
+stage: relaunched
+stage: sandbox attr ok
+stage: csp ok
+stage: scripts ok
+stage: refs ok
+stage: body text ok
+PASS T25 desktop: saved analysis → chart_table_v1 preview (sandboxed, CSP, no script/fetch/network) → byte-identical export → restart with zero generation
+PASS granted, previewed, executed and revoked an outbound tool with audit counts matching the core; started a digest and reopened its stored publication; deleted an artifact from the editor with confirmation and saw the library refresh
+PASS desktop restore drill verified and replayed (files=1, sealed=1, merged=0)
+PASS an old copy opens read-only with schema_too_old (exit 2); a linux proof cannot stand in
+PASS the real restore merged the live ledger, reported it in the dialog, and a post-backup deletion never reached the provider
+PASS Renders rule, plan limits, readable hints and a 16px checkbox with an adjacent label inside the panel
+PASS Checkbox cannot be toggled from far away and no model call happens before explicit confirmation
+PASS Consent resets on genre/section changes; empty genre gives first-use guidance with real counts
+PASS Loading and failure states have visible feedback and retry recovers the rules view
+PASS Consent is consumed after exactly two model calls and pair comparison uses 更喜欢 wording with equal drafts
+PASS Narrow width switches drafts per tab, dark mode keeps contrast and 200% zoom does not overflow
+PASS Closing returns focus, reopening resumes the undecided review without model calls, and skip ends the round cleanly
+PASS First-use guidance opens the section editor with the preference intent and focus
+# style-panel UI: 8 steps passed
+{
+  "status": "passed",
+  "providerCalls": 2,
+  "checks": {
+    "spec_layers_exposed": true,
+    "exports_differ_facts_identical": true,
+    "old_revision_honest_export": true,
+    "workspace_home_order": true,
+    "typography": {
+      "statement": {
+        "size": 17,
+        "lineRatio": 1.8,
+        "charsPerLine": 38
+      },
+      "layerText": {
+        "size": 17,
+        "lineRatio": 1.8,
+        "charsPerLine": 37
+      }
+    },
+    "zero_provider_calls_on_switch": true,
+    "overflow": {
+      "narrow": 0,
+      "zoom200": 0
+    },
+    "old_revision_reader": true,
+    "reader_layer_ui": true
+  },
+  "specDigest": "d58f0d1c7e815eca4ba1d50a8b3cda19f1a5e42c1b45c79dc2fab16ae55bf7cf",
+  "exportTextDigests": {
+    "brief": 613,
+    "core": 640,
+    "deep": 706
+  },
+  "screenshots": [
+    "reader-light.png",
+    "reader-dark.png",
+    "reader-narrow.png",
+    "reader-zoom200.png",
+    "reader-old-revision.png"
+  ]
+}

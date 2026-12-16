@@ -1,0 +1,105 @@
+{
+  "rows": {
+    "normal": {
+      "mutated": false,
+      "calls": 2,
+      "samplePerArm": [
+        false,
+        true
+      ],
+      "counted": 2,
+      "saved": 1,
+      "returned": true,
+      "equivalent": true,
+      "verifiedClaims": {
+        "control": {
+          "total": 1,
+          "trusted": 1
+        },
+        "adjusted": {
+          "total": 1,
+          "trusted": 1
+        }
+      },
+      "displaysWrongNumber": false
+    },
+    "adjustedWrong": {
+      "mutated": false,
+      "calls": 2,
+      "samplePerArm": [
+        false,
+        true
+      ],
+      "counted": 2,
+      "saved": 0,
+      "returned": false,
+      "http": 409
+    },
+    "bothWrong": {
+      "mutated": false,
+      "calls": 2,
+      "samplePerArm": [
+        false,
+        true
+      ],
+      "counted": 2,
+      "saved": 0,
+      "returned": false,
+      "http": 409
+    },
+    "withdrawEarly": {
+      "mutated": true,
+      "calls": 1,
+      "samplePerArm": [
+        false
+      ],
+      "counted": 1,
+      "saved": 0,
+      "returned": false,
+      "http": 409
+    },
+    "withdrawLate": {
+      "mutated": true,
+      "calls": 2,
+      "samplePerArm": [
+        false,
+        true
+      ],
+      "counted": 2,
+      "saved": 0,
+      "returned": false,
+      "http": 409
+    },
+    "unlink": {
+      "mutated": true,
+      "calls": 1,
+      "samplePerArm": [
+        false
+      ],
+      "counted": 1,
+      "saved": 0,
+      "returned": false,
+      "http": 409
+    },
+    "edit": {
+      "mutated": true,
+      "calls": 1,
+      "samplePerArm": [
+        false
+      ],
+      "counted": 1,
+      "saved": 0,
+      "returned": false,
+      "http": 409
+    }
+  },
+  "checks": {
+    "normal_control": true,
+    "changed_number_control": true,
+    "early_withdrawal_control": true,
+    "meter_control": true,
+    "both_drafts_must_match_original": true,
+    "late_withdrawal_not_published": true,
+    "unlink_prevents_next_call": true
+  }
+}

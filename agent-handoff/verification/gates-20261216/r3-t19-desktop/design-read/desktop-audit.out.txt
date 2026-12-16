@@ -1,0 +1,122 @@
+{
+  "dir": "test-output\\ui-audit-1797403223986",
+  "keyboard": {
+    "ctrlKAndEscape": true,
+    "readerAfterEnter": {
+      "focusInReader": true,
+      "focused": "读完了，为什么换个场景还是不会用？\n第 1 版 · 同",
+      "top": 164,
+      "viewportHeight": 960,
+      "claimTop": 503
+    },
+    "returnToReport": true
+  },
+  "checks": {
+    "keyboard_control": true,
+    "opens_reader_in_view": true,
+    "depth_ready": true,
+    "export_allowed": true,
+    "style_rules_load": true,
+    "readable_dark_claims": true
+  },
+  "integration": {
+    "depthVisible": true,
+    "depthError": [],
+    "exportErrors": [],
+    "styleErrors": []
+  },
+  "detector": {
+    "workspace": {
+      "status": 2,
+      "json": true,
+      "error": "Capture note: hover-layout-shift hovered and focused the first 23 of 92 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+    },
+    "reader": {
+      "status": 2,
+      "json": true,
+      "error": "Capture note: hover-layout-shift hovered and focused the first 26 of 139 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+    }
+  },
+  "summary": {
+    "empty": [
+      [
+        1480,
+        960
+      ],
+      70,
+      16,
+      7,
+      0
+    ],
+    "workspace": [
+      [
+        1480,
+        960
+      ],
+      93,
+      13,
+      16,
+      0
+    ],
+    "workspace-1000": [
+      [
+        1000,
+        680
+      ],
+      58,
+      7,
+      14,
+      0
+    ],
+    "editor-full": [
+      [
+        1480,
+        960
+      ],
+      50,
+      15,
+      14,
+      0
+    ],
+    "reader-full": [
+      [
+        1480,
+        960
+      ],
+      25,
+      0,
+      0,
+      0
+    ],
+    "reader-dark": [
+      [
+        1480,
+        960
+      ],
+      25,
+      0,
+      0,
+      0
+    ],
+    "reader-1000": [
+      [
+        1000,
+        680
+      ],
+      18,
+      0,
+      0,
+      0
+    ],
+    "zoom200": [
+      [
+        740,
+        480
+      ],
+      35,
+      2,
+      10,
+      0
+    ]
+  }
+}

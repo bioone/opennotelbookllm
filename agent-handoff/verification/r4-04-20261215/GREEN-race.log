@@ -1,0 +1,9 @@
+✔ R4-T04 a revocation during dispatch seals the answer that was in flight (1106.8351ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1220.3012

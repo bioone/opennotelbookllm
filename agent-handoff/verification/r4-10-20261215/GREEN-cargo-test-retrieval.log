@@ -1,0 +1,82 @@
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: `open-notebook-core` (lib test) generated 6 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+     Running unittests src\lib.rs (target/r4-10\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 18 tests
+test retrieval::owner_stats::tests::a_scope_aggregate_adds_kinds_without_double_counting ... ok
+test retrieval::stats::tests::missing_stages_are_reported_not_invented ... ok
+test retrieval::stats::tests::overlapping_spans_are_flagged_instead_of_hidden ... ok
+test retrieval::stats::tests::sequential_stages_never_exceed_the_total ... ok
+test retrieval::tests::the_joined_token_stream_matches_the_joined_text ... ok
+test retrieval::tests::the_token_stream_matches_the_collected_tokens ... ok
+test retrieval::tests::the_ranking_id_is_a_sha256_of_the_seed_and_every_ranked_passage ... ok
+test retrieval::topk::tests::insertion_order_never_changes_the_kept_set ... ok
+test retrieval::topk::tests::keeps_the_best_scores_and_sorts_best_first ... ok
+test retrieval::tests::tokens_are_frozen_against_the_original_tokenizer ... ok
+test retrieval::stats::tests::parallel_branches_are_counts_and_the_envelope_is_the_only_stage ... ok
+test retrieval::topk::tests::a_heap_larger_than_the_input_keeps_everything ... ok
+test retrieval::topk::tests::equal_scores_keep_the_smaller_tie_key ... ok
+test retrieval::topk::tests::a_zero_limit_keeps_nothing ... ok
+test retrieval::tests::the_fusion_credits_one_reciprocal_rank_per_list ... ok
+test retrieval::topk::tests::the_bounded_heap_matches_a_full_sort ... ok
+test retrieval::tests::precomputed_scoring_matches_the_streamed_scorer ... ok
+test retrieval::tests::streaming_and_two_pass_scoring_are_bit_identical ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 355 filtered out; finished in 0.04s
+

@@ -1,0 +1,27 @@
+{
+  "mode": "background_batch_measurement",
+  "versions": 10000,
+  "batch_limit": 200,
+  "first": {
+    "label": "startup-1",
+    "ready_ms": 58,
+    "reclaimed": 199,
+    "remaining": 9801,
+    "front_requests": 6,
+    "front_median_ms": 4.08,
+    "front_p95_ms": 143.52,
+    "front_max_ms": 143.52
+  },
+  "second": {
+    "label": "startup-2",
+    "ready_ms": 85,
+    "reclaimed": 399,
+    "remaining": 9601,
+    "front_requests": 6,
+    "front_median_ms": 3.12,
+    "front_p95_ms": 161.09,
+    "front_max_ms": 161.09
+  },
+  "quiet_five_gets_ms": 8,
+  "notes": "cursor advances one bounded batch per startup; front-end requests are served while the background thread runs"
+}

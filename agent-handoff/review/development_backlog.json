@@ -132,7 +132,8 @@
         "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
-      ]
+      ],
+      "last_note": "R4 Phase A 增量 R4-T03 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。"
     },
     {
       "task_id": "R3-T03",
@@ -198,7 +199,8 @@
         "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
-      ]
+      ],
+      "last_note": "R4 Phase A 增量 R4-T02 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。 R4 Phase C 增量 R4-T19 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/PHASE-C-RECEIPT.md）。"
     },
     {
       "task_id": "R3-T04",
@@ -645,7 +647,8 @@
         "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
-      ]
+      ],
+      "last_note": "R4 Phase A 增量 R4-T21 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。"
     },
     {
       "task_id": "R3-T11",
@@ -715,7 +718,8 @@
         "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
-      ]
+      ],
+      "last_note": "R4 Phase A 增量 R4-T04 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。 R4 Phase B 增量 R4-T11、R4-T12 已实现并集成（2026-12-15，§8.2 15/15；含 100+ 源场景；回执 agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md）。 R4 Phase C 增量 R4-T16 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/PHASE-C-RECEIPT.md）。"
     },
     {
       "task_id": "R3-T12",
@@ -782,7 +786,8 @@
         "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
-      ]
+      ],
+      "last_note": "R4 Phase A 增量 R4-T09 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。 R4 Phase B 增量 R4-T10 已实现并集成（2026-12-15，§8.2 15/15；含 100+ 源场景；回执 agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md）。"
     },
     {
       "task_id": "R3-T13",
@@ -854,7 +859,8 @@
         "用截图、菜单存在或 mock 固定答案代替真实模型质量。",
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
-      ]
+      ],
+      "last_note": "R4 Phase A 增量 R4-T07 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。 R4 Phase D 增量 R4-T20 已实现并集成（2026-12-16，最终 §8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/PHASE-D-RECEIPT.md）。"
     },
     {
       "task_id": "R3-T14",
@@ -924,7 +930,7 @@
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
       ],
-      "last_note": "controlled_samples_report_delivered; human_review=not_run"
+      "last_note": "controlled_samples_report_delivered; human_review=not_run R4 Phase A 增量 R4-T08 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。"
     },
     {
       "task_id": "R3-T15",
@@ -1066,7 +1072,7 @@
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
       ],
-      "last_note": "Audit fix: SlideEditor plan editing/review/confirm desktop UI entry + tests/ui-slide-plans.mjs (PASS); full gate green. Real-model generation/human visual review not_run. Stays in_progress."
+      "last_note": "Audit fix: SlideEditor plan editing/review/confirm desktop UI entry + tests/ui-slide-plans.mjs (PASS); full gate green. Real-model generation/human visual review not_run. Stays in_progress. R4 Phase B 增量 R4-T13 已实现并集成（2026-12-15，§8.2 15/15；含 100+ 源场景；回执 agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md）。 R4 Phase C 增量 R4-T17、R4-T18 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/PHASE-C-RECEIPT.md）。"
     },
     {
       "task_id": "R3-T17",
@@ -1134,12 +1140,12 @@
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
       ],
-      "last_note": "Audit fix: PodcastStudio per-line verify/edit/review UI + tests/ui-podcast-lines.mjs (7 PASS); full gate green. Human listening review not_run. Stays in_progress."
+      "last_note": "Audit fix: PodcastStudio per-line verify/edit/review UI + tests/ui-podcast-lines.mjs (7 PASS); full gate green. R4-T01 (2026-12-15): in-flight unlink revocation fixed — per-line membership/version guard, publish same-transaction re-verify, relink generation via chat_revision; tests/r4-01.test.mjs 5/5, focused 27/27, ui-podcast-lines PASS, full gate 15/15; receipt agent-handoff/verification/r4-01-20261215/RECEIPT.md. Human listening review and 100-line end-to-end throughput not_run. Stays in_progress pending user gate. R4 Phase A 增量 R4-T01 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。"
     },
     {
       "task_id": "R3-T18",
       "title": "在现有测验与学习概览上增加学习目标证据",
-      "status": "in_progress",
+      "status": "verified",
       "phase": "M3",
       "priority": "P2",
       "feature_ids": [
@@ -1205,12 +1211,13 @@
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
       ],
-      "last_note": "Audit fix: LearningGoals UI entry with DOM/accessibility checks incl. legacy unknown and source-removal staleness + tests/ui-learning-objectives.mjs (3 PASS); full gate green. Human scoring review not_run. Stays in_progress."
+      "last_note": "2026-12-16 R3-T18 收口：复审 19 条未满足断言全部转绿（六脚本 32/32）。主张核实状态跨编辑器/阅读器/三档导出一致；数值绑定对象与方向否定检查入 claim_gate；第二条引文按修订+claim+evidence 解析；Electron 三条带参请求放行且非法形状仍拒；盲评 2 派发 2 计量、cap 拦截、撤回中止、删本清 author/style；学习判断区分回忆/解释/迁移并按引用内容定情境；桌面 preference 保存归档体裁；阅读器独立视图/焦点/去重/暗色对比/200% 缩放修复；性能三轮交替 0 hard fail。回执 agent-handoff/verification/gates-20261216/r3-t18-desktop/。真实模型、人工盲评、真人长期效果、安装包与跨平台仍 Not Run。",
+      "receipt": "agent-handoff/verification/gates-20261216/r3-t18-desktop/RECEIPT.md"
     },
     {
       "task_id": "R3-T19",
       "title": "为评估证据建立可解释的复习策略",
-      "status": "in_progress",
+      "status": "verified",
       "phase": "M3",
       "priority": "P2",
       "feature_ids": [
@@ -1273,7 +1280,8 @@
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
       ],
-      "last_note": "Audit fix: review-queue explanation UI test (state/action/due/reason/policy version, 24h boundary, restart uniqueness, append-only skip/defer) + tests/ui-review-queue.mjs (8 PASS); full gate green. Human policy-soundness judgement not_run. Stays in_progress."
+      "last_note": "2026-12-16 下午复审收口：四份新增脚本 13/27 → 27/27，上午六份 32/32 保持；情境由任务条件派生（RUBRIC_VERSION=2），skip/defer 按目标 revision 作用域，ICS 默认导出排除跳过并另给 ?scope=all；全量门禁第二次完整运行 15/15 exit 0；性能 18/18 与修前基线差异在噪声内。人到教学有效性评估 Not Run。",
+      "receipt": "agent-handoff/verification/gates-20261216/r3-t19-desktop/RECEIPT.md"
     },
     {
       "task_id": "R3-T20",
@@ -1486,7 +1494,7 @@
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
       ],
-      "last_note": "local release scripts + negative license/SBOM cases verified (18 pass / 3 skip by reason); installers, Chromium runtime report and lifecycle not_run"
+      "last_note": "local release scripts + negative license/SBOM cases verified (18 pass / 3 skip by reason); installers, Chromium runtime report and lifecycle not_run R4 Phase D 增量 R4-T22 已实现并集成（2026-12-16，最终 §8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/PHASE-D-RECEIPT.md）。"
     },
     {
       "task_id": "R3-T23",
@@ -1639,7 +1647,7 @@
         "为测试放宽生产 egress/SSRF/IPC/凭据边界。",
         "为了绿灯删除负例、修改 gold 真值或自动重放未知远端结果。"
       ],
-      "last_note": "registered filter/group/aggregate/chart with saved steps + input digest, deterministic replay, formula-as-data and closed code entry verified; T22-gated acceptance and cancellation not_run"
+      "last_note": "registered filter/group/aggregate/chart with saved steps + input digest, deterministic replay, formula-as-data and closed code entry verified; T22-gated acceptance and cancellation not_run R4 Phase A 增量 R4-T06 已实现并集成（2026-12-15，§8.2 15/15；回执 agent-handoff/verification/r4-integrated-20261215/RECEIPT.md）。"
     },
     {
       "task_id": "R3-T25",

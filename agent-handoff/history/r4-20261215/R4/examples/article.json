@@ -1,0 +1,116 @@
+{
+  "schemaVersion": "ArticleSpec/v1",
+  "articleId": "demo-cv",
+  "revision": {
+    "id": "fixture-01",
+    "number": 1
+  },
+  "title": "五折满分，换台设备还能准吗？",
+  "evidence": [
+    {
+      "id": "s1",
+      "sourceVersionId": "fixture-pmc6789029-20191011",
+      "locator": "Results, Fig. 2c/2d; Discussion; Methods",
+      "title": "Chaibub Neto et al. (2019), npj Digital Medicine, 2:99"
+    },
+    {
+      "id": "s2",
+      "sourceVersionId": "fixture-ecog02881-2017",
+      "locator": "p.917, Disentangling blocking and extrapolation",
+      "title": "Roberts et al. (2017), Ecography 40"
+    }
+  ],
+  "claims": [
+    {
+      "id": "d1",
+      "type": "demonstration",
+      "evidenceIds": [],
+      "statement": "在固定十台设备的例子中，查表器按记录分折全部正确，按设备分折对半。",
+      "qualification": "每折正负各半，未知设备猜负类。不能据此预测真实数据的降幅。"
+    },
+    {
+      "id": "c1",
+      "type": "reported",
+      "evidenceIds": [
+        "s1"
+      ],
+      "statement": "mPower 的 22 人语音子集在按记录划分、按参与者置换标签时，1,000 次置换所得 ROC AUC 分布中心约 0.95，原始得分在中部。",
+      "qualification": "主分析为随机森林、近半留出。结果不能当作新人准确率。每人单标签的置换方法不能直接套用到每人多标签任务。"
+    },
+    {
+      "id": "c2",
+      "type": "inference",
+      "evidenceIds": [
+        "s1",
+        "s2"
+      ],
+      "statement": "判断新作者文本分类效果时，建议检查训练与测试作者有无交叠。",
+      "qualification": "教学迁移。还要检查别名、各折类别及特征覆盖。"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "bd1",
+      "kind": "foldDemo",
+      "claimIds": [
+        "d1"
+      ],
+      "levels": [
+        "core",
+        "deep"
+      ],
+      "props": {
+        "devices": 10,
+        "folds": 5,
+        "recordsPerDevice": 5,
+        "predictor": "memorizeElseNegative/v1"
+      },
+      "fallback": "合成十台设备。按记录每折十条全对，按设备每折只对五条。",
+      "sectionId": "sect-d1"
+    },
+    {
+      "id": "bc1",
+      "kind": "prose",
+      "claimIds": [
+        "c1"
+      ],
+      "levels": [
+        "brief",
+        "core",
+        "deep"
+      ],
+      "props": {
+        "body": "读这张图要先找到置换分布，再找原始成绩在里面的位置。"
+      },
+      "fallback": "对照原始成绩与置换分布。",
+      "sectionId": "sect-c1"
+    },
+    {
+      "id": "bc2",
+      "kind": "selfCheck",
+      "claimIds": [
+        "c2"
+      ],
+      "levels": [
+        "core",
+        "deep"
+      ],
+      "props": {
+        "prompt": "要评估未见作者，应该怎样切分？",
+        "options": [
+          {
+            "label": "删去署名，按文章随机",
+            "feedback": "文风仍可能暴露身份。"
+          },
+          {
+            "label": "按作者整组留出",
+            "feedback": "还要检查别名与类别构成。"
+          }
+        ],
+        "correctIndex": 1
+      },
+      "fallback": "写出什么单位必须从训练中缺席，并检查作者别名。",
+      "sectionId": "sect-c2"
+    }
+  ]
+}

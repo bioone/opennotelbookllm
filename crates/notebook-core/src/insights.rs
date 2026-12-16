@@ -49,14 +49,17 @@ impl Target {
         .ok_or_else(|| ApiError::missing("当前笔记本中的资料"))
     }
 
-    fn prompt_input(&self, db: &Connection) -> Result<String> {
-        let (title, content): (String, String) = db.query_row(
-            "SELECT s.title,s.content FROM sources s JOIN notebook_sources ns ON ns.source_id=s.id
+    /// The prompt input and the body hash the derivation must still match when
+    /// it is published. A source edited while the model is generating must not
+    /// receive an insight written from its previous text.
+    fn prompt_input(&self, db: &Connection) -> Result<(String, String)> {
+        let (title, content, content_hash): (String, String, String) = db.query_row(
+            "SELECT s.title,s.content,s.content_hash FROM sources s JOIN notebook_sources ns ON ns.source_id=s.id
              WHERE ns.notebook_id=?1 AND s.id=?2 AND s.status='ready'",
             params![self.notebook_id, self.source_id],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         ).optional()?.ok_or_else(|| ApiError::missing("当前笔记本中可用的资料"))?;
-        prompt_input(&title, &content)
+        Ok((prompt_input(&title, &content)?, content_hash))
     }
 
     fn insight(&self, db: &Connection, insight_id: &str) -> Result<Insight> {
@@ -475,7 +478,7 @@ pub(crate) async fn generate(
             target.prompt_input(db).map(Some)
         })
         .await?;
-    let Some(input) = input else { return Ok(()) };
+    let Some((input, source_hash)) = input else { return Ok(()) };
     let total = runs.len();
     let Some(generated) = collect(state, ticket, runs, input, total).await? else {
         return Ok(());
@@ -487,7 +490,7 @@ pub(crate) async fn generate(
     let source_id = source_id.to_owned();
     ticket
         .publish(state, move |db| {
-            insert_generated(db, &job_id, &source_id, generated)?;
+            insert_generated_for_hash(db, &job_id, &source_id, &source_hash, generated)?;
             Ok(None)
         })
         .await
@@ -523,6 +526,32 @@ pub(crate) async fn collect(
         generated.push((template.title, content));
     }
     Ok(Some(generated))
+}
+
+/// Publishes a derivation only while the body it was generated from is still
+/// the body the source holds. This is the same compare-and-swap the import
+/// path takes, for insights the user asked for directly on one source.
+pub(crate) fn insert_generated_for_hash(
+    db: &Connection,
+    job_id: &str,
+    source_id: &str,
+    expected_hash: &str,
+    generated: Vec<(String, String)>,
+) -> Result<()> {
+    let current: String = db
+        .query_row(
+            "SELECT content_hash FROM sources WHERE id=?1",
+            [source_id],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| ApiError::missing("资料"))?;
+    if current != expected_hash {
+        return Err(jobs::conflict(
+            "原文在生成期间已改变，未保存本次洞见；请对当前正文重新生成",
+        ));
+    }
+    insert_generated(db, job_id, source_id, generated)
 }
 
 pub(crate) fn insert_generated(

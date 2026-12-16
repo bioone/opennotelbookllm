@@ -1,0 +1,539 @@
+{
+  "port": 58483,
+  "logs": [],
+  "errors": [],
+  "clickToPlanMs": 92,
+  "title": "Open Notebook · 研究工作台",
+  "url": "notebook://app/index.html",
+  "initialBounds": {
+    "x": 368.66668701171875,
+    "y": 278.4583435058594,
+    "width": 722.6666870117188,
+    "height": 315.3750305175781
+  },
+  "visible": {
+    "shown": true,
+    "minimized": false,
+    "bounds": {
+      "x": 113,
+      "y": 29,
+      "width": 1481,
+      "height": 961
+    }
+  },
+  "geometry": {
+    "viewport": [
+      1466,
+      898
+    ],
+    "dpr": 1.5,
+    "state": "visible",
+    "focused": true,
+    "panel": {
+      "bounds": {
+        "x": 368.66668701171875,
+        "y": 278.4583435058594,
+        "w": 722.6666870117188,
+        "h": 315.375,
+        "right": 1091.3333740234375,
+        "bottom": 593.8333435058594
+      },
+      "cw": 723,
+      "sw": 753,
+      "ch": 315,
+      "sh": 315,
+      "font": "16px",
+      "lh": "normal",
+      "fg": "rgb(38, 58, 50)",
+      "bg": "rgba(0, 0, 0, 0)",
+      "margin": "0px",
+      "padding": "0px",
+      "overflow": "visible"
+    },
+    "checkbox": {
+      "bounds": {
+        "x": 368.66668701171875,
+        "y": 461.8333435058594,
+        "w": 722.6666870117188,
+        "h": 14,
+        "right": 1091.3333740234375,
+        "bottom": 475.8333435058594
+      },
+      "cw": 723,
+      "sw": 723,
+      "ch": 14,
+      "sh": 14,
+      "font": "11px",
+      "lh": "normal",
+      "fg": "rgb(116, 129, 110)",
+      "bg": "rgb(255, 255, 255)",
+      "margin": "0px",
+      "padding": "0px",
+      "overflow": "visible"
+    },
+    "checked": false,
+    "label": {
+      "bounds": {
+        "x": 368.66668701171875,
+        "y": 380.8333435058594,
+        "w": 722.6666870117188,
+        "h": 176,
+        "right": 1091.3333740234375,
+        "bottom": 556.8333435058594
+      },
+      "cw": 723,
+      "sw": 753,
+      "ch": 176,
+      "sh": 176,
+      "font": "11px",
+      "lh": "normal",
+      "fg": "rgb(116, 129, 110)",
+      "bg": "rgba(0, 0, 0, 0)",
+      "margin": "0px",
+      "padding": "0px",
+      "overflow": "visible"
+    },
+    "copy": "允许把已确认的短示范放进这次对比（默认只发规则）",
+    "copyBounds": {
+      "x": 1099.3333740234375,
+      "y": 380.8333435058594,
+      "w": 22,
+      "h": 176.00003051757812,
+      "right": 1121.3333740234375,
+      "bottom": 556.8333740234375
+    },
+    "copyLineCount": 12,
+    "header": {
+      "bounds": {
+        "x": 368.66668701171875,
+        "y": 278.4583435058594,
+        "w": 722.6666870117188,
+        "h": 24,
+        "right": 1091.3333740234375,
+        "bottom": 302.4583435058594
+      },
+      "cw": 723,
+      "sw": 723,
+      "ch": 24,
+      "sh": 24,
+      "font": "16px",
+      "lh": "normal",
+      "fg": "rgb(38, 58, 50)",
+      "bg": "rgba(0, 0, 0, 0)",
+      "margin": "0px",
+      "padding": "0px",
+      "overflow": "visible"
+    },
+    "firstHintOverlapPx": 7,
+    "hints": [
+      {
+        "text": "规则只来自你在同体裁作品里明确表达的编辑偏好；事实更正、一次性要求和模型文本永远不会成为风格来源。范文只存指针，默认不进入远端。",
+        "bounds": {
+          "x": 368.66668701171875,
+          "y": 295.4583435058594,
+          "w": 722.6666870117188,
+          "h": 19.791667938232422,
+          "right": 1091.3333740234375,
+          "bottom": 315.2500114440918
+        },
+        "cw": 723,
+        "sw": 723,
+        "ch": 20,
+        "sh": 20,
+        "font": "11px",
+        "lh": "19.8px",
+        "fg": "rgb(95, 112, 85)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "-7px 0px 0px",
+        "padding": "0px",
+        "overflow": "visible"
+      },
+      {
+        "text": "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+        "bounds": {
+          "x": 368.66668701171875,
+          "y": 308.25,
+          "w": 722.6666870117188,
+          "h": 19.791667938232422,
+          "right": 1091.3333740234375,
+          "bottom": 328.0416679382324
+        },
+        "cw": 723,
+        "sw": 723,
+        "ch": 20,
+        "sh": 20,
+        "font": "11px",
+        "lh": "19.8px",
+        "fg": "rgb(95, 112, 85)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "-7px 0px 0px",
+        "padding": "0px",
+        "overflow": "visible"
+      },
+      {
+        "text": "这次生成会应用 0 条规则、最多 2 段示范；受保护内容：数字、单位、否定、比较对象、证据归属、限制条件。计划版本 a59fedee2db7。",
+        "bounds": {
+          "x": 368.66668701171875,
+          "y": 337.04168701171875,
+          "w": 722.6666870117188,
+          "h": 19.791667938232422,
+          "right": 1091.3333740234375,
+          "bottom": 356.8333549499512
+        },
+        "cw": 723,
+        "sw": 723,
+        "ch": 20,
+        "sh": 20,
+        "font": "11px",
+        "lh": "19.8px",
+        "fg": "rgb(95, 112, 85)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "-7px 0px 0px",
+        "padding": "0px",
+        "overflow": "visible"
+      }
+    ],
+    "fields": [
+      {
+        "name": "风格体裁",
+        "disabled": false,
+        "bounds": {
+          "x": 453.66668701171875,
+          "y": 278.4583435058594,
+          "w": 144,
+          "h": 24,
+          "right": 597.6666870117188,
+          "bottom": 302.4583435058594
+        },
+        "cw": 143,
+        "sw": 143,
+        "ch": 23,
+        "sh": 23,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(0, 0, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "clip"
+      },
+      {
+        "name": "刷新",
+        "disabled": false,
+        "bounds": {
+          "x": 605.6666870117188,
+          "y": 280.125,
+          "w": 40,
+          "h": 20.666667938232422,
+          "right": 645.6666870117188,
+          "bottom": 300.7916679382324
+        },
+        "cw": 40,
+        "sw": 40,
+        "ch": 21,
+        "sh": 21,
+        "font": "11px",
+        "lh": "normal",
+        "fg": "rgb(91, 107, 82)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "0px",
+        "padding": "3px 0px",
+        "overflow": "visible"
+      },
+      {
+        "name": "关闭",
+        "disabled": false,
+        "bounds": {
+          "x": 1069.3333740234375,
+          "y": 280.125,
+          "w": 22,
+          "h": 20.666667938232422,
+          "right": 1091.3333740234375,
+          "bottom": 300.7916679382324
+        },
+        "cw": 22,
+        "sw": 22,
+        "ch": 21,
+        "sh": 21,
+        "font": "11px",
+        "lh": "normal",
+        "fg": "rgb(91, 107, 82)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "0px",
+        "padding": "3px 0px",
+        "overflow": "visible"
+      },
+      {
+        "name": "盲评小节",
+        "disabled": false,
+        "bounds": {
+          "x": 448.66668701171875,
+          "y": 356.8333435058594,
+          "w": 117.33333587646484,
+          "h": 24,
+          "right": 566.0000228881836,
+          "bottom": 380.8333435058594
+        },
+        "cw": 116,
+        "sw": 116,
+        "ch": 23,
+        "sh": 23,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(0, 0, 0)",
+        "bg": "rgb(255, 255, 255)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "clip"
+      },
+      {
+        "name": "",
+        "disabled": false,
+        "bounds": {
+          "x": 368.66668701171875,
+          "y": 461.8333435058594,
+          "w": 722.6666870117188,
+          "h": 14,
+          "right": 1091.3333740234375,
+          "bottom": 475.8333435058594
+        },
+        "cw": 723,
+        "sw": 723,
+        "ch": 14,
+        "sh": 14,
+        "font": "11px",
+        "lh": "normal",
+        "fg": "rgb(116, 129, 110)",
+        "bg": "rgb(255, 255, 255)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "visible"
+      },
+      {
+        "name": "开始盲评",
+        "disabled": true,
+        "bounds": {
+          "x": 368.66668701171875,
+          "y": 556.8333740234375,
+          "w": 95.33333587646484,
+          "h": 37,
+          "right": 464.0000228881836,
+          "bottom": 593.8333740234375
+        },
+        "cw": 94,
+        "sw": 94,
+        "ch": 36,
+        "sh": 36,
+        "font": "11px",
+        "lh": "normal",
+        "fg": "rgb(91, 107, 82)",
+        "bg": "rgb(255, 255, 255)",
+        "margin": "0px",
+        "padding": "8px 15px",
+        "overflow": "visible"
+      }
+    ],
+    "ancestors": [
+      {
+        "className": "artifact-editor",
+        "bounds": {
+          "x": 368.66668701171875,
+          "y": 182.7916717529297,
+          "w": 722.6666870117188,
+          "h": 877.7916870117188,
+          "right": 1091.3333740234375,
+          "bottom": 1060.5833587646484
+        },
+        "cw": 723,
+        "sw": 753,
+        "ch": 878,
+        "sh": 878,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(38, 58, 50)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "visible"
+      },
+      {
+        "className": "modal-body",
+        "bounds": {
+          "x": 343.66668701171875,
+          "y": 159.7916717529297,
+          "w": 778.6666870117188,
+          "h": 674.6771240234375,
+          "right": 1122.3333740234375,
+          "bottom": 834.4687957763672
+        },
+        "cw": 773,
+        "sw": 778,
+        "ch": 669,
+        "sh": 924,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(38, 58, 50)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "0px",
+        "padding": "23px 25px",
+        "overflow": "auto"
+      },
+      {
+        "className": "modal modal-wide",
+        "bounds": {
+          "x": 343,
+          "y": 62.864585876464844,
+          "w": 780,
+          "h": 772.2708740234375,
+          "right": 1123,
+          "bottom": 835.1354598999023
+        },
+        "cw": 779,
+        "sw": 779,
+        "ch": 771,
+        "sh": 771,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(38, 58, 50)",
+        "bg": "rgb(255, 255, 255)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "hidden"
+      },
+      {
+        "className": "modal-backdrop",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1466,
+          "h": 898,
+          "right": 1466,
+          "bottom": 898
+        },
+        "cw": 1466,
+        "sw": 1466,
+        "ch": 898,
+        "sh": 898,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(38, 58, 50)",
+        "bg": "rgba(38, 54, 41, 0.263)",
+        "margin": "0px",
+        "padding": "28px",
+        "overflow": "visible"
+      },
+      {
+        "className": "app-shell",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1466,
+          "h": 898,
+          "right": 1466,
+          "bottom": 898
+        },
+        "cw": 1466,
+        "sw": 1466,
+        "ch": 898,
+        "sh": 898,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(38, 58, 50)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "hidden"
+      },
+      {
+        "className": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1466,
+          "h": 898,
+          "right": 1466,
+          "bottom": 898
+        },
+        "cw": 1466,
+        "sw": 1466,
+        "ch": 898,
+        "sh": 898,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(38, 58, 50)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "visible"
+      },
+      {
+        "className": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1466,
+          "h": 898,
+          "right": 1466,
+          "bottom": 898
+        },
+        "cw": 1466,
+        "sw": 1466,
+        "ch": 898,
+        "sh": 898,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(38, 58, 50)",
+        "bg": "rgba(0, 0, 0, 0)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "visible"
+      },
+      {
+        "className": "",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "w": 1466,
+          "h": 898,
+          "right": 1466,
+          "bottom": 898
+        },
+        "cw": 1466,
+        "sw": 1466,
+        "ch": 898,
+        "sh": 898,
+        "font": "16px",
+        "lh": "normal",
+        "fg": "rgb(38, 58, 50)",
+        "bg": "rgb(245, 246, 242)",
+        "margin": "0px",
+        "padding": "0px",
+        "overflow": "visible"
+      }
+    ]
+  },
+  "targetObserved": [
+    "notebook://app/index.html"
+  ],
+  "detector": {
+    "exit": 2,
+    "stderr": "Capture note: hover-layout-shift hovered and focused the first 22 of 99 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n",
+    "durationMs": 3641
+  },
+  "afterDetect": {
+    "bounds": {
+      "x": 368.66668701171875,
+      "y": 278.4583435058594,
+      "width": 722.6666870117188,
+      "height": 315.3750305175781
+    },
+    "checked": false
+  },
+  "click": [
+    374.66668701171875,
+    468.8333435058594
+  ],
+  "checkedAfterClick": true,
+  "cleaned": true,
+  "portClosed": true
+}

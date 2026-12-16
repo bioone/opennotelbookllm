@@ -870,3 +870,328 @@ Rust 417 通过、2 忽略，集成 434 通过。桌面 24、工程约束 20、�
 
 - T15/T16 实现完成、维持 in_progress 待用户门禁标 verified；T14/T15 人工标注与盲评、T22/T23 实机与真实模型仍待授权。
 - 下一票：`R3-T17`（依赖 T09/T11/T13 均 verified）；下一命令：`python scripts/check-handoff-consistency.py`。
+
+## 2026-12-15 · Personal Learning Agent R4 评审接入
+
+- 保留原队列、状态、依赖、历史回执和个人桌面版范围。原件 96 份归档，接入前 2,505 份源码与文档及 668 个索引摘要全部对应 23b627f。见 [接入指引](r4/README.md) 与 [收件记录](verification/r4-intake-20261215/intake.json)。
+- 本机 118 项既有定向回归通过。7 组临时数据诊断中 4 组严格模式退出 1，3 组仅采集退出 0。新观察包括播客在途解绑、报告证据、记忆回显、答题、图表与迁移等问题。原包 Linux 执行记录另存，本轮不代表跨平台或真人验证。
+- 下一步仍是 R3-T17，映射 R4-T01。运行 `python scripts/check-r4-integration.py --ticket R3-T17`，先为三句正常、入队前解绑和首句在途解绑建立正式回归，原有数据与产品实现未变。未执行真实模型、个人数据迁移或安装发布。
+
+## 2026-12-15 · R4-T01 闭环（播客逐句派发与发布复核；R3-T17 → verified；Phase A 并行启动）
+
+### 任务与原始问题
+
+- R3-T17 接入断点，关联 R4-T01。本机复现：首句配音在途时解除资料关联，旧行为仍发第 2、3 句并把节目短暂写为 voiced、发布时间线（[windows-probes](verification/r4-intake-20261215/windows-probes.txt)）。要求：撤销后新增请求与发布均为 0、已发计费保留、未发预留释放、旧成品不变、解绑再重连不恢复许可。
+
+### 修改文件与设计决定
+
+- `podcast/scope.rs`：Entry 增加可空 `link_revision`（复用 v4 `notebook_sources.chat_revision` 成员代次）；check_links/stale/verify_unchanged 增加代次比较；dispatch 冻结当前代次。旧 scope 无该字段时保持原版本检查。
+- `podcast.rs`：取槽 claim 后整体复核；每句派发前 `ensure_scope_current`（节目存在 + 成员/版本点查）；发布写事务内先复核再写音频与时间线。
+- `jobs/speech.rs`：撤销类失败显示「来源资料已撤销或变化，配音已停止，请重新审阅台词」。
+- `PodcastStudio.tsx`：失败提示附「已发 N 句，未发 M 句」。
+- `tests/r4-01.test.mjs` 新增并注册 test:integration；未改 schema（仍 v53 / bundle v22）。
+
+### 改动前 RED 反例
+
+- `node .../report-podcast-probes.mjs --enforce` exit 1：`duringDispatch/duringPublish=false`；during.calls=3、callsAfterUnlink=2、dbBeforeDetail=voiced/audio 1/timeline 1；核心 `625c3123…`。原文：[RED-report-podcast.json](verification/r4-01-20261215/RED-report-podcast.json)。
+
+### 改动后 GREEN 与全量门禁
+
+- 同命令：T01 四字段全绿；during.calls=1、callsAfterUnlink=0、failed、timeline 0、账本 1、预留 0；整体 exit 1 仅剩 T03/T07 断言（未降低其他检查）。[GREEN 原文](verification/r4-01-20261215/GREEN-report-podcast.json)。
+- 正式回归 27/27（r4-01 5/5：首句在途、末句发布事务、重连代次、入队前重连、旧成品保留，含重启查库）；UI `ui-podcast-lines` PASS；typecheck/build:web exit 0。
+- 性能：逐句复核点查 median 0.033 ms / p95 0.040 ms（100 样本）；100 句端到端排队吞吐 Not Run。
+- **§8.2 全量门禁 15/15 exit 0**（`test-output/pi/R3-T17/20261215-182903/`）：rust 517/0、guards 20/20、integration 580/580（含 r4-01）、desktop 28/28、baseline 11/11、release 18、ui complete/passed。
+- 回执：[r4-01-20261215/RECEIPT.md](verification/r4-01-20261215/RECEIPT.md)。STATE：R3-T17 → verified。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时库真实 core HTTP、真实 Electron 入口、故障注入（首句/末句在途、解绑重连、重启查库）。
+- Not Run：真实付费模型、真人听审与延迟/事实密度评分、100 句端到端排队吞吐。
+
+### 数据兼容/回滚
+
+- 无迁移；旧 scope JSON 缺 `link_revision` 时按原版本检查；回滚=还原 5 个文件并重建 core。
+
+### 剩余问题与下一票、下一命令
+
+- 联合脚本 T03/T07 断言仍红（分别由对应票处理）；Phase A 并行启动：R4-T03 / R4-T04 / R4-T05（关联 R3-T02/T06/T16、T11/T13/T29、T18/T19/T20），集成者统一测试注册、迁移与门禁。
+- 下一票查询：`python scripts/check-r4-integration.py --ticket R3-T18`。
+
+## 2026-12-15 · R4 Phase A 闭环（T01–T09、T21 十项并行；五份反例全部转绿；§8.2 15/15）
+
+### 任务与原始问题
+
+- R4 接入的五组本机反例全部处理：播客在途解绑、跨正文派生错绑、报告错数获 supported/局限丢失、撤销后历史回流与预算、未答/帮助/判分、图表序列不一致、并发/幂等/输出上限、比较版本被回收/迁移清单漏报、检索成本不可拆。十项均由独立工作线完成并逐项验证。
+
+### 修改文件与设计决定
+
+- **T01**（`podcast/scope.rs`、`podcast.rs`、`jobs/speech.rs`、`PodcastStudio.tsx`）：成员代次 `link_revision`（复用 `chat_revision`）+ 每句派发前复核 + 发布同事务复核；失败显示撤销原因与已发/未发句数。
+- **T02**（`source_imports/identity_check.rs`、`source_imports.rs`、`insights.rs`、`SourceImports.tsx`）：派生前身份/正文摘要预检，漂移变体隔离，提交 CAS；同文才复用。
+- **T03**（`artifacts/section_parser.rs`、`artifacts/claim_gate.rs`、`artifacts.rs`、`ArtifactEditor.tsx`）：正文与末尾书目分区；逐主张独立报告 `citation_resolved/span_present/fact_supported` 与 `missing_limits`，无法核实保留正文并标待核对。
+- **T04**（`personalization/lease.rs`、`personalization/packing.rs`、`memory.rs`、`notebook_chat.rs`、`ask.rs`、`LearningMemory.tsx`）：删除立即截断受影响回放（history floor）；改源标 stale 暂停注入；预算扫描越过超长项并回报选中/排除；删除改两步确认。
+- **T05**（`learning/observation.rs`、`learning/objectives.rs`、`LearningGoals.tsx`、`QuizStudio.tsx`）：显式 `AnswerState/HelpState/Grade`，未答 omitted 不计错，提示保留，旧错例可追溯；未答徽标不产生独立证据。
+- **T06**（`data_tables/series.rs`、`data_tables/analysis.rs`、`interactive.rs`、`data-tables/series.ts`、`AnalysisPanel.tsx`、`InteractivePreview.tsx`、`types.ts`）：唯一 `filter*→group→aggregate→chart` 管线，一次物化带符号 nullable 序列；缺测断线、负值在轴下、旧结果退表。
+- **T07**（`research_reports/runtime.rs`、`job_steps.rs`、`providers.rs`、`research/usage.mjs`）：深研入队 `queued` → 取槽 claim；digest 幂等同键同规范化 recipe 才复用、异参 409；OpenAI 兼容适配器始终发送生效输出上限。
+- **T08**（`store.rs`、`portable_copy.rs`）：`reclaim_versions` 增比较引用根 + keyset 游标防饥饿；迁移清单列出携带表并披露 analyses/pages 的实时计数与理由。
+- **T09**（`retrieval/stats.rs`、`library_search.rs`、`retrieval.rs`）：`SearchTrace`（rev/scope/mode/rows/bytes/sql_steps/wait/ready/stages/coverage/unaccounted/overcounted）进 explain 回执；并行分支只计行数。
+- **T21**（`tests/eval/learning-outcomes.mjs`、`tests/eval/consent-regression.mjs`、`tests/r4-21.test.mjs`）：冻结 26 指标/三来源/14·3·3 族/8 对盲评；门禁执行器拒绝模型代填、未就绪、跨族泄漏与剔除退出者。
+- 集成接线（集成者）：`package.json` 注册 r4-01..09/21；`types.ts` 增 `series_v2?`；`tests/research/usage.mjs` 入场契约改 `queued`；`ui-learning-memory` 两步删除；`ui-wrong-answers` 就绪后计数。
+
+### 改动前 RED 反例
+
+- 接入五份脚本：report-podcast 5/7 失败、workspace 8/10 失败、import_identity 错绑、comparison_gc 404、probe.py 多项观察不合格（`verification/r4-intake-20261215/`）。
+- 各票正式测试对修前核心均先失败并留存：r4-01 0/5、r4-02 0/1、r4-03 缺局限、r4-04 多项、r4-05 3 条计错、r4-06 7 失败、r4-07 0/4、r4-08 0/3、r4-09 0/4、r4-21 缺失体系。逐票 RED 证据在各 `verification/r4-0X-20261215/`。
+
+### 改动后 GREEN 与全量门禁
+
+- 五份脚本全部 exit 0（`verification/r4-integrated-20261215/`）；`learning_policy_probe.py` 保留观察失败样本（T14/T15，Phase B）。
+- 正式回归：r4-01 5/5、r4-02/03/04/05/06/07/08/09 全绿、r4-21 7/7；Rust `retrieval::stats` 4/4；library-search+index 20/20。
+- **§8.2 全量 15/15 exit 0**（`test-output/pi/R4-phase-a-final/20261215-200204/`）：rust 532/0、guards 20/20、integration 625/625、desktop 28/28、baseline 11/11、release 18、ui complete/passed；core `3f290156…`。
+- 性能（独立时段）：T07 槽位 1/2/4 → 1096/564/394 ms；T08 万版本每启动批 200 条、前台 GET 中位 3–4 ms；T09 插桩开销 −0.03 ms；T01 逐句点查 0.033 ms。
+- 回执：`verification/r4-integrated-20261215/RECEIPT.md` 与各票目录。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时库真实 HTTP、真实 Electron、故障注入、重启、导出字节、账本/预留、两套一致性检查。
+- Not Run：真实付费模型与费用、人工听审/盲评、8 对真人延迟试验、真实安装包与 macOS/Linux、导入阶段内部计时、100 句端到端吞吐、万点图表基准、Office 视觉渲染。
+- 范围外：多人协作、移动端、云同步；R3-T27/T28/T32。
+
+### 数据兼容/回滚
+
+- 无 schema/bundle 变更（v53/v22）；唯一新增持久项为 T08 回收游标（`app_settings`，缺失即从头）。
+- 各票回滚=还原对应文件并重建 core；无数据回滚。
+
+### 剩余问题与下一票、下一命令
+
+- 关联 R3 原票保持 `in_progress` 待用户门禁标 verified（本项目惯例），backlog `last_note` 已追加 R4 ID/证据路径。
+- 下一阶段 Phase B：R4-T10 起；首个面向用户成果按 r4/README：两篇有分歧文献 + 一条批注 → 可回查报告与分层阅读。
+- 下一命令：`python scripts/check-r4-integration.py --ticket R4-T10`。
+
+## 2026-12-15 · R4 Phase B 闭环（T10–T15 + 首个端到端场景；§8.2 15/15；100+ 源规模）
+
+### 任务与原始问题
+
+- 让用户真正读进去、读懂：问题驱动的多文献综合、报告计划与逐主张绑定、分层交互文章、动态图表、自我解释与迁移、下一步接回原文。首批交付：两篇观点差异文献 + 一条个人批注 → 可回查报告，再从 20 扩到 100+ 源。
+
+### 修改文件与设计决定
+
+- **T10 检索**（`library_search.rs`、`library_search/lexical.rs`、`retrieval/lexical_index*`、`retrieval/owner_stats.rs`、`retrieval/topk.rs`、`LibraryIndex.tsx`）：owner 级统计与代次、范围去重 N/df、稳定 TopK 后批量取正文、index_state 降级；hybrid 仍读全域（残余风险）。
+- **T11 画像**（`personalization/repo.rs`、`revoke.rs`、`memory.rs`、`workspace_backup.rs`、`Inspector.tsx`）：scope/epoch、幂等信号、依赖闭包与循环、撤销账本、恢复封印；无迁移（app_settings）。
+- **T12 报告**（`reports/plan.rs`、`reports/coverage.rs`、`artifacts.rs`、`context_plan/studio.rs`、`studio_evidence.rs`、`research_reports/synthesis.rs`、`reports/Plan.tsx`、`StudioGenerationInputs.tsx`、`ContextCoverage.tsx`）：TaskBrief、逐源分批提证、矛盾先占位、大纲 digest 审核、三档预算、read/unread 对账、批注快照与发布重验。
+- **T13 文章**（`articles/spec.rs`、`articles/export.rs`、`artifacts.rs`、`interactive.rs`、`articles/Reader.tsx`、`ArtifactEditor.tsx`、`VersionPassage.tsx`）：ArticleSpec/v1 校验、三档绑定、未知组件静态退化、CSP `default-src 'none'` 离线导出与打印、锚点回跳；报告计划确认接入编辑器。
+- **T14 学习测量**（`learning/rubric.rs`、`state_v2.rs`、`policy.rs`、`objectives.rs`、`projection.rs`、`learning/Explain.tsx`、`LearningGoals.tsx`、`StudySession.tsx`）：题族/情境/解释点/可信时间；两次独立且跨族 ≥24h 才升级；错误使相关证据待复核。
+- **T15 下一步**（`learning/next_action.rs`、`path.rs`、`projection.rs`、`review_queue.rs`、`learning/Resume.tsx`、`LearningPath.tsx`、`LearningJournal.tsx`）：统一选择器校验先修/可开/到期；排除 passed_not_due/deferred/skipped/prerequisite_unmet 并解释；延期取最近；接回原文。
+- 集成者接线：`policy.cjs`（report-plans、article 五路由）、`types.ts`、`package.json` 注册 r4-10..15/scenario、App 挂载由各组件自带入口确认。
+
+### 改动前 RED 反例
+
+- 各票正式测试对修前核心先失败并留存（`verification/r4-10..15-20261215/RED-*`）；T10 反例：广泛命中读全部正文（4000/4001）、加一条笔记后退化为 scope_scan；T14 反例：`learning_policy_probe` 三种假升级；T13 反例：article 路由不存在（404）。
+
+### 改动后 GREEN 与全量门禁
+
+- 六份接入探针全部 exit 0（`verification/r4-integrated-20261215/phase-b-final/`），含 learning_policy 假升级清零。
+- 场景套件 `tests/r4-scenario.test.mjs` 4/4：计划解释差异+命名批注；报告保计划/批注入请求/诚实覆盖/合法证据；文章三档一致+证据绑定；**102 源**（含 2 不可解析、1 篇 >50k）诚实覆盖。
+- **§8.2 全量门禁 15/15 exit 0**（`test-output/pi/R4-phase-b/20261215-232759/`）：rust 574/0、guards 20/20、integration 661/661、desktop 28/28、baseline 11/11、release 18、ui complete/passed；其后测试增补 `npm run test:integration` 663/663、R4 全套 88/88。
+- 性能：T10 4k 语料读取 10 行/24–31ms、10k 分档全过、100k 部分超提案（不默认启用）；T13 长修订 spec 39ms/export 47ms；T15 1000 节点 learning-path 954ms/continue 1063ms。
+- 交叉修复：学习概览档位误伤、幂等 digest 行序敏感、报告证据标签 off-by-one（真实模型会误拒）、若干 UI 契约/时序。
+- 回执：`verification/r4-integrated-20261215/PHASE-B-RECEIPT.md` 与各票目录。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时库真实 HTTP、真实 Electron（各组件套件）、断网/无脚本导出、重启锚点、100+ 源计划/覆盖、账本与预算。
+- Not Run：真实模型与费用、人工盲评、8 对真人延迟试验、安装包与 macOS/Linux、端到端 UI walkthrough 单测、T14 万事件投影 perf、T13 打印浏览器差异、T10 1M/RSS。
+
+### 数据兼容/回滚
+
+- 无 schema/bundle 变更（v53/v22）；T10 的 owner_stats 为可丢弃表；各票回滚=还原对应文件并重建。
+
+### 剩余问题与下一票、下一命令
+
+- 关联 R3 原票保持 in_progress 待用户门禁标 verified；backlog last_note 已追加 T10–T15 证据路径。
+- 下一阶段 Phase C：R4-T16（阅读深度与个性化预览）起，依赖 T11/T13/T14 均已具备。
+- 下一命令：`python scripts/check-r4-integration.py --ticket R4-T16`。
+
+## 2026-12-15 · R4 Phase C 闭环（T16–T19；§8.2 15/15；个人理解与风格归因）
+
+### 任务与原始问题
+
+- 让助手越来越理解用户：按概念决定阅读深度并可反转、区分用户原作/AI 初稿/修改/纠错/临时要求、按体裁应用风格且可盲评、源变化后指出哪句话要改并保留手改。
+
+### 修改文件与设计决定
+
+- **T16**（`personalization/reader.rs`、`personalization.rs` 路由、`context_plan.rs` 估算、`articles/DepthSwitch.tsx`、`articles/Reader.tsx`、`VersionPassage.tsx`、`SelectionActions.tsx`、`LearningMemory.tsx`）：`reader.v1:<notebook>` 存 app_settings（无迁移）；预览/应用/重置/当前；深↔浅可逆、claims/evidence 字节不变；行为信号只入 ignored。
+- **T17**（`personalization/{diff,authorship}.rs`、`artifacts.rs` 归因与意图、`note_revisions.rs`、`writing/Sources.tsx`、`ArtifactEditor.tsx`、`NoteDialog.tsx`）：五种 origin 逐段归因；AI 文本池 + 重叠降级；样本只存指针/哈希/统计；held-out 家族拒绝。
+- **T18**（`personalization/style.rs`、`transformations.rs`、`artifacts.rs`、`RuleReview.tsx`、`ArtifactEditor.tsx`）：规则来自明确编辑意图与可信样本；按体裁独立；盲评 A/B 密封标签；claim gate + 保护集阻数字改动/丢限制；决定只记一条编辑信号。
+- **T19**（`reports/{impact,merge}.rs`、`artifacts/reuse.rs`、`Changes.tsx`、`ArtifactLibrary.tsx`）：影响集（节/句/锚/未决/手改）；候选 diff 不动当前修订；接受只合并该节并重锚；checkpoint 续跑。
+- 集成者：`api.rs` 合并 personalization 路由；`policy.cjs` 新增 15 条路径；`package.json` 注册 r4-16/17/18/19。
+
+### 改动前 RED 反例
+
+- 各票对修前核心先失败：T16 reader 路由 404；T17 归因 undefined、样本路由 404；T18 style 路由 404；T19 依赖投影无影响集、重生成只发布不给出评审 diff（§RED 日志见各票目录）。
+
+### 改动后 GREEN 与全量门禁
+
+- R4 全套 **107/107**；Rust `personalization::` 29、`reports::merge` 3；route-parity 全绿。
+- **§8.2 全量 15/15 exit 0**（`test-output/pi/R4-phase-c/<stamp>/`）：rust 599/0、guards 20/20、integration 682/682、desktop 28/28、baseline 11/11、release 18、ui complete/passed。
+- 六份探针全部 exit 0；性能：T16 200 次切换 1295 ms、T17 20 部归因 123–158 ms/外发 0。
+- 回执：`verification/r4-integrated-20261215/PHASE-C-RECEIPT.md` 与各票目录。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时库真实 HTTP、契约/字节一致性、重启与恢复、真实 Electron 门禁链（ui）、账本与零外联。
+- Not Run：真实模型/费用、人工盲评、长期学习效果、安装包与 macOS/Linux、T17 规模缓存、T18 三臂基线、T19 100+5 与 checkpoint 清理。
+
+### 数据兼容/回滚
+
+- 无 schema/bundle 变更；全部 app_settings + 既有修订/证据行。回滚=还原对应文件并重建。
+
+### 剩余问题与下一票、下一命令
+
+- 关联 R3 原票保持 in_progress 待用户门禁标 verified；backlog last_note 已追加 T16–T19 证据路径。
+- 下一阶段 Phase D：R4-T20、R4-T22，并回看 R4-T21（真人/长期项如实 Not Run）。
+- 下一命令：`python scripts/check-r4-integration.py --ticket R4-T20`。
+
+## 2026-12-16 · R4 Phase D 与全阶段收口（T20、T22；A–D 22 卡；最终 §8.2 15/15）
+
+### 任务与原始问题
+
+- 验证长期使用价值：低打扰建议与本地周回顾、单用户恢复与发布演练；并把 A–D 全阶段按 R3 唯一台账收口。
+
+### 修改文件与设计决定
+
+- **T20**（`personalization/nudge.rs`、`learning/projection.rs` 路由、`Suggestion.tsx`、`LearningJournal.tsx`、`JobNotifications.tsx`）：`nudge.v1:<notebook>`（app_settings，无迁移）；默认关闭；价值-打扰评分与净阈 25、同日 4h 安静、每会话 1/日 2 上限；持久忽略/延后（重启不复活）；本地周回顾零模型调用；计数与实际投递一致。
+- **T22**（`workspace_backup.rs`、`store.rs` 窗口常量、`main.cjs`、`install-verification`/`large-workspace`/`restore-privacy`/`ui-recovery`/`r4-22`）：恢复演练 quick_check/schema 窗口/FK/计数/媒体/账本合并与隔离/封印/确定性 manifest；过旧或过新只读零写入；删除私密项不回 provider；可重放 `ON_RESTORE_DRILL_*`。
+- 集成者：`policy.cjs` 为建议查询增加有界查询机制（day/tz/session 白名单+格式校验，非法组合拒绝）；注册 r4-20/22、restore-privacy 到 integration、ui-recovery 到 ui。
+
+### 改动前 RED 反例
+
+- T20：`GET /suggestions` 404、无持久忽略、无本地周回顾（`red-r4-20.log`）；T22：健康副本无法恢复（旧 unpack 拒绝 handoff 暂存）、旧/新副本不降级、FK 损坏返回 0、无 manifest（`RED` 日志）。
+
+### 改动后 GREEN 与全量门禁
+
+- R4 全套 **120/120**；T22 聚焦 31 通过/2 跳过；ui-recovery 3 PASS；route-parity 全绿。
+- **最终全量门禁 15/15 exit 0**（`test-output/pi/R4-phase-d/20261216-033839/`）：rust 609/0、guards 20/20、integration 695/695、desktop 28/28、baseline 11/11、release 19、ui complete/passed；核心 `2134bafd…`。
+- 六份探针全部 exit 0；d-eval：写作成本记录（34 字符草稿/67 字符修改/3 段归因，盲评 Not Run 有因）、恢复 manifest（schema 53/53、FK 0、计数一致、恢复 358 ms）、T21 评估器（真人 8 对 Not Run）。
+- 回执：`verification/r4-integrated-20261215/PHASE-D-RECEIPT.md` 与各票目录。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时库真实 HTTP、真实 Electron（含恢复演练入口）、备份/恢复/旧副本只读、媒体逐字节、账本合并、零外联周回顾。
+- Not Run：真实模型/费用、人工盲评、真人 8 对延迟试验与跨月效果、安装包/签名与 macOS/Linux、1M 规模/RSS、Office 视觉渲染、桌面端到端 walkthrough 单测。
+
+### 数据兼容/回滚
+
+- 无 schema/bundle 变更（v53/v22）；全部 app_settings + 既有表。回滚=还原对应文件并重建。
+
+### 剩余问题与下一票、下一命令
+
+- R4 Phase A–D 共 22 卡全部实现并集成；关联 R3 原票保持 in_progress 待用户门禁标 verified。
+- 外部授权项（真实模型、真人试验、安装包/签名、跨平台）维持 Not Run，授权后另开验收。
+- 下一命令：`python scripts/check-r4-integration.py --ticket R4-T22` 复核收口。
+
+## 2026-12-16 · R3-T18 收口（复审 19 条反例全转绿；六脚本 13/32 → 32/32）
+
+### 任务与原始问题
+
+- 按 2026-12-16 集成后复审继续个人学习助手：先建基线再修 P0/P1，覆盖学习判断、报告核实一致性、第二条引文、Electron 参数合同、文风盲评事务边界、三作品偏好闭环、阅读器 UI 与性能重测，并以两篇争议文献的验收主线收口。
+
+### 改动前 RED 反例
+
+- 六份复审脚本按 `PI_REVIEW_20261216.md#run` 运行全部 exit 1，逐字段复现 `observations.json`：**13/32**（`verification/gates-20261216/r3-t18-desktop/baseline/`）。
+- 关键反例：错值 98765 在阅读器/导出丢警告；同句 [2] 打开第一篇；`reading-depth`/`article-export`/`style-rules` 三按钮被 policy 拒绝；盲评计量 0、cap 0 仍派发、撤回后仍发送、删本留盲评草稿；同题改写升级/转录件记迁移；三份桌面偏好无体裁、无规则；阅读器焦点留在按钮、暗色卡片 1.2:1、正文重复。
+
+### 改动后 GREEN 与全量门禁
+
+- 六份脚本 **32/32 exit 0**（`after/review-summary.txt`）：report-reading 7/7、style-boundaries 8/8、learning-context 4/4、reader-desktop 4/4、writing-editor 3/3、desktop-audit 6/6。
+- 全量门禁 0 失败（`suites/`）：guards 20/20、desktop 29/29、integration **704/704**、ui 141 PASS/0 FAIL、rust workspace **615/0**、baseline 11/11、release 19 + 3 skip；build core/web/typecheck 与 fixtures 新鲜度 exit 0。
+- 性能：3 轮交替（1 万/5 万/10 万）9/9 `marker_checks_passed`；`perf-guard --replay` 未改阈值 10k 87p/3w/0f、50k 88p/2w/0f、100k 94p/4w/0f（`perf/`）。
+- 新增 7 份正式测试并注册 suite：learning-transfer 3、report-verification 1、style-boundaries 4、preference-loop 1、ui-second-citation、ui-reader-contract、r3-t18-mainline（验收主线真实 Electron 全链路）。
+
+### 修改文件与设计决定
+
+- Rust：`learning/rubric.rs`（情境=引用记录内容）、`learning/policy.rs`（不同情境才可晋级）、`grounded_reply/measurements.rs`（对象绑定+方向否定）、`artifacts/claim_gate.rs`（接入两项检查）、`articles/spec.rs`（`verificationStatus/Reason`）、`articles/export.rs`（导出待核实标记）、`personalization/style.rs`+**新增 `style_jobs.rs`**（盲评 job 记账）、`personalization/authorship.rs`、`usage_ledger/studio.rs`（接受 style_review）、`api.rs`（删本清 author/style）、`artifacts.rs`（preference 保存归档体裁）。
+- Electron/UI：`policy.cjs`（三条有界查询路由+值域校验）、`articles/Reader.tsx`（组合键解析、独立视图、去重、语义色）、`articles/DepthSwitch.tsx`+`styles.css`（主题配对变量、主栏/历史 1fr:240px、工具栏换行）、`ArtifactEditor.tsx`（焦点进出）、`types.ts`/`job-status.ts`（blind_review 阶段声明）。
+- 决定：核实状态只加投影字段不写回旧修订；情境身份只由蓝图内容派生（FNV-1a），来源 ID 仅追溯；盲评同步接口复用共享账本（真实 job+running step），响应契约不变；外部授权项维持 Not Run。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时工作区 + 回环模拟服务 + 合成样本；真实 Electron 门禁链；确定性回归与字节/事务一致；三轮性能与门槛回放（同机 Debug）。
+- Not Run：真实付费模型与账单、人工盲评、真人 8 对延迟与长期学习效果、安装包/签名与 macOS/Linux、真实复杂 PDF 解析性能与百万级/OCR/外部嵌入、Office 视觉与媒体解码全回归。
+
+### 数据兼容/回滚
+
+- 无 schema/bundle 变更（v53/v22）；`ArticleSpec` 只增可选字段；盲评 job 行只为账本记账，停用入口无残留依赖。回滚=按文件级还原本轮回执清单并重建 core/web。
+
+### 回执与下一票
+
+- 回执：`agent-handoff/verification/gates-20261216/r3-t18-desktop/RECEIPT.md`（机读 `gate-20261216-r3-t18.json`，含 30 源码摘要与 60 证据摘要）。
+- R3-T18 → verified；I17 仍 open（同属 T19/T20，待全部 verified 再闭合）。
+- 下一票 R3-T19；下一命令：`python scripts/check-r4-integration.py --ticket R3-T19`。
+
+## 2026-12-16 · R3-T19 收口（下午复审 14 条反例全转绿；四份脚本 13/27 → 27/27）
+
+### 任务与原始问题
+
+- 承接 2026-12-16 下午复审，以 R3-T19 为下一票，按第 8 节先复现再修复，同时完成三条可独立验证的工作线与设计/可读性改造：主张与证据绑定、写作核实与单次授权、复习情境与日程一致、风格面板与分层讲解/首页/排版。
+
+### 改动前 RED
+
+- 基线（`verification/gates-20261216/r3-t19-desktop/baseline/`）：两项一致性检查 exit 0；断点为当前未提交工作树（worktree `e3314353…`，772 文件，非 HEAD `23b627f`）；core `a12bc98e…`、renderer 8 文件。上午六份脚本 32/32。
+- 四份下午脚本逐字段复现：**13/27，14 条未满足** —— claim-context 4/10（latinLabel、contextSwitch、twoMetrics 误拒、negated、englishPaper、sameUnit）、writing-integrity 4/7（bothWrong 双错入库、withdrawLate 晚撤销仍发布、unlink 解绑后仍派发第二次）、study-and-calendar 4/7（去掉句号/多引一句计迁移、跳过不进入 ICS）、style-panel 1/3（复选框 722.67px、说明越出面板、提示重叠 7px）。
+- 各线 Rust/Node RED 留档：`claims/red.txt`、`study/red-rust.txt`+`red-node.txt`、`writing/red.txt`。
+
+### 改动后 GREEN
+
+- 四份下午脚本 **27/27 exit 0**（`verify/`）：claim-context 10/10、writing-integrity 7/7、study-and-calendar 7/7、style-panel 3/3；上午六份 **32/32** 保持。
+- 正式测试：新增 `tests/ui-style-panel.mjs`（8 步真实 Electron：16px 复选框与相邻标签、0 调用前门控、授权跨体裁/小节/轮次重置、加载/失败/重试、两稿平权与「更喜欢」，窄窗/深色/200%、恢复未决对比、焦点归还、首用入口）与 `tests/ui-reading-layers.mjs`（三层导出文本不同、claims/evidence/限制一致、切层 0 模型调用、旧修订诚实空态、首页顺序、17px/1.8/38 字）；追加 R3-T18(e)/(j)-(m)、review-queue 导出/作用域/DST、desktop 导出 `scope` 策略用例；两个新 UI 脚本已注册进 `package.json` `test:ui`。
+- 全量门禁第二次完整运行 **15/15 exit 0**（`gate-logs-pass/`）：rust 39 套 634 通过/0 失败/2 ignored；guards 20/20；integration 714/714；desktop 30/30；baseline 11/11；release 19 通过/3 skipped；ui exit 0（149 PASS）。
+- 第一次完整运行 13/15（`gate-logs-attempt1-failed/`，保留失败历史）：integration 1 = `tests/r4-12.test.mjs` R4-T12(a) 未按契约 `clipped` 分支（报告提示新增分层格式说明 +792 字节后，quick 档同一夹具把第 3 块以 `clipped:true` 有界摘录送出，预算 within_budget）；ui 1 = `ui-style-panel` 两处测试读取竞态（勾选后立即读 `isEnabled`、深色对比度测在 150ms 颜色过渡中）与焦点依赖双 rAF 的产品脆弱点。已按契约修测试（clipped 分支仍断言 excerpt_hash/计数/来源不全读/真实连续 ≥120 字摘录；`settles()` 有界轮询；reduced-motion 关闭过渡）并把首用入口焦点改为提交后 state effect。
+- 性能（`perf/`，独占机器，原始样本 18 份）：当前 core `809586d6…` 与修前基线 `a12bc98e…` 同机同 debug 构建模式交错 3 轮（1 万/5 万/10 万），**18/18 marker_checks_passed**，保留所有慢轮。10 万 current：导入 52.6–54.0s、首次可用 3.26–3.50s、索引就绪 44.0–46.4s、热精确 P50 157.7–172.0ms、高频全库 P50 2054–2180ms、限定高频 P50 347–400ms；与修前基线差异在噪声内。`perf-guard --replay` 6 组 exit 1（历史文档包线；current 10k 79p/6w/5f、50k 77/5/8、100k 78/8/12；baseline 79/6/5、77/7/6、77/10/11，两侧一致），如实记录，不作回退归因。
+
+### 修改文件与设计决定
+
+- Rust：`artifacts/claim_gate.rs`+`grounded_reply/measurements.rs`（对象/条件/轮次/拉丁标签/英文 `value for Object` 绑定、方向谓词绑定指标主语、显著性极性同主体、无锚点多候选返回「已找到相关原文，待确认」，状态仍为 supported/needs_review）；`learning/{rubric,policy,state_v2,next_action,review_queue,objectives,projection}.rs`（`RUBRIC_VERSION=2` 情境=任务条件令牌，引文摘要仅追溯；`review_actions.objective_revision` 幂等加列，skip/defer 按目标版本作用域，旧动作 `override_stale`；导出默认 `scope=due` 排除跳过、`?scope=all` 全量，UID/UTC 稳定）；`personalization/style_review.rs`（两稿分别门控并对齐不可变原稿，`review_scope_digest` 覆盖正文/证据/来源可解析/授权，派发前与发布事务内再校验，`BlindReview.consent`，409 不保存且不回退已发计量）；`articles/spec.rs`+`export.rs`（只读归一化 `sections[].layers`，分层渲染不改事实/限制/证据）；`artifacts.rs`（`ArtifactSection.layers: Option<Value>` 存于既有 `sections_json`；同一次调用文末 ```json 块由 `split_layers_json` 剥离后解析 Markdown）、`artifacts/editing.rs`（改节即清过时 layers）、`reuse.rs`/`authorship.rs`/`reports/merge.rs` 补 `layers: None`。
+- Electron/UI：`writing/RuleReview.tsx`+`writing/rule-review.css`（授权可见与单次重置、首用引导、计划/限额/封存、过期响应防护、加载/失败/重试、恢复未决对比、「更喜欢 A/B」、两稿等宽/窄屏 tab）；`styles.css`（全宽仅文本输入）；`ArtifactEditor.tsx`（aria-expanded、焦点归还、首用入口焦点改 state effect、provider/revision 传参）；`articles/{Reader,DepthSwitch}.tsx`+`reading.css`（三层解释块、稳定版式、技术信息后置）；`App.tsx`+`WorkspaceHome.tsx`（继续阅读/待确认/近期成果优先，模板默认收起）；`LearningJournal.tsx`（「导出待复习」+「导出全部日程」）；`electron/policy.cjs`（`QUERY_ROUTES` 增 `/review-queue/export` 的 `scope∈{due,all}`）。
+- 决定：不新增迁移号，schema 保持 v53、bundle 保持 v22；`POLICY_VERSION=1`、`STATE_MODEL_VERSION=2` 保持；报告提示新增分层格式说明使 quick 档 8 源夹具把第 3 块以 clipped 摘录送出（预算规则未改，测试按契约分支）；F11 规则改前/改后原句因 `style-rules` 未暴露而只显示真实信号与时间，未编造。
+
+### 已验证范围与 Not Run
+
+- 已验证：临时库 + 回环模拟 provider + 合成样本；真实 Electron（面板、阅读器、学习日志、主路径）；确定性回归与字节/事务一致；同机交错性能 18 轮。
+- Not Run：真实付费模型与账单、人工盲评、真人 8 对延迟与 D0/D1/D7/D30 长期效果、安装包/签名与 macOS/Linux、真实复杂 PDF/OCR 性能与百万级、Office 视觉与媒体解码、复习政策阈值的人工教学有效性、规则改前/改后原句字段。
+
+### 数据兼容/回滚
+
+- 无 schema/bundle 迁移；`review_actions.objective_revision` 可空列幂等 ALTER，旧行按修订时间戳回退；旧盲评无 `consent`、旧修订无 `layers` 均可读并显示诚实空态。回滚=按回执 `source_sha256` 清单还原文件并重建 core/web。
+
+### 回执与下一票
+
+- 回执：`agent-handoff/verification/gates-20261216/r3-t19-desktop/RECEIPT.md`（机读 `gate-20261216-r3-t19.json`，含 39 份源码摘要、187 份证据摘要、19 条命令）。
+- R3-T19 → verified；I17 仍 open（同属 T18/T19/T20，待 T20 verified 才闭合）。
+- 下一票 R3-T20；下一命令：`python scripts/check-r4-integration.py --ticket R3-T20`。
+
+## 2026-12-16 · R3-T19 独立审计返工（F11 真实改前/改后与排除/撤销；F14 版本历史默认收起；H1–H10 复审）
+
+### 审计指出的缺口与修正
+
+- **F11（P1，H6）**：此前规则只显示作品数/信号数/ID，无改前/改后句与「排除这条依据 / 撤销偏好」。现 `IntentRecord` 增加可选 `artifact_id`/`base_revision_id`（小节 PATCH 通过 `record_intent` 写入基修订；`POST /edit-signals` 也接受这两个有界 id），信号仍只存指针与意图，不存正文。`GET style-rules` 每条规则新增 `evidence[]`（≤5 支持 + ≤3 反例：`signal_id,intent,work_id,work_title,at_ms,revision_id,base_revision_id,block_id,section_heading,before,after,source`）；`before/after` 在读时从两次 `artifact_revisions.sections_json` 小节正文做句子级差异（`source:"artifact_revision"`），无修订指针则为 `null` 且 `source:"declared"`（不编造）。`POST /notebooks/{id}/edit-signals/{signal_id}/exclude` 幂等记录 `AuthorDoc.excluded_signals`（未知/跨本 404），`derive_rules` 跳过被排除信号；`effective_state` 要求接受决定仍满足 `support_families ≥ 3` 且不被更新拒绝覆盖，故排除依据自动退出 `active` 与生成计划。撤销偏好走既有 `style-rules/{rule_id}/decision {decision:'reject'}`。策略白名单只新增该精确 POST 路由。
+- **F14（P2，H8）**：`ArtifactEditor` 的 `.artifact-history` 改为默认收起的「版本历史（N）」按钮（`.artifact-history-toggle`，`aria-expanded`/`aria-controls`，隐藏列表 `#artifact-version-history`）；主栏 475→667px、历史 48px，展开恢复 240px/475px，200% 缩放无溢出；`tests/ui-artifact-history.mjs` 追加折叠/展开断言，`ui-artifact-continue.mjs`、`r3-t18-mainline.mjs`、`ui-smoke.mjs` 先展开再选版本。
+- **H1–H10 复审**：新增 `design-panel/heuristics-after.md`，逐项给出修前/修后分数与可复核证据（18/40 → 36/40，H4/H6/H7/H8 保留余量），F1–F16 全部列出处置；明确标注为实现方同量表复审、非第二次独立评审、无真人访谈。
+- **证据口径更正**：`baseline/untracked.txt` 改为 `git status --porcelain -uall` 逐文件清单 80 个（apps 12 / crates 33 / tests 35，与复审一致；原为目录折叠 61 条）；WORKLOG 证据数 186 → 187；回执把 Impeccable CDP 面板检出 1→0（整窗 69→65/60）与 UI 专项人工分析口径的 4 处分开记。
+
+### 新增/修改测试
+
+- `r3-t18-preference-loop.test.mjs` 追加 R3-T18(n)（真实小节编辑产生改前/改后；排除依据 support 3→2 且退出计划；排除幂等；未知信号 404；跨本拒绝；声明信号 null/declared；decision reject → rejected）。
+- `tests/ui-style-panel.mjs` 追加第 9 步（依据显示真实改前/改后与出处、排除依据更新状态、撤销偏好、blocked/rejected 中文状态）；仍保持原 8 步。
+- `tests/ui-artifact-history.mjs` 追加默认收起/展开断言；`tests/ui-artifact-continue.mjs`、`tests/r3-t18-mainline.mjs`、`tests/ui-smoke.mjs` 适配展开历史；`tests/desktop.test.mjs` 追加 edit-signals exclude 与 review-queue export scope 两条策略用例。
+
+### 返工后验证
+
+- Rust personalization 单测 41 通过；Node `r3-t18-preference-loop`、`r3-t18-style-boundaries`、`r4-17/18/19` 28 项通过；`ui-style-panel` 9 步、`ui-artifact-history`、`ui-artifact-continue`、`ui-reader-contract`、`r3-t18-mainline`、`ui-smoke`（42 PASS；首次运行一次窗口 resize 超时，重跑通过）全部 exit 0。
+- 四份下午脚本 27/27（10/10、7/7、7/7、3/3）；上午六份 32/32。
+- 最终全量门禁（`gate-logs-pass-rework/`）**15/15 exit 0**：rust 637 通过/0 失败/2 ignored、guards 20/20、integration 715/715、desktop 31/31、baseline 11/11、release 19 通过/3 skipped、ui 150 PASS；core `0bd8c96a…`。
+- 性能数据与修前基线交错对照结论不变（18/18 marker_checks_passed；F11/F14 不改检索/索引路径）。
+
+### 回执与下一票
+
+- 回执更新：`agent-handoff/verification/gates-20261216/r3-t19-desktop/RECEIPT.md`、`gate-20261216-r3-t19.json`（46 源码摘要、239 证据摘要、19 命令）。
+- 下一票仍为 R3-T20；下一命令：`python scripts/check-r4-integration.py --ticket R3-T20`。

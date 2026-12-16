@@ -1,0 +1,32 @@
+OBS recall {"first":"MEMORY_ALPHA: The log is recorded at noon [1].","afterDelete":[["system",false],["user",false],["assistant",true],["user",false]],"fresh":false}
+OBS budget {"count":2,"hasBlock":false,"beta":false}
+OBS revision {"stale":false,"oldInSystem":true}
+✔ OBS memory (288.893ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 396.4175
+OBS bound {"n":3,"items":[{"answered":true,"kind":"incorrect","help":false},{"answered":false,"kind":"incorrect","help":false},{"answered":false,"kind":"incorrect","help":false}]}
+✔ OBS learning (313.078ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 414.4953
+OBS chart {"exportIdentical":true,"chart":{"kind":"line","x":"名称","labels":["A","B","C"],"values":[null,-2,3]},"svg":"<svg role=\"img\" aria-label=\"分组数值图\" viewBox=\"0 0 520 200\" width=\"520\" height=\"200\"><rect x=\"34.7\" y=\"63.3\" width=\"104.0\" height=\"106.7\" fill=\"#3b6ea5\"></rect><text x=\"86.7\" y=\"188.0\" text-anchor=\"middle\" font-size=\"11\">A</text><rect x=\"208.0\" y=\"10.0\" width=\"104.0\" height=\"160.0\" fill=\"#3b6ea5\"></rect><text x=\"260.0\" y=\"188.0\" text-anchor=\"middle\" font-size=\"11\">B</text><rect x=\"381.3\" y=\"170.0\" width=\"104.0\" height=\"0.0\" fill=\"#3b6ea5\"></rect><text x=\"433.3\" y=\"188.0\" text-anchor=\"middle\" font-size=\"11\">C</text></svg>"}
+✔ OBS chart and export bytes (299.7145ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 408.4569

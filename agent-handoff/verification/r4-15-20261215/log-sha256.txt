@@ -1,0 +1,5 @@
+f4d2a493faa4b2340ac102656a16420bebb7953e74d3949ec83f9c192e50b1cb *agent-handoff/verification/r4-15-20261215/red.log
+e2b907c789f77ab26b7c6d80124e9e107654175d4bab98dcab53c59139474a9b *agent-handoff/verification/r4-15-20261215/green.log
+d8cf1bd4161beadd18b26ce13881845ecd565125c44c24a1dec2e2d85b781563 *agent-handoff/verification/r4-15-20261215/focused.log
+6ec7ff79986282a0f897f1b1ab5d214d525aa56a0593ba69e5c76f0b05d2c3da *agent-handoff/verification/r4-15-20261215/typecheck.log
+57df96fc5c2e686dbe8b54ea8f0f912b65b125e9ef9cd7b22305edbae78021b0 *agent-handoff/verification/r4-15-20261215/learning-relations.log

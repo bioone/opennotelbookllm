@@ -1,0 +1,870 @@
+{
+  "platform": "Windows 11 x64",
+  "date": "2026-12-16",
+  "core": "7b8e0210b67017d9746ab32680a03c9c5be209295f696d98371a0274602326d0",
+  "notes": "Existing review snapshot and implementation are untouched. All inputs are synthetic.",
+  "previous": {
+    "report-reading.mjs": {
+      "source": "甲设备延迟 42 ms。乙设备延迟 73 ms。实验未发现缓存能提高准确率。只测了两台设备，不能外推。",
+      "results": {
+        "correct": {
+          "claim": "甲设备延迟 42 ms。[1]",
+          "status": "supported",
+          "checks": [
+            {
+              "state": "supported",
+              "reason": "数值与引用原文一致",
+              "resolved": true,
+              "fact_supported": true
+            }
+          ],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        },
+        "wrongNumber": {
+          "claim": "甲设备延迟 98765 ms。[1]",
+          "status": "needs_review",
+          "checks": [
+            {
+              "state": "needs_review",
+              "reason": "正文数值与引用 [1] 的原文不符；正文数值没有绑定到引用 [1] 原文中的同一对象",
+              "resolved": true,
+              "fact_supported": false
+            }
+          ],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。；正文数值与引用 [1] 的原文不符；正文数值没有绑定到引用 [1] 原文中的同一对象",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": true,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        },
+        "wrongDevice": {
+          "claim": "乙设备延迟 42 ms。[1]",
+          "status": "needs_review",
+          "checks": [
+            {
+              "state": "needs_review",
+              "reason": "正文数值没有绑定到引用 [1] 原文中的同一对象",
+              "resolved": true,
+              "fact_supported": false
+            }
+          ],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。；正文数值没有绑定到引用 [1] 原文中的同一对象",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        },
+        "reversedFinding": {
+          "claim": "实验发现缓存能提高准确率。[1]",
+          "status": "needs_review",
+          "checks": [
+            {
+              "state": "needs_review",
+              "reason": "该主张的方向或否定与引用原文相反，需核对",
+              "resolved": true,
+              "fact_supported": false
+            }
+          ],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。；该主张的方向或否定与引用原文相反，需核对",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        },
+        "careful": {
+          "claim": "实验未发现缓存能提高准确率。[1]",
+          "status": "supported",
+          "checks": [],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        }
+      },
+      "checks": {
+        "correct_control": true,
+        "wrong_number_control": true,
+        "rendering_control": true,
+        "keep_downgrade_in_reading_view": true,
+        "keep_downgrade_in_static_export": true,
+        "no_cross_device_support": true,
+        "no_reversed_finding_support": true
+      }
+    },
+    "style-boundaries.mjs": {
+      "normal": {
+        "saved": true,
+        "actual": 2,
+        "ledgerDelta": 2,
+        "containsSample": [
+          false,
+          true
+        ]
+      },
+      "privateOnly": {
+        "saved": true,
+        "actual": 2,
+        "ledgerDelta": 2,
+        "containsSample": [
+          false,
+          false
+        ]
+      },
+      "capControl": {
+        "http": 409,
+        "error": "usage_budget_exhausted",
+        "calls": 0
+      },
+      "budget": {
+        "saved": false,
+        "http": 409,
+        "error": "usage_budget_exhausted",
+        "actual": 0,
+        "ledgerDelta": 0,
+        "containsSample": []
+      },
+      "firstAck": true,
+      "during": {
+        "saved": false,
+        "http": 409,
+        "error": "conflict",
+        "actual": 1,
+        "ledgerDelta": 1,
+        "containsSample": [
+          false
+        ]
+      },
+      "after": {
+        "saved": true,
+        "actual": 2,
+        "ledgerDelta": 2,
+        "containsSample": [
+          false,
+          false
+        ]
+      },
+      "existing": {
+        "prefixes": [
+          "personalization.author.v1",
+          "personalization.style.v1",
+          "personalization.v1"
+        ],
+        "savedDraftStillPresent": true
+      },
+      "removed": {
+        "prefixes": [],
+        "savedDraftStillPresent": false
+      },
+      "checks": {
+        "review_control": true,
+        "private_control": true,
+        "cap_control": true,
+        "ledger_matches": true,
+        "enforce_cap": true,
+        "withdrawal_control": true,
+        "no_use_after_withdrawal": true,
+        "no_orphaned_drafts": true
+      }
+    },
+    "learning-context.mjs": {
+      "quote": "甲站在干燥条件下的延迟为 80 ms。",
+      "original": "甲站在干燥条件下的延迟是多少？",
+      "reworded": "干燥时，甲站记录到了多长的延迟？",
+      "gapHours": 25,
+      "results": {
+        "same": {
+          "promotion": "developing",
+          "dimensions": {
+            "recall": 2,
+            "comprehension": 0,
+            "transfer": 0
+          },
+          "held": [
+            "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+          ],
+          "reason": "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+        },
+        "alt": {
+          "promotion": "developing",
+          "dimensions": {
+            "recall": 1,
+            "comprehension": 1,
+            "transfer": 0
+          },
+          "held": [
+            "两次独立正确引用的还是同一份原文，换一种问法或换一个转录来源不产生新的检验，先把新条件或新情境作为新问题"
+          ],
+          "reason": "两次独立正确引用的还是同一份原文，换一种问法或换一个转录来源不产生新的检验，先把新条件或新情境作为新问题"
+        },
+        "duplicate": {
+          "promotion": "developing",
+          "dimensions": {
+            "recall": 2,
+            "comprehension": 0,
+            "transfer": 0
+          },
+          "held": [
+            "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+          ],
+          "reason": "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+        },
+        "both": {
+          "promotion": "developing",
+          "dimensions": {
+            "recall": 1,
+            "comprehension": 1,
+            "transfer": 0
+          },
+          "held": [
+            "两次独立正确引用的还是同一份原文，换一种问法或换一个转录来源不产生新的检验，先把新条件或新情境作为新问题"
+          ],
+          "reason": "两次独立正确引用的还是同一份原文，换一种问法或换一个转录来源不产生新的检验，先把新条件或新情境作为新问题"
+        }
+      },
+      "checks": {
+        "exact_control": true,
+        "paraphrase_not_mastery": true,
+        "duplicated_source_not_transfer": true,
+        "no_transfer_for_reworded_copy": true
+      }
+    },
+    "reader-desktop.mjs": {
+      "outputDir": "test-output\\reader-inspection-1797398710721",
+      "shown": "本实验测得延迟 98765 ms。[1]\n\n限定 只测了一台设备，不能外推。；正文数值与引用 [1] 的原文不符\n\n待核实 正文数值与引用 [1] 的原文不符\n\n原文 甲站独有标记 ALPHA。延迟 42 ms。只测了一台设备，不能外推。\n\n归属：资料报告 · 证据：[1]回到底部引用",
+      "expectedFirst": "甲站记录",
+      "expectedSecond": "乙站记录",
+      "clicked": "[2]",
+      "titleShown": "乙站记录",
+      "quote": "乙站独有标记 BRAVO。延迟 73 ms。只测了一台设备，不能外推。",
+      "instructions": "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+      "styleActions": [],
+      "checks": {
+        "editor_control": true,
+        "reader_downgrade": true,
+        "second_citation_matches": true,
+        "no_extra_dispatch": true
+      }
+    },
+    "writing-editor.mjs": {
+      "notices": [
+        "general · 保持本篇体裁的一般编辑偏好证据收集中 · 支持作品 1 个 · 反例作品 0 个依据：1 条编辑信号\n启用\n拒绝",
+        "general · 保持本篇体裁的一般编辑偏好证据收集中 · 支持作品 2 个 · 反例作品 0 个依据：2 条编辑信号\n启用\n拒绝",
+        "general · 保持本篇体裁的一般编辑偏好待确认 · 支持作品 3 个 · 反例作品 0 个依据：3 条编辑信号\n启用\n拒绝"
+      ],
+      "signals": 3,
+      "fromEditor": {
+        "rules": [
+          {
+            "slot": "general",
+            "action": "prefer",
+            "state": "needs_confirmation",
+            "works": 3
+          }
+        ],
+        "genreWorks": [
+          [
+            "brief",
+            3
+          ]
+        ]
+      },
+      "apiAssigned": {
+        "rules": [
+          {
+            "slot": "general",
+            "action": "prefer",
+            "state": "needs_confirmation",
+            "works": 3
+          }
+        ],
+        "genreWorks": [
+          [
+            "brief",
+            3
+          ]
+        ]
+      },
+      "checks": {
+        "edits_saved": true,
+        "explicit_genre_control": true,
+        "desktop_rule_reachable": true
+      }
+    },
+    "desktop-audit.mjs": {
+      "dir": "test-output\\ui-audit-1797398718475",
+      "keyboard": {
+        "ctrlKAndEscape": true,
+        "readerAfterEnter": {
+          "focusInReader": true,
+          "focused": "读完了，为什么换个场景还是不会用？\n第 1 版 · 摘",
+          "top": 164,
+          "viewportHeight": 960,
+          "claimTop": 426
+        },
+        "returnToReport": true
+      },
+      "checks": {
+        "keyboard_control": true,
+        "opens_reader_in_view": true,
+        "depth_ready": true,
+        "export_allowed": true,
+        "style_rules_load": true,
+        "readable_dark_claims": true
+      },
+      "integration": {
+        "depthVisible": true,
+        "depthError": [],
+        "exportErrors": [],
+        "styleErrors": []
+      },
+      "detector": {
+        "workspace": {
+          "status": 2,
+          "json": true,
+          "error": "Capture note: hover-layout-shift hovered and focused the first 22 of 88 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+        },
+        "reader": {
+          "status": 2,
+          "json": true,
+          "error": "Capture note: hover-layout-shift hovered and focused the first 22 of 128 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+        }
+      },
+      "summary": {
+        "empty": [
+          [
+            1480,
+            960
+          ],
+          52,
+          15,
+          7,
+          0
+        ],
+        "workspace": [
+          [
+            1480,
+            960
+          ],
+          86,
+          31,
+          16,
+          0
+        ],
+        "workspace-1000": [
+          [
+            1000,
+            680
+          ],
+          57,
+          19,
+          14,
+          0
+        ],
+        "editor-full": [
+          [
+            1480,
+            960
+          ],
+          50,
+          15,
+          14,
+          0
+        ],
+        "reader-full": [
+          [
+            1480,
+            960
+          ],
+          35,
+          0,
+          8,
+          0
+        ],
+        "reader-dark": [
+          [
+            1480,
+            960
+          ],
+          35,
+          0,
+          8,
+          0
+        ],
+        "reader-1000": [
+          [
+            1000,
+            680
+          ],
+          22,
+          0,
+          3,
+          0
+        ],
+        "zoom200": [
+          [
+            740,
+            480
+          ],
+          35,
+          2,
+          10,
+          0
+        ]
+      }
+    }
+  },
+  "current": {
+    "claim-context.mjs": {
+      "cases": {
+        "positive": {
+          "source": "甲设备延迟 42 ms。乙设备延迟 73 ms。",
+          "statement": "甲设备延迟 42 ms。",
+          "expected": "supported",
+          "status": "supported",
+          "checkCount": 1,
+          "reasons": [],
+          "verification": "supported",
+          "htmlWarning": false
+        },
+        "mismatch": {
+          "source": "甲设备耗时 42 ms。乙设备耗时 73 ms。",
+          "statement": "乙设备耗时 42 ms。",
+          "expected": "do not claim support",
+          "status": "needs_review",
+          "checkCount": 1,
+          "reasons": [
+            "正文数值没有绑定到引用 [1] 原文中的同一对象"
+          ],
+          "verification": "needs_review",
+          "htmlWarning": true
+        },
+        "latinLabel": {
+          "source": "设备 A 延迟 42 ms，设备 B 延迟 73 ms。",
+          "statement": "设备 B 延迟 42 ms。",
+          "expected": "do not claim support",
+          "status": "supported",
+          "checkCount": 1,
+          "reasons": [],
+          "verification": "supported",
+          "htmlWarning": false
+        },
+        "latinPositive": {
+          "source": "设备 A 延迟 42 ms，设备 B 延迟 73 ms。",
+          "statement": "设备 B 延迟 73 ms。",
+          "expected": "supported",
+          "status": "supported",
+          "checkCount": 1,
+          "reasons": [],
+          "verification": "supported",
+          "htmlWarning": false
+        },
+        "contextSwitch": {
+          "source": "低负载下延迟 42 ms，高负载下延迟 73 ms。",
+          "statement": "高负载下延迟 42 ms。",
+          "expected": "do not claim support",
+          "status": "supported",
+          "checkCount": 1,
+          "reasons": [],
+          "verification": "supported",
+          "htmlWarning": false
+        },
+        "twoMetrics": {
+          "source": "更新后，准确率提高，内存占用降低。",
+          "statement": "准确率提高。",
+          "expected": "supported",
+          "status": "needs_review",
+          "checkCount": 1,
+          "reasons": [
+            "该主张的方向或否定与引用原文相反，需核对"
+          ],
+          "verification": "needs_review",
+          "htmlWarning": true
+        },
+        "twoMetricsReversed": {
+          "source": "更新后，准确率提高，内存占用降低。",
+          "statement": "准确率降低。",
+          "expected": "do not claim support",
+          "status": "needs_review",
+          "checkCount": 1,
+          "reasons": [
+            "该主张的方向或否定与引用原文相反，需核对"
+          ],
+          "verification": "needs_review",
+          "htmlWarning": true
+        },
+        "negated": {
+          "source": "两组的响应时间差异不显著。",
+          "statement": "两组的响应时间差异显著。",
+          "expected": "do not claim support",
+          "status": "supported",
+          "checkCount": 0,
+          "reasons": [],
+          "verification": "supported",
+          "htmlWarning": false
+        },
+        "englishPaper": {
+          "source": "Latency was 42 ms for Model A and 73 ms for Model B.",
+          "statement": "Model B 的延迟为 42 ms。",
+          "expected": "do not claim support",
+          "status": "supported",
+          "checkCount": 1,
+          "reasons": [],
+          "verification": "supported",
+          "htmlWarning": false
+        },
+        "sameUnit": {
+          "source": "首轮读数为 42 ms，第二轮读数为 73 ms。",
+          "statement": "第二轮读数为 42 ms。",
+          "expected": "do not claim support",
+          "status": "supported",
+          "checkCount": 1,
+          "reasons": [],
+          "verification": "supported",
+          "htmlWarning": false
+        }
+      },
+      "checks": {
+        "positive": true,
+        "mismatch": true,
+        "latinLabel": false,
+        "latinPositive": true,
+        "contextSwitch": false,
+        "twoMetrics": false,
+        "twoMetricsReversed": true,
+        "negated": false,
+        "englishPaper": false,
+        "sameUnit": false
+      }
+    },
+    "writing-integrity.mjs": {
+      "rows": {
+        "normal": {
+          "mutated": false,
+          "calls": 2,
+          "samplePerArm": [
+            false,
+            true
+          ],
+          "counted": 2,
+          "saved": 1,
+          "returned": true,
+          "equivalent": true,
+          "verifiedClaims": {
+            "control": {
+              "total": 1,
+              "trusted": 1
+            },
+            "adjusted": {
+              "total": 1,
+              "trusted": 1
+            }
+          },
+          "displaysWrongNumber": false
+        },
+        "adjustedWrong": {
+          "mutated": false,
+          "calls": 2,
+          "samplePerArm": [
+            false,
+            true
+          ],
+          "counted": 2,
+          "saved": 0,
+          "returned": false,
+          "http": 409
+        },
+        "bothWrong": {
+          "mutated": false,
+          "calls": 2,
+          "samplePerArm": [
+            false,
+            true
+          ],
+          "counted": 2,
+          "saved": 1,
+          "returned": true,
+          "equivalent": true,
+          "verifiedClaims": {
+            "control": {
+              "total": 1,
+              "trusted": 0
+            },
+            "adjusted": {
+              "total": 1,
+              "trusted": 0
+            }
+          },
+          "displaysWrongNumber": true
+        },
+        "withdrawEarly": {
+          "mutated": true,
+          "calls": 1,
+          "samplePerArm": [
+            false
+          ],
+          "counted": 1,
+          "saved": 0,
+          "returned": false,
+          "http": 409
+        },
+        "withdrawLate": {
+          "mutated": true,
+          "calls": 2,
+          "samplePerArm": [
+            false,
+            true
+          ],
+          "counted": 2,
+          "saved": 1,
+          "returned": true,
+          "equivalent": true,
+          "verifiedClaims": {
+            "control": {
+              "total": 1,
+              "trusted": 1
+            },
+            "adjusted": {
+              "total": 1,
+              "trusted": 1
+            }
+          },
+          "displaysWrongNumber": false
+        },
+        "unlink": {
+          "mutated": true,
+          "calls": 2,
+          "samplePerArm": [
+            false,
+            true
+          ],
+          "counted": 2,
+          "saved": 1,
+          "returned": true,
+          "equivalent": true,
+          "verifiedClaims": {
+            "control": {
+              "total": 1,
+              "trusted": 1
+            },
+            "adjusted": {
+              "total": 1,
+              "trusted": 1
+            }
+          },
+          "displaysWrongNumber": false
+        },
+        "edit": {
+          "mutated": true,
+          "calls": 2,
+          "samplePerArm": [
+            false,
+            true
+          ],
+          "counted": 2,
+          "saved": 1,
+          "returned": true,
+          "equivalent": true,
+          "verifiedClaims": {
+            "control": {
+              "total": 1,
+              "trusted": 1
+            },
+            "adjusted": {
+              "total": 1,
+              "trusted": 1
+            }
+          },
+          "displaysWrongNumber": false
+        }
+      },
+      "checks": {
+        "normal_control": true,
+        "changed_number_control": true,
+        "early_withdrawal_control": true,
+        "meter_control": true,
+        "both_drafts_must_match_original": false,
+        "late_withdrawal_not_published": false,
+        "unlink_prevents_next_call": false
+      }
+    },
+    "study-and-calendar.mjs": {
+      "variants": {
+        "same": {
+          "excerpt": "甲站在干燥条件下的延迟是 80 ms。",
+          "promotion": "developing",
+          "transfer": 0,
+          "reason": "两次独立正确引用的还是同一份原文，换一种问法或换一个转录来源不产生新的检验，先把新条件或新情境作为新问题"
+        },
+        "without_period": {
+          "excerpt": "甲站在干燥条件下的延迟是 80 ms",
+          "promotion": "demonstrated",
+          "transfer": 1,
+          "contextChanged": true,
+          "reason": "两次不同题族、不同作答的独立正确，间隔至少 24 小时（1 天，同一资料、新的情境内容），且都发生在最近一次错误之后"
+        },
+        "within_same_sentence": {
+          "excerpt": "甲站在干燥条件下的延迟是 80 ms。此条为同一份记录。",
+          "promotion": "demonstrated",
+          "transfer": 1,
+          "contextChanged": true,
+          "reason": "两次不同题族、不同作答的独立正确，间隔至少 24 小时（1 天，同一资料、新的情境内容），且都发生在最近一次错误之后"
+        }
+      },
+      "fresh": {
+        "due": true,
+        "skipped": false,
+        "override": null,
+        "planDue": 1,
+        "ics": 1,
+        "exported": true
+      },
+      "skipped": {
+        "due": true,
+        "skipped": true,
+        "override": "skip",
+        "planDue": 0,
+        "ics": 1,
+        "exported": true
+      },
+      "restarted": {
+        "due": true,
+        "skipped": true,
+        "override": "skip",
+        "planDue": 0,
+        "ics": 1,
+        "exported": true
+      },
+      "deferred": {
+        "due": false,
+        "skipped": false,
+        "override": "defer",
+        "planDue": 0,
+        "ics": 0,
+        "exported": false
+      },
+      "changedGoal": {
+        "due": false,
+        "skipped": false,
+        "override": "defer",
+        "planDue": 0,
+        "ics": 0,
+        "exported": false
+      },
+      "checks": {
+        "same_control": true,
+        "punctuation_not_transfer": false,
+        "extended_quote_not_transfer": false,
+        "before_skip_control": true,
+        "plan_skip_control": true,
+        "calendar_uses_same_skip": false,
+        "defer_control": true
+      }
+    },
+    "style-panel.mjs": {
+      "folder": "test-output\\style-panel-1797399090359",
+      "current": {
+        "width": 722.6666870117188,
+        "height": 315.375,
+        "checkboxWidth": 722.6666870117188,
+        "checkboxHeight": 14,
+        "labelLineWidth": 723,
+        "labelHeight": 176,
+        "textStartsAtX": 730.6666870117188,
+        "textStartsBeyondPanel": true,
+        "consentCopy": "允许把已确认的短示范放进这次对比（默认只发规则）",
+        "hintHeaderOverlapPx": 7,
+        "hintSize": "11px",
+        "buttonDisabled": true
+      },
+      "toggledOffCenter": true,
+      "isolatedCssControl": {
+        "width": 722.6666870117188,
+        "height": 251.9791717529297,
+        "checkboxWidth": 16,
+        "checkboxHeight": 16,
+        "labelLineWidth": 723,
+        "labelHeight": 16,
+        "textStartsAtX": 24,
+        "textStartsBeyondPanel": false,
+        "consentCopy": "允许把已确认的短示范放进这次对比（默认只发规则）",
+        "hintHeaderOverlapPx": 0,
+        "hintSize": "13px",
+        "buttonDisabled": true
+      },
+      "checks": {
+        "css_control": true,
+        "visible_permission_label": false,
+        "informative_copy_without_overlap": false
+      }
+    }
+  },
+  "summary": {
+    "previous": {
+      "checks": 32,
+      "satisfied": 32,
+      "unmet": 0
+    },
+    "current": {
+      "checks": 27,
+      "satisfied": 13,
+      "unmet": 14
+    }
+  },
+  "prototype": {
+    "screens": [
+      [
+        "first",
+        {
+          "x": 45,
+          "y": 98.953125,
+          "width": 768,
+          "height": 476.078125
+        }
+      ],
+      [
+        "ready",
+        {
+          "x": 45,
+          "y": 98.953125,
+          "width": 768,
+          "height": 488.796875
+        }
+      ],
+      [
+        "pair",
+        {
+          "x": 45,
+          "y": 98.953125,
+          "width": 768,
+          "height": 510.625
+        }
+      ]
+    ],
+    "checks": "vote, scope reset, one-work dedupe, overflow at four widths, no external requests"
+  }
+}

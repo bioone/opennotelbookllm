@@ -1,0 +1,10 @@
+=== final 2026-12-16T04:34:43Z ===
+PASS 交接台账一致：唯一 R3 队列、编号互引、CSV 投影、STATE 投影、入口文档与版本标记全部符合
+consistency EXIT=0
+selftest EXIT=0
+r4selftest EXIT=0
+r4ticket EXIT=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.35s
+buildcore EXIT=0
+[32m✓ built in 767ms[39m
+buildweb EXIT=0

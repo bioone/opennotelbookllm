@@ -1,0 +1,13 @@
+11:✖ failing tests:
+12-
+13-test at tests\r4-16.test.mjs:138:1
+14-✖ R4-T16: preview before apply, per-concept depth and a reversible direction (320.5118ms)
+15-  Error: 接口不存在或已删除
+16-      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+17-      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+18-      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-16.test.mjs:180:19)
+19-      at async Test.run (node:internal/test_runner/test:1409:7)
+20-      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+21-    status: 404,
+22-    code: 'not_found'
+23-  }

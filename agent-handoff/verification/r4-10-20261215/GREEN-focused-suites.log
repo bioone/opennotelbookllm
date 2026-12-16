@@ -1,0 +1,43 @@
+[T06 tail] document=8764 chars/12 chunks window=8192 input_budget=6144 evidence_estimate=4147 fixed_estimate=667 sent_pages=[4,12] sent=2 covered_sections=[page:4,page:12] mode=ranked_with_tail items=1 swaps=1 tails=1/1 margin=1330
+✔ T06 tail: an answer that only exists on the last page reaches the model (1248.868ms)
+✔ T06 tail: a document that fits is sent whole and reports complete coverage (183.9782ms)
+[T06 tail] page-less document=10457 chars/9 chunks sent_ordinals=[segment:3-5,segment:6-8] sent=3 mode=ranked_with_tail swaps=1
+✔ T06 tail: a page-less document is routed by position and reports its parts (201.0106ms)
+✔ T06 tail: the budget reports itself as an estimate with the margin it implies (179.1891ms)
+✔ T06 tail: an over-budget question says the number is an estimate (172.8059ms)
+✔ full rebuild indexes every eligible kind; semantic results use current scope and invalidation (362.3132ms)
+✔ records edited during rebuild are skipped and retries keep the admitted model and pending records (268.2489ms)
+✔ termination leaves the committed index usable and does not replay paid rebuild requests (312.0285ms)
+✔ retry rejects a changed vector dimension without replacing a valid index (283.3077ms)
+✔ cancelling a rebuild keeps completed records and discards its late reply (354.2374ms)
+✔ lexical index status is reported next to the semantic rebuild job and cancellation is explicit (169.4238ms)
+✔ v9 workspaces retain source vectors and note/insight data through the v10 migration (517.9073ms)
+✔ large lexical searches answer from the live scope while background work is pending (325.6683ms)
+✔ large imports and reopen prebuild the lexical index without a query (1084.0476ms)
+✔ lexical refresh commits short batches and falls back after a later batch fails (208.6687ms)
+✔ lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure (305.89ms)
+✔ persisted lexical candidates read only matching bodies in scope and repair stale postings (387.1082ms)
+✔ library search scopes parent records before relevance ranking and exact pagination (357.76ms)
+✔ vector pages use only current in-scope indexed sources and send only the query (246.37ms)
+✔ equal scores have stable identities across pages past legacy candidate limits and after reopening (390.1688ms)
+✔ staged and failed batch imports cannot enter search before atomic publication (260.8527ms)
+✔ lexical maintenance applies edits incrementally and keeps the last published index intact while a batch fails (229.8374ms)
+✔ an interrupted background build resumes from its checkpoint and never serves a half-built index (2988.542ms)
+✔ a failed background maintenance batch stays pending and observable until a retry completes it (1890.2228ms)
+✔ cancelling lexical maintenance stops the work, keeps the previous state queryable and reports why (10279.4514ms)
+✔ R4-T09: the explain trace is recomputable and its stages never overcount (231.8422ms)
+✔ R4-T09: enabling the trace does not change the ranking (182.8106ms)
+✔ R4-T09: a failed round does not lose the next trace and keeps its own error (171.5759ms)
+✔ R4-T09: cold and warm searches both trace, and the dense branch reports coverage rows (237.261ms)
+✔ R4-T10: a broad high-frequency query ranks first and fetches only the page bodies (1504.2564ms)
+✔ R4-T10: one unrelated note neither disables indexed ranking nor multiplies body reads (1512.6488ms)
+✔ R4-T10: owner-scoped stats de-duplicate a source shared by two notebooks (204.1413ms)
+✔ R4-T10: an index that is not ready degrades explicitly and still returns the full ranking (853.2833ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 28505.217

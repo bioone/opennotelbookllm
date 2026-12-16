@@ -78,7 +78,7 @@ export function selectionCharRange(detail: SourceDetail, selection: ReadingSelec
  * The small action set a selection offers. It is deliberately dumb: the reader
  * owns what can be done (a deck target, a chat scope) and this only presents it.
  */
-export function SelectionActions({ selection, rect, busy, canCard, unreliable, disabled: blocked, onSave, onAsk, onCard, onDismiss }: {
+export function SelectionActions({ selection, rect, busy, canCard, unreliable, disabled: blocked, onSave, onAsk, onCard, onDepth, onDismiss }: {
   selection: ReadingSelection
   rect: { left: number; top: number } | null
   busy?: string
@@ -88,6 +88,10 @@ export function SelectionActions({ selection, rect, busy, canCard, unreliable, d
   onSave: () => void
   onAsk: () => void
   onCard: () => void
+  /** R4-T16: when the host knows which article concept the passage belongs to,
+   *  it can offer the reversible "讲浅一点/讲深一点" action. The action only
+   *  builds the choice; the host previews and applies it. */
+  onDepth?: (direction: 'brief' | 'deep') => void
   onDismiss: () => void
 }) {
   const characters = Array.from(selection.quote)
@@ -102,6 +106,8 @@ export function SelectionActions({ selection, rect, busy, canCard, unreliable, d
       <button type="button" className="button primary small" disabled={disabled} onClick={onSave}>保存为笔记</button>
       <button type="button" className="button secondary small" disabled={disabled} onClick={onAsk}>提问</button>
       {canCard && <button type="button" className="button secondary small" disabled={disabled} onClick={onCard}>生成卡片</button>}
+      {onDepth && <button type="button" className="button secondary small" disabled={disabled} onClick={() => onDepth('brief')}>讲浅一点</button>}
+      {onDepth && <button type="button" className="button secondary small" disabled={disabled} onClick={() => onDepth('deep')}>讲深一点</button>}
       <button type="button" className="icon-button small" aria-label="关闭选段操作" onClick={onDismiss}>×</button>
     </>}
     {unreliable && !busy && <span className="form-hint">无法精确匹配所选文字，请缩小选择范围。</span>}

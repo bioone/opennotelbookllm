@@ -1,0 +1,12 @@
+✔ R4-T09: the explain trace is recomputable and its stages never overcount (186.9458ms)
+✔ R4-T09: enabling the trace does not change the ranking (164.5278ms)
+✔ R4-T09: a failed round does not lose the next trace and keeps its own error (168.8973ms)
+✔ R4-T09: cold and warm searches both trace, and the dense branch reports coverage rows (259.0204ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 870.3732

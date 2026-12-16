@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Download, ShieldCheck } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { readSeriesV2, rowsMatchSeries } from './data-tables/series'
 import type { InteractiveArtifact, InteractiveArtifactExport } from './types'
 import './analysis-panel.css'
 
@@ -49,8 +50,21 @@ export function InteractivePreview({ artifactId, initialArtifact }: {
   if (!artifact) return <section className="an-preview" aria-label="交互成果预览">
     <p className="error-box" role="alert">{error || '没有可预览的交互成果。'}</p>
   </section>
+  // R4-T06: an artifact whose stored analysis has no versioned series (or a
+  // chart that disagrees with its own table) is ambiguous. The preview falls
+  // back to the original table; the export still hands out the archived bytes.
+  const series = readSeriesV2((artifact.data as unknown as { series_v2?: unknown }).series_v2)
+  const ambiguous = Boolean(artifact.data.chart) && (series === null || !rowsMatchSeries(artifact.data.columns, artifact.data.rows, series))
+  const fallbackTable = <div className="an-table-scroll">
+    <table aria-label="成果数据表">
+      <thead><tr>{artifact.data.columns.map((column, index) => <th key={index} scope="col">{column}</th>)}</tr></thead>
+      <tbody>{artifact.data.rows.map((row, rowIndex) => <tr key={rowIndex}>
+        {row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>
   return <section className="an-preview" aria-label="交互成果预览" data-artifact-id={artifact.id}
-    data-artifact-template={artifact.template}>
+    data-artifact-template={artifact.template} data-artifact-series={series ? 'v2' : 'legacy'}>
     <header>
       <div>
         <h4>{artifact.title}</h4>
@@ -60,12 +74,21 @@ export function InteractivePreview({ artifactId, initialArtifact }: {
         <Download size={14} />导出 HTML
       </button>
     </header>
-    <p className="form-hint an-static"><ShieldCheck size={13} aria-hidden="true" /> 静态离线页面：不含脚本，也不发起网络请求；数据表用 {'<details>'} 展开，页面本身没有别的交互逻辑。</p>
-    {/* sandbox="" is the real isolation: no scripts, no same-origin, no forms.
-        srcDoc shows the stored bytes, never a re-render. */}
-    <iframe className="an-frame" title="交互成果页面" sandbox="" srcDoc={artifact.html} />
+    {ambiguous ? <>
+      <p className="form-hint" role="status" data-chart-fallback="true">
+        此成果基于旧版或语义不明的分析；预览按保守策略只显示数据表，导出仍保留归档时的原始字节。
+      </p>
+      {fallbackTable}
+    </> : <>
+      <p className="form-hint an-static"><ShieldCheck size={13} aria-hidden="true" /> 静态离线页面：不含脚本，也不发起网络请求；数据表用 {'<details>'} 展开，页面本身没有别的交互逻辑。</p>
+      {/* sandbox="" is the real isolation: no scripts, no same-origin, no forms.
+          srcDoc shows the stored bytes, never a re-render. */}
+      <iframe className="an-frame" title="交互成果页面" sandbox="" srcDoc={artifact.html} />
+    </>}
     {exported && <p role="status" data-export-digest={exported.input_digest}>
-      已导出 {exported.filename}；输入摘要 {exported.input_digest.slice(0, 12)}…。文件内容与应用内预览一致。
+      {ambiguous
+        ? <>已导出 {exported.filename}；归档原始字节，输入摘要 {exported.input_digest.slice(0, 12)}…。</>
+        : <>已导出 {exported.filename}；输入摘要 {exported.input_digest.slice(0, 12)}…。文件内容与应用内预览一致。</>}
     </p>}
     {error && <p className="error-box" role="alert">{error}</p>}
   </section>

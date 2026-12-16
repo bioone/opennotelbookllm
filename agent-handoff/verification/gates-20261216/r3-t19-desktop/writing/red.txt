@@ -1,0 +1,72 @@
+✔ R3-T18(e): a normal blind pair dispatches twice, meters twice and never sends the sample by default (317.4317ms)
+✔ R3-T18(f): a zero cap refuses the review before dispatch and a single-request cap stops the pair (254.8653ms)
+✔ R3-T18(g): a sample withdrawn during the control call aborts the pair without sending it (256.1354ms)
+✔ R3-T18(h): deleting the notebook removes the authorship, style and memory documents (268.5697ms)
+✖ R3-T18(j): two identically wrong drafts are refused against the original section and cited evidence (236.0994ms)
+✖ R3-T18(k): a sample withdrawn after the second dispatch prevents publication but keeps both metered calls (261.2062ms)
+✖ R3-T18(l): unlinking the report source during the control call stops the styled arm (257.5952ms)
+✔ R3-T18(m): differently worded drafts that keep the original facts and limits are still accepted (253.9ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 5
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2200.5145
+
+✖ failing tests:
+
+test at tests\r3-t18-style-boundaries.test.mjs:177:1
+✖ R3-T18(j): two identically wrong drafts are refused against the original section and cited evidence (236.0994ms)
+  AssertionError [ERR_ASSERTION]: two identically wrong drafts must not be offered as a blind pair
+  
+  undefined !== 409
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r3-t18-style-boundaries.test.mjs:184:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r3-t18-style-boundaries.test.mjs:191:1
+✖ R3-T18(k): a sample withdrawn after the second dispatch prevents publication but keeps both metered calls (261.2062ms)
+  AssertionError [ERR_ASSERTION]: a stale late-returning pair must not be published
+  
+  undefined !== 409
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r3-t18-style-boundaries.test.mjs:203:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r3-t18-style-boundaries.test.mjs:208:1
+✖ R3-T18(l): unlinking the report source during the control call stops the styled arm (257.5952ms)
+  AssertionError [ERR_ASSERTION]: the stale pair is refused before the second dispatch
+  
+  undefined !== 409
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r3-t18-style-boundaries.test.mjs:217:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

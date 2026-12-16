@@ -1,0 +1,12 @@
+✔ R4-T10: a broad high-frequency query ranks first and fetches only the page bodies (1556.467ms)
+✔ R4-T10: one unrelated note neither disables indexed ranking nor multiplies body reads (1511.0172ms)
+✔ R4-T10: owner-scoped stats de-duplicate a source shared by two notebooks (227.1758ms)
+✔ R4-T10: an index that is not ready degrades explicitly and still returns the full ranking (876.2407ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4260.3085

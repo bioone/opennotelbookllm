@@ -1,0 +1,9 @@
+
+running 4 tests
+test personalization::reader::tests::a_visibility_override_uses_the_concept_depth_not_the_session_default ... ok
+test personalization::reader::tests::the_estimate_is_the_same_unit_the_request_planner_uses ... ok
+test personalization::reader::tests::signals_are_ignored_with_a_reason_and_never_touch_the_plan ... ok
+test personalization::reader::tests::a_depth_request_refuses_unknown_fields_and_invalid_depths ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 390 filtered out; finished in 0.00s
+

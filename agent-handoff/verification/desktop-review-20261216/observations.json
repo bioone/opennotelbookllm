@@ -1,0 +1,436 @@
+{
+  "date": "2026-12-16",
+  "environment": "Windows x64, existing core and renderer, temporary synthetic SQLite + loopback mock. See snapshot.json.",
+  "cases": {
+    "report-reading.mjs": {
+      "exit_code": 1,
+      "source": "甲设备延迟 42 ms。乙设备延迟 73 ms。实验未发现缓存能提高准确率。只测了两台设备，不能外推。",
+      "results": {
+        "correct": {
+          "claim": "甲设备延迟 42 ms。[1]",
+          "status": "supported",
+          "checks": [
+            {
+              "state": "supported",
+              "reason": "数值与引用原文一致",
+              "resolved": true,
+              "fact_supported": true
+            }
+          ],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        },
+        "wrongNumber": {
+          "claim": "甲设备延迟 98765 ms。[1]",
+          "status": "needs_review",
+          "checks": [
+            {
+              "state": "needs_review",
+              "reason": "正文数值与引用 [1] 的原文不符",
+              "resolved": true,
+              "fact_supported": false
+            }
+          ],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        },
+        "wrongDevice": {
+          "claim": "乙设备延迟 42 ms。[1]",
+          "status": "supported",
+          "checks": [
+            {
+              "state": "supported",
+              "reason": "数值与引用原文一致",
+              "resolved": true,
+              "fact_supported": true
+            }
+          ],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        },
+        "reversedFinding": {
+          "claim": "实验发现缓存能提高准确率。[1]",
+          "status": "supported",
+          "checks": [],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        },
+        "careful": {
+          "claim": "实验未发现缓存能提高准确率。[1]",
+          "status": "supported",
+          "checks": [],
+          "type": "reported",
+          "qualification": "只测了两台设备，不能外推。",
+          "anchorCount": 1,
+          "articleValidation": true,
+          "warningInEveryExport": false,
+          "visibleEverywhere": true,
+          "sameSections": true,
+          "distinctExportTextsIgnoringLevelLabel": 1,
+          "extraCalls": 0
+        }
+      },
+      "checks": {
+        "correct_control": true,
+        "wrong_number_control": true,
+        "rendering_control": true,
+        "keep_downgrade_in_reading_view": false,
+        "keep_downgrade_in_static_export": false,
+        "no_cross_device_support": false,
+        "no_reversed_finding_support": false
+      }
+    },
+    "style-boundaries.mjs": {
+      "exit_code": 1,
+      "normal": {
+        "saved": true,
+        "actual": 2,
+        "ledgerDelta": 0,
+        "containsSample": [
+          false,
+          true
+        ]
+      },
+      "privateOnly": {
+        "saved": true,
+        "actual": 2,
+        "ledgerDelta": 0,
+        "containsSample": [
+          false,
+          false
+        ]
+      },
+      "capControl": {
+        "http": 409,
+        "error": "usage_budget_exhausted",
+        "calls": 0
+      },
+      "budget": {
+        "saved": true,
+        "actual": 2,
+        "ledgerDelta": 0,
+        "containsSample": [
+          false,
+          false
+        ]
+      },
+      "firstAck": true,
+      "during": {
+        "saved": true,
+        "actual": 2,
+        "ledgerDelta": 0,
+        "containsSample": [
+          false,
+          true
+        ]
+      },
+      "after": {
+        "saved": true,
+        "actual": 2,
+        "ledgerDelta": 0,
+        "containsSample": [
+          false,
+          false
+        ]
+      },
+      "existing": {
+        "prefixes": [
+          "personalization.author.v1",
+          "personalization.style.v1",
+          "personalization.v1"
+        ],
+        "savedDraftStillPresent": true
+      },
+      "removed": {
+        "prefixes": [
+          "personalization.author.v1",
+          "personalization.style.v1"
+        ],
+        "savedDraftStillPresent": true
+      },
+      "checks": {
+        "review_control": true,
+        "private_control": true,
+        "cap_control": true,
+        "ledger_matches": false,
+        "enforce_cap": false,
+        "withdrawal_control": true,
+        "no_use_after_withdrawal": false,
+        "no_orphaned_drafts": false
+      }
+    },
+    "learning-context.mjs": {
+      "exit_code": 1,
+      "quote": "甲站在干燥条件下的延迟为 80 ms。",
+      "original": "甲站在干燥条件下的延迟是多少？",
+      "reworded": "干燥时，甲站记录到了多长的延迟？",
+      "gapHours": 25,
+      "results": {
+        "same": {
+          "promotion": "developing",
+          "dimensions": {
+            "recall": 2,
+            "comprehension": 0,
+            "transfer": 0
+          },
+          "held": [
+            "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+          ],
+          "reason": "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+        },
+        "alt": {
+          "promotion": "demonstrated",
+          "dimensions": {
+            "recall": 1,
+            "comprehension": 1,
+            "transfer": 0
+          },
+          "held": [],
+          "reason": "两次不同题族、不同作答的独立正确，间隔至少 24 小时（1 天，同一资料来源的另一个题族），且都发生在最近一次错误之后"
+        },
+        "duplicate": {
+          "promotion": "developing",
+          "dimensions": {
+            "recall": 1,
+            "comprehension": 0,
+            "transfer": 1
+          },
+          "held": [
+            "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+          ],
+          "reason": "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+        },
+        "both": {
+          "promotion": "demonstrated",
+          "dimensions": {
+            "recall": 1,
+            "comprehension": 0,
+            "transfer": 1
+          },
+          "held": [],
+          "reason": "两次不同题族、不同作答的独立正确，间隔至少 24 小时（1 天，跨情境），且都发生在最近一次错误之后"
+        }
+      },
+      "checks": {
+        "exact_control": true,
+        "paraphrase_not_mastery": false,
+        "duplicated_source_not_transfer": false,
+        "no_transfer_for_reworded_copy": false
+      }
+    },
+    "reader-desktop.mjs": {
+      "exit_code": 1,
+      "outputDir": "test-output\\reader-inspection-1797385088296",
+      "shown": "本实验测得延迟 98765 ms。[1]\n\n限定 只测了一台设备，不能外推。\n\n归属：资料报告 · 证据：[1]回到底部引用",
+      "expectedFirst": "甲站记录",
+      "expectedSecond": "乙站记录",
+      "clicked": "[2]",
+      "titleShown": "甲站记录",
+      "quote": "甲站独有标记 ALPHA。延迟 42 ms。只测了一台设备，不能外推。",
+      "instructions": "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+      "styleActions": [],
+      "checks": {
+        "editor_control": true,
+        "reader_downgrade": false,
+        "second_citation_matches": false,
+        "no_extra_dispatch": true
+      }
+    },
+    "writing-editor.mjs": {
+      "exit_code": 1,
+      "notices": [
+        "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+        "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+        "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。"
+      ],
+      "signals": 3,
+      "fromEditor": {
+        "rules": [],
+        "genreWorks": []
+      },
+      "apiAssigned": {
+        "rules": [
+          {
+            "slot": "general",
+            "action": "prefer",
+            "state": "needs_confirmation",
+            "works": 3
+          }
+        ],
+        "genreWorks": [
+          [
+            "brief",
+            3
+          ]
+        ]
+      },
+      "checks": {
+        "edits_saved": true,
+        "explicit_genre_control": true,
+        "desktop_rule_reachable": false
+      }
+    },
+    "desktop-audit.mjs": {
+      "exit_code": 1,
+      "dir": "test-output\\ui-audit-1797386349525",
+      "keyboard": {
+        "ctrlKAndEscape": true,
+        "readerAfterEnter": {
+          "focusInReader": false,
+          "focused": "学习阅读",
+          "top": 2060,
+          "viewportHeight": 960,
+          "claimTop": 2264
+        },
+        "returnToReport": true
+      },
+      "checks": {
+        "keyboard_control": true,
+        "opens_reader_in_view": false,
+        "depth_ready": false,
+        "export_allowed": false,
+        "style_rules_load": false,
+        "readable_dark_claims": false
+      },
+      "integration": {
+        "depthVisible": false,
+        "depthError": [
+          "阅读深度不可用：不允许的应用请求。"
+        ],
+        "exportErrors": [
+          "不允许的应用请求。"
+        ],
+        "styleErrors": [
+          "不允许的应用请求。"
+        ]
+      },
+      "detector": {
+        "workspace": {
+          "status": 2,
+          "json": true,
+          "error": "Capture note: hover-layout-shift hovered and focused the first 14 of 88 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+        },
+        "reader": {
+          "status": 2,
+          "json": true,
+          "error": "Capture note: hover-layout-shift hovered and focused the first 14 of 156 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+        }
+      },
+      "summary": {
+        "empty": [
+          [
+            1480,
+            960
+          ],
+          52,
+          43,
+          7,
+          0
+        ],
+        "workspace": [
+          [
+            1480,
+            960
+          ],
+          86,
+          69,
+          16,
+          0
+        ],
+        "workspace-1000": [
+          [
+            1000,
+            680
+          ],
+          57,
+          42,
+          14,
+          0
+        ],
+        "editor-full": [
+          [
+            1480,
+            960
+          ],
+          41,
+          28,
+          12,
+          0
+        ],
+        "reader-full": [
+          [
+            1480,
+            960
+          ],
+          36,
+          21,
+          8,
+          0
+        ],
+        "reader-dark": [
+          [
+            1480,
+            960
+          ],
+          36,
+          24,
+          8,
+          0
+        ],
+        "reader-1000": [
+          [
+            1000,
+            680
+          ],
+          26,
+          17,
+          5,
+          0
+        ],
+        "zoom200": [
+          [
+            740,
+            480
+          ],
+          35,
+          17,
+          10,
+          1
+        ]
+      }
+    }
+  },
+  "summary": {
+    "total": 32,
+    "passed": 13,
+    "unmet": 19
+  }
+}

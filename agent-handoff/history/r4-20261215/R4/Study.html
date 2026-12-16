@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qOm8Gr3MZ6Xpf+gYg1n36F1ISkVdTK5ACU8JbZ2RTiY='; style-src 'sha256-vr7x9P3ZrpjyBmTs50S7pMBHnviFNoZ6Y+dmqsxNB+U='; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>五折满分，换台设备还能准吗？ · 折页 01</title>
+<style>
+:root{--ink:#183d36;--green:#126c58;--aqua:#e1efe6;--muted:#56695f;--line:#cdd6cc;--paper:#faf9f4;--red:#b94a2a;--peach:#fff0e4;--serif:Georgia,"Noto Serif CJK SC","Songti SC","SimSun",serif;--sans:"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;--mono:Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+html{scroll-padding-top:100px} .hero h1{overflow-wrap:anywhere}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.9 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{font-family:var(--serif);line-height:1.35}
+a,button,summary{color:var(--green);cursor:pointer;touch-action:manipulation}
+a{text-underline-offset:4px}
+button,textarea{color:inherit;font:inherit}
+button{padding:0;background:none;border:0;line-height:1.6}
+button:hover,summary:hover,a:hover{color:var(--red)}
+:focus-visible{outline:3px solid #b14b16;outline-offset:4px}
+header{background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+.wrap{width:min(1190px,90%);margin:auto}
+.top,.row,.chipbar,.marks,.modes,.folds,.answer,.leg,.nums{display:flex;align-items:center}
+.top{min-height:72px;gap:20px}
+.brand{font:bold 23px var(--serif);text-decoration:none;display:inline-flex;gap:10px;align-items:center;color:var(--ink)}
+.meta,.code,.where,.step,.count{font:13px var(--mono);letter-spacing:.08em}
+.meta,.where,.fine,.small,.caption{color:var(--muted);font-size:14px;line-height:1.75}
+.where{padding-left:20px;border-left:1px solid var(--line);margin-right:auto;letter-spacing:.02em}
+.top .small{font-size:13px}
+.hero{padding:56px 0 60px;display:grid;grid-template-columns:1.02fr 1fr;gap:6%;align-items:center}
+.kicker{font-weight:600;font-size:14px;letter-spacing:.12em;color:var(--green);display:flex;align-items:center;gap:15px}
+.kicker:before{content:'';height:2px;width:36px;background:currentColor}
+h1{font-size:clamp(41px,4.25vw,63px);margin:24px 0 30px;letter-spacing:-.04em;line-height:1.34}
+h1 span{color:var(--red)}
+.lede{font:19px/1.95 var(--serif);max-width:28em}
+.lede strong{white-space:nowrap;background:linear-gradient(transparent 65%,#efdfc4 65%)}
+.tag{display:inline-flex;gap:8px;align-items:center;color:var(--red);font-size:13px;font-weight:bold;letter-spacing:.08em}
+.hero .tag{margin-top:28px}
+.hero .fine{max-width:34em;margin-top:8px}
+.cta{display:inline-flex;align-items:center;gap:1.6em;font-weight:600;margin-top:26px;text-decoration:none;border-bottom:1px solid currentColor;font-size:15px}
+.lab{padding:24px 28px 20px;background:#fffefa;border:1px solid #aabeb5;box-shadow:6px 6px 0 #dee6db;border-radius:3px}
+.row{justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lab .code{color:var(--muted);font-size:12px}
+.lab h2{font-size:20px;letter-spacing:.02em}
+.modes{background:#e8eee8;border-radius:6px;padding:4px;gap:4px}
+.modes button{font-size:14px;flex:1;min-width:6em;padding:7px 12px;border-radius:4px;white-space:nowrap}
+.modes button[aria-pressed=true],.folds button[aria-pressed=true]{background:var(--ink);color:white}
+.lab .modes{margin:18px 0 14px}
+.matrix{display:grid;grid-template-columns:48px repeat(5,1fr) 62px;gap:4px;align-items:center;text-align:center;font:13px/1.5 var(--mono);font-variant-numeric:tabular-nums}
+.matrix .head{font:12px var(--sans);margin:0 0 4px;color:var(--muted)}
+.matrix b{font-weight:normal;letter-spacing:.015em}
+.matrix .tile{background:#e1efea;color:#286b5d;border:1px solid #c5ded5;border-radius:2px;line-height:20px}
+.matrix .test{color:white;background:var(--red);border-color:#873417;font-weight:bold}
+.matrix .hit,.matrix .miss{color:#196751;font:12px/1.5 var(--sans)}
+.matrix .miss{color:var(--red)}
+.leg{font-size:12px;gap:7px;margin:13px 0;color:var(--muted)}
+.leg i{width:10px;height:10px;display:inline-block;background:#e1efea;border:1px solid #a6c9bc}
+.leg i:last-of-type{background:var(--red);margin-left:9px;border-color:var(--red)}
+.leg span{margin-left:auto}
+.folds{gap:8px;font-size:13px}
+.folds button{font:14px/1 var(--mono);width:31px;height:30px;border:1px solid #b7c7bd;border-radius:4px}
+.nums{align-items:baseline;gap:10px;border-top:1px solid var(--line);margin-top:15px;padding-top:9px}
+.nums strong{font:700 38px/1.2 Georgia,serif}
+.nums strong.bad{color:var(--red)}
+.nums .small{margin-left:auto}
+#why{font-size:14px;line-height:1.7;min-height:3.4em;margin-top:6px}
+.rule{height:1px;background:var(--line)}
+.reading{display:grid;grid-template-columns:170px minmax(0,680px) 1fr;gap:4.5%;margin:56px auto 0}
+nav{align-self:start;position:sticky;top:124px;display:flex;flex-direction:column;gap:13px;font-size:14px}
+nav a{color:var(--muted);text-decoration:none}
+nav a.active{color:var(--green);font-weight:bold}
+nav a.active:after{content:" ←";color:var(--red)}
+nav .code{margin-bottom:8px;color:var(--muted)}
+nav .fine{margin-top:16px;font-size:13px}
+article{min-width:0;padding-bottom:40px}
+article section{margin-bottom:60px;position:relative}
+article section+section{padding-top:42px;border-top:1px solid var(--line)}
+.step{color:var(--red);display:block;font-size:14px;font-weight:bold;margin-bottom:13px}
+article h2{font-size:clamp(24px,2.1vw,32px);margin-bottom:24px;text-wrap:balance}
+article p{margin:18px 0}
+article h3{font-size:21px;margin-top:30px;margin-bottom:14px}
+aside{position:absolute;top:105px;left:108%;width:min(198px,26%);font-size:14px;line-height:1.8;color:var(--muted);padding:16px 0;border-top:2px solid #a1bdb2}
+aside b{display:block;color:var(--green);margin-bottom:8px}
+.ref{display:inline-block;font:bold 13px/1.65 var(--mono);text-decoration:none;color:var(--green);background:var(--aqua);border-radius:3px;padding:0 4px;margin:0 3px;vertical-align:super}
+details{margin:22px 0;border-left:3px solid #8cb5a6;background:#eef3ec;padding:16px 21px;font-size:16px}
+summary{font-weight:bold}
+details p:last-child{margin-bottom:0}
+.math{font:21px/1.6 Georgia,serif;text-align:center;color:var(--green)}
+.fact{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:center;padding:24px 0;margin:28px 0;border:solid var(--line);border-width:1px 0}
+.fact strong{font:58px/1 Georgia,serif;color:var(--red)}
+.fact div{font-size:15px;line-height:1.8}
+table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.7;margin:26px 0}
+th,td{vertical-align:top;text-align:left;border-bottom:1px solid var(--line);padding:12px 10px}
+th{background:var(--aqua);color:#1b624e}
+td:first-child{width:31%;font-weight:bold}
+.quiz{border:1px solid var(--line);background:#fffefa;padding:22px 24px}
+.answer{width:100%;font-size:16px;gap:16px;padding:14px;text-align:left;border-top:1px solid var(--line)}
+.answer .code{font-size:15px;color:var(--green)}
+.answer[aria-pressed=true],.answer:hover{background:var(--aqua)}
+#feedback{font-size:15px;margin:15px 0 0}
+textarea{display:block;background:transparent;color:var(--ink);padding:12px 16px;resize:vertical;width:100%;font-size:16px;border:1px solid #adbbb1;margin:14px 0}
+.save{background:var(--ink);color:white;padding:9px 17px;border-radius:3px;font-size:14px}
+.save:hover{background:var(--green);color:white}
+.save:disabled{opacity:.5;cursor:default}
+.sources{font-size:15px;overflow-wrap:anywhere}
+.sources li{margin:25px 0}
+.sources li:target{background:var(--peach);outline:6px solid var(--peach)}
+.sources li a{display:inline-block}
+.sources ol{padding-left:24px}
+.sources .fine{display:block}
+footer{border-top:1px solid var(--line);padding:22px 0 35px}
+[hidden]{display:none!important}
+@media(max-width:1230px){
+.reading{grid-template-columns:164px minmax(0,695px);justify-content:center}
+aside{position:static;width:auto;padding:10px 0;margin-bottom:18px;border-top:1px solid var(--line)}
+aside b{display:inline;margin-right:10px}
+.hero{grid-template-columns:1fr 1.06fr;gap:4%}
+.lab{padding:20px}
+.lede{font-size:18px}
+}
+@media(max-width:910px){
+.wrap{width:min(90%,680px)}
+.hero,.reading{display:block}
+.hero{padding:38px 0}
+h1{font-size:clamp(35px,7.2vw,53px)}
+.lab{margin-top:30px}
+nav,.top .small{display:none}
+.reading{margin-top:32px}
+.brand{margin-right:auto}
+.where{display:none}
+.top{gap:10px;min-height:62px}
+}
+@media(max-width:530px){
+body{font-size:16px} h1{font-size:min(35px,9.2vw)}
+.wrap{width:91%}
+.brand{font-size:20px;gap:6px}
+.modes button{padding:7px 8px;font-size:13px;min-width:0}
+.lab{padding:17px 12px}
+.matrix{grid-template-columns:34px repeat(5,1fr) 50px;gap:3px;font-size:12px}
+.lab h2{font-size:18px}
+.nums{gap:7px}
+.nums strong{font-size:30px}
+.nums .small{font-size:12px}
+.leg{gap:4px}
+.leg i:last-of-type{margin-left:3px}
+.lab .code{font-size:11px}
+.lede{font-size:17px}
+.fact{gap:12px}
+.fact strong{font-size:42px}
+.quiz{padding:14px}
+td,th{padding:9px 6px;font-size:14px}
+}
+@media print{
+body{font:11pt/1.65 var(--sans);background:white;color:#161616}
+header,aside,nav,.modes,.folds,.cta,textarea,.note,.quiz,.ref,#feedback,footer{display:none!important}
+.wrap{width:100%}
+.hero,.reading{display:block;padding:0;margin:0}
+.hero h1{font-size:28pt;margin:6mm 0}
+.lede{font-size:12pt;max-width:none}
+.lab{box-shadow:none;margin:6mm 0;break-inside:avoid}
+.lab .matrix .tile.test{border:2px solid #111;color:#000}
+.lab .matrix .tile{color:#666}
+.lab .matrix .tile.test:after{content:" *"}
+article section{margin:6mm 0}
+article section+section{padding-top:5mm}
+article h2{font-size:16pt;margin-bottom:5mm;break-after:avoid}
+details,table,.fact,.sources li{break-inside:avoid}
+details{font-size:10pt}
+}
+</style>
+</head>
+<body>
+<header><div class="top wrap">
+<a class="brand" href="#top"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><path fill="#176151" d="M2 4l14 5v24L2 28zM19 9l15-5v24l-15 5z"/><path fill="#c65c35" d="M19 9l9-7v22l-9 9z"/></svg>折页</a>
+<span class="where">研究方法手记　/　01</span>
+<span class="small">本地阅读 · 无自动联网</span>
+<div class="modes" role="group" aria-label="阅读深度" id="depth" hidden><button aria-pressed="true" id="brief">精读主线</button><button aria-pressed="false" id="detail">展开推导</button></div>
+</div></header>
+<main id="top" class="wrap">
+<div class="hero">
+<div>
+<div class="kicker">方法课　/　模型评估</div>
+<h1>五折<span>满分</span>，<br>换台设备还能准吗？</h1>
+<p class="lede">一台检测仪留下五次读数。你把其中一次留给测试，另外四次交给模型。它猜对了。现在你能说，它也能判断一台<strong>从未见过的仪器</strong>属于哪一类吗？</p>
+<p class="tag">动手试验　/　合成数据</p>
+<p class="fine">10 台设备，每台 5 条记录。设备标签固定，五正五负。分类器只会查设备编号。找得到就用记过的标签，找不到一律猜负类。先猜它能对几条，再切换分折方式。</p>
+<a class="cta" href="#mechanism">看懂分数为什么变了 <span>↓</span></a>
+</div>
+<figure class="lab" id="lab">
+<div class="row"><h2>模型见过哪些设备？</h2><span class="code">FIG. 01　/　合成</span></div>
+<noscript><p>固定示例按记录分折时，每折 10 条全对。按设备分折时，每折 10 条只对 5 条。其余正文及文献可离线阅读。</p></noscript>
+<div id="live" hidden>
+<div class="modes" id="strategy" role="group" aria-label="切分策略"><button aria-pressed="true" id="record">按记录分折</button><button aria-pressed="false" id="group">按设备分折</button></div>
+<div id="matrix" class="matrix" role="img" aria-label="设备与各记录的折编号"></div>
+<div class="leg"><i></i>训练<i></i>测试<span>格内数字为折号，± 为类别</span></div>
+<div class="folds" id="folds" role="group" aria-label="选择测试折"><span>测试折</span></div>
+<figcaption aria-live="polite"><div class="nums"><strong id="score"></strong><span class="small" id="right"></span><span class="small" id="overlap"></span></div><div id="why"></div></figcaption>
+</div>
+</figure>
+</div>
+<div class="rule"></div>
+<div class="reading">
+<nav aria-label="文章目录">
+<span class="code">目录　/　01</span>
+<a href="#lab">00　切换实验</a>
+<a href="#mechanism">01　谁是新样本</a>
+<a href="#paper">02　标签打乱后</a>
+<a href="#boundary">03　选择评估边界</a>
+<a href="#check">04　换个问题</a>
+<a href="#sources">05　核对原文</a>
+<span class="fine">2 篇论文 · 2 份文档<br>点击上标定位证据</span>
+</nav>
+<article>
+<section id="mechanism">
+<span class="step">01 / 05</span>
+<h2>同样留出十条，究竟留出了谁？</h2>
+<p>在上图选「按记录分折」和第 1 折，沿着第一行看。A 的第一条记录进了测试集，其余四条都在训练集里。分类器只要翻到 A 的旧记录，就能抄到正确标签。对 B 到 J，它也能照做。</p>
+<p>换成按设备分折。第 1 折测试的是 A 和 B 的全部记录。训练集里再也查不到这两台设备。分类器全猜负类，正好对了 B 的五条。<strong>两次测试的正负类都各占一半，准确率却从 100% 降到 50%。</strong></p>
+<aside><b>看图时请留意</b>两种分折均为刻意构造，目的是隔离一个差别。真实随机切分的重叠程度要从折表计算。</aside>
+<p>分层管的是类别比例。组隔离管的是测试对象有没有在训练时出现。以 scikit-learn 1.6.1 为例，StratifiedKFold 的 split 会忽略 groups 参数，GroupKFold 保证每个组只在一个测试折出现。<a class="ref" href="#s3">3</a><a class="ref" href="#s4">4</a></p>
+<details><summary>如果真随机分配，遇到老设备的机会有多大？</summary>
+<p>先做一个简化假设。每条记录独立、等概率地进入五折之一。给定一条测试记录，同设备其余四条必须全进这一折，训练集才会完全看不到它。</p>
+<p class="math">P(训练见过) = 1 − (1/5)<sup>4</sup> = 99.84%</p>
+<p>这是推导出的条件概率，描述重叠机会，不能换算成模型准确率。定长等分、分层抽样以及上面的固定构造都不满足这个独立假设。</p>
+</details>
+</section>
+<section id="paper">
+<span class="step">02 / 05</span>
+<h2>删掉编号，声音还会泄露身份吗？</h2>
+<p>查编号的分类器很笨。现实中的模型甚至不需要编号。想想你在电话里认出一个朋友，往往在听清第一句话之前就知道是谁。若一个人的所有录音共享同一标签，认出说话人就可能帮助模型答题。</p>
+<p>Chaibub Neto 等人设计了一个巧妙的对照。他们把研究标签在参与者之间打乱，同时保留每个人名下所有录音的标签一致。这样，原本要学的疾病关联被打散了，但模型仍有机会靠声音认人。<a class="ref" href="#s1">1</a></p>
+<div class="fact"><strong>0.95</strong><div>mPower 语音研究的 22 人子集中，按记录划分后，1,000 次置换所得 ROC AUC 的分布中心约为此值。原始标签的得分落在分布中部。<a class="ref" href="#s1">1</a></div></div>
+<aside><b>读数提示</b>这里的 0.95 是一批置换得分的中心。它无法告诉你新参与者的分类准确率。</aside>
+<p>在这个小样本中，原始结果没有明显胜过只保留身份线索的对照。换到另一项同为 22 人的敲击任务，原始得分落在置换分布尾部，提示身份之外也可能有任务信号。仅凭两种切分得分不同，无法断定模型只靠身份。<a class="ref" href="#s1">1</a></p>
+<p class="caption">AUC 衡量排序能力，不能读作 95% 准确率。研究使用随机森林，主分析按记录近半留出。这个设计与页首的合成五折不同。该置换要求每人一个固定标签，不能直接套到同人标签随时间变化的资料。</p>
+<details><summary>为什么还要比较原始分数在分布里的位置？</summary>
+<p>ROC AUC 关注正样本得分排在负样本前面的概率，平局计一半。随机排序的参照值是 0.5。按人置换后仍高于这个水平，提示有可利用的身份信息。原始标签能不能带来额外信息，要把原始得分再放回这一分布看。两个问题需要两次比较。</p>
+</details>
+</section>
+<section id="boundary">
+<span class="step">03 / 05</span>
+<h2>一味加大留出范围，也会答错问题</h2>
+<p>如果下周只接收老设备的新读数，特意换掉整批设备，可能让测试比实际工作困难得多。Roberts 等人对结构化数据的分析提醒我们，分块还可能让部分特征范围从训练集消失，把原本的插值问题变成外推。<a class="ref" href="#s2">2</a></p>
+<table>
+<thead><tr><th>下一次要面对</th><th>建议留出</th><th>仍需核查</th></tr></thead>
+<tbody>
+<tr><td>旧设备下月的记录</td><td>后一个时间段</td><td>未来信息有无回流</td></tr>
+<tr><td>现有站点的新设备</td><td>完整设备</td><td>同机别名、站点覆盖</td></tr>
+<tr><td>全新站点</td><td>完整站点</td><td>设备跨站、分布差异</td></tr>
+</tbody></table>
+<p class="caption">表中为从论文迁移出的设计建议。按设备做五折至少要有五个不同设备组，另外还需检查每折类别构成。<a class="ref" href="#s4">4</a></p>
+<aside><b>给报告留一句话</b>在＿＿的场景下，测试集整组留出了＿＿。据此还不能判断＿＿。</aside>
+<p><strong>写下一次预测中什么会变，再让它在验证阶段真正缺席。</strong> 一项工作同时服务老设备和新设备时，可以分别报告两个分数，让不同用途各有自己的证据。</p>
+</section>
+<section id="check">
+<span class="step">04 / 05</span>
+<h2>换成另一篇论文，你会要求补什么？</h2>
+<p>一个模型根据短文判断文章类别。同一作者贡献了多篇文章，可能横跨不同类别。作者称，随机分层五折的高分证明模型能正确分类新作者的文章。哪一项最直接检验这句话？</p>
+<div class="quiz" id="quiz" hidden>
+<button class="answer" aria-pressed="false"><span class="code">A</span>重复随机分层，报告均值和方差</button>
+<button class="answer" aria-pressed="false"><span class="code">B</span>按作者整组留出，检查训练与测试作者交集</button>
+<button class="answer" aria-pressed="false"><span class="code">C</span>删去署名，保留原来的五折</button>
+<p id="feedback" role="status">想好理由再选。这里只提供反馈，不记录成绩。</p>
+</div>
+<details class="solution"><summary>再想一步，为什么不能照搬那篇语音论文的置换？</summary><p>新作者的主张需要作者隔离。即使署名已删除，遣词习惯仍可能暴露作者。这里每位作者的文章未必同类，直接给每位作者置换一个标签，会破坏原有的多标签结构。这个界限来自文献 1 的讨论。</p></details>
+<div class="note" id="note" hidden>
+<h3><label for="text">把判断写回自己的项目</label></h3>
+<textarea id="text" rows="4" maxlength="4000" placeholder="下一次预测时，真正全新的对象是什么？我会如何留出它？这个分数还不能说明什么？"></textarea>
+<div class="row"><span class="fine">仅保留在当前页面，刷新前请下载。</span><button class="save" id="save" disabled>下载我的笔记 ↓</button></div>
+</div>
+</section>
+<section class="sources" id="sources">
+<span class="step">05 / 05</span>
+<h2>回到原文</h2>
+<p>下列为证据定位和中文释义。点击外部链接会由浏览器联网打开原文。</p>
+<ol>
+<li id="s1"><b>Chaibub Neto et al. · 2019 · npj Digital Medicine</b><br>Detecting the impact of subject characteristics on machine learning-based diagnostic applications.
+<span class="fine">图 1 展示置换单位。图 2c、2d 及 Results 对照语音与敲击。Methods 给出样本、模型和切分。Discussion 说明单人多标签限制。</span><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6789029/" target="_blank" rel="noopener noreferrer">查看全文 ↗</a></li>
+<li id="s2"><b>Roberts et al. · 2017 · Ecography</b><br>Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure.
+<span class="fine">第 917 页，Disentangling blocking and extrapolation。分块可能意外引入外推。</span><a href="https://doi.org/10.1111/ecog.02881" target="_blank" rel="noopener noreferrer">查看论文 ↗</a></li>
+<li id="s3"><b>scikit-learn 1.6.1 · StratifiedKFold</b><span class="fine">split 方法的 groups 参数说明。分层依据为标签。</span><a href="https://scikit-learn.org/1.6/modules/generated/sklearn.model_selection.StratifiedKFold.html" target="_blank" rel="noopener noreferrer">查看接口 ↗</a></li>
+<li id="s4"><b>scikit-learn 1.6.1 · GroupKFold</b><span class="fine">首段说明每个组仅出现在一个测试折，并给出最小组数。</span><a href="https://scikit-learn.org/1.6/modules/generated/sklearn.model_selection.GroupKFold.html" target="_blank" rel="noopener noreferrer">查看接口 ↗</a></li>
+</ol>
+<a href="#top">返回分折实验 ↑</a>
+</section>
+</article>
+</div>
+</main>
+<footer><div class="wrap row"><span class="fine">折页　/　研究方法手记 01</span><span class="fine">离线样稿 · 2026.12 · 无模型调用</span></div></footer>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const press=(b,on)=>b.setAttribute('aria-pressed',String(on));
+let grouped=false,fold=1;
+const all=[];
+for(let d=0;d<10;d++){
+ for(let j=0;j<5;j++) all.push({device:d,num:j,label:d%2===0?1:0});
+}
+const foldOf=r=>1+(grouped?Math.floor(r.device/2):r.num);
+function draw(){
+ press(byId('record'),!grouped);press(byId('group'),grouped);
+ [...byId('folds').querySelectorAll('button')].forEach((b,i)=>press(b,i+1===fold));
+ const train=all.filter(r=>foldOf(r)!==fold),test=all.filter(r=>foldOf(r)===fold);
+ const memo=new Map(train.map(r=>[r.device,r.label]));
+ const good=test.filter(r=>(memo.get(r.device)??0)===r.label).length;
+ const devices=[...new Set(test.map(r=>r.device))],seen=devices.filter(d=>memo.has(d));
+ const mat=byId('matrix');mat.replaceChildren();
+ function cell(t,c,tag='span'){const s=document.createElement(tag);s.textContent=t;s.className=c;mat.append(s)}
+ ['设备','读数1','读数2','读数3','读数4','读数5','训练见过'].forEach(t=>cell(t,'head'));
+ for(let d=0;d<10;d++){
+  cell(String.fromCharCode(65+d)+(d%2===0?'+':'−'),'','b');
+  for(const r of all.filter(x=>x.device===d)) cell(foldOf(r),'tile'+(foldOf(r)===fold?' test':''));
+  cell(memo.has(d)?'见过':'未见',memo.has(d)?'hit':'miss');
+ }
+ const names=devices.map(d=>String.fromCharCode(65+d)).join('、');
+ mat.setAttribute('aria-label','测试折 '+fold+' 含设备 '+names+'。每台设备五条记录，奇数行是正类，偶数行是负类。'+(grouped?'测试设备均未见。':'所有测试设备均有四条记录在训练集中。'));
+ byId('score').textContent=100*good/test.length+'%';
+ byId('score').classList.toggle('bad',good!==test.length);
+ byId('right').textContent='答对 '+good+' / '+test.length+' 条';
+ byId('overlap').textContent='见过 '+seen.length+' / '+devices.length+' 台测试设备';
+ byId('why').textContent=grouped?'设备 '+names+' 各留出五条，训练集中都查不到。全部猜负类，只猜中第二台。':'每台留出一条，另四条进入训练集。只查编号，十条全对。';
+}
+for(let n=1;n<=5;n++){
+ const b=document.createElement('button');b.textContent=n;b.onclick=()=>{fold=n;draw()};byId('folds').append(b);
+}
+byId('record').onclick=()=>{grouped=false;draw()};
+byId('group').onclick=()=>{grouped=true;draw()};
+draw();
+function depth(open){
+ document.querySelectorAll('details:not(.solution)').forEach(d=>d.open=open);
+ press(byId('detail'),open);press(byId('brief'),!open);
+}
+byId('brief').onclick=()=>depth(false);
+byId('detail').onclick=()=>depth(true);
+const messages=[
+ '重复分层可以观察随机波动。同一作者仍可能横跨训练和测试，因而无法验证新作者这一条件。',
+ '选对了。下一步还要查同一作者的不同署名、每折的类别覆盖。按作者隔离也无法单独证明模型理解了文章。',
+ '删去名字仍可能留下稳定的措辞习惯。要检验新作者，请确保训练和测试没有共同作者。'
+];
+const answers=[...document.querySelectorAll('.answer')];
+answers.forEach((button,i)=>button.onclick=()=>{
+ answers.forEach(b=>press(b,b===button));byId('feedback').textContent=messages[i];
+});
+const input=byId('text');
+input.oninput=()=>byId('save').disabled=!input.value.trim();
+byId('save').onclick=()=>{
+ const a=document.createElement('a');a.download='研究笔记-分组验证.txt';
+ a.href=URL.createObjectURL(new Blob(['折页 01 · 分组验证\n我的思考\n\n',input.value],{type:'text/plain;charset=utf-8'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+const links=[...document.querySelectorAll('nav a')];
+function active(){
+ let first=links.filter(a=>document.querySelector(a.hash).getBoundingClientRect().top<170).pop()||links[0];
+ if(window.scrollY+innerHeight>=document.body.scrollHeight-12)first=links.at(-1);
+ links.forEach(a=>a.classList.toggle('active',a===first));
+}
+['live','depth','quiz','note'].forEach(id=>byId(id).hidden=false);
+active();addEventListener('scroll',active,{passive:true});
+</script>
+</body>
+</html>

@@ -1,0 +1,283 @@
+/* R3-T19 reading experience: long-form typography, layered explanation blocks
+   and stable positions for explanation/evidence. Uses the paired reader
+   variables defined by the app theme (styles.css), so every foreground and
+   background pair works in light and dark mode. */
+
+.reader-view {
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  font-size: 17px;
+  line-height: 1.8;
+  color: var(--reader-claim-ink);
+}
+.reader-view:focus-visible { outline: 3px solid #9bb9a1; outline-offset: 4px; }
+.reader-view-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: flex-end;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+.reader-view-title { min-width: 0; }
+.reader-view-title h3 { margin: 0; font-size: 22px; line-height: 1.4; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.reader-view-title small { display: block; margin-top: 4px; }
+.reader-view-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.reader-view .depth-switch { margin: 10px 0 4px; max-width: 100%; }
+.reader-view .depth-switch header { gap: 8px; }
+.reader-view .depth-switch > header strong { font-size: 13px; }
+
+.reader-layers-empty {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px dashed var(--reader-claim-border);
+  border-radius: 8px;
+  color: var(--reader-claim-meta);
+  font-size: 14px;
+  line-height: 1.7;
+  max-width: 42rem;
+}
+
+.reader-view .reader-section { max-width: 42rem; margin-top: 24px; }
+.reader-view .reader-section > h4 {
+  margin: 26px 0 10px;
+  font-size: 20px;
+  line-height: 1.45;
+  font-weight: 650;
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
+
+/* Layered explanation: same position in every section, distinct from claims
+   and from the reported evidence below it. */
+.reader-layer {
+  margin: 12px 0 20px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--reader-link);
+  border-radius: 8px;
+  background: var(--reader-claim-bg);
+  color: var(--reader-claim-ink);
+}
+.reader-layer-missing { border-left-color: var(--reader-claim-border); }
+.reader-layer-heading {
+  margin: 0 0 2px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 650;
+  color: var(--reader-claim-ink);
+}
+.reader-layer-adds {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--reader-claim-meta);
+}
+.reader-layer-text {
+  margin: 8px 0;
+  max-width: 38em;
+  font-size: 17px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.reader-layer-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 8px 0;
+  font-size: 15px;
+  line-height: 1.75;
+}
+.reader-layer-key strong { flex: none; min-width: 4.6em; font-weight: 650; color: var(--reader-link); }
+.reader-layer-key span { flex: 1 1 14em; min-width: 0; overflow-wrap: anywhere; }
+.reader-layer-rows { list-style: none; margin: 10px 0; padding: 0; display: grid; }
+.reader-layer-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.reader-layer-rows li:first-child { border-top: 0; }
+.reader-layer-rows strong { flex: none; font-weight: 650; }
+.reader-layer-value { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.reader-layer-back { flex: none; font-size: 13px; color: var(--reader-link); white-space: nowrap; }
+.reader-layer-unlinked { flex: none; font-size: 12px; color: var(--reader-claim-meta); }
+.reader-layer-demo {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--reader-claim-border);
+}
+.reader-layer-demo summary {
+  cursor: pointer;
+  min-height: 28px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--reader-link);
+}
+.reader-layer-empty { margin: 0; font-size: 14px; line-height: 1.7; color: var(--reader-claim-meta); }
+
+/* Claims are sentences with a margin rule, not identical cards. Limits stay
+   visible; attribution and repeated back-links move into a disclosure. */
+.reader-view .reader-claim {
+  margin: 18px 0 22px;
+  padding: 0 0 0 16px;
+  border: 0;
+  border-left: 2px solid var(--reader-claim-border);
+  border-radius: 0;
+  background: transparent;
+}
+.reader-view .reader-claim-statement {
+  margin: 0 0 6px;
+  max-width: 38em;
+  font-size: 17px;
+  line-height: 1.8;
+  font-weight: 600;
+  color: var(--reader-claim-ink);
+  overflow-wrap: anywhere;
+}
+.reader-claim-limit {
+  margin: 4px 0;
+  max-width: 44em;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--reader-claim-meta);
+  overflow-wrap: anywhere;
+}
+.reader-claim-limit strong { margin-right: 6px; font-weight: 650; color: var(--reader-claim-ink); }
+.reader-view .reader-claim-verification {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--reader-warning);
+}
+.reader-claim-verification strong { margin-right: 6px; }
+.reader-view .reader-claim-original {
+  margin: 4px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--reader-claim-border);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--reader-claim-meta);
+  overflow-wrap: anywhere;
+}
+.reader-view .reader-claim-original strong { margin-right: 6px; color: var(--reader-claim-ink); }
+.reader-claim-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin: 6px 0 2px;
+  font-size: 13px;
+  color: var(--reader-claim-meta);
+}
+.reader-claim-evidence-label { font-weight: 650; color: var(--reader-claim-ink); }
+.reader-view .reader-citation-button { margin: 0; min-width: 28px; min-height: 24px; padding: 2px 8px; color: var(--reader-link); }
+.reader-claim-origin { margin: 2px 0; font-size: 13px; color: var(--reader-claim-meta); }
+.reader-claim-origin summary { cursor: pointer; min-height: 24px; color: var(--reader-link); }
+.reader-claim-origin ul { margin: 6px 0 4px; padding-left: 18px; }
+.reader-claim-origin p { margin: 4px 0; }
+.reader-claim-origin a, .reader-view .reader-claim-meta a { color: var(--reader-link); }
+
+.reader-view details.citation-context {
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+  max-height: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--reader-claim-bg);
+  color: var(--reader-claim-ink);
+  overflow-wrap: anywhere;
+}
+.reader-view details.citation-context > div { color: var(--reader-claim-meta); font-size: 12px; }
+.reader-view details.citation-context strong { font-size: 12px; }
+.reader-view details.citation-context summary { cursor: pointer; min-height: 28px; font-weight: 600; color: var(--reader-link); }
+.reader-view details.citation-context p { margin: 4px 0; font-size: 13px; color: var(--reader-claim-meta); }
+.reader-view details.citation-context blockquote {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--reader-claim-ink);
+  white-space: pre-wrap;
+}
+
+.reader-prose p {
+  margin: 14px 0;
+  max-width: 38em;
+  font-size: 17px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.reader-view details:not(.citation-context) {
+  margin: 10px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--reader-claim-meta);
+}
+.reader-view details > summary { cursor: pointer; min-height: 28px; color: var(--reader-link); }
+
+/* Chart and table components use theme variables instead of hardcoded light
+   colors, so dark mode keeps readable contrast. */
+.reader-view .reader-chart {
+  margin: 16px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--reader-claim-bg);
+  color: var(--reader-claim-ink);
+}
+.reader-chart-caption { font-size: 13px; line-height: 1.7; color: var(--reader-claim-meta); }
+.reader-chart-provenance { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.reader-chart-svg { display: block; max-width: 100%; height: auto; margin-top: 8px; }
+.reader-chart-axis { stroke: var(--reader-claim-meta); }
+.reader-chart-line { stroke: var(--reader-link); fill: none; }
+.reader-chart-bar { fill: var(--reader-link); }
+.reader-chart-point { fill: var(--reader-claim-ink); }
+.reader-chart-point.missing { fill: var(--reader-claim-border); }
+.reader-chart-label { fill: var(--reader-claim-meta); font-size: 11px; }
+.reader-chart-table { margin-top: 8px; }
+.reader-table-scroll { max-width: 100%; overflow-x: auto; }
+.reader-chart table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.reader-chart th, .reader-chart td { padding: 4px 8px; border: 1px solid var(--border); font-size: 13px; text-align: left; }
+.reader-chart th { background: var(--paper); }
+
+.reader-view .reader-evidence { max-width: 42rem; margin-top: 26px; }
+.reader-view .reader-evidence > h4 { margin: 0 0 8px; font-size: 18px; line-height: 1.5; font-weight: 650; }
+.reader-view .reader-evidence ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.reader-view .reader-evidence li { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--reader-claim-bg); }
+.reader-view .reader-evidence strong { font-size: 15px; color: var(--reader-claim-ink); overflow-wrap: anywhere; }
+.reader-evidence-locator { margin: 2px 0; font-size: 13px; line-height: 1.7; color: var(--reader-claim-meta); overflow-wrap: anywhere; }
+.reader-evidence-meta { margin: 2px 0 0; font-size: 13px; }
+.reader-evidence-meta summary { cursor: pointer; min-height: 24px; color: var(--reader-link); }
+.reader-evidence-meta p { margin: 4px 0; overflow-wrap: anywhere; }
+
+.reader-view .reader-tech-details {
+  max-width: 42rem;
+  margin: 28px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--reader-claim-meta);
+}
+.reader-view .reader-tech-details p { margin: 4px 0; overflow-wrap: anywhere; }
+.reader-view .reader-tech-details summary { cursor: pointer; min-height: 28px; color: var(--reader-link); font-weight: 600; }
+
+@media (max-width: 760px) {
+  .reader-view { font-size: 16px; }
+  .reader-view .reader-claim-statement { font-size: 16px; }
+  .reader-layer-text { font-size: 16px; }
+  .reader-view .reader-section > h4 { font-size: 18px; }
+}
+@media print {
+  .reader-layer { break-inside: avoid; }
+  .reader-view .reader-layer-demo > summary { list-style: none; }
+  .reader-view details:not([open]) > *:not(summary) { display: block !important; }
+}

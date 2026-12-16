@@ -1,0 +1,92 @@
+✖ R4-T11 a revoked basis and its summary dependents leave every request, while history stays (204.4887ms)
+✖ R4-T11 cyclic dependencies terminate and the whole closure is isolated (178.0813ms)
+✖ R4-T11 one key keeps one active value and opposite genres coexist (170.7634ms)
+✖ R4-T11 default is off, every item explains its basis, and legacy documents stay readable (168.5068ms)
+✖ R4-T11 an old backup restore is sealed until the user explicitly accepts it (430.6816ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1234.548
+
+✖ failing tests:
+
+test at tests\r4-11.test.mjs:131:1
+✖ R4-T11 a revoked basis and its summary dependents leave every request, while history stays (204.4887ms)
+  AssertionError [ERR_ASSERTION]: the dependency edge must be recorded and explainable
+  + actual - expected
+  
+  + undefined
+  - [
+  -   'fd0759cb-734a-4941-8fb0-dab1be1c65d2'
+  - ]
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-11.test.mjs:139:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: [ 'fd0759cb-734a-4941-8fb0-dab1be1c65d2' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-11.test.mjs:211:1
+✖ R4-T11 cyclic dependencies terminate and the whole closure is isolated (178.0813ms)
+  Error: 请提供要修改的 text、kind、enabled 或 confirmed
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-11.test.mjs:218:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 400,
+    code: 'validation'
+  }
+
+test at tests\r4-11.test.mjs:238:1
+✖ R4-T11 one key keeps one active value and opposite genres coexist (170.7634ms)
+  AssertionError [ERR_ASSERTION]: the same key and value must resolve to the same item
+  + actual - expected
+  
+  + '8dda4b05-6bdc-40bb-ae62-e6a521a85fea'
+  - 'cf07eeba-ebd5-47ca-a78f-dc68166477e2'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-11.test.mjs:249:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '8dda4b05-6bdc-40bb-ae62-e6a521a85fea',
+    expected: 'cf07eeba-ebd5-47ca-a78f-dc68166477e2',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-11.test.mjs:286:1
+✖ R4-T11 default is off, every item explains its basis, and legacy documents stay readable (168.5068ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'read_ok')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-11.test.mjs:322:37)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\r4-11.test.mjs:373:1
+✖ R4-T11 an old backup restore is sealed until the user explicitly accepts it (430.6816ms)
+  AssertionError [ERR_ASSERTION]: the restored workspace must report that it came from a backup
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-11.test.mjs:432:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

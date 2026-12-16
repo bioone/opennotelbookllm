@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BarChart3, GitBranch, RotateCcw, Trash2 } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { chartGeometry, readSeriesV2, rowsMatchSeries, SERIES_GEOMETRY, type SeriesV2 } from './data-tables/series'
 import { InteractivePreview } from './InteractivePreview'
 import type {
   AnalysisAggregateFunction, AnalysisChart, AnalysisChartKind, AnalysisFilterOperator,
@@ -68,34 +69,55 @@ function chartValue(value: number | null): string {
   return value === null ? '—' : String(Number(value.toFixed(6)))
 }
 
-function ResultChart({ chart }: { chart: AnalysisChart }) {
-  const values = chart.values.map(value => (typeof value === 'number' ? value : null))
-  const max = Math.max(1, ...values.map(value => Math.abs(value ?? 0)))
-  if (chart.kind === 'line') {
-    const step = values.length > 1 ? 300 / (values.length - 1) : 0
-    const points = values.map((value, index) =>
-      `${10 + index * step},${105 - (Math.abs(value ?? 0) / max) * 90}`).join(' ')
-    return <div className="an-chart" role="img" aria-label="分析图表" data-chart-kind="line">
-      <p className="an-chart-caption">图表 · 折线图 · 按「{chart.x}」分组</p>
-      <svg viewBox="0 0 320 120" aria-hidden="true">
-        <polyline points={points} fill="none" stroke="#3b6ea5" strokeWidth="2" />
-      </svg>
-      <ul className="an-line-labels">{chart.labels.map((label, index) =>
-        <li key={label + index}>{label}：{chartValue(values[index])}</li>)}</ul>
-    </div>
+// R4-T06: the renderer reads the versioned series the core materialized. A
+// stored result without one (legacy) or whose table does not match its points
+// is never guessed at: ResultView keeps the table and withholds the graph.
+function ResultChart({ chart, series }: { chart: AnalysisChart; series: SeriesV2 }) {
+  const geometry = chartGeometry(series)
+  if (!geometry) {
+    return <p className="form-hint" role="status" data-series-empty="true">所有分组的数值都缺失，图表无法绘制；数据表保留全部键。</p>
   }
-  return <div className="an-chart" role="img" aria-label="分析图表" data-chart-kind="bar">
-    <p className="an-chart-caption">图表 · 柱状图 · 按「{chart.x}」分组</p>
-    {chart.labels.map((label, index) => <div className="an-bar-row" key={label + index}>
-      <span>{label}</span>
-      <span className="an-bar-track"><span className="an-bar" style={{ width: `${Math.abs(values[index] ?? 0) / max * 100}%` }} /></span>
-      <span>{chartValue(values[index])}</span>
-    </div>)}
+  const kindName = chart.kind === 'bar' ? '柱状图' : '折线图'
+  return <div className="an-chart" role="img" aria-label="分析图表" data-chart-kind={chart.kind}
+    data-valid-count={series.valid_count} data-missing-count={series.missing_count}>
+    <p className="an-chart-caption">图表 · {kindName} · 按「{chart.x}」分组 · 有效 {series.valid_count} / {series.points.length}</p>
+    <svg viewBox={`0 0 ${geometry.width} ${geometry.height}`} aria-hidden="true">
+      <line className="an-zero-axis" data-zero-axis="true" x1={SERIES_GEOMETRY.left} y1={geometry.zeroY}
+        x2={geometry.width - SERIES_GEOMETRY.right} y2={geometry.zeroY} stroke="#c8d2dc" strokeDasharray="4 4" />
+      {geometry.kind === 'line' && geometry.segments.map(segment =>
+        <line key={`segment-${segment.from}-${segment.to}`} className="an-series-segment"
+          data-from={segment.from} data-to={segment.to} x1={segment.x1} y1={segment.y1}
+          x2={segment.x2} y2={segment.y2} stroke="#3b6ea5" strokeWidth={2} />)}
+      {geometry.kind === 'line' && geometry.points.map(point => point.defined
+        ? <circle key={`point-${point.index}`} className="an-series-point" data-point={point.index}
+          data-point-key={point.key} data-value={point.value ?? undefined} data-missing="false"
+          cx={point.x} cy={point.y} r={3} fill="#3b6ea5" />
+        : <circle key={`point-${point.index}`} className="an-series-missing" data-point={point.index}
+          data-point-key={point.key} data-missing="true" cx={point.x} cy={point.y} r={3}
+          fill="none" stroke="#c8d2dc" />)}
+      {geometry.kind === 'bar' && geometry.bars.map(bar =>
+        <rect key={`bar-${bar.index}`} className="an-series-bar" data-point={bar.index}
+          data-point-key={bar.key} data-value={bar.value} data-missing="false"
+          x={bar.x} y={bar.y} width={bar.width} height={bar.height} fill="#3b6ea5" />)}
+      {geometry.labels.map(label =>
+        <text key={`label-${label.index}`} className="an-series-label" data-point={label.index}
+          data-point-key={label.key} x={label.x} y={geometry.height - 10} textAnchor="middle"
+          fontSize={11} fill="#5b6b7b">{label.key}</text>)}
+    </svg>
+    <ul className="an-line-labels">{series.points.map((point, index) =>
+      <li key={point.key + index}>{point.key}：{chartValue(point.value)}</li>)}</ul>
   </div>
 }
 
 function ResultView({ result }: { result: AnalysisResult }) {
+  // Only a complete versioned series with a matching table may be drawn; an
+  // old result (no series_v2) falls back to the table instead of the graph.
+  const series = readSeriesV2((result as unknown as { series_v2?: unknown }).series_v2)
+  const consistent = series !== null && rowsMatchSeries(result.columns, result.rows, series)
   return <>
+    {result.chart && !consistent && <p className="form-hint" role="status" data-chart-fallback="true">
+      {series ? '图表与数据表逐点不一致，已只显示数据表。' : '此分析由旧版核心保存，图表语义无法核对；已只显示数据表。'}
+    </p>}
     <div className="an-table-scroll">
       <table aria-label="分析结果表">
         <thead><tr>{result.columns.map((column, index) => <th key={index} scope="col">{column}</th>)}</tr></thead>
@@ -104,7 +126,7 @@ function ResultView({ result }: { result: AnalysisResult }) {
         </tr>)}</tbody>
       </table>
     </div>
-    {result.chart && <ResultChart chart={result.chart} />}
+    {result.chart && series && consistent && <ResultChart chart={result.chart} series={series} />}
     {result.skipped_non_numeric > 0 &&
       <p className="form-hint">有 {result.skipped_non_numeric} 个非数值单元格没有参与聚合，公式按文本处理。</p>}
   </>

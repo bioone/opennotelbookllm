@@ -311,6 +311,15 @@ pub(crate) fn manifest_from_bundle(
             )?);
         }
     }
+    let data_tables = bundle["data_tables"].as_array().cloned().unwrap_or_default();
+    for table in &data_tables {
+        items.push(item(
+            "data_table",
+            table["id"].as_str().unwrap_or_default(),
+            table["title"].as_str().unwrap_or_default(),
+            table,
+        )?);
+    }
     let linked = sources.iter().filter(|source| source["linked"] == json!(true)).count();
     let mut versions = 0i64;
     for source in &sources {
@@ -385,6 +394,20 @@ pub(crate) fn manifest_from_bundle(
         "reason": "学习目标、关联作答证据与复习记录属于个人学习进度，不随单本分享携带；换机迁移请使用整库备份",
         "counts": learning_progress,
     }));
+    // Derived analysis and interactive-page state does not travel in the
+    // single-notebook JSON copy yet. Name it with live counts so a preview
+    // never reads as a complete migration; the workspace backup is the way to
+    // move it. The table and its revisions do travel.
+    omitted.push(json!({
+        "kind": "data_table_analyses",
+        "reason": "表分析记录不随单本 JSON 副本来回；原表与修订随副本携带，换机迁移请使用整库备份",
+        "counts": { "data_table_analyses": count("SELECT count(*) FROM data_table_analyses WHERE notebook_id=?1")? },
+    }));
+    omitted.push(json!({
+        "kind": "interactive_artifacts",
+        "reason": "交互页生成结果不随单本 JSON 副本来回；换机迁移请使用整库备份",
+        "counts": { "interactive_artifacts": count("SELECT count(*) FROM interactive_artifacts WHERE notebook_id=?1")? },
+    }));
     // Three categories, so the preview can say what kind of thing travels and
     // not only how many: authored/imported content, personal progress and the
     // explicit omissions. `bundle` is already the copy that would travel, so
@@ -403,6 +426,7 @@ pub(crate) fn manifest_from_bundle(
         "versions": versions,
         "reports": reports.len(),
         "report_candidates": report_candidates,
+        "data_tables": data_tables.len(),
     });
     let personal = personal_content(bundle)?;
     let mut counts = content_counts.clone();

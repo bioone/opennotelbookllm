@@ -100,9 +100,16 @@ try {
     await page.getByRole('heading', { name, exact: true }).waitFor()
   }
   const editor = () => page.getByRole('dialog', { name: '结构化作品', exact: true })
+  const expandHistory = async () => {
+    const toggle = editor().locator('.artifact-history .artifact-history-toggle')
+    await toggle.waitFor()
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'the history disclosure is expanded')
+  }
 
   await openBook(bookName)
   await page.getByRole('button', { name: `打开研究报告 ${title}`, exact: true }).click()
+  await expandHistory()
   await editor().getByRole('button', { name: '第 1 版 模型生成', exact: true }).waitFor()
 
   // Per-unit dependency state: beta moved, alpha did not.
@@ -142,6 +149,7 @@ try {
   await reader.waitFor()
   assert.ok((await reader.innerText()).includes('ALPHA-MARKER'))
   await page.getByRole('button', { name: '关闭窗口' }).click()
+  await expandHistory()
   await editor().getByRole('button', { name: '第 1 版 模型生成', exact: true }).waitFor()
   assert.ok((await editor().innerText()).includes('UI 证据续作'))
 
@@ -170,6 +178,7 @@ try {
 
   // The old revision still opens in the editor with its own projection, and its
   // evidence still resolves with snapshot semantics instead of the moved text.
+  await expandHistory()
   await editor().getByRole('button', { name: '第 1 版 模型生成', exact: true }).click()
   await editor().getByText(/第 1 版.*历史版本（只读）/).waitFor()
   await editor().locator('article.artifact-section.unit-stale').waitFor()

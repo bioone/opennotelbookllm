@@ -1,0 +1,14 @@
+✔ R4-T20(a): suggestions are off by default and a disabled surface delivers nothing (225.0969ms)
+✔ R4-T20(b): each suggestion names why, what it costs and how to dismiss; caps and counters hold (254.4618ms)
+✔ R4-T20(c): a dismissal survives restart and never silently returns; double rejection is a conflict (251.7626ms)
+✔ R4-T20(d): snooze hides until its deadline and the return is explicit (176.7602ms)
+✔ R4-T20(e): the weekly review is local, summarises the week and its counters match deliveries (223.4986ms)
+✔ R4-T20(f): 30 virtual local days never exceed the caps and the counters stay truthful (492.582ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1713.0342

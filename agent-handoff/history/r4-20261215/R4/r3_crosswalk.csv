@@ -1,0 +1,36 @@
+﻿R3,原任务,原状态,处置,R4关联,原问题,原评估,原验收项数,回执
+R3-T01,统一唯一交接入口与可验证台账,verified,regression,R4-T21,R3-I11,R3-E01,4,agent-handoff/verification/gates-20261211/gate-20261211-r3-t01.json
+R3-T02,将每条事实主张绑定至自己的引用,verified,regression,R4-T03,R3-I01,R3-E02,5,agent-handoff/verification/gates-20261214/gate-20261214-m1.json
+R3-T03,在同一资料快照内生成证据和范围戳,verified,regression,R4-T02 R4-T19,R3-I05,R3-E03,5,agent-handoff/verification/pi-round-20261215/republish-race/NOTES.md
+R3-T04,为每个研究缺口记录结果并继续调度,verified,regression,R4-T12,R3-I02,R3-E04,5,agent-handoff/verification/gates-20261214/gate-20261214-m1.json
+R3-T05,批准研究候选时保存用户真正审阅的正文,verified,regression,R4-T02,R3-I03,R3-E05,5,agent-handoff/verification/gates-20261214/gate-20261214-m1.json
+R3-T06,让报告和候选的最终发布成为一次事务,verified,regression,R4-T03 R4-T19,R3-I04,R3-E06,5,agent-handoff/verification/gates-20261214/gate-20261214-m1.json
+R3-T07,以稳定页身份贯通旁白草稿与场景操作,verified,regression,R4-T13,R3-I06,R3-E07,5,agent-handoff/verification/gates-20261214/gate-20261214-m1.json
+R3-T08,将画面、旁白、字幕、音频组成同一场景修订,verified,regression,R4-T13,R3-I07,R3-E08,5,agent-handoff/verification/gates-20261214/m2/gate-20261214-m2.json
+R3-T09,在所有 TTS 前冻结并核验全部输入音频,verified,regression,R4-T01,R3-I08,R3-E09,4,agent-handoff/verification/gates-20261214/gate-20261214-m1.json
+R3-T10,修复质量评测器的身份、拒答和场景执行逻辑,verified,regression,R4-T21,R3-I10,R3-E10,6,agent-handoff/verification/gates-20261214/gate-20261214-m1.json
+R3-T11,用任务目标驱动 Studio 证据规划并展示覆盖,verified,regression,R4-T04 R4-T10 R4-T11 R4-T12 R4-T16,R3-I09,R3-E11,5,agent-handoff/verification/gates-20261214/m2/gate-20261214-m2.json
+R3-T12,建立可重建的持久词法索引并测规模,verified,regression,R4-T09 R4-T10,R3-I13,R3-E12,5,agent-handoff/verification/pi-round-20261215/perf/NOTES.md
+R3-T13,把研究与 Studio 接入现有持久任务和事件流,verified,regression,R4-T01 R4-T04 R4-T07 R4-T20,R3-I19,R3-E13,6,agent-handoff/verification/pi-round-20261215/republish-race/NOTES.md
+R3-T14,补齐复杂文档结构和解析质量评测,in_progress,continue_or_gate,R4-T02 R4-T08 R4-T12 R4-T21,R3-I14,R3-E14,5,agent-handoff/verification/pi-round-20261215/t14-t15/NOTES.md
+R3-T15,形成跨论文比较的结构化证据工作流,in_progress,continue_or_gate,R4-T08 R4-T12 R4-T19 R4-T21,R3-I14,R3-E15,5,agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md
+R3-T16,扩展报告与幻灯片为可审阅内容计划,in_progress,continue_or_gate,R4-T03 R4-T12 R4-T13 R4-T17 R4-T18 R4-T19,R3-I16,R3-E16,6,agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md
+R3-T17,把播客升级为基于资料的分段内容与音频流水线,in_progress,continue_or_gate,R4-T01,R3-I16,R3-E17,6,agent-handoff/verification/gates-20261214/t17/gate-20261214-t17.json
+R3-T18,在现有测验与学习概览上增加学习目标证据,in_progress,continue_or_gate,R4-T05 R4-T11 R4-T14 R4-T15 R4-T16,R3-I17,R3-E18,6,agent-handoff/verification/pi-round-20261215/review-evidence/NOTES.md
+R3-T19,为评估证据建立可解释的复习策略,in_progress,continue_or_gate,R4-T05 R4-T14 R4-T15 R4-T20,R3-I17,R3-E19,6,agent-handoff/verification/pi-round-20261215/review-evidence/NOTES.md
+R3-T20,补自动出卡、翻面练习与到期复习入口,in_progress,continue_or_gate,R4-T05 R4-T14 R4-T15,R3-I16 R3-I17,R3-E20,6,agent-handoff/verification/pi-round-20261215/review-evidence/NOTES.md
+R3-T21,统一成果入口与任务返回体验,verified,regression,R4-T13 R4-T15 R4-T16 R4-T17 R4-T19 R4-T20,R3-I19,R3-E21,6,agent-handoff/verification/pi-round-20261215/republish-race/NOTES.md
+R3-T22,对真实安装物做发布、升级恢复和许可验收,in_progress,continue_or_gate,R4-T08 R4-T22,R3-I12,R3-E22,6,agent-handoff/verification/pi-round-20261215/delete-cleanup/NOTES.md
+R3-T23,完成同资料同问题的真实模型质量基线,in_progress,continue_or_gate,R4-T08 R4-T11 R4-T17 R4-T18 R4-T21 R4-T22,R3-I14,R3-E23,6,agent-handoff/verification/pi-round-20261215/portable-copy/NOTES.md
+R3-T24,加入受限分析与代码执行能力,in_progress,continue_or_gate,R4-T06 R4-T22,R3-I18,R3-E24,6,agent-handoff/verification/gates-20261214/t24/gate-20261214-t24.json
+R3-T25,生成可隔离预览和导出的交互成果,in_progress,continue_or_gate,R4-T06 R4-T08 R4-T13 R4-T22,R3-I18,R3-E25,6,agent-handoff/verification/gates-20261214/t25/gate-20261214-t25.json
+R3-T26,增加由用户控制的外部工具调用方向,in_progress,continue_or_gate,R4-T07 R4-T22,R3-I18,R3-E26,6,agent-handoff/verification/gates-20261214/t26/gate-20261214-t26.json
+R3-T27,补齐协作与公开笔记本的独立产品方案,in_progress,excluded,,R3-I18,R3-E27,5,agent-handoff/verification/gates-20261214/t27/gate-20261214-t27.json
+R3-T28,规划 Drive 和跨应用同步的版本冲突契约,in_progress,excluded,,R3-I18,R3-E28,5,agent-handoff/verification/gates-20261214/t28/gate-20261214-t28.json
+R3-T29,统一模型能力、费用预算与实际用量记录,verified,regression,R4-T04 R4-T07 R4-T18,R3-I20,R3-E29,5,agent-handoff/verification/gates-20261214/m2-studio/gate-20261214-m2-studio.json
+R3-T30,闭合本轮 UI 门禁失败并保留可解释回执,in_progress,continue_or_gate,R4-T21 R4-T22,R3-I15,R3-E30,6,agent-handoff/verification/gates-20261214/t14-t30/gate-20261214-t14-t30.json
+R3-T31,完善大量笔记本组织与桌面可访问操作,in_progress,continue_or_gate,R4-T09 R4-T10 R4-T21 R4-T22,R3-I18,R3-E31,5,agent-handoff/verification/pi-round-20261215/perf/NOTES.md
+R3-T32,保留移动采集和实时语音为完整目标,in_progress,excluded,,R3-I18,R3-E32,5,agent-handoff/verification/gates-20261214/t32/gate-20261214-t32.json
+R3-T33,让来源导览使用实际覆盖范围,verified,regression,R4-T12 R4-T19,R3-I09,R3-E33,5,agent-handoff/verification/gates-20261214/m2/gate-20261214-m2.json
+R3-T34,评估可选科研动画 worker 的价值与边界,in_progress,hold_extension,,R3-I18,R3-E34,5,agent-handoff/verification/gates-20261214/t34/gate-20261214-t34.json
+R3-T35,将漫画能力作为新增扩展单独评估,in_progress,hold_extension,,R3-I18,R3-E35,5,agent-handoff/verification/gates-20261214/t35/gate-20261214-t35.json

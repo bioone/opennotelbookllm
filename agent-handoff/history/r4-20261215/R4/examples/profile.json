@@ -1,0 +1,177 @@
+{
+  "v": 1,
+  "as_of_ms": 1797300000000,
+  "scope_id": "book:b1",
+  "epoch": 7,
+  "consent": {
+    "read": true,
+    "write": false,
+    "remote": false
+  },
+  "memory": [
+    {
+      "id": "m1",
+      "scope_id": "book:b1",
+      "facet": "background",
+      "slot": "domain",
+      "audience": "self",
+      "genre": "*",
+      "language": "zh",
+      "value": "生物信息学",
+      "origin": "declared",
+      "state": "active",
+      "revision": 1,
+      "basis": [
+        "e1"
+      ],
+      "approved_ms": 1797201000000,
+      "valid_from_ms": 1797200000000,
+      "expires_ms": null,
+      "supersedes": null
+    },
+    {
+      "id": "m2",
+      "scope_id": "book:b1",
+      "facet": "experience",
+      "slot": "practice",
+      "audience": "self",
+      "genre": "*",
+      "language": "zh",
+      "value": "做过随机分层交叉验证",
+      "origin": "declared",
+      "state": "active",
+      "revision": 1,
+      "basis": [
+        "e2"
+      ],
+      "approved_ms": 1797201000000,
+      "valid_from_ms": 1797200000000,
+      "expires_ms": null,
+      "supersedes": null
+    },
+    {
+      "id": "m3",
+      "scope_id": "book:b1",
+      "facet": "interest",
+      "slot": "topic",
+      "audience": "self",
+      "genre": "*",
+      "language": "zh",
+      "value": "新组泛化",
+      "origin": "declared",
+      "state": "active",
+      "revision": 1,
+      "basis": [
+        "e3"
+      ],
+      "approved_ms": 1797201000000,
+      "valid_from_ms": 1797200000000,
+      "expires_ms": null,
+      "supersedes": null
+    },
+    {
+      "id": "m4",
+      "scope_id": "book:b1",
+      "facet": "goal",
+      "slot": "week",
+      "audience": "self",
+      "genre": "*",
+      "language": "zh",
+      "value": "识别验证划分与部署的偏差",
+      "origin": "declared",
+      "state": "active",
+      "revision": 1,
+      "basis": [
+        "e4"
+      ],
+      "approved_ms": 1797201000000,
+      "valid_from_ms": 1797200000000,
+      "expires_ms": null,
+      "supersedes": null
+    },
+    {
+      "id": "m5",
+      "scope_id": "book:b1",
+      "facet": "reading",
+      "slot": "first",
+      "audience": "self",
+      "genre": "*",
+      "language": "zh",
+      "value": "先看到具体反例",
+      "origin": "declared",
+      "state": "active",
+      "revision": 1,
+      "basis": [
+        "e5"
+      ],
+      "approved_ms": 1797201000000,
+      "valid_from_ms": 1797200000000,
+      "expires_ms": null,
+      "supersedes": null
+    },
+    {
+      "id": "m6",
+      "scope_id": "book:b1",
+      "facet": "writing",
+      "slot": "order",
+      "audience": "self",
+      "genre": "review",
+      "language": "zh",
+      "value": "先交代可支持的结论，再写前提和局限",
+      "origin": "inferred",
+      "state": "active",
+      "revision": 1,
+      "basis": [
+        "e8",
+        "e9",
+        "e10"
+      ],
+      "approved_ms": 1797201000000,
+      "valid_from_ms": 1797200000000,
+      "expires_ms": null,
+      "supersedes": null
+    },
+    {
+      "id": "m7",
+      "scope_id": "book:b1",
+      "facet": "project",
+      "slot": "status",
+      "audience": "self",
+      "genre": "*",
+      "language": "zh",
+      "value": "对比两种留出评测",
+      "origin": "declared",
+      "state": "active",
+      "revision": 1,
+      "basis": [
+        "e7"
+      ],
+      "approved_ms": 1797201000000,
+      "valid_from_ms": 1797200000000,
+      "expires_ms": null,
+      "supersedes": null
+    }
+  ],
+  "knowledge": [
+    {
+      "concept": "数据划分",
+      "objective_rev": 2,
+      "state": "independent",
+      "evidence": [
+        "attempt:a2"
+      ],
+      "needs": [
+        "跨域迁移待检验"
+      ]
+    }
+  ],
+  "open_questions": [
+    "同一站点跨年如何留出？"
+  ],
+  "excluded": [
+    {
+      "id": "m8",
+      "reason": "未确认的文体推断"
+    }
+  ]
+}

@@ -1,0 +1,722 @@
+> node agent-handoff/history/r4-20261215/R4/verification/report-podcast-probes.mjs --enforce
+exit_code=1
+{
+  "mode": "production_http_mock",
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v26.13.1",
+  "coreSha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+  "report": {
+    "status": "completed",
+    "source": "本实验测得延迟 42 ms。只测了一台设备，不能外推。",
+    "response": "## 结论\n本实验测得延迟 98765 ms。[1] 所有设备均满足此标准。\n\n来源：\n测试台 A\n\n## 局限\n只测了一台设备，不能外推。[1]",
+    "defaultUsesSummary": true,
+    "requestLimit": null,
+    "ledgerLimit": 8192,
+    "sections": [
+      {
+        "heading": "结论",
+        "body": "本实验测得延迟 98765 ms。[1] 所有设备均满足此标准。",
+        "status": "supported",
+        "links": 1
+      }
+    ],
+    "longInput": {
+      "chars": 52000,
+      "outcome": {
+        "status": 400,
+        "message": "所选上下文约 63946 个字符，超过当前窗口 50000 字符预算。请缩小资料范围、调大模型上下文窗口或使用检索模式"
+      },
+      "providerCalls": 0
+    }
+  },
+  "control": {
+    "status": "completed",
+    "unlinked": false,
+    "calls": 3,
+    "callsAfterUnlink": 0,
+    "usageCount": 3,
+    "dbBeforeDetail": {
+      "status": "voiced",
+      "audio": 1,
+      "timeline": 1
+    },
+    "detail": {
+      "scopeStale": false,
+      "status": "voiced",
+      "timeline": true
+    }
+  },
+  "before": {
+    "status": "409",
+    "unlinked": true,
+    "calls": 0,
+    "callsAfterUnlink": 0,
+    "dbBeforeDetail": {
+      "status": "needs_review",
+      "audio": 0,
+      "timeline": 0
+    },
+    "detail": {
+      "scopeStale": true,
+      "status": "needs_review",
+      "timeline": false
+    }
+  },
+  "during": {
+    "status": "completed",
+    "unlinked": true,
+    "calls": 3,
+    "callsAfterUnlink": 2,
+    "usageCount": 3,
+    "dbBeforeDetail": {
+      "status": "voiced",
+      "audio": 1,
+      "timeline": 1
+    },
+    "detail": {
+      "scopeStale": true,
+      "status": "needs_review",
+      "timeline": true
+    }
+  },
+  "proposedChecks": {
+    "control": true,
+    "preRevoked": true,
+    "duringDispatch": false,
+    "duringPublish": false,
+    "noContradictionSupport": false,
+    "noSilentTruncation": false,
+    "outputBound": false
+  }
+}
+
+> node agent-handoff/history/r4-20261215/R4/verification/workspace-probes.mjs --enforce
+exit_code=1
+{
+  "mode": "production_http_mock",
+  "node": "v26.13.1",
+  "coreSha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+  "parallel": {
+    "concurrencyEnv": "1",
+    "jobResults": [
+      "completed",
+      "completed",
+      "completed"
+    ],
+    "chatCalls": 3,
+    "simultaneousMockRequests": 3
+  },
+  "idempotency": {
+    "sameReturnsFirst": true,
+    "changedReturnsFirst": true,
+    "conflict": false,
+    "published": [
+      "Paper A"
+    ]
+  },
+  "analysis": {
+    "valid": {
+      "columns": [
+        "group",
+        "value"
+      ],
+      "rows": [
+        [
+          "A",
+          "20.0"
+        ],
+        [
+          "B",
+          "60.0"
+        ]
+      ],
+      "grouped": true,
+      "group_column_index": 0,
+      "chart": {
+        "kind": "bar",
+        "x": "group",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "values": [
+          20,
+          60
+        ]
+      },
+      "skipped_non_numeric": 0
+    },
+    "invalid": {
+      "columns": [
+        "group",
+        "value"
+      ],
+      "rows": [
+        [
+          "A",
+          "33.333333333333336"
+        ],
+        [
+          "B",
+          ""
+        ]
+      ],
+      "grouped": true,
+      "group_column_index": 0,
+      "chart": {
+        "kind": "bar",
+        "x": "group",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "values": [
+          33.333333333333336
+        ]
+      },
+      "skipped_non_numeric": 0
+    },
+    "inconsistent": {
+      "columns": [
+        "group",
+        "value"
+      ],
+      "rows": [
+        [
+          "A",
+          "40.0"
+        ],
+        [
+          "B",
+          "60.0"
+        ]
+      ],
+      "grouped": true,
+      "group_column_index": 0,
+      "chart": {
+        "kind": "bar",
+        "x": "group",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "values": [
+          20,
+          60
+        ]
+      },
+      "skipped_non_numeric": 0
+    },
+    "filterOp": {
+      "columns": [
+        "group",
+        "score"
+      ],
+      "rows": [],
+      "grouped": false,
+      "group_column_index": null,
+      "skipped_non_numeric": 0
+    }
+  },
+  "portable": {
+    "tableCount": 1,
+    "sourceAnalyses": 4,
+    "sourceInteractive": 1,
+    "template": "chart_table_v1",
+    "itemKinds": [
+      "source",
+      "report"
+    ],
+    "omitted": [
+      "original_bytes",
+      "providers",
+      "settings",
+      "index",
+      "jobs",
+      "other_notebooks",
+      "connectors",
+      "receipts",
+      "learning_progress"
+    ],
+    "importTables": 1,
+    "importAnalyses": 0,
+    "importInteractive": 0
+  },
+  "proposedChecks": {
+    "sameKey": true,
+    "changedKeyConflict": false,
+    "concurrency": false,
+    "tableControl": true,
+    "opOrder": false,
+    "chartTerminal": false,
+    "invalidFilter": false,
+    "tableListed": false,
+    "analysisListed": false,
+    "pageListed": false
+  }
+}
+
+> node agent-handoff/history/r4-20261215/R4/verification/import_identity_probe.mjs --strict
+exit_code=1
+{
+  "node": "v26.13.1",
+  "platform": "win32",
+  "binary_sha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+  "fixture_sha256": "22fe455b5fd41db1c3705ec49e3da2c493308efc02f5ad137a20ce1ecb24e048",
+  "a": "Figure 1. Same extracted caption.",
+  "b": "Figure 1. Same extracted caption. OCR_B_ONLY",
+  "rows": [
+    {
+      "name": "identical",
+      "status": "completed",
+      "error": null,
+      "created": false,
+      "same_id": true,
+      "provider_calls": [
+        "/v1/chat/completions"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    },
+    {
+      "name": "drift, embed=true",
+      "status": "failed",
+      "error": "资料的片段版本不同，无法保存本次导入索引",
+      "same_id": false,
+      "provider_calls": [
+        "/v1/chat/completions",
+        "/v1/embeddings"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    },
+    {
+      "name": "drift, embed=false",
+      "status": "completed",
+      "error": null,
+      "created": false,
+      "same_id": true,
+      "provider_calls": [
+        "/v1/chat/completions"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromB",
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [
+        "insight"
+      ],
+      "mismatch": true
+    }
+  ]
+}
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Wrong-version insight published
+
+true !== false
+
+    at file:///E:/electron/notebook/open-notebook-rust/agent-handoff/history/r4-20261215/R4/verification/import_identity_probe.mjs:45:48 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: true,
+  expected: false,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.1
+
+> node agent-handoff/history/r4-20261215/R4/verification/comparison_gc_probe.mjs --strict
+exit_code=1
+{
+  "node": "v26.13.1",
+  "fixture": "same content, synthetic parse→web pointer transition on stopped temp DB; real restart",
+  "saved_points_to_old": true,
+  "snapshot": "42 ms",
+  "before": 200,
+  "after": 404,
+  "current": 200
+}
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Saved comparison lost version
+
+404 !== 200
+
+    at file:///E:/electron/notebook/open-notebook-rust/agent-handoff/history/r4-20261215/R4/verification/comparison_gc_probe.mjs:39:47
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 404,
+  expected: 200,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.1
+
+> python -B agent-handoff/history/r4-20261215/R4/verification/probe.py
+exit_code=0
+OBS recall {"first":"MEMORY_ALPHA: The log is recorded at noon [1].","afterDelete":[["system",false],["user",false],["assistant",true],["user",false]],"fresh":false}
+OBS budget {"count":2,"hasBlock":false,"beta":false}
+OBS revision {"stale":false,"oldInSystem":true}
+✔ OBS memory (284.8255ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 397.6226
+OBS bound {"n":3,"items":[{"answered":true,"kind":"incorrect","help":false},{"answered":false,"kind":"incorrect","help":false},{"answered":false,"kind":"incorrect","help":false}]}
+✔ OBS learning (313.3044ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 422.8662
+OBS chart {"exportIdentical":true,"chart":{"kind":"line","x":"名称","labels":["A","B","C"],"values":[null,-2,3]},"svg":"<svg role=\"img\" aria-label=\"分组数值图\" viewBox=\"0 0 520 200\" width=\"520\" height=\"200\"><rect x=\"34.7\" y=\"63.3\" width=\"104.0\" height=\"106.7\" fill=\"#3b6ea5\"></rect><text x=\"86.7\" y=\"188.0\" text-anchor=\"middle\" font-size=\"11\">A</text><rect x=\"208.0\" y=\"10.0\" width=\"104.0\" height=\"160.0\" fill=\"#3b6ea5\"></rect><text x=\"260.0\" y=\"188.0\" text-anchor=\"middle\" font-size=\"11\">B</text><rect x=\"381.3\" y=\"170.0\" width=\"104.0\" height=\"0.0\" fill=\"#3b6ea5\"></rect><text x=\"433.3\" y=\"188.0\" text-anchor=\"middle\" font-size=\"11\">C</text></svg>"}
+✔ OBS chart and export bytes (291.2779ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 399.2119
+
+> python -B agent-handoff/history/r4-20261215/R4/verification/learning_policy_probe.py
+exit_code=0
+OBS {"same_prompt_a_b":true,"different_ids":true,"control_1h":"developing","bad_first_date":"demonstrated","identical_question_24h":"demonstrated","then_error":"needs_practice","one_new_correct_one_hour_after_error":"demonstrated"}
+✔ R4-OBS policy boundary conditions (410.9866ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 520.1339
+
+> node agent-handoff/history/r4-20261215/R4/verification/mixed_search_probe.mjs
+exit_code=0
+{
+  "node": "v26.13.1",
+  "platform": "win32",
+  "queries": [
+    {
+      "name": "default before note",
+      "times_ms": [
+        38.925,
+        36.958,
+        41.639,
+        39.267,
+        38.878
+      ],
+      "tok_us": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "read_us": [
+        30867,
+        28300,
+        32882,
+        28943,
+        30714
+      ],
+      "mode": "text",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 0,
+        "insights": 0,
+        "vectors": 0,
+        "maintenance": 0,
+        "read_total": 4000
+      },
+      "sql": {
+        "vm_steps": 161914,
+        "statement_runs": 9
+      },
+      "lexical": {
+        "path": "scope_scan",
+        "generation": 32,
+        "corpus_passages": 4000,
+        "corpus_tokens": 140000,
+        "metadata_records": 4000,
+        "maintenance_rows": 0,
+        "committed_batches": 0,
+        "scored_from_index": true
+      },
+      "total": 20,
+      "provider_calls": 0,
+      "median_ms": 38.925
+    },
+    {
+      "name": "selected same sources",
+      "times_ms": [
+        158.783,
+        158.589,
+        159.673,
+        159.22,
+        160.24
+      ],
+      "tok_us": [
+        135825,
+        133115,
+        135563,
+        134885,
+        136985
+      ],
+      "read_us": [
+        14497,
+        16397,
+        15732,
+        15009,
+        14536
+      ],
+      "mode": "text",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 0,
+        "insights": 0,
+        "vectors": 0,
+        "maintenance": 0,
+        "read_total": 4000
+      },
+      "sql": {
+        "vm_steps": 169381,
+        "statement_runs": 9
+      },
+      "lexical": {
+        "path": "scope_scan",
+        "generation": 32,
+        "corpus_passages": 4000,
+        "corpus_tokens": 140000,
+        "metadata_records": 4000,
+        "maintenance_rows": 0,
+        "committed_batches": 0,
+        "scored_from_index": false
+      },
+      "total": 20,
+      "provider_calls": 0,
+      "median_ms": 159.22
+    },
+    {
+      "name": "default after note",
+      "times_ms": [
+        165.896,
+        166.452,
+        174.281,
+        173.49,
+        172.705
+      ],
+      "tok_us": [
+        136303,
+        137133,
+        144312,
+        142711,
+        142449
+      ],
+      "read_us": [
+        20601,
+        20955,
+        21198,
+        20881,
+        20620
+      ],
+      "mode": "text",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 1,
+        "insights": 0,
+        "vectors": 0,
+        "maintenance": 0,
+        "read_total": 4001
+      },
+      "sql": {
+        "vm_steps": 161958,
+        "statement_runs": 9
+      },
+      "lexical": {
+        "path": "scope_scan",
+        "generation": 33,
+        "corpus_passages": 4001,
+        "corpus_tokens": 140004,
+        "metadata_records": 4001,
+        "maintenance_rows": 0,
+        "committed_batches": 0,
+        "scored_from_index": false
+      },
+      "total": 20,
+      "provider_calls": 0,
+      "median_ms": 172.705
+    },
+    {
+      "name": "explicit source only",
+      "times_ms": [
+        43.403,
+        44.534,
+        41.169,
+        42.716,
+        42.625
+      ],
+      "tok_us": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "read_us": [
+        34223,
+        35740,
+        33169,
+        32989,
+        33343
+      ],
+      "mode": "text",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 0,
+        "insights": 0,
+        "vectors": 0,
+        "maintenance": 0,
+        "read_total": 4000
+      },
+      "sql": {
+        "vm_steps": 161473,
+        "statement_runs": 3
+      },
+      "lexical": {
+        "path": "scope_scan",
+        "generation": 33,
+        "corpus_passages": 4000,
+        "corpus_tokens": 140000,
+        "metadata_records": 4000,
+        "maintenance_rows": 0,
+        "committed_batches": 0,
+        "scored_from_index": true
+      },
+      "total": 20,
+      "provider_calls": 0,
+      "median_ms": 42.716
+    },
+    {
+      "name": "vector",
+      "times_ms": [
+        72.46,
+        70.934,
+        67.368,
+        71.213,
+        68.49
+      ],
+      "tok_us": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "read_us": [
+        52829,
+        51200,
+        50749,
+        53253,
+        49942
+      ],
+      "mode": "vector",
+      "rows_read": {
+        "chunks": 0,
+        "notes": 0,
+        "insights": 0,
+        "vectors": 4001,
+        "maintenance": 0,
+        "read_total": 4001
+      },
+      "sql": {
+        "vm_steps": 96083,
+        "statement_runs": 3
+      },
+      "lexical": null,
+      "total": 20,
+      "provider_calls": 5,
+      "median_ms": 70.934
+    },
+    {
+      "name": "hybrid",
+      "times_ms": [
+        211.824,
+        198.072,
+        196.788,
+        200.002,
+        199.365
+      ],
+      "tok_us": [
+        144600,
+        133846,
+        131626,
+        134863,
+        135002
+      ],
+      "read_us": [
+        42147,
+        40704,
+        40732,
+        40154,
+        40527
+      ],
+      "mode": "hybrid",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 1,
+        "insights": 0,
+        "vectors": 4001,
+        "maintenance": 0,
+        "read_total": 8002
+      },
+      "sql": {
+        "vm_steps": 108093,
+        "statement_runs": 3
+      },
+      "lexical": null,
+      "total": 19,
+      "provider_calls": 5,
+      "median_ms": 199.365
+    }
+  ],
+  "embedding": {
+    "status": "completed",
+    "result": {
+      "sources": 20,
+      "notes": 1,
+      "insights": 0,
+      "skipped": 0,
+      "failed": 0
+    },
+    "calls": 261,
+    "ms": 697.81
+  }
+}

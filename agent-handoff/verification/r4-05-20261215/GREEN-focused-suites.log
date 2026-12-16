@@ -1,0 +1,47 @@
+✔ R3-T18: independent evidence binds once, survives restart and leaks no answer keys (379.305ms)
+✔ R3-T18: a hinted correct answer is assisted, an attempt without help records is unknown (279.4344ms)
+✔ R3-T18: a draft is refused, another notebook is refused without leaking, and an old attempt is unknown (280.5163ms)
+✔ R3-T18: editing the objective or regenerating the quiz keeps old evidence and marks it stale (289.2357ms)
+✔ R3-T19: the decision follows the attempt submission time, so binding order and a later binding agree (482.7012ms)
+✔ R3-T19: removing, relinking and re-versioning a cited source change current credit but keep history (348.624ms)
+✔ R3-T18/T19: the list keeps the notebook identity and current counts exclude stale evidence (281.2804ms)
+✔ R3-T13/T29: a learning overview has one durable task and one dispatch (310.9429ms)
+✔ R3-T11: focus reaches the middle of a long source and reports only sent excerpts (299.9511ms)
+✔ Studio learning overview resumes a cited chapter and keeps completion and activity links notebook-scoped (383.6464ms)
+✔ v13 copies the overview, selected activities, original card revisions and study progress (511.7473ms)
+PASS the path and relations read/write touch neither chapter citations nor progress, and add no lesson store
+✔ phase-3 relations and path leave the overview chapter binding and progress semantics byte-identical (238.5002ms)
+✔ learning overviews reject unsupported excerpts and a source detached and relinked mid-generation (220.9066ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (286.3306ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (368.4107ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (348.2889ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (358.9654ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (461.8595ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (334.1837ms)
+✔ R3-T13/T29: quiz tasks publish and meter only the revision they generated (361.668ms)
+✔ Studio quizzes grade three formats against the attempted revision and retain scoped source feedback (548.7979ms)
+✔ quiz generation rejects an invalid key and an unsupported quotation before publication (208.819ms)
+✔ quiz publication rechecks the selected associations after generation (242.8225ms)
+✔ phase3-quiz: wrong answers are collected once per attempt and question, notes stay editable, and help steps are separate records (276.8388ms)
+✔ phase3-quiz: re-practice keeps the original attempt, an independent pass resolves without self-rating, and two windows cannot double-collect (329.8847ms)
+✔ phase3-quiz: the wrong-answer note and the re-practice scope survive export and restore (482.3341ms)
+✔ phase3-quiz: deleting a notebook removes only its own wrong-answer rows and help records (266.2173ms)
+✔ R4-T05: two blanks stay unanswered and a hinted error keeps its help as the only evidence (320.9246ms)
+✔ R4-T05: a later independent answer is new evidence and the earlier hinted error stays traceable (284.9108ms)
+✔ R4-T05: an unrelated objective only receives the answered items, and a foreign notebook is refused (291.6061ms)
+✔ R4-T05: legacy attempts without help records stay unknown and are never promoted to independent (278.3006ms)
+✔ R4-T05: empty selections and blank text are omissions, a foreign question id is refused (278.1565ms)
+✔ R4-T05: rebinding downgrades an old blank-as-error row in place and keeps its identity (299.7403ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (429.3089ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (302.9949ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (402.4385ms)
+✔ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (314.029ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (290.351ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 38
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13305.9173

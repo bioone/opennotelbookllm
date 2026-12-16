@@ -1,0 +1,1 @@
+PASS keyboard shortcuts: Ctrl+K search open, Escape close with focus return, Tab+Enter result open, ArrowUp/ArrowDown notebook list

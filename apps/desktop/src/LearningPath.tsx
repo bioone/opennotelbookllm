@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link2, RefreshCw, Trash2 } from 'lucide-react'
 import { errorMessage, request } from './api'
+import { Resume, type ResumeExcluded } from './learning/Resume'
 import type {
   LearningContinue, LearningPath, LearningRelations, LearningStepTarget,
   SavedCitationResolution, SourceCitation,
@@ -21,21 +22,9 @@ const stateLabels: Record<string, string> = {
 const reasonLabels: Record<string, string> = {
   weak_point: '薄弱点', prerequisite: '先修', next: '下一步', due: '已到期',
 }
-const actionLabels: Record<string, string> = {
-  independent_check: '独立检验', review: '到期复习', review_source: '回原文复习', continue_reading: '继续阅读',
-}
 
 type AttemptDetail = {
   result?: { feedback: { question_id: string; citations?: SourceCitation[] }[] }
-}
-
-function actionable(target: LearningStepTarget | null | undefined) {
-  if (!target) return false
-  if ((target.action === 'independent_check' || target.action === 'review') && target.quiz_id) return true
-  if (target.action === 'review_source') {
-    return Boolean(target.source_id && target.quiz_id && target.attempt_id && target.question_id)
-  }
-  return target.action === 'continue_reading' && Boolean(target.overview_id)
 }
 
 export function LearningPath({ notebookId, locked = false, reloadToken = 0, onOpenQuiz, onOpenSourceEvidence, onOpenOverview }: {
@@ -145,7 +134,12 @@ export function LearningPath({ notebookId, locked = false, reloadToken = 0, onOp
   const steps = path?.steps ?? []
   const titleOf = (id: string) => nodes.find(node => node.id === id)?.title ?? id
   const position = continued?.position ?? null
-  const nextTarget = continued?.next ?? steps[0]?.next_step ?? null
+  // The continue entry is the server's shared next-action selector: when it is
+  // loaded, a null next means nothing is executable now, so the first path
+  // step is never silently substituted back in.
+  const nextTarget = continued?.next ?? null
+  const excluded = (continued as (LearningContinue & { next_action_excluded?: ResumeExcluded[] }) | null)
+    ?.next_action_excluded ?? []
 
   return <section className="learning-path" aria-label="学习路径"
     style={{ display: 'grid', gap: 12, borderTop: '1px solid #edf1e6', paddingTop: 10 }}>
@@ -174,15 +168,13 @@ export function LearningPath({ notebookId, locked = false, reloadToken = 0, onOp
                 上次位置：{position.label}
               </p>
               : <p role="status" aria-label="上次学习位置" data-kind="none" style={{ margin: 0 }}>还没有可恢复的学习位置。</p>}
-            {nextTarget && <p style={{ margin: 0 }}>
-              下一步：{nextTarget.label}（{actionLabels[nextTarget.action] ?? nextTarget.action}）
-            </p>}
-            {nextTarget && !actionable(nextTarget) && <p className="form-hint" style={{ margin: 0 }}>
-              这条下一步还没有可打开的测验证据或章节目标。
-            </p>}
-            {nextTarget && actionable(nextTarget) &&
-              <div><button type="button" className="button primary" disabled={disabled} aria-label="继续学习"
-                onClick={() => void openTarget(nextTarget)}>继续学习</button></div>}
+            {nextTarget
+              ? <Resume notebookId={notebookId} action={nextTarget} excluded={excluded} locked={locked}
+                onOpenQuiz={onOpenQuiz} onOpenSourceEvidence={onOpenSourceEvidence}
+                onOpenOverview={onOpenOverview} onChanged={() => void reload()} />
+              : <p className="form-hint" style={{ margin: 0 }} data-no-next="true">
+                当前没有可执行的下一步：已通过的目标尚未到期，其他目标可能被延期或跳过。
+              </p>}
           </>}
     </section>
 

@@ -1,0 +1,1815 @@
+{
+  "schema_version": "4.0",
+  "as_of": "2026-12-15",
+  "source_zip_sha256": "1d78aee15de0620f34e13a7104b8d78e0062223d57f9e36a3bc05b6ef7b4ba06",
+  "scope_policy": "沿用原仓 agent-handoff/review/feature_matrix.json、feature_extensions.json 的功能编号及 r3_task_ids 原映射。r3_related 仅补充相关旧任务。R3-T27、28、32 排除，G08 只计个人用量。GX01 仅参考。PL 为新增本地学习能力，不对齐外部菜单。desktop 表示单机范围，含暂缓项，非发布承诺。不继承历史评级，不计算完成率。assessment 是当前判断，check 是待执行的建议检查。code_refs 和 agent-handoff 开头的回执相对上传项目，verification 开头的回执相对本包。",
+  "evidence_key": {
+    "H": "本轮受控实验，仅指所列回执的具体观测，含合成解析、临时库夹具和模拟端点。不能外推到整行、真人或付费模型。",
+    "S": "工作树静态分析，不代表已运行。",
+    "R": "原包历史回执，非本轮重跑。",
+    "D": "R4 设计目标，未声称已集成。",
+    "X": "范围外或相邻参考，不计缺口。"
+  },
+  "rows": [
+    {
+      "feature_id": "G01",
+      "category": "笔记本与权限",
+      "capability": "创建与隔离",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T01"
+      ],
+      "r3_related": [],
+      "assessment": "有本内成员和会话范围。完整切换与迟到响应需单测。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/api.rs:170-207",
+        "crates/notebook-core/src/evidence.rs:64-80",
+        "apps/desktop/src/App.tsx:193-249"
+      ],
+      "run_refs": [],
+      "check": "A、B 各放唯一标记，在 A 模型待回时切 B，检查正文、引用、草稿和生成结果归属。"
+    },
+    {
+      "feature_id": "G02",
+      "category": "笔记本与权限",
+      "capability": "首页查找与组织",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T12",
+        "R3-T31"
+      ],
+      "r3_related": [],
+      "assessment": "支持查询列表与归档。大库初次加载依赖工作区聚合查询。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/store.rs:861-872",
+        "crates/notebook-core/src/api.rs:356-397",
+        "apps/desktop/src/App.tsx:193-235"
+      ],
+      "run_refs": [],
+      "check": "建 100 本，跨归档和活动项切换，核对过滤、键盘焦点、空本和首屏时间。"
+    },
+    {
+      "feature_id": "G03",
+      "category": "笔记本与权限",
+      "capability": "复制笔记本",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T23"
+      ],
+      "r3_related": [
+        "R3-T22"
+      ],
+      "assessment": "migration 复制了表，4 项分析和 1 个交互页未带入，清单未列出这些类别。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/portable_copy.rs:256-406",
+        "crates/notebook-core/src/transfer.rs:301-334",
+        "apps/desktop/src/PortableCopyDialog.tsx:99-136"
+      ],
+      "run_refs": [
+        "verification/workspace-results.json"
+      ],
+      "check": "各造一类实体，对照预览、JSON 与空库恢复，逐项标记携带、降级或省略。"
+    },
+    {
+      "feature_id": "G04",
+      "category": "笔记本与权限",
+      "capability": "私有协作",
+      "scope": "excluded",
+      "scope_note": "不计入桌面发布缺口",
+      "r3_task_ids": [
+        "R3-T27"
+      ],
+      "r3_related": [],
+      "assessment": "用户已排除该方向，保留原编号与追溯。",
+      "evidence_level": "X",
+      "code_refs": [
+        "agent-handoff/STATE.json"
+      ],
+      "run_refs": [],
+      "check": "不派工，不计入验收。"
+    },
+    {
+      "feature_id": "G05",
+      "category": "笔记本与权限",
+      "capability": "公开和精选本",
+      "scope": "excluded",
+      "scope_note": "不计入桌面发布缺口",
+      "r3_task_ids": [
+        "R3-T27"
+      ],
+      "r3_related": [],
+      "assessment": "用户已排除该方向，保留原编号与追溯。",
+      "evidence_level": "X",
+      "code_refs": [
+        "agent-handoff/STATE.json"
+      ],
+      "run_refs": [],
+      "check": "不派工，不计入验收。"
+    },
+    {
+      "feature_id": "G06",
+      "category": "笔记本与权限",
+      "capability": "导出与整库恢复",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T22"
+      ],
+      "r3_related": [],
+      "assessment": "整库有一致数据库快照、媒体验证和恢复日志。安装物上的升级回退需另验。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/workspace_backup.rs:736-772",
+        "apps/desktop/electron/workspace-backup.cjs:80-131"
+      ],
+      "run_refs": [],
+      "check": "用工作区副本在目录切换前后分别中断，重开核对正文、附件、授权及到期任务。"
+    },
+    {
+      "feature_id": "G07",
+      "category": "笔记本与权限",
+      "capability": "跨应用同步",
+      "scope": "excluded",
+      "scope_note": "不计入桌面发布缺口",
+      "r3_task_ids": [
+        "R3-T28"
+      ],
+      "r3_related": [],
+      "assessment": "用户已排除该方向，保留原编号与追溯。",
+      "evidence_level": "X",
+      "code_refs": [
+        "agent-handoff/STATE.json"
+      ],
+      "run_refs": [],
+      "check": "不派工，不计入验收。"
+    },
+    {
+      "feature_id": "G08",
+      "category": "笔记本与权限",
+      "capability": "个人用量统计",
+      "scope": "desktop",
+      "scope_note": "历史 G08 团队统计排除；此行只映射本机请求与用量。",
+      "r3_task_ids": [
+        "R3-T29"
+      ],
+      "r3_related": [],
+      "assessment": "改查个人累计请求、预留与未知结果。三句配音计 3 次，不能等价为价格。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/usage_ledger/views.rs:10-84",
+        "apps/desktop/src/TaskUsage.tsx:108-150"
+      ],
+      "run_refs": [
+        "verification/report-podcast-results.json"
+      ],
+      "check": "限额 2 请求合成 3 个未缓存片段，捕获服务端请求数，检查全量拒绝与预留释放。"
+    },
+    {
+      "feature_id": "G09",
+      "category": "来源与文档",
+      "capability": "数字 PDF",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T14",
+        "R3-T23",
+        "R3-T30"
+      ],
+      "r3_related": [],
+      "assessment": "有原件与文本页定位。解析结果注入不能替代真实文件回跳。",
+      "evidence_level": "S",
+      "code_refs": [
+        "apps/desktop/electron/extract.mjs",
+        "crates/notebook-core/src/anchors.rs",
+        "apps/desktop/src/PdfViewer.tsx"
+      ],
+      "run_refs": [],
+      "check": "从选择器导入同一 PDF，在第 2 页重复句第二处高亮，缩放并重开核对。"
+    },
+    {
+      "feature_id": "G10",
+      "category": "来源与文档",
+      "capability": "扫描与复杂版面",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T14",
+        "R3-T23"
+      ],
+      "r3_related": [],
+      "assessment": "OCR 与版面规则可处理部分复杂页，纯 OCR 不保证框定位。",
+      "evidence_level": "S",
+      "code_refs": [
+        "apps/desktop/electron/ocr.mjs",
+        "crates/notebook-core/src/anchors/figures.rs",
+        "crates/notebook-core/src/anchors/tables.rs"
+      ],
+      "run_refs": [],
+      "check": "准备双栏、跨页表、负号、扫描页及人工顺序，逐页核对或显示页级降级。"
+    },
+    {
+      "feature_id": "G11",
+      "category": "来源与文档",
+      "capability": "DOCX 与 PPTX",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T14"
+      ],
+      "r3_related": [],
+      "assessment": "有文档工作进程和文件提取入口，阅读顺序和讲者备注要用真实样件验。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/document_worker.rs",
+        "crates/notebook-core/src/source_imports/files.rs",
+        "apps/desktop/electron/document-imports.cjs"
+      ],
+      "run_refs": [],
+      "check": "导入同内容 DOCX、PPTX，询问表格脚注与页序，缺失字段明示未知。"
+    },
+    {
+      "feature_id": "G12",
+      "category": "来源与文档",
+      "capability": "纯文本、Markdown 与粘贴",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T23"
+      ],
+      "r3_related": [
+        "R3-T11"
+      ],
+      "assessment": "文本来源可用于后台报告。测试中 52,000 字符可入库，报告被拒。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/api.rs:397-438",
+        "crates/notebook-core/src/source_imports.rs",
+        "apps/desktop/src/SourceImports.tsx"
+      ],
+      "run_refs": [
+        "verification/report-podcast-results.json"
+      ],
+      "check": "粘贴中英文 Markdown 与同名异文，核对换行、去重与尾段检索，再检查报告范围。"
+    },
+    {
+      "feature_id": "G13",
+      "category": "来源与文档",
+      "capability": "CSV 与表格来源",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T14"
+      ],
+      "r3_related": [
+        "R3-T24"
+      ],
+      "assessment": "保存行列值和坐标；测试中的表来自受控解析输入，未验证文件解析。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/store.rs:1974-2025",
+        "crates/notebook-core/src/data_tables.rs",
+        "apps/desktop/src/TableSheet.tsx"
+      ],
+      "run_refs": [
+        "verification/workspace-results.json"
+      ],
+      "check": "真实 CSV 和 XLSX 各含空格、空值、0、带单位及公式文本，按坐标比对。"
+    },
+    {
+      "feature_id": "G14",
+      "category": "来源与文档",
+      "capability": "Drive 导入与同步",
+      "scope": "excluded",
+      "scope_note": "不计入桌面发布缺口",
+      "r3_task_ids": [
+        "R3-T28"
+      ],
+      "r3_related": [],
+      "assessment": "用户已排除该方向，保留原编号与追溯。",
+      "evidence_level": "X",
+      "code_refs": [
+        "agent-handoff/STATE.json"
+      ],
+      "run_refs": [],
+      "check": "不派工，不计入验收。"
+    },
+    {
+      "feature_id": "G15",
+      "category": "来源与文档",
+      "capability": "网页 URL",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T05"
+      ],
+      "r3_related": [],
+      "assessment": "有网页读取和更新路径；与旧版证据能否共存须按网址和版本分别验证。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/providers.rs:1410-1470",
+        "crates/notebook-core/src/source_imports.rs",
+        "apps/desktop/src/App.tsx:1267-1329"
+      ],
+      "run_refs": [],
+      "check": "回放同 URL 两个版本，先拒绝更新再接受，旧引用仍可核对原文。"
+    },
+    {
+      "feature_id": "G16",
+      "category": "来源与文档",
+      "capability": "YouTube 字幕",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T23"
+      ],
+      "r3_related": [],
+      "assessment": "有字幕轨选择和回退说明，不代表读取每一帧。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/providers.rs:892-1008"
+      ],
+      "run_refs": [],
+      "check": "用有字幕、无字幕与多语言固定响应各一份，核实正文、语言及时间依据。"
+    },
+    {
+      "feature_id": "G17",
+      "category": "来源与文档",
+      "capability": "本地音频转写",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T23"
+      ],
+      "r3_related": [],
+      "assessment": "有音频识别协议和外发控制，未证明真实口音与术语准确性。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/providers.rs:561-648",
+        "crates/notebook-core/src/source_imports.rs",
+        "crates/notebook-core/src/egress.rs:259-269"
+      ],
+      "run_refs": [],
+      "check": "本机合成夹杂术语的音频，对齐文字和时间，策略禁止时远端请求为零。"
+    },
+    {
+      "feature_id": "G18",
+      "category": "来源与文档",
+      "capability": "独立图片和图表",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T14",
+        "R3-T23",
+        "R3-T30"
+      ],
+      "r3_related": [],
+      "assessment": "有原图和页面选区问答，不自动授予图中读数精确证据资格。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/visual_answers/service.rs",
+        "crates/notebook-core/src/visual_answers/store.rs",
+        "apps/desktop/src/VisualAnswerStudio.tsx"
+      ],
+      "run_refs": [],
+      "check": "同一图作两次不同框选，核实实际发送区域、原件摘要与保存后回跳。"
+    },
+    {
+      "feature_id": "G19",
+      "category": "来源与文档",
+      "capability": "电子书与授权教材",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T14"
+      ],
+      "r3_related": [],
+      "assessment": "可用章节约束 EPUB 阅读。目录缺失和加密文档须单独处理。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/epub_chapters.rs",
+        "crates/notebook-core/src/source_chat/answer.rs",
+        "apps/desktop/src/EpubReader.tsx"
+      ],
+      "run_refs": [],
+      "check": "两章出现同名术语，仅问第二章，核对检索范围和引文落点。"
+    },
+    {
+      "feature_id": "G20",
+      "category": "来源与文档",
+      "capability": "笔记参与证据范围",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T03"
+      ],
+      "r3_related": [
+        "R3-T02"
+      ],
+      "assessment": "笔记可显式纳入证据。派生记忆目前不跟随笔记正文修订失效。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/evidence.rs:62-145",
+        "crates/notebook-core/src/memory.rs:175-185",
+        "crates/notebook-core/src/note_origins.rs"
+      ],
+      "run_refs": [
+        "verification/probe.log"
+      ],
+      "check": "先派生再改写，分离查笔记证据与记忆注入，旧说法不再作为当前背景。"
+    },
+    {
+      "feature_id": "G21",
+      "category": "来源与文档",
+      "capability": "Source Guide",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T11",
+        "R3-T30",
+        "R3-T33"
+      ],
+      "r3_related": [],
+      "assessment": "有覆盖、指南和推荐问题检查。还需证明对阅读取舍有帮助。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/source_guide.rs:242-370",
+        "crates/notebook-core/src/source_guide/plan.rs",
+        "apps/desktop/src/SourceGuide.tsx"
+      ],
+      "run_refs": [],
+      "check": "方法藏在尾部，首段为背景，查覆盖详情和三个问题的引文出处。"
+    },
+    {
+      "feature_id": "G22",
+      "category": "来源与文档",
+      "capability": "来源标签及自动分类",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T23"
+      ],
+      "r3_related": [],
+      "assessment": "支持来源标签和建议分类，标签不能直接变成个人兴趣。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/source_tags.rs:439",
+        "apps/desktop/src/SourceLibrary.tsx"
+      ],
+      "run_refs": [],
+      "check": "手工保留反例标签，重复分类和取消后检查无覆盖、无重复。"
+    },
+    {
+      "feature_id": "G23",
+      "category": "来源与文档",
+      "capability": "变更、重复与历史引用",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T05"
+      ],
+      "r3_related": [
+        "R3-T14",
+        "R3-T15"
+      ],
+      "assessment": "同字节异解析且禁用嵌入时，观察到新洞见绑定旧正文。比较引用的旧版本重启后 404。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/source_imports.rs",
+        "crates/notebook-core/src/store.rs:731-765",
+        "crates/notebook-core/src/research_reports/comparison_saved.rs"
+      ],
+      "run_refs": [
+        "verification/import_identity_probe.json",
+        "verification/comparison_gc_probe.json"
+      ],
+      "check": "真文件重解析与受控切换分测。开启和关闭嵌入，检查旧解析、洞见归属和重启回跳。"
+    },
+    {
+      "feature_id": "G24",
+      "category": "来源与文档",
+      "capability": "视频画面/时间轴溯源",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T23"
+      ],
+      "r3_related": [],
+      "assessment": "转写或字幕时间线能承载文本，画面级事实定位未见完整闭环。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/document_worker.rs",
+        "crates/notebook-core/src/providers.rs:892-1008"
+      ],
+      "run_refs": [],
+      "check": "只在画面标一数值且字幕不含该值，要求区分无证据与真实帧依据。"
+    },
+    {
+      "feature_id": "G25",
+      "category": "Chat与证据",
+      "capability": "选定来源参与问答",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T02",
+        "R3-T03",
+        "R3-T12"
+      ],
+      "r3_related": [],
+      "assessment": "可按本与来源选材。合成同源查询显式选择时出现重复分词开销。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/evidence.rs:164-190",
+        "crates/notebook-core/src/library_search/lexical.rs",
+        "crates/notebook-core/src/notebook_chat.rs:123-183"
+      ],
+      "run_refs": [
+        "verification/mixed_search_probe.json"
+      ],
+      "check": "同库默认、显式同范围、排除一篇分别查，比较命中集合、发送文本、分词开销。"
+    },
+    {
+      "feature_id": "G26",
+      "category": "Chat与证据",
+      "capability": "跨来源问答",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T02",
+        "R3-T10",
+        "R3-T12",
+        "R3-T15",
+        "R3-T23"
+      ],
+      "r3_related": [],
+      "assessment": "有跨源比对与证据分组，保存比较的历史解析保护不完整。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/research_reports/comparison.rs:217-301",
+        "crates/notebook-core/src/research_reports/comparison_saved.rs:116",
+        "apps/desktop/src/ComparisonStudio.tsx"
+      ],
+      "run_refs": [
+        "verification/comparison_gc_probe.json"
+      ],
+      "check": "给同单位异条件和异单位同条件两组，换版重启后重开旧比较及定位。"
+    },
+    {
+      "feature_id": "G27",
+      "category": "Chat与证据",
+      "capability": "长文档理解及综述",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T10",
+        "R3-T11",
+        "R3-T12",
+        "R3-T23",
+        "R3-T33"
+      ],
+      "r3_related": [],
+      "assessment": "普通报告整批组装后硬限 50,000 字符，超限请求未发送。其他入口另有预算。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/artifacts.rs:672-717",
+        "crates/notebook-core/src/retrieval.rs:698-736",
+        "crates/notebook-core/src/context_plan.rs"
+      ],
+      "run_refs": [
+        "verification/report-podcast-results.json"
+      ],
+      "check": "52,000 字符首中尾置标记，要求分段覆盖、保留局限或明确未处理。"
+    },
+    {
+      "feature_id": "G28",
+      "category": "Chat与证据",
+      "capability": "多轮历史",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T23"
+      ],
+      "r3_related": [
+        "R3-T02"
+      ],
+      "assessment": "资料范围能过滤部分历史。回显过记忆的旧 assistant 消息仍可跨删除进入新轮。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/notebook_chat.rs:127-183",
+        "crates/notebook-core/src/evidence.rs:64-80"
+      ],
+      "run_refs": [
+        "verification/probe.log"
+      ],
+      "check": "同会话删除后续问和新会话对照，捕获所有 role 的最终载荷。"
+    },
+    {
+      "feature_id": "G29",
+      "category": "Chat与证据",
+      "capability": "行内引用与阅读定位",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T02",
+        "R3-T03",
+        "R3-T10",
+        "R3-T23",
+        "R3-T30"
+      ],
+      "r3_related": [
+        "R3-T15"
+      ],
+      "assessment": "有快照、历史和当前原文定位。比较旧版本在受控迁移后丢失。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/citation_resolve.rs",
+        "crates/notebook-core/src/store.rs:731-765",
+        "apps/desktop/src/VersionPassage.tsx"
+      ],
+      "run_refs": [
+        "verification/comparison_gc_probe.json"
+      ],
+      "check": "保存比较后切新版本并重开，核对旧引文仍指向旧位置，失联必须显式降级。"
+    },
+    {
+      "feature_id": "G30",
+      "category": "Chat与证据",
+      "capability": "论断支持与矛盾证据",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T02",
+        "R3-T10",
+        "R3-T15",
+        "R3-T23"
+      ],
+      "r3_related": [
+        "R3-T16"
+      ],
+      "assessment": "深研有数值核对，普通报告可把 42 改成 98765 仍标 supported。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/grounded_reply/claims.rs:126",
+        "crates/notebook-core/src/research_reports/synthesis.rs:230-247",
+        "crates/notebook-core/src/artifacts.rs:964-1009"
+      ],
+      "run_refs": [
+        "verification/report-podcast-results.json"
+      ],
+      "check": "同源对话、深研、工作室输入相同错数和合法引号，逐主张比较判定。"
+    },
+    {
+      "feature_id": "G31",
+      "category": "Chat与证据",
+      "capability": "无证据拒答",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T02",
+        "R3-T10",
+        "R3-T23"
+      ],
+      "r3_related": [],
+      "assessment": "结构化回答有证据不足和部分回答标识，传统输出路径需分测。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/grounded_reply.rs:11-55",
+        "crates/notebook-core/src/ask/grounding.rs",
+        "apps/desktop/src/AnswerOutcomeNotice.tsx"
+      ],
+      "run_refs": [],
+      "check": "确有答案、缺证据、只支持半问各一例，分别计误拒与漏拒，拒答不得新增虚假引文。"
+    },
+    {
+      "feature_id": "G32",
+      "category": "Chat与证据",
+      "capability": "保存带引文的回答",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T02"
+      ],
+      "r3_related": [],
+      "assessment": "可将回答保存为带来源笔记，修订与原答需要分开审阅。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/api.rs:1022-1054",
+        "crates/notebook-core/src/note_origins.rs",
+        "crates/notebook-core/src/note_revisions.rs"
+      ],
+      "run_refs": [],
+      "check": "连续两次同键保存后修改笔记，旧答和原始摘录不可被覆盖。"
+    },
+    {
+      "feature_id": "G33",
+      "category": "Chat与证据",
+      "capability": "聊天配置",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T29"
+      ],
+      "r3_related": [],
+      "assessment": "聊天风格与长度可配置，未形成按文体学习的画像。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/notebook_chat/settings.rs",
+        "apps/desktop/src/ChatPreferences.tsx"
+      ],
+      "run_refs": [],
+      "check": "两本分别设不同风格，切换后检查实发配置与旧答设置，重置只影响后续。"
+    },
+    {
+      "feature_id": "G34",
+      "category": "Chat与证据",
+      "capability": "对话停止与过程反馈",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T13"
+      ],
+      "r3_related": [],
+      "assessment": "会话有流式通道，后台任务和取消分开处理。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/live_chat.rs",
+        "apps/desktop/electron/live-streams.cjs",
+        "apps/desktop/src/useNotebookTurn.ts"
+      ],
+      "run_refs": [],
+      "check": "首块、末块、最终事务后分别取消，检查未完成回答落库与任务历史。"
+    },
+    {
+      "feature_id": "G35",
+      "category": "研究与工具",
+      "capability": "快速发现来源",
+      "scope": "desktop",
+      "scope_note": "历史 Drive 同步部分排除。",
+      "r3_task_ids": [
+        "R3-T04",
+        "R3-T12"
+      ],
+      "r3_related": [],
+      "assessment": "有外部候选发现与审核流程，保留网页路径。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/research_candidates.rs",
+        "crates/notebook-core/src/providers.rs:1701",
+        "apps/desktop/src/ResearchInbox.tsx"
+      ],
+      "run_refs": [],
+      "check": "固定网页搜索重复 URL、空摘录与断网，未经审核不得入本。"
+    },
+    {
+      "feature_id": "G36",
+      "category": "研究与工具",
+      "capability": "深入外部研究",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T03",
+        "R3-T04",
+        "R3-T05",
+        "R3-T06",
+        "R3-T10",
+        "R3-T13",
+        "R3-T15",
+        "R3-T23"
+      ],
+      "r3_related": [
+        "R3-T29"
+      ],
+      "assessment": "三份深研后台任务均完成，但单并发配置下观测峰值 3。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/research_reports/runtime.rs:24-34",
+        "crates/notebook-core/src/research_reports/runtime.rs:109-117",
+        "apps/desktop/src/DeepResearch.tsx:90"
+      ],
+      "run_refs": [
+        "verification/workspace-results.json"
+      ],
+      "check": "并发上限 1，发三份不同任务，在受控端点记录重叠峰值及排队取消。"
+    },
+    {
+      "feature_id": "G37",
+      "category": "研究与工具",
+      "capability": "研究来源审阅导入",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T05",
+        "R3-T06"
+      ],
+      "r3_related": [],
+      "assessment": "研究候选具有审核及发布边界，需保留审批时真实内容。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/research_candidates/publish.rs",
+        "crates/notebook-core/src/research_reports/publication.rs",
+        "tests/research/approval.mjs"
+      ],
+      "run_refs": [],
+      "check": "查看 A 后候选变 B，旧授权不可发布 B。中断后同键重放不得重复入库。"
+    },
+    {
+      "feature_id": "G38",
+      "category": "研究与工具",
+      "capability": "代码执行与数据分析",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T24"
+      ],
+      "r3_related": [
+        "R3-T25"
+      ],
+      "assessment": "只支持注册运算。分组均值作图后再求和，图为 20 表为 40。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/data_tables/analysis.rs:150-261",
+        "apps/desktop/src/AnalysisPanel.tsx"
+      ],
+      "run_refs": [
+        "verification/workspace-results.json"
+      ],
+      "check": "A=10,30，B=60，拒绝非法顺序和未知操作，图与结果绑定同一步摘要。"
+    },
+    {
+      "feature_id": "G39",
+      "category": "研究与工具",
+      "capability": "连接应用与权限",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T26"
+      ],
+      "r3_related": [],
+      "assessment": "本地授权和审计已有，外向工具执行为模拟，外部只读访问另有入口。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/outbound_tools.rs:153-201",
+        "crates/notebook-core/src/mcp.rs",
+        "apps/desktop/src/App.tsx:984"
+      ],
+      "run_refs": [],
+      "check": "授权、预览、撤销、模拟未知结果，核实审计和未重试，不能显示真实外部成功。"
+    },
+    {
+      "feature_id": "G40",
+      "category": "研究与工具",
+      "capability": "长任务恢复和预算",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T04",
+        "R3-T06",
+        "R3-T13",
+        "R3-T29"
+      ],
+      "r3_related": [],
+      "assessment": "任务与事件持久化。digest-job 同键换源复用了旧结果，深研并发范围不一致。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/job_steps.rs:532-581",
+        "crates/notebook-core/src/studio_jobs.rs:65-74",
+        "crates/notebook-core/src/usage_ledger.rs:72"
+      ],
+      "run_refs": [
+        "verification/workspace-results.json"
+      ],
+      "check": "同键同内容复用，换源返回 409；断线恢复只读，未知请求不再次派发。"
+    },
+    {
+      "feature_id": "G41",
+      "category": "Studio与学习",
+      "capability": "可编辑笔记和导出",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T21"
+      ],
+      "r3_related": [],
+      "assessment": "笔记正文和来源追溯有独立实现。需验版本冲突与导出的历史锚点。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/note_revisions.rs",
+        "crates/notebook-core/src/note_origins.rs",
+        "apps/desktop/src/NoteDialog.tsx"
+      ],
+      "run_refs": [],
+      "check": "两次基于同修订改写，拒绝迟到覆盖；从旧稿导出核对原引文和手写段。"
+    },
+    {
+      "feature_id": "G42",
+      "category": "Studio与学习",
+      "capability": "FAQ",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T16"
+      ],
+      "r3_related": [],
+      "assessment": "FAQ 复用工作室正文与分节逻辑，存在编号正确而内容存疑的设计风险。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/artifacts.rs:649-725",
+        "crates/notebook-core/src/artifacts.rs:960-1012",
+        "apps/desktop/src/ArtifactEditor.tsx"
+      ],
+      "run_refs": [],
+      "check": "三问中第二问无法回答，第三问需跨文献，分别核对问题、回答和支持状态。"
+    },
+    {
+      "feature_id": "G43",
+      "category": "Studio与学习",
+      "capability": "Study Guide",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T11",
+        "R3-T16",
+        "R3-T18"
+      ],
+      "r3_related": [],
+      "assessment": "有指南类型，生成路径不保证先修诊断和练习逐节对应。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/artifacts.rs:649-725",
+        "crates/notebook-core/src/learning/path.rs",
+        "apps/desktop/src/ArtifactEditor.tsx"
+      ],
+      "run_refs": [],
+      "check": "同材料给初学者和熟练者各生成一份，对照先修、例题与不变局限。"
+    },
+    {
+      "feature_id": "G44",
+      "category": "Studio与学习",
+      "capability": "简报及自定义报告",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T03",
+        "R3-T06",
+        "R3-T15",
+        "R3-T16",
+        "R3-T21"
+      ],
+      "r3_related": [
+        "R3-T02",
+        "R3-T11"
+      ],
+      "assessment": "无显式模板时可落到摘要，错数整节仍 supported，正文“来源：”之后的局限丢失。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/artifacts.rs:191-257",
+        "crates/notebook-core/src/artifacts.rs:678-715",
+        "crates/notebook-core/src/artifacts.rs:960-1012",
+        "apps/desktop/src/ArtifactEditor.tsx:380"
+      ],
+      "run_refs": [
+        "verification/report-podcast-results.json"
+      ],
+      "check": "原文 42 ms，输出 98765 ms[1]，下一段含局限。拒绝错数、保留正文、重开逐项核验。"
+    },
+    {
+      "feature_id": "G45",
+      "category": "Studio与学习",
+      "capability": "可追溯数据表",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T15",
+        "R3-T23"
+      ],
+      "r3_related": [
+        "R3-T24",
+        "R3-T25"
+      ],
+      "assessment": "有表修订及派生分析，顺序错误可令同屏图表取自不同中间值。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/data_tables.rs",
+        "crates/notebook-core/src/data_tables/analysis.rs:191-261",
+        "apps/desktop/src/DataTableEditor.tsx"
+      ],
+      "run_refs": [
+        "verification/workspace-results.json"
+      ],
+      "check": "构造带缺失值及单位的表；依次聚合、画图、再聚合，禁止混淆结果或覆盖旧值。"
+    },
+    {
+      "feature_id": "G46",
+      "category": "Studio与学习",
+      "capability": "思维导图",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T11",
+        "R3-T21",
+        "R3-T30"
+      ],
+      "r3_related": [],
+      "assessment": "有结构化导图和查看入口。图的边是否能解释概念差异仍需样本。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/mind_maps.rs",
+        "apps/desktop/src/MindMapStudio.tsx"
+      ],
+      "run_refs": [],
+      "check": "同名异义两个节点，键盘展开、返回原文和改标题后重开，检查引用不串。"
+    },
+    {
+      "feature_id": "G47",
+      "category": "Studio与学习",
+      "capability": "学习卡片",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "r3_related": [],
+      "assessment": "生成约束为选段前 12,000 字符和三张卡。个人学习位置已有历史回执。",
+      "evidence_level": "R+S",
+      "code_refs": [
+        "crates/notebook-core/src/learning.rs:228-260",
+        "apps/desktop/src/StudySession.tsx"
+      ],
+      "run_refs": [
+        "agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md"
+      ],
+      "check": "尾段独有一个概念，检查未覆盖提示；学习后重开，核验卡组位置，分享包无私有进度。"
+    },
+    {
+      "feature_id": "G48",
+      "category": "Studio与学习",
+      "capability": "多题型测验",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T11",
+        "R3-T18",
+        "R3-T19",
+        "R3-T23"
+      ],
+      "r3_related": [
+        "R3-T20"
+      ],
+      "assessment": "题目、错题和目标已连接。一次三题只答一题，两个未答进入 incorrect。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/quizzes.rs",
+        "crates/notebook-core/src/quizzes/wrong.rs",
+        "crates/notebook-core/src/learning/objectives.rs:502-583",
+        "apps/desktop/src/QuizStudio.tsx"
+      ],
+      "run_refs": [
+        "verification/probe.log"
+      ],
+      "check": "用全空、部分提交、多选漏选和重做四组，核对未答、答错、有效尝试计数。"
+    },
+    {
+      "feature_id": "G49",
+      "category": "Studio与学习",
+      "capability": "交互学习概览",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T11",
+        "R3-T18",
+        "R3-T19",
+        "R3-T20",
+        "R3-T21"
+      ],
+      "r3_related": [],
+      "assessment": "学习概览已有独立入口，是否能证明迁移到未见问题尚无依据。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/learning_overviews.rs",
+        "apps/desktop/src/LearningOverviewStudio.tsx",
+        "crates/notebook-core/src/learning/projection.rs"
+      ],
+      "run_refs": [],
+      "check": "读后先隐藏原文，要求解释一个新例子，检查提示次数和证据回跳。"
+    },
+    {
+      "feature_id": "G50",
+      "category": "Studio与学习",
+      "capability": "音频概览",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T09",
+        "R3-T17",
+        "R3-T23"
+      ],
+      "r3_related": [
+        "R3-T13",
+        "R3-T29"
+      ],
+      "assessment": "三句配音可发布。首句在途时解绑仍多发 2 次并发布，读详情才转待审。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/podcast.rs:508-529",
+        "crates/notebook-core/src/podcast.rs:676-795",
+        "crates/notebook-core/src/jobs.rs:541-554",
+        "apps/desktop/src/PodcastStudio.tsx"
+      ],
+      "run_refs": [
+        "verification/report-podcast-results.json"
+      ],
+      "check": "在首句响应前解绑，确认无后续语音派发和发布。另测排队期及最后一句。"
+    },
+    {
+      "feature_id": "G51",
+      "category": "Studio与学习",
+      "capability": "与播客主持人互动",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T17"
+      ],
+      "r3_related": [],
+      "assessment": "具备文字中断、语音暂停、插问与恢复端点，真实麦克风链路另验。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/podcast_playback.rs:20-39",
+        "crates/notebook-core/src/podcast_playback/voice.rs",
+        "apps/desktop/src/PodcastStudio.tsx:308"
+      ],
+      "run_refs": [],
+      "check": "半句暂停后问本句，拒绝麦克风后改打字，再恢复。断网不得丢书签或重复计费。"
+    },
+    {
+      "feature_id": "G52",
+      "category": "Studio与学习",
+      "capability": "讲解型视频",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T07",
+        "R3-T08",
+        "R3-T09",
+        "R3-T23"
+      ],
+      "r3_related": [],
+      "assessment": "有渲染预检、场景修订和发布边界，视觉解释效果未验证。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/video/preflight.rs",
+        "crates/notebook-core/src/video/scene_revision.rs",
+        "crates/notebook-core/src/video/publication.rs"
+      ],
+      "run_refs": [],
+      "check": "带局限的两页幻灯导出视频，修改一页重做，核对时间线、字幕、音画和证据。"
+    },
+    {
+      "feature_id": "G53",
+      "category": "Studio与学习",
+      "capability": "短视频",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T08"
+      ],
+      "r3_related": [],
+      "assessment": "已有专门制作入口，保留可用路径，暂不扩模板。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/video/shorts/service.rs",
+        "apps/desktop/src/ShortVideoStudio.tsx"
+      ],
+      "run_refs": [],
+      "check": "将含否定词和单位的长句转短片，抽帧核对断句、裁切和局限。"
+    },
+    {
+      "feature_id": "G54",
+      "category": "Studio与学习",
+      "capability": "电影式视频",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T08"
+      ],
+      "r3_related": [],
+      "assessment": "接入指定 Gemini 连接协议。未证实真实服务可用性或科研画面可信度。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/video/cinematic/service.rs",
+        "crates/notebook-core/src/video/cinematic/provider.rs:7-56",
+        "apps/desktop/src/CinematicVideoStudio.tsx"
+      ],
+      "run_refs": [],
+      "check": "外发关闭和超限参考图均应在请求前停止，成功合成画面须区别于实验观测。"
+    },
+    {
+      "feature_id": "G55",
+      "category": "Studio与学习",
+      "capability": "编程控制的科研动画",
+      "scope": "desktop",
+      "scope_note": "本地可选方向，暂停新增开发。",
+      "r3_task_ids": [
+        "R3-T34"
+      ],
+      "r3_related": [],
+      "assessment": "只有测试策略入口，建议冻结，勿据此承诺生成能力。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/lib.rs:13-24",
+        "crates/notebook-core/src/animation_policy.rs"
+      ],
+      "run_refs": [],
+      "check": "检查发布构建的路由及菜单。没有真实生成链路时，不显示可执行入口。"
+    },
+    {
+      "feature_id": "G56",
+      "category": "Studio与学习",
+      "capability": "幻灯片生成",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T07",
+        "R3-T16",
+        "R3-T21"
+      ],
+      "r3_related": [],
+      "assessment": "支持起草与目标选择，原回执覆盖特定流程。报告正文仍走另一入口。",
+      "evidence_level": "R+S",
+      "code_refs": [
+        "crates/notebook-core/src/slides.rs",
+        "crates/notebook-core/src/slides/draft.rs",
+        "apps/desktop/src/SlideEditor.tsx"
+      ],
+      "run_refs": [
+        "agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md"
+      ],
+      "check": "同来源分别选择汇报与教学，比较大纲和核心数据，重开检查目的与修订。"
+    },
+    {
+      "feature_id": "G57",
+      "category": "Studio与学习",
+      "capability": "大纲审核及单页修改",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T07",
+        "R3-T08",
+        "R3-T16"
+      ],
+      "r3_related": [],
+      "assessment": "已有单页身份同步、恢复和导出证据核验。旧回执有历史未核实修订被拒。",
+      "evidence_level": "R+S",
+      "code_refs": [
+        "crates/notebook-core/src/slides/page_sync.rs",
+        "crates/notebook-core/src/slides/export_evidence.rs",
+        "apps/desktop/src/SlideEditor.tsx"
+      ],
+      "run_refs": [
+        "agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md"
+      ],
+      "check": "编辑 A 删除 B 后换大纲重做，确保 A 不覆盖、B 不复活，旧未核实版仍拒导出。"
+    },
+    {
+      "feature_id": "G58",
+      "category": "Studio与学习",
+      "capability": "信息图",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T16"
+      ],
+      "r3_related": [],
+      "assessment": "独立信息图入口。需检查图像与原始数字能否逐项对应。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/infographics.rs",
+        "apps/desktop/src/InfographicStudio.tsx"
+      ],
+      "run_refs": [],
+      "check": "给负增长、两个相近单位、长图注各一例，导出并与原文对照。"
+    },
+    {
+      "feature_id": "G59",
+      "category": "Studio与学习",
+      "capability": "多格式文件/版本",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T01",
+        "R3-T05",
+        "R3-T07",
+        "R3-T08",
+        "R3-T17",
+        "R3-T21",
+        "R3-T22"
+      ],
+      "r3_related": [],
+      "assessment": "成果有版本。单本迁移保留表，但有分析和交互页不在清单且未随迁。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/artifacts.rs:861-916",
+        "crates/notebook-core/src/transfer.rs:301-333",
+        "crates/notebook-core/src/portable_copy.rs:256-314"
+      ],
+      "run_refs": [
+        "verification/workspace-results.json"
+      ],
+      "check": "混合产物做单本迁移与整库恢复两组，按修订核对内容哈希、附件及遗漏。"
+    },
+    {
+      "feature_id": "G60",
+      "category": "Studio与学习",
+      "capability": "交互站点",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T25"
+      ],
+      "r3_related": [
+        "R3-T24"
+      ],
+      "assessment": "已有无脚本展示页；请求折线图 A 缺测、B 为 −2、C 为 3，导出向上柱且错位。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/interactive.rs:76-116",
+        "apps/desktop/src/InteractivePreview.tsx:66",
+        "apps/desktop/src/AnalysisPanel.tsx:71-93"
+      ],
+      "run_refs": [
+        "verification/probe.log"
+      ],
+      "check": "输入 [null,-2,3]，核对图型、零线、逐标签数值与断点，离线重开独立 HTML。"
+    },
+    {
+      "feature_id": "G61",
+      "category": "界面、平台及控制",
+      "capability": "Sources、Chat、Studio 工作区",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T01",
+        "R3-T21",
+        "R3-T30",
+        "R3-T31"
+      ],
+      "r3_related": [],
+      "assessment": "已提供资料、问答和工作室入口，工作区在 App 汇聚。需按主任务检查定位。",
+      "evidence_level": "S",
+      "code_refs": [
+        "apps/desktop/src/App.tsx:193-249",
+        "apps/desktop/src/App.tsx:878-915",
+        "crates/notebook-core/src/api.rs:356-397",
+        "apps/desktop/src/styles.css"
+      ],
+      "run_refs": [],
+      "check": "从第 3 节点引文、回到草稿、发起局部修改再切本返回，核对焦点与来源选择。"
+    },
+    {
+      "feature_id": "G62",
+      "category": "界面、平台及控制",
+      "capability": "完成通知与稍后生成",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T13",
+        "R3-T19",
+        "R3-T21"
+      ],
+      "r3_related": [],
+      "assessment": "有作业通知和定时安排，需查重启后的去重与过期源。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/job_notifications.rs",
+        "crates/notebook-core/src/artifacts/schedule.rs:180-219",
+        "apps/desktop/src/JobNotifications.tsx"
+      ],
+      "run_refs": [],
+      "check": "定时前关闭应用并改来源，再开只出现一次到期提示，不自动用过期资料发布。"
+    },
+    {
+      "feature_id": "G63",
+      "category": "界面、平台及控制",
+      "capability": "移动实时语音问答",
+      "scope": "excluded",
+      "scope_note": "不计入桌面发布缺口",
+      "r3_task_ids": [
+        "R3-T32"
+      ],
+      "r3_related": [],
+      "assessment": "用户已排除该方向，保留原编号与追溯。",
+      "evidence_level": "X",
+      "code_refs": [
+        "agent-handoff/STATE.json"
+      ],
+      "run_refs": [],
+      "check": "不派工，不计入验收。"
+    },
+    {
+      "feature_id": "G64",
+      "category": "界面、平台及控制",
+      "capability": "桌面快捷键和多窗口",
+      "scope": "desktop",
+      "scope_note": "只验桌面单窗；多窗无独立收益证据，暂缓。",
+      "r3_task_ids": [
+        "R3-T30",
+        "R3-T31"
+      ],
+      "r3_related": [],
+      "assessment": "有快捷键，当前单窗口，独立双窗口草稿测试不适用。",
+      "evidence_level": "S",
+      "code_refs": [
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/electron/main.cjs:332",
+        "docs/desktop-accessibility.md:95-103"
+      ],
+      "run_refs": [],
+      "check": "仅用键盘完成查找、返回、关闭弹层和切本，确认草稿不跨本。"
+    },
+    {
+      "feature_id": "G65",
+      "category": "界面、平台及控制",
+      "capability": "隐私及本地离线",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T22"
+      ],
+      "r3_related": [],
+      "assessment": "有 local_only 内容策略和分类型外发判断。不可直接解释成全应用断网。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/egress.rs:215-269",
+        "crates/notebook-core/src/connected_apps.rs",
+        "apps/desktop/electron/policy.cjs"
+      ],
+      "run_refs": [],
+      "check": "关闭内容外发，分别调用本地问答、远端摘要、显式网页读取，核对预览、计数及真实载荷。"
+    },
+    {
+      "feature_id": "G66",
+      "category": "界面、平台及控制",
+      "capability": "模型自由度和用量",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [
+        "R3-T09",
+        "R3-T10",
+        "R3-T23",
+        "R3-T29"
+      ],
+      "r3_related": [],
+      "assessment": "支持协议路由，普通报告账本 output_limit 为 8192，兼容请求未带对应上限。",
+      "evidence_level": "H+S",
+      "code_refs": [
+        "crates/notebook-core/src/providers.rs:196-209",
+        "crates/notebook-core/src/providers.rs:289-342",
+        "crates/notebook-core/src/context_plan.rs"
+      ],
+      "run_refs": [
+        "verification/report-podcast-results.json"
+      ],
+      "check": "在本地捕获三种协议请求，分开核对计划、实发上限及真实回执，未知不得写成 0。"
+    },
+    {
+      "feature_id": "G67",
+      "category": "界面、平台及控制",
+      "capability": "移动端采集",
+      "scope": "excluded",
+      "scope_note": "不计入桌面发布缺口",
+      "r3_task_ids": [
+        "R3-T32"
+      ],
+      "r3_related": [],
+      "assessment": "用户已排除该方向，保留原编号与追溯。",
+      "evidence_level": "X",
+      "code_refs": [
+        "agent-handoff/STATE.json"
+      ],
+      "run_refs": [],
+      "check": "不派工，不计入验收。"
+    },
+    {
+      "feature_id": "G68",
+      "category": "扩展参考",
+      "capability": "来源驱动漫画",
+      "scope": "desktop",
+      "scope_note": "历史扩展，本地可选方向，暂停新增开发。",
+      "r3_task_ids": [
+        "R3-T35"
+      ],
+      "r3_related": [],
+      "assessment": "测试策略存在，未见生产漫画生成器。优先修正文、证据和交互图。",
+      "evidence_level": "S",
+      "code_refs": [
+        "crates/notebook-core/src/lib.rs:13-24",
+        "crates/notebook-core/src/comic_policy.rs"
+      ],
+      "run_refs": [],
+      "check": "发布构建检查路由、入口和可读产物；策略测试不单独构成通过。"
+    },
+    {
+      "feature_id": "GX01",
+      "category": "扩展参考",
+      "capability": "Gemini Apps Study notebooks",
+      "scope": "reference",
+      "scope_note": "不计入桌面发布缺口",
+      "r3_task_ids": [
+        "R3-T18",
+        "R3-T19"
+      ],
+      "r3_related": [],
+      "assessment": "相邻产品只作学习进度、日志及关联设计的参考。",
+      "evidence_level": "X",
+      "code_refs": [
+        "crates/notebook-core/src/learning/relations.rs",
+        "crates/notebook-core/src/learning/journal.rs"
+      ],
+      "run_refs": [],
+      "check": "只检查可借鉴的目标与证据关系，见 PL09；不立产品对齐任务。"
+    },
+    {
+      "feature_id": "PL01",
+      "category": "个人学习助手",
+      "capability": "可解释的分域用户画像",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T02",
+        "R3-T18",
+        "R3-T29"
+      ],
+      "assessment": "已有手动记忆和聊天选项。未见有时间窗、任务和出处约束的完整画像。",
+      "evidence_level": "S+D",
+      "code_refs": [
+        "apps/desktop/src/LearningMemory.tsx:104",
+        "crates/notebook-core/src/memory.rs:329",
+        "crates/notebook-core/src/notebook_chat/settings.rs"
+      ],
+      "run_refs": [],
+      "check": "声明本次简短、某本详解和全局默认三个偏好，核实优先级、到期与原因。"
+    },
+    {
+      "feature_id": "PL02",
+      "category": "个人学习助手",
+      "capability": "记忆撤销与派生失效",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T02",
+        "R3-T22",
+        "R3-T29"
+      ],
+      "assessment": "删后旧会话仍重发回显标记，新会话干净。笔记修订未使派生条目失效。",
+      "evidence_level": "H+S+D",
+      "code_refs": [
+        "crates/notebook-core/src/memory.rs:154-222",
+        "crates/notebook-core/src/notebook_chat.rs:127-183",
+        "apps/desktop/src/LearningMemory.tsx:181-193"
+      ],
+      "run_refs": [
+        "verification/probe.log"
+      ],
+      "check": "修改、禁用、删除各跑同会话与新会话，核对全角色载荷和在途任务，手写同词作对照。"
+    },
+    {
+      "feature_id": "PL03",
+      "category": "个人学习助手",
+      "capability": "个性化阅读与弱反馈",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20",
+        "R3-T30"
+      ],
+      "assessment": "现有选段动作和学习目标可复用，未见按阅读目的验证的调整闭环。",
+      "evidence_level": "S+D",
+      "code_refs": [
+        "apps/desktop/src/SelectionActions.tsx",
+        "crates/notebook-core/src/learning/objectives.rs",
+        "apps/desktop/src/ChatPreferences.tsx"
+      ],
+      "run_refs": [],
+      "check": "同一段长驻留两次，分别自报感兴趣和困惑，掌握状态均不自动升降。"
+    },
+    {
+      "feature_id": "PL04",
+      "category": "个人学习助手",
+      "capability": "写作修改差异与归因",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T16",
+        "R3-T21"
+      ],
+      "assessment": "已有版本和手动编辑，差异未成为按意图可撤销的偏好证据。",
+      "evidence_level": "S+D",
+      "code_refs": [
+        "crates/notebook-core/src/artifacts.rs:1078-1154",
+        "crates/notebook-core/src/note_revisions.rs",
+        "apps/desktop/src/ArtifactEditor.tsx"
+      ],
+      "run_refs": [],
+      "check": "把 42 改为 24、删套话、为本次改顺序分别标注，仅确认的跨稿表达改变可复用。"
+    },
+    {
+      "feature_id": "PL05",
+      "category": "个人学习助手",
+      "capability": "写作范文检索与作者身份",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T16",
+        "R3-T21",
+        "R3-T22"
+      ],
+      "assessment": "可保存笔记和提示模板，未见区分本人定稿与未改 AI 段的样本授权链。",
+      "evidence_level": "S+D",
+      "code_refs": [
+        "crates/notebook-core/src/note_origins.rs",
+        "apps/desktop/src/TemplateManager.tsx",
+        "crates/notebook-core/src/transformations.rs"
+      ],
+      "run_refs": [],
+      "check": "混入转载、本人定稿、未改 AI 稿与撤权样本，核对实发片段来源、文体和保留集隔离。"
+    },
+    {
+      "feature_id": "PL06",
+      "category": "个人学习助手",
+      "capability": "逐主张报告审核",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T02",
+        "R3-T11",
+        "R3-T15",
+        "R3-T16",
+        "R3-T23"
+      ],
+      "assessment": "对话和深研已有部分核验，普通报告未共用同等门槛。",
+      "evidence_level": "H+S+D",
+      "code_refs": [
+        "crates/notebook-core/src/grounded_reply/claims.rs:126",
+        "crates/notebook-core/src/research_reports/synthesis.rs:230-247",
+        "crates/notebook-core/src/artifacts.rs:960-1012"
+      ],
+      "run_refs": [
+        "verification/report-podcast-results.json"
+      ],
+      "check": "数值、单位、比较组、限定条件各改一处，合法引用不能自动通过。恢复后再验局部改写。"
+    },
+    {
+      "feature_id": "PL07",
+      "category": "个人学习助手",
+      "capability": "同一证据的多深度阅读",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T11",
+        "R3-T16",
+        "R3-T21"
+      ],
+      "assessment": "指南和多种作品可复用，未见各深度绑定同一组事实和局限的保证。",
+      "evidence_level": "S+D",
+      "code_refs": [
+        "crates/notebook-core/src/artifacts/reuse.rs:56-144",
+        "crates/notebook-core/src/source_guide.rs:242-370"
+      ],
+      "run_refs": [],
+      "check": "用三种深度呈现一项有样本限制的结论，切换保留位置、原文和条件，改数后触发复审。"
+    },
+    {
+      "feature_id": "PL08",
+      "category": "个人学习助手",
+      "capability": "可版本化的交互文章",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T24",
+        "R3-T25",
+        "R3-T30"
+      ],
+      "assessment": "现有导出可承载静态块，图形语义失真，完整交互文章尚是独立原型。",
+      "evidence_level": "H+S+D",
+      "code_refs": [
+        "crates/notebook-core/src/interactive.rs:76-116",
+        "apps/desktop/src/InteractivePreview.tsx:66"
+      ],
+      "run_refs": [
+        "verification/probe.log"
+      ],
+      "check": "离线及键盘下完成展开、改参数、证据回跳、局部更新。未知组件只显示安全文本。"
+    },
+    {
+      "feature_id": "PL09",
+      "category": "个人学习助手",
+      "capability": "无提示迁移与延迟保持",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "assessment": "控制日期的测试中同题异 ID 隔日可达 demonstrated，不能用来证明迁移。",
+      "evidence_level": "H+S+D",
+      "code_refs": [
+        "crates/notebook-core/src/learning/policy.rs",
+        "crates/notebook-core/src/learning/review_queue.rs",
+        "crates/notebook-core/src/learning/objectives.rs"
+      ],
+      "run_refs": [
+        "verification/learning_policy_probe.log"
+      ],
+      "check": "复述、带提示正确、隔日同题、无提示异题分开统计，非法日期不得触发晋级。"
+    },
+    {
+      "feature_id": "PL10",
+      "category": "个人学习助手",
+      "capability": "跨本证据变化与局部更新",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T05",
+        "R3-T10",
+        "R3-T15",
+        "R3-T21"
+      ],
+      "assessment": "能保存比较。合成换版再启动后旧解析返回 404，尚不足以支持跨本滚动结论。",
+      "evidence_level": "H+S+D",
+      "code_refs": [
+        "crates/notebook-core/src/research_reports/comparison_saved.rs:116",
+        "crates/notebook-core/src/store.rs:731-765",
+        "crates/notebook-core/src/ask.rs:675-692"
+      ],
+      "run_refs": [
+        "verification/comparison_gc_probe.json"
+      ],
+      "check": "旧结论引一篇，另一本增同口径反例，授权后只提受影响段落，拒绝更新仍可回原版。"
+    },
+    {
+      "feature_id": "PL11",
+      "category": "个人学习助手",
+      "capability": "跨月专题恢复",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T13",
+        "R3-T18",
+        "R3-T19",
+        "R3-T21"
+      ],
+      "assessment": "有日志、任务和路径记录，需要把旧问题、当前变化与未完成判断同时恢复。",
+      "evidence_level": "S+D",
+      "code_refs": [
+        "crates/notebook-core/src/learning/journal.rs",
+        "crates/notebook-core/src/learning/path.rs",
+        "apps/desktop/src/LearningJournal.tsx",
+        "apps/desktop/src/TaskCenter.tsx"
+      ],
+      "run_refs": [],
+      "check": "存档后模拟三个月和两次换版，打开时区分当时结论、新证据、未解决问题与下一步。"
+    },
+    {
+      "feature_id": "PL12",
+      "category": "个人学习助手",
+      "capability": "有依据且可关闭的主动建议",
+      "scope": "desktop",
+      "scope_note": "仅核对本地桌面路径",
+      "r3_task_ids": [],
+      "r3_related": [
+        "R3-T13",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "assessment": "复习队列和任务提醒已有，尚无统一主动提示的价值与打扰控制。",
+      "evidence_level": "S+D",
+      "code_refs": [
+        "crates/notebook-core/src/learning/review_queue.rs",
+        "crates/notebook-core/src/job_notifications.rs",
+        "apps/desktop/src/useJobNotifications.ts"
+      ],
+      "run_refs": [],
+      "check": "同日触发三条弱建议，核对限频、静默和关闭，关键证据失效标识仍留在原段。"
+    }
+  ]
+}

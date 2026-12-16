@@ -1,0 +1,117 @@
+{
+  "dir": "test-output\\ui-audit-1797387259335",
+  "keyboard": {
+    "ctrlKAndEscape": true,
+    "readerAfterEnter": {
+      "focusInReader": false,
+      "focused": "学习阅读",
+      "top": 2060,
+      "viewportHeight": 960,
+      "claimTop": 2264
+    },
+    "returnToReport": true
+  },
+  "checks": {
+    "keyboard_control": true,
+    "opens_reader_in_view": false,
+    "depth_ready": false,
+    "export_allowed": false,
+    "style_rules_load": false,
+    "readable_dark_claims": false
+  },
+  "integration": {
+    "depthVisible": false,
+    "depthError": [
+      "阅读深度不可用：不允许的应用请求。"
+    ],
+    "exportErrors": [
+      "不允许的应用请求。"
+    ],
+    "styleErrors": [
+      "不允许的应用请求。"
+    ]
+  },
+  "detector": {},
+  "summary": {
+    "empty": [
+      [
+        1480,
+        960
+      ],
+      52,
+      43,
+      7,
+      0
+    ],
+    "workspace": [
+      [
+        1480,
+        960
+      ],
+      86,
+      69,
+      16,
+      0
+    ],
+    "workspace-1000": [
+      [
+        1000,
+        680
+      ],
+      57,
+      42,
+      14,
+      0
+    ],
+    "editor-full": [
+      [
+        1480,
+        960
+      ],
+      41,
+      28,
+      12,
+      0
+    ],
+    "reader-full": [
+      [
+        1480,
+        960
+      ],
+      36,
+      21,
+      8,
+      0
+    ],
+    "reader-dark": [
+      [
+        1480,
+        960
+      ],
+      36,
+      26,
+      8,
+      0
+    ],
+    "reader-1000": [
+      [
+        1000,
+        680
+      ],
+      26,
+      17,
+      5,
+      0
+    ],
+    "zoom200": [
+      [
+        740,
+        480
+      ],
+      35,
+      17,
+      10,
+      1
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "item": "F14",
+  "summary": "Version history is collapsed by default behind a 48px aria-expanded toggle; expanded it restores the 240px column.",
+  "layout_viewport_1466x898": {
+    "baseline": { "gridTemplateColumns": "474.667px 240px", "bodyWidth": 475, "historyWidth": 240 },
+    "collapsed_after": { "gridTemplateColumns": "666.667px 48px", "bodyWidth": 667, "historyWidth": 48, "toggleExpanded": "false", "versionButtonsVisible": 0 },
+    "expanded_after": { "gridTemplateColumns": "474.667px 240px", "bodyWidth": 475, "historyWidth": 240, "toggleExpanded": "true", "versionButtonsVisible": 1 },
+    "collapsed_after_zoom200": { "viewport": [733, 449], "bodyWidth": 551, "historyWidth": 48, "layoutOverflow": false, "documentOverflow": false }
+  },
+  "tests": {
+    "red_ui_artifact_history": { "exit": 1, "log": "red-ui-artifact-history.log", "note": "Old build rendered the unconditional 240px ASIDE with visible version buttons and no disclosure toggle." },
+    "node_tests_ui_artifact_history_mjs": { "exit": 0, "log": "ui-artifact-history.log" },
+    "node_tests_ui_artifact_continue_mjs": { "exit": 0, "log": "ui-artifact-continue.log" },
+    "node_tests_ui_reader_contract_mjs": { "exit": 0, "log": "ui-reader-contract.log" },
+    "node_tests_r3_t18_mainline_mjs": { "exit": 0, "log": "r3-t18-mainline.log" },
+    "node_writing_editor_mjs_check": { "exit": 0, "log": "writing-editor.log" },
+    "node_desktop_audit_mjs_check": { "exit": 0, "log": "desktop-audit.log" },
+    "npm_run_typecheck": { "exit": 0 },
+    "npm_run_build_web": { "exit": 0, "log": "build-web.log" }
+  },
+  "screenshots": ["editor-collapsed.png", "after-editor-expanded.png", "baseline-editor-collapsed.png"],
+  "notes": [
+    "tests/ui-reader-contract.mjs needed no change: its body > history assertion still passes with 667px > 48px.",
+    "tests/ui-smoke.mjs line 1027 waits for the version button after saving an edit and is outside this task's owned files; it will need to expand the disclosure first."
+  ]
+}

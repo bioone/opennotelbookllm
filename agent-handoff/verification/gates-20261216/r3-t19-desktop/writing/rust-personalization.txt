@@ -1,0 +1,163 @@
+warning: unused import: `crate::learning::rubric`
+   --> crates\notebook-core\src\learning\state_v2.rs:567:13
+    |
+567 |         use crate::learning::rubric;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `providers` and `usage_ledger`
+  --> crates\notebook-core\src\personalization\style.rs:34:69
+   |
+34 |     ApiError, AppState, Result, artifacts, id, jobs, optional_text, providers, required,
+   |                                                                     ^^^^^^^^^
+35 |     retrieval, store, usage_ledger,
+   |                       ^^^^^^^^^^^^
+
+warning: unused imports: `ApiError` and `jobs`
+  --> crates\notebook-core\src\personalization\style_jobs.rs:11:13
+   |
+11 | use crate::{ApiError, Result, id, job_steps, jobs, retrieval, store};
+   |             ^^^^^^^^                         ^^^^
+
+warning: unused import: `action_label`
+ --> crates\notebook-core\src\personalization\style_review.rs:9:46
+  |
+9 |     MAX_DRAFT_CHARS, MAX_GENRE, MAX_REVIEWS, action_label, caveat_markers, compose_block, labels,
+  |                                              ^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: associated function `for_task_kind` is never used
+  --> crates\notebook-core\src\context_plan\studio.rs:78:19
+   |
+32 | impl Depth {
+   | ---------- associated function in this implementation
+...
+78 |     pub(crate) fn for_task_kind(task_kind: &str) -> Self {
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `clear_checkpoint` is never used
+  --> crates\notebook-core\src\reports\merge.rs:81:15
+   |
+81 | pub(crate) fn clear_checkpoint(db: &Connection, artifact_id: &str) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^^
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: method `choice_map` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:178:8
+    |
+170 | impl Request {
+    | ------------ method in this implementation
+...
+178 |     fn choice_map(&self) -> BTreeMap<String, &str> {
+    |        ^^^^^^^^^^
+
+warning: field `notebook_id` is never read
+   --> crates\notebook-core\src\personalization\reader.rs:317:5
+    |
+316 | struct Spec {
+    |        ---- field in this struct
+317 |     notebook_id: String,
+    |     ^^^^^^^^^^^
+
+warning: `open-notebook-core` (lib test) generated 14 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 7 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.69s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 38 tests
+test personalization::authorship::tests::a_generated_revision_is_all_ai_draft_and_unanchored_sections_inherit ... ok
+test personalization::authorship::tests::a_note_from_an_answer_stays_ai_draft_after_a_hand_edit ... ok
+test personalization::authorship::tests::a_sample_before_an_unacknowledged_restore_is_sealed_until_the_scope_is_accepted ... ok
+test personalization::authorship::tests::a_note_typed_by_the_user_is_user_original_and_a_restore_copies_its_origins ... ok
+test personalization::authorship::tests::a_held_out_family_never_counts_as_support_and_three_works_confirm ... ok
+test personalization::authorship::tests::a_declared_span_is_user_original_and_an_undeclared_change_is_user_edit ... ok
+test personalization::authorship::tests::an_overlapping_span_is_downgraded_and_a_fact_correction_never_counts ... ok
+test personalization::diff::tests::a_moved_paragraph_is_a_move_and_not_a_delete_plus_paste ... ok
+test personalization::diff::tests::appended_text_is_added_and_the_old_text_is_not_rewritten ... ok
+test personalization::diff::tests::one_changed_character_is_one_changed_piece ... ok
+test personalization::diff::tests::overlap_detects_a_copy_even_after_one_character_changes ... ok
+test personalization::nudge::tests::day_math_survives_month_boundaries ... ok
+test personalization::authorship::tests::a_spanned_body_converts_bytes_to_characters ... ok
+test personalization::diff::tests::quotes_and_fences_are_not_running_text ... ok
+test personalization::authorship::tests::an_unknown_span_is_never_a_sample_origin ... ok
+test personalization::reader::tests::a_depth_request_refuses_unknown_fields_and_invalid_depths ... ok
+test personalization::reader::tests::a_visibility_override_uses_the_concept_depth_not_the_session_default ... ok
+test personalization::reader::tests::signals_are_ignored_with_a_reason_and_never_touch_the_plan ... ok
+test personalization::reader::tests::the_estimate_is_the_same_unit_the_request_planner_uses ... ok
+test personalization::repo::tests::a_restored_entry_is_sealed_until_the_user_acknowledges ... ok
+test personalization::repo::tests::a_revoked_uuid_is_recorded_once_and_never_carries_text ... ok
+test personalization::repo::tests::a_dependency_cycle_terminates_and_the_closure_is_exact ... ok
+test personalization::revoke::tests::a_summary_that_depends_on_a_revoked_basis_is_refused_and_a_cycle_terminates ... ok
+test personalization::revoke::tests::contradictory_values_in_one_slot_are_refused ... ok
+test personalization::revoke::tests::a_restored_entry_is_refused_until_the_scope_is_acknowledged ... ok
+test personalization::style::tests::the_purpose_maps_to_a_default_genre ... ok
+test personalization::style::tests::rule_ids_are_per_genre_and_stable ... ok
+test personalization::repo::tests::one_key_has_one_active_value_and_a_contradiction_is_disputed ... ok
+test personalization::style::tests::citation_labels_and_caveats_are_compared_and_not_paraphrased ... ok
+test personalization::style::tests::a_number_with_a_unit_is_a_protected_measurement ... ok
+test personalization::style_review::tests::two_drafts_dropping_the_original_limit_are_refused ... ok
+test personalization::style_review::tests::differently_worded_drafts_that_keep_the_original_facts_and_limits_pass ... ok
+test personalization::style_review::tests::two_identically_wrong_drafts_fail_against_the_original_and_evidence ... ok
+test personalization::nudge::tests::weekly_counts_follow_the_local_day_labels ... ok
+test personalization::nudge::tests::one_per_session_and_two_per_day_hold ... ok
+test personalization::nudge::tests::default_is_off_and_writes_nothing ... ok
+test personalization::nudge::tests::dismissal_is_permanent_and_double_rejection_conflicts ... ok
+test personalization::nudge::tests::snooze_returns_after_deadline_with_history ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 395 filtered out; finished in 0.96s
+

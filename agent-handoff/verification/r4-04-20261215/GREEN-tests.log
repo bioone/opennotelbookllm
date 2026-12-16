@@ -1,0 +1,16 @@
+✔ R4-T04 deleting an entry cuts the same session replay at a recorded floor (246.6021ms)
+✔ R4-T04 editing a derived note source pauses injection until re-confirmation (246.478ms)
+✔ R4-T04 the budget scan continues past oversized entries and matches the real request (218.7719ms)
+✔ R4-T04 an unrelated notebook keeps working while another notebook revokes (203.6397ms)
+✔ R4-T04 a single-notebook Ask follows the current selection and never replays revoked entries (270.5365ms)
+✔ R4-T04 a revocation during dispatch seals the answer that was in flight (228.4972ms)
+✔ R4-T04 the streaming chat shares the same revocation floor (197.2293ms)
+✔ R4-T04 no reading or model action writes a preference without explicit consent (209.5577ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1918.3554

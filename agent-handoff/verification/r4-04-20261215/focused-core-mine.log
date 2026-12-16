@@ -1,0 +1,65 @@
+✔ chat style and response length are independent of scope and model in HTTP and SSE (263.6036ms)
+✔ a running turn retains its settings through concurrent edits, restart and portable backup (469.5181ms)
+✔ invalid settings and exact UTF-8 budget failures have no provider side effects (196.7346ms)
+[E06] {"id":"e06_4k_zh_answer_on_last_page","window":4096,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2197,"input_budget_bytes":3072,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2205,"margin_estimate_tokens":867,"encoding":"utf8-bytes-estimate","sent_pages":[4,14]}
+✔ e06_4k_zh_answer_on_last_page (215.7293ms)
+[E06] {"id":"e06_4k_en_answer_on_last_page","window":4096,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2419,"input_budget_bytes":3072,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2427,"margin_estimate_tokens":645,"encoding":"utf8-bytes-estimate","sent_pages":[12,14]}
+✔ e06_4k_en_answer_on_last_page (229.9007ms)
+[E06] {"id":"e06_8k_zh_answer_on_last_page","window":8192,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":5956,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":5,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":5,"request_estimate_tokens":5964,"margin_estimate_tokens":180,"encoding":"utf8-bytes-estimate","sent_pages":[7,9,2,10,14]}
+✔ e06_8k_zh_answer_on_last_page (184.5196ms)
+[E06] {"id":"e06_8k_en_answer_on_last_page","window":8192,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":5303,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":4,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":4,"request_estimate_tokens":5311,"margin_estimate_tokens":833,"encoding":"utf8-bytes-estimate","sent_pages":[10,3,2,14]}
+✔ e06_8k_en_answer_on_last_page (183.0874ms)
+[E06] {"id":"e06_16k_zh_answer_on_last_page","window":16384,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":12234,"input_budget_bytes":12288,"mode":"ranked_with_tail","sections_total":14,"sections_covered":10,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":10,"request_estimate_tokens":12242,"margin_estimate_tokens":46,"encoding":"utf8-bytes-estimate","sent_pages":[13,5,1,10,6,2,9,4,11,14]}
+✔ e06_16k_zh_answer_on_last_page (194.488ms)
+[E06] {"id":"e06_16k_en_answer_on_last_page","window":16384,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":11086,"input_budget_bytes":12288,"mode":"ranked_with_tail","sections_total":14,"sections_covered":8,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":1,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":8,"request_estimate_tokens":11094,"margin_estimate_tokens":1194,"encoding":"utf8-bytes-estimate","sent_pages":[8,10,9,2,13,6,5,14]}
+✔ e06_16k_en_answer_on_last_page (192.1967ms)
+[E06] {"id":"e06_8k_zh_answer_on_first_page","window":8192,"lang":"zh","pages":14,"chunks":14,"characters":3455,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2835,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2843,"margin_estimate_tokens":3301,"encoding":"utf8-bytes-estimate","sent_pages":[1,14]}
+✔ e06_8k_zh_answer_on_first_page (192.4243ms)
+✔ e06_8k_zh_long_history (250.0652ms)
+✔ e06_8k_zh_whole_document_fits (181.5495ms)
+✔ e06_over_budget_question_is_refused_before_any_outbound_call (172.871ms)
+✔ e06_endpoint_guard_rejects_when_the_budget_shrinks (175.9662ms)
+✔ memory is opt-in and off by default; entries enter and leave the real request without a restart (342.2503ms)
+✔ input validation and the injection cap are enforced (253.2744ms)
+✔ another notebook never leaks in, and foreign ids are rejected (230.4913ms)
+✔ derived entries follow their source and everything survives a restart (333.219ms)
+✔ Ask carries the block only when exactly one notebook is scoped and memory is on (346.5238ms)
+✔ deleting one notebook erases only its own memory and journal rows (202.0672ms)
+✔ R4-T04 deleting an entry cuts the same session replay at a recorded floor (261.9405ms)
+✔ R4-T04 editing a derived note source pauses injection until re-confirmation (245.8458ms)
+✔ R4-T04 the budget scan continues past oversized entries and matches the real request (190.2505ms)
+✔ R4-T04 an unrelated notebook keeps working while another notebook revokes (214.4399ms)
+✔ R4-T04 a single-notebook Ask follows the current selection and never replays revoked entries (286.1558ms)
+✔ R4-T04 a revocation during dispatch seals the answer that was in flight (217.7626ms)
+✔ R4-T04 the streaming chat shares the same revocation floor (200.343ms)
+✔ R4-T04 no reading or model action writes a preference without explicit consent (202.7805ms)
+✔ structured refusals never stream the model draft and only publish canonical text (346.7408ms)
+✔ notebook chat streams split OpenAI text before any turn is saved (220.3065ms)
+✔ source chat streams fragmented anthropic without streaming its reasoning (231.3328ms)
+✔ source chat streams fragmented ollama without streaming its reasoning (244.8441ms)
+✔ Ask reconnects to a durable receipt and explicit cancellation closes the active provider stream (185.4282ms)
+✔ a committed request ID can be reconciled from history without resending to the model (192.6571ms)
+✔ an explicitly truncated buffered notebook reply is rejected without a saved turn (178.2938ms)
+✔ a dropped notebook observer aborts the provider and a concurrent duplicate never starts (181.6788ms)
+✔ premature EOF, provider error and length limits cannot publish a streamed source answer (198.8547ms)
+✔ validated Ask steps stream while synthesis is still incomplete and only the finished result is saved (350.5911ms)
+✔ editing evidence during a visible delta prevents publication of a late source answer (179.4496ms)
+✔ T06-A: a 4096 window sends a whole request that fits it and reserves a quarter for output (177.9305ms)
+✔ T06-A: an 8192 window and a Chinese question use the same budget rules (180.1067ms)
+✔ T06-A: an English question over a long history drops whole old pairs, never half a pair (238.8843ms)
+✔ T06-A: full-text mode that cannot fit fails with an actionable error instead of silently truncating (190.2544ms)
+✔ T06-A: retrieval mode sends only whole ranked chunks that fit, and cites only those (189.8523ms)
+✔ T06-A: retrieval skips an oversized match and cites the next match in both chat modes (196.5712ms)
+✔ T06-A: a 2048 window rejects an over-long question before any outbound call (172.7593ms)
+✔ T06-A: buffered and streaming send the same evidence and the same output allowance (187.3381ms)
+✔ T06-A: the first and last selected source both reach the request when they fit (192.496ms)
+✔ T06-A: an empty evidence selection is refused before any model call (172.2488ms)
+✔ T06-A: stopping a stream mid-answer does not change the planned budget or publish a turn (180.4856ms)
+ℹ tests 50
+ℹ suites 0
+ℹ pass 50
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11667.5491

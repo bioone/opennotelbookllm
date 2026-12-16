@@ -1,0 +1,96 @@
+{
+  "mode": "production_http_mock",
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v26.13.1",
+  "coreSha256": "110a9822364b8674f5d4b31db86cfed2c9ce644fb30614171a46e7882d30deae",
+  "report": {
+    "status": "completed",
+    "source": "本实验测得延迟 42 ms。只测了一台设备，不能外推。",
+    "response": "## 结论\n本实验测得延迟 98765 ms。[1] 所有设备均满足此标准。\n\n来源：\n测试台 A\n\n## 局限\n只测了一台设备，不能外推。[1]",
+    "defaultUsesSummary": true,
+    "requestLimit": 8192,
+    "ledgerLimit": 8192,
+    "sections": [
+      {
+        "heading": "结论",
+        "body": "本实验测得延迟 98765 ms。[1] 所有设备均满足此标准。",
+        "status": "needs_review",
+        "links": 1
+      },
+      {
+        "heading": "局限",
+        "body": "只测了一台设备，不能外推。[1]",
+        "status": "supported",
+        "links": 1
+      }
+    ],
+    "longInput": {
+      "chars": 52000,
+      "outcome": {
+        "status": 400,
+        "message": "所选上下文约 63946 个字符，超过当前窗口 50000 字符预算。请缩小资料范围、调大模型上下文窗口或使用检索模式"
+      },
+      "providerCalls": 0
+    }
+  },
+  "control": {
+    "status": "completed",
+    "unlinked": false,
+    "calls": 3,
+    "callsAfterUnlink": 0,
+    "usageCount": 3,
+    "dbBeforeDetail": {
+      "status": "voiced",
+      "audio": 1,
+      "timeline": 1
+    },
+    "detail": {
+      "scopeStale": false,
+      "status": "voiced",
+      "timeline": true
+    }
+  },
+  "before": {
+    "status": "409",
+    "unlinked": true,
+    "calls": 0,
+    "callsAfterUnlink": 0,
+    "dbBeforeDetail": {
+      "status": "needs_review",
+      "audio": 0,
+      "timeline": 0
+    },
+    "detail": {
+      "scopeStale": true,
+      "status": "needs_review",
+      "timeline": false
+    }
+  },
+  "during": {
+    "status": "failed",
+    "unlinked": true,
+    "calls": 1,
+    "callsAfterUnlink": 0,
+    "usageCount": 1,
+    "dbBeforeDetail": {
+      "status": "needs_review",
+      "audio": 0,
+      "timeline": 0
+    },
+    "detail": {
+      "scopeStale": true,
+      "status": "needs_review",
+      "timeline": false
+    }
+  },
+  "proposedChecks": {
+    "control": true,
+    "preRevoked": true,
+    "duringDispatch": true,
+    "duringPublish": true,
+    "noContradictionSupport": true,
+    "noSilentTruncation": true,
+    "outputBound": true
+  }
+}

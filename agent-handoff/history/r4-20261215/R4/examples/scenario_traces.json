@@ -1,0 +1,117 @@
+{
+  "week": {
+    "chosen": [
+      "P01",
+      "P04",
+      "P09",
+      "P12"
+    ],
+    "anchored": [
+      "P01",
+      "P04",
+      "P09",
+      "P12"
+    ],
+    "unselected": [
+      "P02",
+      "P03",
+      "P05",
+      "P06",
+      "P07",
+      "P08",
+      "P10",
+      "P11",
+      "P13",
+      "P14",
+      "P15",
+      "P16",
+      "P17",
+      "P18"
+    ],
+    "pending": [
+      "P19",
+      "P20"
+    ],
+    "first_payload_sources": [
+      "P01",
+      "P04",
+      "P09",
+      "P12"
+    ],
+    "assisted": 1,
+    "omitted": 2,
+    "independent": 0,
+    "incorrect": 0,
+    "read_promoted": false,
+    "paraphrase_promoted": false
+  },
+  "update": {
+    "current_works": 104,
+    "history": 105,
+    "added": 4,
+    "revised": [
+      "P37"
+    ],
+    "new_version_of": {
+      "N5": "P37"
+    },
+    "incomparable": [
+      "N2"
+    ],
+    "same_cohort": [
+      [
+        "N1",
+        "N3"
+      ]
+    ],
+    "review_areas": 2,
+    "private_outbound": 0,
+    "old_version_opens": true,
+    "locked_unchanged": true,
+    "stale_accepted": false,
+    "after_replay": 105,
+    "after_crash": "all_v7"
+  },
+  "style": {
+    "train": [
+      "W01",
+      "W02",
+      "W03",
+      "W04",
+      "W05",
+      "W06",
+      "W07",
+      "W08",
+      "W09",
+      "W10",
+      "W11",
+      "W12",
+      "W13",
+      "W14"
+    ],
+    "calibration": [
+      "W15",
+      "W16",
+      "W17"
+    ],
+    "heldout": [
+      "W18",
+      "W19",
+      "W20"
+    ],
+    "sample_family_ids": [
+      "W09",
+      "W12"
+    ],
+    "leaked_markers": [],
+    "raw_text_outbound": false,
+    "independent_support_after_four_saves": 1,
+    "fact_changes": 0,
+    "persistent_oneoff": false,
+    "forgotten_rule_hits": {
+      "same_session": 0,
+      "restart": 0,
+      "restore": 0
+    }
+  }
+}

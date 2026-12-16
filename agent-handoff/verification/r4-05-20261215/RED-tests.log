@@ -1,0 +1,105 @@
+✖ R4-T05: two blanks stay unanswered and a hinted error keeps its help as the only evidence (305.3251ms)
+✖ R4-T05: a later independent answer is new evidence and the earlier hinted error stays traceable (261.9195ms)
+✖ R4-T05: an unrelated objective only receives the answered items, and a foreign notebook is refused (270.5608ms)
+✖ R4-T05: legacy attempts without help records stay unknown and are never promoted to independent (269.0229ms)
+✖ R4-T05: empty selections and blank text are omissions, a foreign question id is refused (255.2018ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1463.6698
+
+✖ failing tests:
+
+test at tests\r4-05.test.mjs:108:1
+✖ R4-T05: two blanks stay unanswered and a hinted error keeps its help as the only evidence (305.3251ms)
+  AssertionError [ERR_ASSERTION]: only the answered question creates evidence
+  
+  3 !== 1
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-05.test.mjs:125:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-05.test.mjs:168:1
+✖ R4-T05: a later independent answer is new evidence and the earlier hinted error stays traceable (261.9195ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  3 !== 1
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-05.test.mjs:176:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-05.test.mjs:212:1
+✖ R4-T05: an unrelated objective only receives the answered items, and a foreign notebook is refused (270.5608ms)
+  AssertionError [ERR_ASSERTION]: only the real answer is bound
+  
+  3 !== 1
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-05.test.mjs:227:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-05.test.mjs:257:1
+✖ R4-T05: legacy attempts without help records stay unknown and are never promoted to independent (269.0229ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(bound.evidence.every(item => item.help_state === 'unknown'))
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-05.test.mjs:269:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-05.test.mjs:277:1
+✖ R4-T05: empty selections and blank text are omissions, a foreign question id is refused (255.2018ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  3 !== 1
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-05.test.mjs:295:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

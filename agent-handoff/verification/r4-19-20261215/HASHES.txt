@@ -1,0 +1,10 @@
+# R4-T19 evidence hashes (2026-12-16, Windows)
+efb227cda9ad0ca4ff407f6eb9a41ee24ce53032dcf174e429ca3a97922e9bc7 *agent-handoff/verification/r4-19-20261215/red-core.exe
+71dac59bb8b8e55cda96daf10dd0f04d7392ee34adae8786dcc0329129b5c06b *agent-handoff/verification/r4-19-20261215/green-core.exe
+7c7c2231fc754043c5df61c43118c426ef14644ba368ef62fe8c75f5b61de739 *crates/notebook-core/src/reports.rs
+6574f6c02ce664fc94a8607bd41fd3bb4df35c80751dc7e1798a5595a5e57779 *crates/notebook-core/src/reports/impact.rs
+17b304c85d66c4e0fef7eefc9097bccb0d650ffa43c3667f8261e1b380121d12 *crates/notebook-core/src/reports/merge.rs
+7ab60d2648cdcb95583b2ae7a05d4d0a26cd27f048660d344484b1d626999758 *crates/notebook-core/src/artifacts/reuse.rs
+c106fac1ee3b668a0422ddef8e7050a60ab301eb3aa81921c9a60d6c388fb607 *apps/desktop/src/reports/Changes.tsx
+4b8702bd16be7ee650da4e5bc3ba792abba814d261a7ff70f2e5f70b13f4def4 *apps/desktop/src/ArtifactLibrary.tsx
+f73cbc6b3c020b7abb0726b6a9aedaf171f7c07e723db07ed503594809c593a6 *tests/r4-19.test.mjs

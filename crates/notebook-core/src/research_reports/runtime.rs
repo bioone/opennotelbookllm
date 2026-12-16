@@ -89,10 +89,10 @@ async fn admit(state: &AppState, input: &RunInput, key: Option<String>) -> Resul
         let total = 1 + 2 * (budget as usize).min(MAX_ROUNDS);
         tx.execute(
             "INSERT INTO jobs(id,kind,notebook_id,status,phase,recipe,scope,progress_total,created_at,updated_at,idempotency_key)
-             VALUES(?1,?2,?3,'running','prepare',?4,?1,?5,?6,?6,?7)",
+             VALUES(?1,?2,?3,'queued','queued',?4,?1,?5,?6,?6,?7)",
             params![id, KIND, notebook, recipe, total as i64, ts, key],
         )?;
-        job_steps::emit_event(&tx, &id, None, "job_started", &json!({"budget":budget}))?;
+        job_steps::emit_event(&tx, &id, None, "job_queued", &json!({"budget":budget}))?;
         tx.commit()?;
         Ok(None)
     }).await
@@ -110,7 +110,36 @@ async fn run_report(
         let _ = ack.send(existing);
         return Ok(());
     }
-    let _ = ack.send(json!({"job_id":report_id, "report_id":report_id, "status":"running"}));
+    let _ = ack.send(json!({"job_id":report_id, "report_id":report_id, "status":"queued"}));
+    // The concurrency setting caps simultaneous remote work. The admission
+    // answer is sent first so a full queue never blocks the request; the claim
+    // only promotes the task once its slot is held and it is still queued.
+    let _slot = state
+        .job_slots
+        .acquire()
+        .await
+        .map_err(|_| ApiError::internal("后台任务队列不可用"))?;
+    let claimed = {
+        let id = report_id.clone();
+        state
+            .db(move |db| {
+                let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+                let changed = tx.execute(
+                    "UPDATE jobs SET status='running',phase='prepare',updated_at=?1
+                     WHERE id=?2 AND kind=?3 AND status='queued'",
+                    params![now(), id, KIND],
+                )?;
+                if changed != 0 {
+                    job_steps::emit_event(&tx, &id, None, "job_started", &json!({}))?;
+                }
+                tx.commit()?;
+                Ok(changed != 0)
+            })
+            .await?
+    };
+    if !claimed {
+        return Ok(());
+    }
     let execution = crate::usage_ledger::track(&report_id, execute_report(&state, input));
     let outcome = {
         let run = AssertUnwindSafe(execution).catch_unwind();

@@ -1,0 +1,6 @@
+{"run":"synthetic-false-pass-attempt","condition":"human","locked_families":["locked-01"],
+ "samples":[
+  {"id":"model-fill","family":"dev-03","condition":"human","outcome_source":"model","ready":true,"status":"done","help":false,"evidence":["quote"],"outcome":{"transfer":4,"explanation":4}},
+  {"id":"early-ui","family":"dev-04","condition":"human","outcome_source":"human","ready":false,"status":"done","help":false,"evidence":["quote"],"outcome":{"transfer":4,"explanation":4}},
+  {"id":"leak","family":"locked-01","split":"development","condition":"human","outcome_source":"human","ready":true,"status":"done","help":false,"evidence":["quote"],"outcome":{"transfer":4,"explanation":4}}
+ ]}

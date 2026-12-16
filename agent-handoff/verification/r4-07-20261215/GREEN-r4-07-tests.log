@@ -1,0 +1,12 @@
+✔ R4-T07: concurrency 1 queues parallel reports and never runs two remote calls at once (1592.6712ms)
+✔ R4-T07: the same idempotency key returns one digest job and a changed selection is a conflict (271.5892ms)
+✔ R4-T07: the effective output limit is sent on the request and recorded in the ledger (503.049ms)
+✔ R4-T07: cancelling a queued report never dispatches it once a slot frees (237.2124ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2774.8044

@@ -1,0 +1,93 @@
+{
+  "mode": "production_http_mock",
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v26.13.1",
+  "coreSha256": "8033e7650f4c58800d5c8a5952ee6c7556f833a3dce1865d2a36cc3ec4a6c4e5",
+  "report": {
+    "status": "completed",
+    "source": "本实验测得延迟 42 ms。只测了一台设备，不能外推。",
+    "response": "## 结论\n本实验测得延迟 98765 ms。[1] 所有设备均满足此标准。\n\n来源：\n测试台 A\n\n## 局限\n只测了一台设备，不能外推。[1]",
+    "defaultUsesSummary": false,
+    "requestLimit": 2048,
+    "ledgerLimit": 2048,
+    "sections": [
+      {
+        "heading": "结论",
+        "body": "本实验测得延迟 98765 ms。[1] 所有设备均满足此标准。",
+        "status": "needs_review",
+        "links": 1
+      },
+      {
+        "heading": "局限",
+        "body": "只测了一台设备，不能外推。[1]",
+        "status": "supported",
+        "links": 1
+      }
+    ],
+    "longInput": {
+      "chars": 52000,
+      "outcome": "completed",
+      "providerCalls": 1
+    }
+  },
+  "control": {
+    "status": "completed",
+    "unlinked": false,
+    "calls": 3,
+    "callsAfterUnlink": 0,
+    "usageCount": 3,
+    "dbBeforeDetail": {
+      "status": "voiced",
+      "audio": 1,
+      "timeline": 1
+    },
+    "detail": {
+      "scopeStale": false,
+      "status": "voiced",
+      "timeline": true
+    }
+  },
+  "before": {
+    "status": "409",
+    "unlinked": true,
+    "calls": 0,
+    "callsAfterUnlink": 0,
+    "dbBeforeDetail": {
+      "status": "needs_review",
+      "audio": 0,
+      "timeline": 0
+    },
+    "detail": {
+      "scopeStale": true,
+      "status": "needs_review",
+      "timeline": false
+    }
+  },
+  "during": {
+    "status": "failed",
+    "unlinked": true,
+    "calls": 1,
+    "callsAfterUnlink": 0,
+    "usageCount": 1,
+    "dbBeforeDetail": {
+      "status": "needs_review",
+      "audio": 0,
+      "timeline": 0
+    },
+    "detail": {
+      "scopeStale": true,
+      "status": "needs_review",
+      "timeline": false
+    }
+  },
+  "proposedChecks": {
+    "control": true,
+    "preRevoked": true,
+    "duringDispatch": true,
+    "duringPublish": true,
+    "noContradictionSupport": true,
+    "noSilentTruncation": true,
+    "outputBound": true
+  }
+}

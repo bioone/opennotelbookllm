@@ -1,0 +1,478 @@
+    Blocking waiting for file lock on build directory
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: field `proposed` is never read
+   --> crates\notebook-core\src\context_plan.rs:853:9
+    |
+850 | pub(crate) struct DepthEstimate {
+    |                   ------------- field in this struct
+...
+853 |     pub proposed: usize,
+    |         ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `for_task_kind` is never used
+  --> crates\notebook-core\src\context_plan\studio.rs:78:19
+   |
+32 | impl Depth {
+   | ---------- associated function in this implementation
+...
+78 |     pub(crate) fn for_task_kind(task_kind: &str) -> Self {
+   |                   ^^^^^^^^^^^^^
+
+warning: function `clear_checkpoint` is never used
+  --> crates\notebook-core\src\reports\merge.rs:81:15
+   |
+81 | pub(crate) fn clear_checkpoint(db: &Connection, artifact_id: &str) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^^
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: function `routes` is never used
+  --> crates\notebook-core\src\personalization.rs:42:15
+   |
+42 | pub(crate) fn routes() -> Router<AppState> {
+   |               ^^^^^^
+
+warning: struct `DepthQuery` is never constructed
+  --> crates\notebook-core\src\personalization.rs:57:8
+   |
+57 | struct DepthQuery {
+   |        ^^^^^^^^^^
+
+warning: function `query_request` is never used
+  --> crates\notebook-core\src\personalization.rs:65:4
+   |
+65 | fn query_request(notebook_id: &str, query: &DepthQuery) -> Result<reader::Request> {
+   |    ^^^^^^^^^^^^^
+
+warning: function `context_preview` is never used
+  --> crates\notebook-core\src\personalization.rs:87:10
+   |
+87 | async fn context_preview(
+   |          ^^^^^^^^^^^^^^^
+
+warning: function `reading_depth` is never used
+   --> crates\notebook-core\src\personalization.rs:104:10
+    |
+104 | async fn reading_depth(
+    |          ^^^^^^^^^^^^^
+
+warning: function `apply_reading_depth` is never used
+   --> crates\notebook-core\src\personalization.rs:121:10
+    |
+121 | async fn apply_reading_depth(
+    |          ^^^^^^^^^^^^^^^^^^^
+
+warning: function `reset_reading_depth` is never used
+   --> crates\notebook-core\src\personalization.rs:144:10
+    |
+144 | async fn reset_reading_depth(
+    |          ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `KEY_PREFIX` is never used
+  --> crates\notebook-core\src\personalization\reader.rs:35:18
+   |
+35 | pub(crate) const KEY_PREFIX: &str = "reader.v1:";
+   |                  ^^^^^^^^^^
+
+warning: constant `VERSION` is never used
+  --> crates\notebook-core\src\personalization\reader.rs:36:18
+   |
+36 | pub(crate) const VERSION: i64 = 1;
+   |                  ^^^^^^^
+
+warning: constant `MAX_EVENTS` is never used
+  --> crates\notebook-core\src\personalization\reader.rs:44:7
+   |
+44 | const MAX_EVENTS: usize = 500;
+   |       ^^^^^^^^^^
+
+warning: constant `ORIGIN_USER` is never used
+  --> crates\notebook-core\src\personalization\reader.rs:45:7
+   |
+45 | const ORIGIN_USER: &str = "user";
+   |       ^^^^^^^^^^^
+
+warning: constant `ORIGIN_DERIVED` is never used
+  --> crates\notebook-core\src\personalization\reader.rs:46:7
+   |
+46 | const ORIGIN_DERIVED: &str = "derived";
+   |       ^^^^^^^^^^^^^^
+
+warning: constant `EVENT_LIMIT` is never used
+  --> crates\notebook-core\src\personalization\reader.rs:47:7
+   |
+47 | const EVENT_LIMIT: usize = 50;
+   |       ^^^^^^^^^^^
+
+warning: function `corrupted` is never used
+  --> crates\notebook-core\src\personalization\reader.rs:49:4
+   |
+49 | fn corrupted() -> ApiError {
+   |    ^^^^^^^^^
+
+warning: function `rank` is never used
+  --> crates\notebook-core\src\personalization\reader.rs:57:4
+   |
+57 | fn rank(depth: &str) -> i64 {
+   |    ^^^^
+
+warning: struct `StoredChoice` is never constructed
+  --> crates\notebook-core\src\personalization\reader.rs:69:19
+   |
+69 | pub(crate) struct StoredChoice {
+   |                   ^^^^^^^^^^^^
+
+warning: struct `Event` is never constructed
+  --> crates\notebook-core\src\personalization\reader.rs:81:19
+   |
+81 | pub(crate) struct Event {
+   |                   ^^^^^
+
+warning: struct `Doc` is never constructed
+  --> crates\notebook-core\src\personalization\reader.rs:92:19
+   |
+92 | pub(crate) struct Doc {
+   |                   ^^^
+
+warning: function `version` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:103:4
+    |
+103 | fn version() -> i64 {
+    |    ^^^^^^^
+
+warning: function `load` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:118:15
+    |
+118 | pub(crate) fn load(db: &Connection, notebook_id: &str) -> Result<Doc> {
+    |               ^^^^
+
+warning: function `save` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:130:15
+    |
+130 | pub(crate) fn save(tx: &Connection, notebook_id: &str, doc: &mut Doc) -> Result<()> {
+    |               ^^^^
+
+warning: function `push_event` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:140:4
+    |
+140 | fn push_event(doc: &mut Doc, event: Event) {
+    |    ^^^^^^^^^^
+
+warning: field `concept_id` is never read
+   --> crates\notebook-core\src\personalization\reader.rs:152:9
+    |
+151 | pub(crate) struct Choice {
+    |                   ------ field in this struct
+152 |     pub concept_id: String,
+    |         ^^^^^^^^^^
+    |
+    = note: `Choice` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: multiple fields are never read
+   --> crates\notebook-core\src\personalization\reader.rs:159:9
+    |
+158 | pub(crate) struct Request {
+    |                   ------- fields in this struct
+159 |     pub notebook_id: String,
+    |         ^^^^^^^^^^^
+160 |     pub artifact_id: Option<String>,
+    |         ^^^^^^^^^^^
+161 |     pub revision_id: Option<String>,
+    |         ^^^^^^^^^^^
+162 |     pub minutes: i64,
+    |         ^^^^^^^
+163 |     pub mode: String,
+    |         ^^^^
+164 |     pub default_depth: String,
+    |         ^^^^^^^^^^^^^
+165 |     pub choices: Vec<Choice>,
+166 |     pub signals: Value,
+    |         ^^^^^^^
+167 |     pub reset: bool,
+    |         ^^^^^
+    |
+    = note: `Request` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: methods `explicit` and `choice_map` are never used
+   --> crates\notebook-core\src\personalization\reader.rs:171:8
+    |
+170 | impl Request {
+    | ------------ methods in this implementation
+171 |     fn explicit(&self, concept_id: &str) -> Option<&str> {
+    |        ^^^^^^^^
+...
+178 |     fn choice_map(&self) -> BTreeMap<String, &str> {
+    |        ^^^^^^^^^^
+
+warning: fields `id` and `fallback` are never read
+   --> crates\notebook-core\src\personalization\reader.rs:309:5
+    |
+308 | struct SpecItem {
+    |        -------- fields in this struct
+309 |     id: String,
+    |     ^^
+...
+313 |     fallback: String,
+    |     ^^^^^^^^
+
+warning: struct `Spec` is never constructed
+   --> crates\notebook-core\src\personalization\reader.rs:316:8
+    |
+316 | struct Spec {
+    |        ^^^^
+
+warning: function `load_spec` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:325:4
+    |
+325 | fn load_spec(db: &Connection, notebook_id: &str, artifact_id: &str, revision_id: Option<&str>) -> Result<Spec> {
+    |    ^^^^^^^^^
+
+warning: function `string_list` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:380:4
+    |
+380 | fn string_list(value: &Value) -> Vec<String> {
+    |    ^^^^^^^^^^^
+
+warning: function `spec_for` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:389:4
+    |
+389 | fn spec_for(db: &Connection, request: &Request) -> Result<Option<Spec>> {
+    |    ^^^^^^^^
+
+warning: struct `RawMemoryEntry` is never constructed
+   --> crates\notebook-core\src\personalization\reader.rs:402:8
+    |
+402 | struct RawMemoryEntry {
+    |        ^^^^^^^^^^^^^^
+
+warning: struct `RawMemoryDoc` is never constructed
+   --> crates\notebook-core\src\personalization\reader.rs:420:8
+    |
+420 | struct RawMemoryDoc {
+    |        ^^^^^^^^^^^^
+
+warning: struct `MemoryUsage` is never constructed
+   --> crates\notebook-core\src\personalization\reader.rs:430:8
+    |
+430 | struct MemoryUsage {
+    |        ^^^^^^^^^^^
+
+warning: function `memory_usage` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:437:4
+    |
+437 | fn memory_usage(db: &Connection, notebook_id: &str) -> Result<MemoryUsage> {
+    |    ^^^^^^^^^^^^
+
+warning: function `reading_entries` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:502:4
+    |
+502 | fn reading_entries<'a>(memory: &'a MemoryUsage, concept_id: &str) -> Vec<&'a RawMemoryEntry> {
+    |    ^^^^^^^^^^^^^^^
+
+warning: struct `Objective` is never constructed
+   --> crates\notebook-core\src\personalization\reader.rs:518:8
+    |
+518 | struct Objective {
+    |        ^^^^^^^^^
+
+warning: function `objectives` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:530:4
+    |
+530 | fn objectives(db: &Connection, notebook_id: &str) -> Result<Vec<Objective>> {
+    |    ^^^^^^^^^^
+
+warning: function `objective_for` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:560:4
+    |
+560 | fn objective_for<'a>(
+    |    ^^^^^^^^^^^^^
+
+warning: struct `Concept` is never constructed
+   --> crates\notebook-core\src\personalization\reader.rs:578:8
+    |
+578 | struct Concept {
+    |        ^^^^^^^
+
+warning: function `knowledge_of` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:593:4
+    |
+593 | fn knowledge_of(objective: Option<&Objective>) -> Value {
+    |    ^^^^^^^^^^^^
+
+warning: function `self_report_of` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:618:4
+    |
+618 | fn self_report_of(entries: &[&RawMemoryEntry]) -> Value {
+    |    ^^^^^^^^^^^^^^
+
+warning: function `visible_texts` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:658:4
+    |
+658 | fn visible_texts(spec: &Spec, depths: &BTreeMap<String, String>, default_depth: &str) -> Vec<String> {
+    |    ^^^^^^^^^^^^^
+
+warning: function `visible_bytes_under` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:670:4
+    |
+670 | fn visible_bytes_under(doc: &Doc, spec: &Spec, memory_enabled: bool, fallback_depth: &str) -> usize {
+    |    ^^^^^^^^^^^^^^^^^^^
+
+warning: function `depth_map` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:688:4
+    |
+688 | fn depth_map(concepts: &[Concept], field: fn(&Concept) -> &String) -> BTreeMap<String, String> {
+    |    ^^^^^^^^^
+
+warning: function `memory_view` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:714:4
+    |
+714 | fn memory_view(memory: &MemoryUsage, used: &BTreeMap<String, Value>) -> Value {
+    |    ^^^^^^^^^^^
+
+warning: struct `PlanResult` is never constructed
+   --> crates\notebook-core\src\personalization\reader.rs:729:8
+    |
+729 | struct PlanResult {
+    |        ^^^^^^^^^^
+
+warning: function `build_concepts` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:739:4
+    |
+739 | fn build_concepts(
+    |    ^^^^^^^^^^^^^^
+
+warning: function `plan_result` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:851:4
+    |
+851 | fn plan_result(
+    |    ^^^^^^^^^^^
+
+warning: function `expand_collapse` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:893:4
+    |
+893 | fn expand_collapse(concepts: &[Concept]) -> (Vec<Value>, Vec<Value>) {
+    |    ^^^^^^^^^^^^^^^
+
+warning: function `render_plan` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:916:4
+    |
+916 | fn render_plan(request: &Request, result: &PlanResult, doc: &Doc, applied: bool) -> Value {
+    |    ^^^^^^^^^^^
+
+warning: function `validate_choices` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:981:4
+    |
+981 | fn validate_choices(request: &Request, spec: Option<&Spec>) -> Result<()> {
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `preview` is never used
+    --> crates\notebook-core\src\personalization\reader.rs:1002:15
+     |
+1002 | pub(crate) fn preview(db: &Connection, request: &Request) -> Result<Value> {
+     |               ^^^^^^^
+
+warning: function `current` is never used
+    --> crates\notebook-core\src\personalization\reader.rs:1013:15
+     |
+1013 | pub(crate) fn current(db: &Connection, request: &Request) -> Result<Value> {
+     |               ^^^^^^^
+
+warning: function `apply` is never used
+    --> crates\notebook-core\src\personalization\reader.rs:1027:15
+     |
+1027 | pub(crate) fn apply(tx: &Connection, request: &Request) -> Result<Value> {
+     |               ^^^^^
+
+warning: function `reset` is never used
+    --> crates\notebook-core\src\personalization\reader.rs:1083:15
+     |
+1083 | pub(crate) fn reset(tx: &Connection, notebook_id: &str) -> Result<Value> {
+     |               ^^^^^
+
+warning: `open-notebook-core` (lib test) generated 64 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 21s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 25 tests
+test personalization::authorship::tests::an_unknown_span_is_never_a_sample_origin ... ok
+test personalization::authorship::tests::a_generated_revision_is_all_ai_draft_and_unanchored_sections_inherit ... ok
+test personalization::diff::tests::overlap_detects_a_copy_even_after_one_character_changes ... ok
+test personalization::authorship::tests::a_sample_before_an_unacknowledged_restore_is_sealed_until_the_scope_is_accepted ... ok
+test personalization::diff::tests::quotes_and_fences_are_not_running_text ... ok
+test personalization::authorship::tests::a_held_out_family_never_counts_as_support_and_three_works_confirm ... ok
+test personalization::authorship::tests::a_spanned_body_converts_bytes_to_characters ... ok
+test personalization::diff::tests::a_moved_paragraph_is_a_move_and_not_a_delete_plus_paste ... ok
+test personalization::reader::tests::a_visibility_override_uses_the_concept_depth_not_the_session_default ... ok
+test personalization::authorship::tests::a_note_from_an_answer_stays_ai_draft_after_a_hand_edit ... ok
+test personalization::diff::tests::one_changed_character_is_one_changed_piece ... ok
+test personalization::diff::tests::appended_text_is_added_and_the_old_text_is_not_rewritten ... ok
+test personalization::reader::tests::a_depth_request_refuses_unknown_fields_and_invalid_depths ... ok
+test personalization::authorship::tests::a_note_typed_by_the_user_is_user_original_and_a_restore_copies_its_origins ... ok
+test personalization::authorship::tests::a_declared_span_is_user_original_and_an_undeclared_change_is_user_edit ... ok
+test personalization::authorship::tests::an_overlapping_span_is_downgraded_and_a_fact_correction_never_counts ... ok
+test personalization::reader::tests::signals_are_ignored_with_a_reason_and_never_touch_the_plan ... ok
+test personalization::reader::tests::the_estimate_is_the_same_unit_the_request_planner_uses ... ok
+test personalization::repo::tests::a_restored_entry_is_sealed_until_the_user_acknowledges ... ok
+test personalization::repo::tests::a_revoked_uuid_is_recorded_once_and_never_carries_text ... ok
+test personalization::repo::tests::a_dependency_cycle_terminates_and_the_closure_is_exact ... ok
+test personalization::revoke::tests::contradictory_values_in_one_slot_are_refused ... ok
+test personalization::revoke::tests::a_restored_entry_is_refused_until_the_scope_is_acknowledged ... ok
+test personalization::revoke::tests::a_summary_that_depends_on_a_revoked_basis_is_refused_and_a_cycle_terminates ... ok
+test personalization::repo::tests::one_key_has_one_active_value_and_a_contradiction_is_disputed ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 369 filtered out; finished in 0.00s
+

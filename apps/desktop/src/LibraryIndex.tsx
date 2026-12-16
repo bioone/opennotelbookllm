@@ -85,7 +85,10 @@ export function LibraryIndex({ provider }: { provider?: Provider }) {
         <div><dt>失败原因</dt><dd>{lexical === undefined ? '读取中' : lexical.reason ?? '无'}</dd></div>
         <div><dt>是否在维护</dt><dd>{phase(lexical?.maintenance)}</dd></div>
       </dl>
-      {lexical && lexical.pending > 0 && <p className="form-hint">待处理 {lexical.pending} 条；{lexical.building ? '正在后台更新词法索引' : '下次检索将继续更新'}。</p>}
+      {lexical && lexical.pending > 0 && <p className="form-hint">
+        待处理 {lexical.pending} 条；{lexical.building ? '正在后台更新词法索引' : '下次检索将继续更新'}。
+        {lexical.index_ready ? '后台批次可断点续建。' : '就绪前检索使用原文扫描，结果仍为完整范围。'}
+      </p>}
       {lexical?.maintenance && <button type="button" className="text-button" disabled={busy}
         onClick={() => void cancelLexical()}>取消词法索引维护</button>}
     </div>

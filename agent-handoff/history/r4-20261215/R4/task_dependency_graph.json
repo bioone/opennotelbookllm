@@ -1,0 +1,155 @@
+{
+  "nodes": [
+    "R4-T01",
+    "R4-T02",
+    "R4-T03",
+    "R4-T04",
+    "R4-T05",
+    "R4-T06",
+    "R4-T07",
+    "R4-T08",
+    "R4-T09",
+    "R4-T10",
+    "R4-T11",
+    "R4-T12",
+    "R4-T13",
+    "R4-T14",
+    "R4-T15",
+    "R4-T16",
+    "R4-T17",
+    "R4-T18",
+    "R4-T19",
+    "R4-T20",
+    "R4-T21",
+    "R4-T22"
+  ],
+  "edges": [
+    {
+      "from_task": "R4-T01",
+      "to_task": "R4-T07"
+    },
+    {
+      "from_task": "R4-T09",
+      "to_task": "R4-T10"
+    },
+    {
+      "from_task": "R4-T02",
+      "to_task": "R4-T10"
+    },
+    {
+      "from_task": "R4-T04",
+      "to_task": "R4-T11"
+    },
+    {
+      "from_task": "R4-T08",
+      "to_task": "R4-T11"
+    },
+    {
+      "from_task": "R4-T02",
+      "to_task": "R4-T12"
+    },
+    {
+      "from_task": "R4-T03",
+      "to_task": "R4-T12"
+    },
+    {
+      "from_task": "R4-T07",
+      "to_task": "R4-T12"
+    },
+    {
+      "from_task": "R4-T08",
+      "to_task": "R4-T12"
+    },
+    {
+      "from_task": "R4-T06",
+      "to_task": "R4-T13"
+    },
+    {
+      "from_task": "R4-T12",
+      "to_task": "R4-T13"
+    },
+    {
+      "from_task": "R4-T05",
+      "to_task": "R4-T14"
+    },
+    {
+      "from_task": "R4-T14",
+      "to_task": "R4-T15"
+    },
+    {
+      "from_task": "R4-T11",
+      "to_task": "R4-T16"
+    },
+    {
+      "from_task": "R4-T13",
+      "to_task": "R4-T16"
+    },
+    {
+      "from_task": "R4-T14",
+      "to_task": "R4-T16"
+    },
+    {
+      "from_task": "R4-T11",
+      "to_task": "R4-T17"
+    },
+    {
+      "from_task": "R4-T03",
+      "to_task": "R4-T17"
+    },
+    {
+      "from_task": "R4-T17",
+      "to_task": "R4-T18"
+    },
+    {
+      "from_task": "R4-T12",
+      "to_task": "R4-T18"
+    },
+    {
+      "from_task": "R4-T12",
+      "to_task": "R4-T19"
+    },
+    {
+      "from_task": "R4-T11",
+      "to_task": "R4-T19"
+    },
+    {
+      "from_task": "R4-T13",
+      "to_task": "R4-T19"
+    },
+    {
+      "from_task": "R4-T15",
+      "to_task": "R4-T20"
+    },
+    {
+      "from_task": "R4-T16",
+      "to_task": "R4-T20"
+    },
+    {
+      "from_task": "R4-T19",
+      "to_task": "R4-T20"
+    },
+    {
+      "from_task": "R4-T08",
+      "to_task": "R4-T22"
+    },
+    {
+      "from_task": "R4-T11",
+      "to_task": "R4-T22"
+    },
+    {
+      "from_task": "R4-T13",
+      "to_task": "R4-T22"
+    },
+    {
+      "from_task": "R4-T21",
+      "to_task": "R4-T22"
+    },
+    {
+      "from_task": "R4-T07",
+      "to_task": "R4-T22"
+    }
+  ],
+  "entry": "R4-T01",
+  "scope": "R4 新增实现依赖，非 R3 解除条件；同文件串行，参照19。",
+  "r3_crosswalk": "r3_crosswalk.json"
+}

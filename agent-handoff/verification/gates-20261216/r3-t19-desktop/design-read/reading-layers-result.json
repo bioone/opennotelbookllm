@@ -1,0 +1,42 @@
+{
+  "status": "passed",
+  "providerCalls": 2,
+  "checks": {
+    "spec_layers_exposed": true,
+    "exports_differ_facts_identical": true,
+    "old_revision_honest_export": true,
+    "workspace_home_order": true,
+    "typography": {
+      "statement": {
+        "size": 17,
+        "lineRatio": 1.8,
+        "charsPerLine": 38
+      },
+      "layerText": {
+        "size": 17,
+        "lineRatio": 1.8,
+        "charsPerLine": 37
+      }
+    },
+    "zero_provider_calls_on_switch": true,
+    "overflow": {
+      "narrow": 0,
+      "zoom200": 0
+    },
+    "old_revision_reader": true,
+    "reader_layer_ui": true
+  },
+  "specDigest": "aee30b721a0b3e5b6266de3085d3f1e4fec27ad7d3eb9f899560ed402f11e7bf",
+  "exportTextDigests": {
+    "brief": 613,
+    "core": 640,
+    "deep": 706
+  },
+  "screenshots": [
+    "reader-light.png",
+    "reader-dark.png",
+    "reader-narrow.png",
+    "reader-zoom200.png",
+    "reader-old-revision.png"
+  ]
+}

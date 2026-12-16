@@ -2,7 +2,11 @@
 mod claims;
 mod measurements;
 
-pub(crate) use measurements::verify_report_block;
+#[allow(unused_imports)]
+pub(crate) use measurements::{
+    BindingReview, DirectionReview, review_report_bindings, review_report_direction,
+    verify_report_bindings, verify_report_block, verify_report_direction,
+};
 
 use crate::{ApiError, Result, retrieval};
 use serde::{Deserialize, Serialize};

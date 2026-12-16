@@ -1,0 +1,218 @@
+{
+  "date": "2026-12-15",
+  "source_zip_sha256": "1d78aee15de0620f34e13a7104b8d78e0062223d57f9e36a3bc05b6ef7b4ba06",
+  "environment": {
+    "system": "Linux",
+    "arch": "x86_64",
+    "rust": "1.100.1",
+    "node": "24.24.0",
+    "electron": "45.6.1",
+    "flags": "debug, CARGO_PROFILE_DEV_DEBUG=0, CARGO_PROFILE_TEST_DEBUG=0, 5 jobs; Linux, offscreen/headless, no DISPLAY"
+  },
+  "hash_build": "07194681815a9840f27e065ecc849d73b8414f0ca24c82aee540fdcc2c854dda",
+  "other_observed_core": "fa10aa5d94881de5ed7e4cc7f7aa9ccb0f03570f6f35cc8b3f5eed4953d8e5ed",
+  "changed_existing_files_in_test_copy": [],
+  "first_and_retry_codes": {
+    "handoff": 0,
+    "selftest": 0,
+    "type": 0,
+    "guards": 0,
+    "baseline": 1,
+    "release": 1,
+    "evaluators": 1,
+    "web": 0,
+    "baseline2": 0,
+    "evaluators2": 0,
+    "desktop": 0,
+    "integration": 1,
+    "reprobe": 0,
+    "large2": 1,
+    "cargo-all": 101,
+    "ui": 1
+  },
+  "harness_codes": {
+    "review-64af6e2-20261214/observe": 0,
+    "review-64af6e2-20261214/learning-invariants": 0,
+    "review-20261215-followup/continuity": 0,
+    "review-20261215-followup/learning-flow": 0,
+    "review-20261215-followup/desktop-flow": 1,
+    "desktop-audit-20261215/slide-roundtrip": 0,
+    "desktop-audit-20261215/measurement-copy": 0,
+    "desktop-audit-20261215/desktop-plan": 1,
+    "review-20261215-followup/desktop-flow.headless": 0,
+    "desktop-audit-20261215/desktop-plan.headless": 0
+  },
+  "rust_failed": [
+    "discovery_and_the_connection_test_carry_only_the_address_and_the_credential",
+    "provider_channels_refuse_a_remote_destination_before_any_request_is_sent",
+    "a_live_run_takes_its_candidates_from_the_search_response",
+    "a_local_only_policy_refuses_a_live_search_before_any_request_is_sent",
+    "the_recording_path_stays_offline_and_is_reported_as_replay"
+  ],
+  "rust_pass_fail_ignored": [
+    511,
+    5,
+    2
+  ],
+  "node": {
+    "baseline2": {
+      "counts": {
+        "tests": 11,
+        "pass": 9,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 2,
+        "todo": 0
+      },
+      "failed": []
+    },
+    "guards": {
+      "counts": {
+        "tests": 20,
+        "pass": 20,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "failed": []
+    },
+    "desktop": {
+      "counts": {
+        "tests": 28,
+        "pass": 28,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "failed": []
+    },
+    "release": {
+      "counts": {
+        "tests": 21,
+        "pass": 13,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 3,
+        "todo": 0
+      },
+      "failed": [
+        "T23-A harness refuses a file that is not an NSIS package (723.695087ms)",
+        "T23-A harness reports not_run, never a pass, when the candidate is missing (453.459169ms)",
+        "T23-A a requested phase that never ran cannot make the run pass (475.748377ms)",
+        "T23-A the harness arms cleanup as soon as the installer has run (512.428715ms)",
+        "T23-A the identity phase persists the installer it inspected for later phases (441.32839ms)"
+      ]
+    },
+    "evaluators2": {
+      "counts": {
+        "tests": 24,
+        "pass": 24,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "failed": []
+    },
+    "integration": {
+      "counts": {
+        "tests": 575,
+        "pass": 567,
+        "fail": 8,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "failed": [
+        "T02-D: discovery and the connection test reach a remote destination under local-only, carrying the address and the credential and nothing else (1.569039ms)",
+        "T02-B: local-only policy sends no chat request to a remote destination, and an explicit allow sends exactly one (2.01222ms)",
+        "T02-B: local-only policy sends no embedding request to a remote destination, and an explicit allow sends exactly one (0.336121ms)",
+        "T02-B: local-only policy sends no speech request to a remote destination, and an explicit allow sends exactly one (1.134061ms)",
+        "R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorable (43111.173696ms)",
+        "T11-B: the default local-only policy keeps a live search off a remote endpoint (1.04022ms)",
+        "T02-A: local-only policy sends no audio to a remote destination, and an explicit allow sends exactly one (2.17311ms)",
+        "T20-C: under the default policy a remote classification sends nothing; an explicit allow sends exactly one request (2.486107ms)"
+      ]
+    }
+  },
+  "ui_first": {
+    "tests/ui-smoke.mjs": 1,
+    "tests/ui-sidebar-accessibility.mjs": 0,
+    "tests/ui-keyboard.mjs": 0,
+    "tests/ui-render-stability.mjs": 1,
+    "tests/ui-workspace.mjs": 0,
+    "tests/ui-document-import.mjs": 0,
+    "tests/ui-claim-refusal.mjs": 0,
+    "tests/ui-context-coverage.mjs": 0,
+    "tests/ui-data-tables.mjs": 0,
+    "tests/ui-doc-blocks.mjs": 0,
+    "tests/ui-mind-maps.mjs": 0,
+    "tests/ui-quizzes.mjs": 0,
+    "tests/ui-wrong-answers.mjs": 1,
+    "tests/ui-podcast-voice.mjs": 0,
+    "tests/ui-learning-overviews.mjs": 124,
+    "tests/ui-short-videos.mjs": 0,
+    "tests/ui-infographics.mjs": 0,
+    "tests/ui-explainer-video.mjs": 0,
+    "tests/ui-cinematic-videos.mjs": 0,
+    "tests/ui-visual-answers.mjs": 0,
+    "tests/ui-grounded-refusals.mjs": 0,
+    "tests/ui-chat-settings.mjs": 0,
+    "tests/ui-job-notifications.mjs": 124,
+    "tests/ui-source-tags.mjs": 0,
+    "tests/ui-epub-chapters.mjs": 0,
+    "tests/ui-connectors.mjs": 0,
+    "tests/ui-portable-copy.mjs": 0,
+    "tests/ui-reading-selection.mjs": 1,
+    "tests/ui-note-history.mjs": 0,
+    "tests/ui-artifact-continue.mjs": 0,
+    "tests/ui-artifact-history.mjs": 0,
+    "tests/ui-ask-citations.mjs": 0,
+    "tests/ui-slide-outline.mjs": 0,
+    "tests/ui-source-guide.mjs": 0,
+    "tests/ui-deep-research.mjs": 0,
+    "tests/ui-slide-export.mjs": 1,
+    "tests/ui-slide-plans.mjs": 0,
+    "tests/ui-podcast-lines.mjs": 0,
+    "tests/ui-learning-objectives.mjs": 0,
+    "tests/ui-learning-path.mjs": 0,
+    "tests/ui-review-queue.mjs": 0,
+    "tests/ui-learning-journal.mjs": 1,
+    "tests/ui-learning-memory.mjs": 1,
+    "tests/ui-flashcard-generation.mjs": 0,
+    "tests/ui-library-lexical.mjs": 0,
+    "tests/ui-comparisons.mjs": 0,
+    "tests/ui-data-analysis.mjs": 0,
+    "tests/ui-interactive-artifacts.mjs": 0,
+    "tests/ui-outbound-tools.mjs": 1
+  },
+  "ui_extra": {
+    "wrong-answers": 1,
+    "reading-selection": 1,
+    "slide-export.headless": 0,
+    "job-notifications": 0,
+    "learning-journal": 1,
+    "learning-memory": 1,
+    "learning-overviews": 0
+  },
+  "review_recheck": {
+    "report-podcast-probes": 1,
+    "workspace-probes": 1,
+    "import_identity_probe": 1,
+    "comparison_gc_probe": 1
+  },
+  "first_log_sha256": {
+    "build": "52ddd04956f3b9122d6ade5df2eb95dedaf37d9356971326ada539400df57698",
+    "cargo-all": "443a77646f8bbff4185b478d94fe41a87afb6e96abfc40ff805925a371687455",
+    "integration": "b7758e8cb0e91c148c8681ef486b9a0b4b02e564df9c19c07b4c326cc73abc17",
+    "ui": "daf8e6f3d38220cd9dcfc2a543b2821cbeb0a14bae1fd1948a31a7f476c41a84",
+    "web": "f82ad46c47464777ea97900819f593bb80d7ae5507bd0f961227f6944bc6ee58",
+    "baseline2": "72ccbd91f489613230f71934f2f5ee9a867f260b678c6e632300ed8a54188954",
+    "guards": "c1e6a328dc8c9484d3368e4d7f8a648ff3656dd0af39bf4ab22247e548a5758d",
+    "desktop": "2ffce6a4763d3676db4a079bf2c18ecd022e5075b5e9ddeca4ec54ac630f2e87",
+    "evaluators2": "1629a19a8f6467f5f237e1683be607c25d2dcd165a3823d3d5bd7e3e2fb3a63e",
+    "release": "326bae59258a573334adfcc539441255c8f7dcf584150a66bfed0c2113cccd78"
+  }
+}

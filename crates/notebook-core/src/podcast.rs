@@ -675,7 +675,7 @@ async fn generate_speech(state: &AppState, work: &SpeechWork) -> Result<()> {
 
 async fn synthesize_saved_lines(state: &AppState, work: &SpeechWork) -> Result<()> {
     let SpeechWork { ticket, notebook, episode, provider, .. } = work;
-    let (expected, lines, speakers) = state.db_read({
+    let (expected, lines, speakers, frozen) = state.db_read({
         let notebook_id = notebook.clone();
         let episode_id = episode.clone();
         move |db| {
@@ -688,9 +688,18 @@ async fn synthesize_saved_lines(state: &AppState, work: &SpeechWork) -> Result<(
             if !timeline::valid_script(&lines) {
                 return Err(ApiError::validation("请先确认已通过审阅的台词，再合成语音"));
             }
+            let raw_scope: String = tx.query_row(
+                "SELECT source_scope FROM podcast_episodes WHERE id=?1 AND notebook_id=?2",
+                params![episode_id, notebook_id],
+                |row| row.get(0),
+            )?;
+            let frozen = scope::decode(&raw_scope);
+            // The slot is held and this task is running: a membership that was
+            // revoked or relinked before the first line must stop here.
+            scope::verify_unchanged(&tx, &notebook_id, &frozen)?;
             let speakers = speaker_rows(&tx)?;
             tx.commit()?;
-            Ok((expected, lines, speakers))
+            Ok((expected, lines, speakers, frozen))
         }
     }).await?;
     let script_hash = timeline::script_hash(&lines)?;
@@ -736,6 +745,10 @@ async fn synthesize_saved_lines(state: &AppState, work: &SpeechWork) -> Result<(
         if !ticket.phase(state, "provider", index, lines.len()).await? {
             return Ok(());
         }
+        // One short indexed check per line: after the first line was sent, a
+        // revoked or relinked source must stop the remaining dispatches instead
+        // of publishing a partial narration.
+        ensure_scope_current(state, notebook, episode, &frozen).await?;
         let voice = speakers.iter().find(|speaker| speaker["id"].as_str() == Some(line.speaker_id.as_str()))
             .and_then(|speaker| speaker["voice"].as_str()).unwrap_or("alloy");
         let clip = match cached[index].take() {
@@ -777,6 +790,9 @@ async fn synthesize_saved_lines(state: &AppState, work: &SpeechWork) -> Result<(
     }).await.map_err(|_| ApiError::internal("播客音频保存意外中断"))??;
     let (notebook_id, episode_id) = (notebook.clone(), episode.clone());
     ticket.publish(state, move |db| {
+        // The artifact takes effect in the same write transaction as the
+        // re-verification, so a late revocation cannot publish a timeline.
+        scope::verify_unchanged(db, &notebook_id, &frozen)?;
         if audio_state(db, &notebook_id, &episode_id)? != expected
             || !timeline.matches_lines(db, &episode_id)?
         {
@@ -800,6 +816,25 @@ async fn synthesize_saved_lines(state: &AppState, work: &SpeechWork) -> Result<(
             "audio_hash": timeline.audio_hash,
             "duration_ms": timeline.duration_ms,
         })))
+    }).await
+}
+
+/// The per-line revocation check for deferred narration: the running task may
+/// only dispatch against the same membership generation and parse versions it
+/// captured when the slot was acquired. A relink gets a fresh generation, so an
+/// old task can never resume against a later membership.
+async fn ensure_scope_current(
+    state: &AppState,
+    notebook: &str,
+    episode: &str,
+    frozen: &scope::Frozen,
+) -> Result<()> {
+    let notebook = notebook.to_owned();
+    let episode = episode.to_owned();
+    let frozen = frozen.clone();
+    state.db_read(move |db| {
+        verify_episode(db, &notebook, &episode)?;
+        scope::verify_unchanged(db, &notebook, &frozen)
     }).await
 }
 

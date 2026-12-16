@@ -1,19 +1,15 @@
-# 直接交给 Pi Agent 的启动提示词
+# 给 Pi Agent 的启动指令 · 2026-12-16 下午
 
-复制下方整段。[个人桌面版最新复审](PI_DESKTOP_REVIEW_20261215.md) · [复现命令](PI_DESKTOP_REVIEW_20261215.md#run) · [通用手册](PI_AGENT_GUIDE.md)
+[全项目复审](PI_REVIEW_20261216_PM.md) · [设计专项](UI_CRITIQUE_20261216_PM.md) · [交互示意](STYLE_REVIEW_PREVIEW_20261216.html) · [测试清单](PI_REVIEW_20261216_PM.md#run)
 
 ```text
-请直接在 E:\electron\notebook\open-notebook-rust 当前工作树继续 R3 开发。先读 AGENTS.md、AGENT_START_HERE.md、agent-handoff/STATE.json、agent-handoff/PI_DESKTOP_REVIEW_20261215.md、agent-handoff/PI_AGENT_GUIDE.md 和 agent-handoff/WORKLOG.md 最近记录，按原有任务表、依赖图和验收标准执行。先核对 git status、HEAD、未跟踪文件与实际二进制。当前提交 64af6e2 不能单独代表最新工作树。保留已有工作。
+请在 E:\electron\notebook\open-notebook-rust 继续开发个人桌面学习助手。先读 AGENTS.md、AGENT_START_HERE.md、agent-handoff/STATE.json、agent-handoff/WORKLOG.md 最近记录、agent-handoff/PI_REVIEW_20261216_PM.md、agent-handoff/UI_CRITIQUE_20261216_PM.md。保留已有工作树，不能只按 HEAD 23b627f 判断。R3 是唯一活动台账，R4 是增量和评估参考。排除多人协作、移动端和云同步。
 
-用户只做个人本地桌面版，按 STATE.release_scope 排除 T27、T28、T32。多人协作、云同步、移动端不派工、不计入缺口，也不等待相关资源。保留桌面音频、模型连接、本地副本、备份与恢复。
+当前下一票 R3-T19。运行 python scripts/check-handoff-consistency.py 与 python scripts/check-r4-integration.py --ticket R3-T19，先核对当前文件与实际断点。按下午复审第 8 节构建并复跑四份新增脚本，保留原样本回归。上午 32 项已通过，下午新增 27 条建议验收中 14 条未满足。不能只看退出码，要看每个失败字段和对照。
 
-运行 python scripts/check-handoff-consistency.py 和带 --self-test 的自测。按最新复审第 6 节构建并跑八份脚本。上轮五份 34 项保持通过；desktop-audit-20261215 三份 20 条断言（slide-roundtrip 8/8、measurement-copy 8/8、desktop-plan 4/4）现已全绿，保留为回归。若当前代码已变化，继续仍可复现的项，保留已通过的回归。
+先做三条能独立验证的工作线。第一条按 R3-T19 修同一事实换个引用边界就算迁移的问题，统一跳过、延期、重开、今日安排和 ICS。第二条按 R4-T03/T12/T13 核对设备 A/B、条件、轮次、中英混合和统计显著性，防止两个指标同时变化时错判。第三条处理文风与授权。修正看不见说明却能误选的整行复选框，单次授权不得跨体裁、小节和轮次复用。两稿必须分别对齐原文，不能只比较两稿是否相同。材料解绑后停止下一次请求，第二稿在途撤销后不发布失效结果，已发计量保留。
 
-当前断点为 R3-T17（T16 导出资格/页同步/核心起草、并行 T15/T20、schema v53 已闭环，回执见 agent-handoff/verification/gates-20261215/r3-t16-desktop/）。先读 STATE.json 的 checkpoint 与下一张任务卡，按 §8.1 RED→GREEN 推进。
+用户要求高审美标准。打开 agent-handoff/STYLE_REVIEW_PREVIEW_20261216.html 看首次使用、偏好就绪和两稿对读。样稿用于评审，未连接产品逻辑。按当前真实规则、来源、预算和版本设计生产路径，补齐加载、失败、无数据、错误恢复和授权预览。不要把空白页面和置灰按钮留给用户猜测。用真实 Electron 和 Impeccable 在正常宽度、窄窗、深浅主题及缩放下验收。继续改善首页、文章排版和分层讲解，主线是让读者能从证据形成判断并解释新情境。
 
-T12/T31 性能已单独复测：候选高频词 0.56–0.65×、质量不变；慢状态门槛按实失败，安静时段复测与导入阶段内部计时仍未做，回执见 agent-handoff/verification/gates-20261215/perf-candidate-r3/。
-
-指定一名集成者负责共享路由、类型、迁移、任务注册、回执和台账。按领域拆分页面修订、证据校验、导出、比较和学习逻辑，避免继续向 App.tsx、slides.rs、api.rs 和 comparison.rs 堆代码。参考 E:\electron\notebook\DeepTutor-main\DeepTutor-main 与 E:\electron\notebook\open-notebook 的本地源码，不修改参考项目。
-
-先证明失败再改生产代码。补正式回归、成功对照和异常恢复，按手册第 8、9 节执行门禁。不要通过改正确答案、降阈值、吞异常或跳过失败项获得通过。使用临时工作区与本机模拟服务，未授权时不调用真实付费模型、发送用户资料、安装发布、提交或推送。保留真实人工评审和平台实测边界。完成后同步原有 STATE、WORKLOG、任务和回执，报告交付项、实测值、未覆盖风险及下一条可执行命令。遇到外部条件只暂缓相关验收，继续其他本地工作。
+支持多 Agent 时按独占文件并行，集成者协调公共接口、事务、版本、测试和回执。每项先证明失败再改代码，保留有效正例及新反例。性能测量独占机器，保留真实慢轮。按 PI_AGENT_GUIDE.md 第 8、9 节做完整门禁。用临时库和本机合成样本，未经授权不发私人材料、不调用付费模型、不安装发布、不提交或推送。收尾同步原有 STATE、WORKLOG、任务和证据，报告实际结果、未跑条件与下一条命令。直接开始实现。
 ```

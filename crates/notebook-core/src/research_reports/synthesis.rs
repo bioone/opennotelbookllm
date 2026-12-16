@@ -128,7 +128,7 @@ impl SynthesisStage {
         let window = context_plan::window(provider["source_chat_context_tokens"].as_u64(), kind);
         let output = context_plan::output_reserve(window);
         let fixed = SYSTEM.len()
-            + answer_prompt(question, &[]).to_string().len()
+            + answer_prompt(question, &[], &[]).to_string().len()
             + 2 * context_plan::MESSAGE_FRAMING;
         Self {
             window,
@@ -162,14 +162,18 @@ impl SynthesisStage {
 /// Material that does not fit is left out here and reported as excluded; a
 /// stage in which nothing fits stops explicitly instead of sending an
 /// over-window request or pretending the material was read.
-fn fit_evidence(stage: &SynthesisStage, question: &str, evidence: &[Value]) -> Result<Vec<Value>> {
+fn fit_evidence(
+    stage: &SynthesisStage,
+    question: &str,
+    evidence: &[Value],
+) -> Result<(Vec<Value>, usize)> {
     let mut remaining = stage
         .input_limit()
         .checked_sub(stage.fixed)
         .ok_or_else(|| stage.over_budget("问题与系统提示"))?;
     let mut sent = Vec::new();
     for item in evidence {
-        let entry = answer_prompt(question, std::slice::from_ref(item))["evidence"][0].clone();
+        let entry = answer_prompt(question, std::slice::from_ref(item), &[])["evidence"][0].clone();
         let cost = entry.to_string().len() + usize::from(!sent.is_empty());
         if cost <= remaining {
             remaining -= cost;
@@ -179,12 +183,13 @@ fn fit_evidence(stage: &SynthesisStage, question: &str, evidence: &[Value]) -> R
     if sent.is_empty() && !evidence.is_empty() {
         return Err(stage.over_budget("证据条目均无法容纳在剩余输入预算内"));
     }
-    Ok(sent)
+    Ok((sent, remaining))
 }
 
 /// What the model is given: the question and every piece of evidence with the
-/// number its citations must use.
-fn answer_prompt(question: &str, evidence: &[Value]) -> Value {
+/// number its citations must use. `unread` names material that exists but did
+/// not fit this round's budget, so the model can never treat it as read.
+fn answer_prompt(question: &str, evidence: &[Value], unread: &[Value]) -> Value {
     let items = evidence
         .iter()
         .map(|item| {
@@ -200,7 +205,12 @@ fn answer_prompt(question: &str, evidence: &[Value]) -> Value {
             entry
         })
         .collect::<Vec<_>>();
-    json!({ "question": question, "evidence": items })
+    let mut prompt = json!({ "question": question, "evidence": items });
+    if !unread.is_empty() {
+        prompt["unread"] = json!(unread);
+        prompt["note"] = json!("unread 列出的记录没有送达；它们不能被当作已读或全文结论。");
+    }
+    prompt
 }
 
 pub(super) async fn synthesize(
@@ -212,14 +222,45 @@ pub(super) async fn synthesize(
     question: &str,
     evidence: &[Value],
 ) -> Result<(Vec<Value>, Vec<Value>, Vec<usize>)> {
-    let sent = fit_evidence(stage, question, evidence)?;
+    let (sent, mut remaining) = fit_evidence(stage, question, evidence)?;
     let sent_refs: Vec<usize> = sent
         .iter()
         .filter_map(|item| item["ref"].as_u64().map(|n| n as usize))
         .collect();
     let refs: HashSet<usize> = sent_refs.iter().copied().collect();
+    // Name the material that exists but was not sent, while the remaining
+    // bytes allow it. The list is a prompt-side honest downgrade; the stored
+    // report still reports `excluded_refs` from the real set.
+    let mut unread = Vec::new();
+    for item in evidence
+        .iter()
+        .filter(|item| {
+            item["ref"]
+                .as_u64()
+                .is_none_or(|number| !refs.contains(&(number as usize)))
+        })
+        .take(8)
+    {
+        let title: String = item["title"]
+            .as_str()
+            .unwrap_or_default()
+            .chars()
+            .take(80)
+            .collect();
+        let entry = json!({
+            "ref": item["ref"],
+            "kind": item["kind"],
+            "title": title,
+        });
+        let cost = entry.to_string().len() + 1;
+        if cost > remaining {
+            break;
+        }
+        remaining -= cost;
+        unread.push(entry);
+    }
     let messages =
-        vec![json!({ "role": "user", "content": answer_prompt(question, &sent).to_string() })];
+        vec![json!({ "role": "user", "content": answer_prompt(question, &sent, &unread).to_string() })];
     let (answer, _) = super::steps::run(
         state,
         report_id,

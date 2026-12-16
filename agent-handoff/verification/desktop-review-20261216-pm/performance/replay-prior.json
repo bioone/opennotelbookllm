@@ -1,0 +1,17 @@
+[
+  {
+    "cmd": "node tests/eval/perf-guard.mjs --replay agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r1-100000.json --out test-output/pi/review-20261216-pm/prior-r1.json",
+    "exit_code": 0,
+    "summary": "summary: 93 pass, 5 warn, 0 fail, 1 info"
+  },
+  {
+    "cmd": "node tests/eval/perf-guard.mjs --replay agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r2-100000.json --out test-output/pi/review-20261216-pm/prior-r2.json",
+    "exit_code": 0,
+    "summary": "summary: 94 pass, 4 warn, 0 fail, 1 info"
+  },
+  {
+    "cmd": "node tests/eval/perf-guard.mjs --replay agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r3-100000.json --out test-output/pi/review-20261216-pm/prior-r3.json",
+    "exit_code": 0,
+    "summary": "summary: 94 pass, 4 warn, 0 fail, 1 info"
+  }
+]

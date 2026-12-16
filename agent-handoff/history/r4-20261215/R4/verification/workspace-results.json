@@ -1,0 +1,163 @@
+{
+  "mode": "production_http_mock",
+  "node": "v24.24.0",
+  "coreSha256": "fa10aa5d94881de5ed7e4cc7f7aa9ccb0f03570f6f35cc8b3f5eed4953d8e5ed",
+  "parallel": {
+    "concurrencyEnv": "1",
+    "jobResults": [
+      "completed",
+      "completed",
+      "completed"
+    ],
+    "chatCalls": 3,
+    "simultaneousMockRequests": 3
+  },
+  "idempotency": {
+    "sameReturnsFirst": true,
+    "changedReturnsFirst": true,
+    "conflict": false,
+    "published": [
+      "Paper A"
+    ]
+  },
+  "analysis": {
+    "valid": {
+      "columns": [
+        "group",
+        "value"
+      ],
+      "rows": [
+        [
+          "A",
+          "20.0"
+        ],
+        [
+          "B",
+          "60.0"
+        ]
+      ],
+      "grouped": true,
+      "group_column_index": 0,
+      "chart": {
+        "kind": "bar",
+        "x": "group",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "values": [
+          20,
+          60
+        ]
+      },
+      "skipped_non_numeric": 0
+    },
+    "invalid": {
+      "columns": [
+        "group",
+        "value"
+      ],
+      "rows": [
+        [
+          "A",
+          "33.333333333333336"
+        ],
+        [
+          "B",
+          ""
+        ]
+      ],
+      "grouped": true,
+      "group_column_index": 0,
+      "chart": {
+        "kind": "bar",
+        "x": "group",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "values": [
+          33.333333333333336
+        ]
+      },
+      "skipped_non_numeric": 0
+    },
+    "inconsistent": {
+      "columns": [
+        "group",
+        "value"
+      ],
+      "rows": [
+        [
+          "A",
+          "40.0"
+        ],
+        [
+          "B",
+          "60.0"
+        ]
+      ],
+      "grouped": true,
+      "group_column_index": 0,
+      "chart": {
+        "kind": "bar",
+        "x": "group",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "values": [
+          20,
+          60
+        ]
+      },
+      "skipped_non_numeric": 0
+    },
+    "filterOp": {
+      "columns": [
+        "group",
+        "score"
+      ],
+      "rows": [],
+      "grouped": false,
+      "group_column_index": null,
+      "skipped_non_numeric": 0
+    }
+  },
+  "portable": {
+    "tableCount": 1,
+    "sourceAnalyses": 4,
+    "sourceInteractive": 1,
+    "template": "chart_table_v1",
+    "itemKinds": [
+      "source",
+      "report"
+    ],
+    "omitted": [
+      "original_bytes",
+      "providers",
+      "settings",
+      "index",
+      "jobs",
+      "other_notebooks",
+      "connectors",
+      "receipts",
+      "learning_progress"
+    ],
+    "importTables": 1,
+    "importAnalyses": 0,
+    "importInteractive": 0
+  },
+  "proposedChecks": {
+    "sameKey": true,
+    "changedKeyConflict": false,
+    "concurrency": false,
+    "tableControl": true,
+    "opOrder": false,
+    "chartTerminal": false,
+    "invalidFilter": false,
+    "tableListed": false,
+    "analysisListed": false,
+    "pageListed": false
+  }
+}

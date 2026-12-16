@@ -1,0 +1,14 @@
+✔ R4-T14(a): a broken submission time can never promote, and repairing it keeps the pair explainable (327.6218ms)
+✔ R4-T14(b): the same question under a new id is one family and one context, never migration (353.153ms)
+✔ R4-T14(c): a correct answer one hour after an error does not restore demonstrated (382.4042ms)
+✔ R4-T14(d): retained cross-day success in a genuinely new context is explainable and later counter-evidence wins (379.5492ms)
+✔ R4-T14(e): a high-confidence wrong answer stays wrong and never becomes independent (280.1856ms)
+✔ R4-T14(f): reverse-order binding is idempotent and reaches the same decision (306.891ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2119.2529

@@ -1,0 +1,9 @@
+{
+  "mode": "sqlite_point_lookup_micro",
+  "note": "per-line guard query pair; excludes HTTP/JSON and scheduler overhead; not a 100-line end-to-end queue measurement",
+  "samples": 100,
+  "median_ms": 0.03309999999999036,
+  "p95_ms": 0.040300000000002,
+  "max_ms": 0.6702999999999975,
+  "total_ms": 3.999799999999766
+}

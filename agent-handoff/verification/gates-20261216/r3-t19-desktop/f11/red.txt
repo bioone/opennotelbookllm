@@ -1,0 +1,27 @@
+✔ R3-T18(i): three desktop preference saves form one confirmable, revocable genre rule (2132.5079ms)
+✖ R3-T18(n): rules show real before/after evidence, exclude one basis, and revoke a preference (629.2236ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2937.3131
+
+✖ failing tests:
+
+test at tests\r3-t18-preference-loop.test.mjs:90:1
+✖ R3-T18(n): rules show real before/after evidence, exclude one basis, and revoke a preference (629.2236ms)
+  AssertionError [ERR_ASSERTION]: a rule carries its per-evidence list
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r3-t18-preference-loop.test.mjs:123:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

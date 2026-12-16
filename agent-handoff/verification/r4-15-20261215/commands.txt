@@ -1,0 +1,32 @@
+# R4-T15 commands and exit codes
+
+Working directory: `E:\electron\notebook\open-notebook-rust`
+Platform: Windows 11, Node v26.13.1, rustc 1.100.1, base HEAD `23b627f218cfa12c9ba1558a7d4b48c57f301f16`, all changes uncommitted.
+Binary: `target/debug/open-notebook-core.exe` sha256 `00eb3e65fc3ef45126d78013de4bf2209837775e0a29dc2fdbc1bde25367a39a` (see `sha256.txt`).
+
+## RED (before the fix)
+
+| # | argv | cwd | exit | log | result |
+|---|---|---|---|---|---|
+| 1 | `CARGO_BUILD_JOBS=3 cargo build --locked -p open-notebook-core` | repo root | 0 | (transient: another workstream's `articles/spec.rs` compile error; retried after 30 s, build finished) | pre-fix core binary |
+| 2 | `env -u ON_CORE_BIN -u ON_PROJECT_ROOT -u ELECTRON_RUN_AS_NODE node --test --test-concurrency=1 tests/r4-15.test.mjs` | repo root | 1 | `red.log` | tests 6, pass 1, fail 5 |
+
+Failing assertions recorded in `red.log`:
+- (a) `an already passed objective must not be the next action` — the next action was objective A, the demonstrated first path step whose review is due in the future.
+- (b) `the last deferral (2026-12-16T13:24:49.914Z) must win, got 2026-12-18T13:24:49.914Z` — the first (maximum) deferral was kept.
+- (c) `the due, not-passed objective is the next action` — the selector returned A instead of B.
+- (d) `Expected values to be strictly equal` — the plan entry and the continue entry surfaced A instead of B; no `reason`/`excluded` explanation existed.
+- (e) `the skip is the last effective action`, actual `undefined`, expected `true` — skip was not read back.
+- (e2) the pull-only/empty-state case already passed before the fix.
+
+## GREEN (after the fix)
+
+| # | argv | cwd | exit | log | result |
+|---|---|---|---|---|---|
+| 3 | `CARGO_BUILD_JOBS=3 cargo build --locked -p open-notebook-core` | repo root | 0 | `/tmp/build-fix.log` | core rebuilt |
+| 4 | `env -u ON_CORE_BIN -u ON_PROJECT_ROOT -u ELECTRON_RUN_AS_NODE node --test --test-concurrency=1 tests/r4-15.test.mjs` | repo root | 0 | `green.log` | tests 7, pass 7, fail 0; `PERF R4-T15 1000 nodes: learning-path 954 ms, learning-continue 1063 ms` |
+| 5 | `env -u ON_CORE_BIN -u ON_PROJECT_ROOT -u ELECTRON_RUN_AS_NODE node --test --test-concurrency=1 tests/r4-15.test.mjs tests/r4-14.test.mjs tests/learning.test.mjs tests/learning-objectives.test.mjs tests/review-queue.test.mjs tests/learning-overviews.test.mjs` | repo root | 1 | `focused.log` | tests 37, pass 36, fail 1 — only `R3-T11: focus reaches the middle of a long source and reports only sent excerpts` at `tests/learning-overviews.test.mjs:163`, the known pre-existing failure owned by another workstream (`context_plan/studio.rs`) |
+| 6 | `env -u ON_CORE_BIN -u ON_PROJECT_ROOT -u ELECTRON_RUN_AS_NODE node --test --test-concurrency=1 tests/learning-relations.test.mjs` | repo root | 0 | `learning-relations.log` | tests 7, pass 7, fail 0 — includes the stored-cycle refusal and both continue-learning routes |
+| 7 | `npm run typecheck` | repo root | 0 | `typecheck.log` | `tsc --noEmit`, no output |
+
+All runs above were made while two other agents edited disjoint files; the freshness check in `tests/fixtures.mjs` accepted the binary for every logged run (the loop rebuilds and re-runs if a source changes mid-flight).

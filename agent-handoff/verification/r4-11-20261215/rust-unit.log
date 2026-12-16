@@ -1,0 +1,139 @@
+=== personalization unit tests ===
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: `open-notebook-core` (lib test) generated 6 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 7 tests
+test personalization::repo::tests::a_revoked_uuid_is_recorded_once_and_never_carries_text ... ok
+test personalization::repo::tests::a_restored_entry_is_sealed_until_the_user_acknowledges ... ok
+test personalization::repo::tests::a_dependency_cycle_terminates_and_the_closure_is_exact ... ok
+test personalization::revoke::tests::contradictory_values_in_one_slot_are_refused ... ok
+test personalization::revoke::tests::a_restored_entry_is_refused_until_the_scope_is_acknowledged ... ok
+test personalization::revoke::tests::a_summary_that_depends_on_a_revoked_basis_is_refused_and_a_cycle_terminates ... ok
+test personalization::repo::tests::one_key_has_one_active_value_and_a_contradiction_is_disputed ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 366 filtered out; finished in 0.00s
+
+=== memory unit tests ===
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: `open-notebook-core` (lib test) generated 6 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 2 tests
+test memory::tests::unprovable_rows_are_reported_and_never_deleted ... ok
+test memory::tests::an_interrupted_notebook_deletion_rolls_back_every_owned_row ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 371 filtered out; finished in 0.12s
+

@@ -1,0 +1,16 @@
+✔ R4-T15(a): a passed, not-yet-due first path item is never the next action (1353.7461ms)
+✔ R4-T15(b): the last deferral decides the due instant, not the maximum one (185.5704ms)
+✔ R4-T15(c): the suggested action returns to its legal source passage (392.2336ms)
+✔ R4-T15(d): the action explains itself and replays identically after a restart (445.8814ms)
+✔ R4-T15(e): skip takes effect without moving the due instant, and reads write no suggestion history (400.8445ms)
+✔ R4-T15(e2): before anything exists the suggestion surface is empty and plan reads stay read-only (179.7564ms)
+PERF R4-T15 1000 nodes: learning-path 954 ms, learning-continue 1063 ms
+✔ R4-T15(f): the selector stays deterministic and bounded on 1000 nodes (3201.975ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6255.8178

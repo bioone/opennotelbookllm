@@ -32,7 +32,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/search/ask/{id}", get(detail))
         .route("/api/search/ask/{id}/events", get(events::subscribe))
         .route("/api/search/ask/{id}/save", post(save::save))
-        .route("/api/search/ask/{id}/citations/{label}/resolve", get(citation))
+        .route(
+            "/api/search/ask/{id}/citations/{label}/resolve",
+            get(citation),
+        )
 }
 
 #[derive(Serialize)]
@@ -679,7 +682,9 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
             Some(notebook_id) if input.notebook_ids.len() == 1 => {
                 let notebook_id = notebook_id.clone();
                 state
-                    .db_read(move |db| crate::memory::injection_block(db, &notebook_id))
+                    .db(move |db| {
+                        crate::memory::injection(db, &notebook_id).map(|injection| injection.block)
+                    })
                     .await?
             }
             _ => None,
@@ -688,9 +693,7 @@ async fn run(state: &AppState, ticket: &Ticket, input: &Input, models: Models) -
         if let Some(block) = memory {
             request["learning_memory"] = json!(block);
         }
-        let raw = synthesis
-            .complete(state, request)
-            .await?;
+        let raw = synthesis.complete(state, request).await?;
         let mut reply = grounding::Synthesis::parse(&raw, &allowed, &evidence)?;
         if reply.blocks.is_empty() && reply.conflicts.is_empty() && reply.filtered_conflicts {
             // The model only reported a conflict whose condition was not anchored.

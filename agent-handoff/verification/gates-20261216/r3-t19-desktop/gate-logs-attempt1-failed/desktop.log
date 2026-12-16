@@ -1,0 +1,42 @@
+
+> open-notebook-rs@0.1.0 test:desktop
+> node --test tests/desktop.test.mjs tests/podcast-recording.test.mjs tests/core-process.test.mjs tests/ocr.test.mjs
+
+✔ forced core shutdown waits for exit before the SQLite workspace can be removed (2193.9178ms)
+✔ R3 M2: allow a single job event cursor and scoped review and usage actions (8.8636ms)
+✔ backup refuses active desktop or core work before pausing the workspace (0.9731ms)
+✔ native job notices are opt-in, generic, click-scoped and survive restarting the preference reader (13.4707ms)
+✔ the renderer can schedule Studio work and read notices through exact routes (1.2126ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (85.4027ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (84.9022ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (0.5304ms)
+✔ podcast recording allows one short-lived audio-only grant for the trusted top frame (0.6012ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (7.471ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (1.5756ms)
+✔ renderer bridge permits only the scoped source chat methods (1.1926ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.6373ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.3901ms)
+✔ Ask IPC allows exact research and save methods only (0.4496ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.2842ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.2642ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (52.4398ms)
+✔ unavailable OS encryption never writes plaintext API keys (9.3439ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (268.156ms)
+✔ workspace backup round-trip keeps learning progress and passes integrity checks (760.4141ms)
+✔ reader depth, offline export and style rules pass with bounded queries and keep rejecting the rest (2.155ms)
+✔ review-queue export allows only the bounded scope opt-in (0.7204ms)
+✔ R3-T14: PDF workers stop before and after spawn and discard late messages (3.7964ms)
+✔ R3-T14: oversize and malformed PDF inputs fail without producing pages (196.2855ms)
+✔ R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue (31.0372ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (1916.0866ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (1026.8069ms)
+✔ finish flushes the final PCM16 samples before reporting completion (6.1697ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (270.9715ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3506.8182

@@ -1,0 +1,193 @@
+## main...origin/main
+ M AGENT_START_HERE.md
+ M agent-handoff/PI_AGENT_GUIDE.md
+ M agent-handoff/PI_AGENT_PROMPT.md
+ M agent-handoff/PI_REVIEW_20261215.md
+ M agent-handoff/STATE.json
+ M agent-handoff/WORKLOG.md
+ M agent-handoff/history/README.md
+ M agent-handoff/review/development_backlog.json
+ M apps/desktop/electron/main.cjs
+ M apps/desktop/electron/policy.cjs
+ M apps/desktop/src/AnalysisPanel.tsx
+ M apps/desktop/src/App.tsx
+ M apps/desktop/src/ArtifactEditor.tsx
+ M apps/desktop/src/ArtifactLibrary.tsx
+ M apps/desktop/src/ContextCoverage.tsx
+ M apps/desktop/src/InteractivePreview.tsx
+ M apps/desktop/src/JobNotifications.tsx
+ M apps/desktop/src/LearningGoals.tsx
+ M apps/desktop/src/LearningJournal.tsx
+ M apps/desktop/src/LearningMemory.tsx
+ M apps/desktop/src/LearningPath.tsx
+ M apps/desktop/src/LibraryIndex.tsx
+ M apps/desktop/src/NoteDialog.tsx
+ M apps/desktop/src/PodcastStudio.tsx
+ M apps/desktop/src/QuizStudio.tsx
+ M apps/desktop/src/SelectionActions.tsx
+ M apps/desktop/src/SourceImports.tsx
+ M apps/desktop/src/StudioGenerationInputs.tsx
+ M apps/desktop/src/StudySession.tsx
+ M apps/desktop/src/VersionPassage.tsx
+ M apps/desktop/src/job-status.ts
+ M apps/desktop/src/styles.css
+ M apps/desktop/src/types.ts
+ M crates/notebook-core/src/api.rs
+ M crates/notebook-core/src/artifacts.rs
+ M crates/notebook-core/src/artifacts/reuse.rs
+ M crates/notebook-core/src/artifacts/schedule.rs
+ M crates/notebook-core/src/ask.rs
+ M crates/notebook-core/src/context_plan.rs
+ M crates/notebook-core/src/context_plan/studio.rs
+ M crates/notebook-core/src/data_tables.rs
+ M crates/notebook-core/src/data_tables/analysis.rs
+ M crates/notebook-core/src/grounded_reply.rs
+ M crates/notebook-core/src/grounded_reply/measurements.rs
+ M crates/notebook-core/src/insights.rs
+ M crates/notebook-core/src/interactive.rs
+ M crates/notebook-core/src/job_steps.rs
+ M crates/notebook-core/src/jobs/speech.rs
+ M crates/notebook-core/src/learning.rs
+ M crates/notebook-core/src/learning/objectives.rs
+ M crates/notebook-core/src/learning/path.rs
+ M crates/notebook-core/src/learning/policy.rs
+ M crates/notebook-core/src/learning/projection.rs
+ M crates/notebook-core/src/learning/review_queue.rs
+ M crates/notebook-core/src/lib.rs
+ M crates/notebook-core/src/library_search.rs
+ M crates/notebook-core/src/library_search/lexical.rs
+ M crates/notebook-core/src/memory.rs
+ M crates/notebook-core/src/note_revisions.rs
+ M crates/notebook-core/src/notebook_chat.rs
+ M crates/notebook-core/src/podcast.rs
+ M crates/notebook-core/src/podcast/scope.rs
+ M crates/notebook-core/src/portable_copy.rs
+ M crates/notebook-core/src/providers.rs
+ M crates/notebook-core/src/research_reports/runtime.rs
+ M crates/notebook-core/src/research_reports/synthesis.rs
+ M crates/notebook-core/src/retrieval.rs
+ M crates/notebook-core/src/retrieval/lexical_index.rs
+ M crates/notebook-core/src/retrieval/lexical_index/schema.rs
+ M crates/notebook-core/src/source_imports.rs
+ M crates/notebook-core/src/store.rs
+ M crates/notebook-core/src/studio_evidence.rs
+ M crates/notebook-core/src/transformations.rs
+ M crates/notebook-core/src/usage_ledger/studio.rs
+ M crates/notebook-core/src/workspace_backup.rs
+ M crates/notebook-core/tests/search_scale_10k.rs
+ M docs/contract.md
+ M package.json
+ M tests/desktop.test.mjs
+ M tests/install-verification.test.mjs
+ M tests/large-workspace.test.mjs
+ M tests/research/usage.mjs
+ M tests/review-queue.test.mjs
+ M tests/ui-artifact-continue.mjs
+ M tests/ui-artifact-history.mjs
+ M tests/ui-learning-journal.mjs
+ M tests/ui-learning-memory.mjs
+ M tests/ui-learning-overviews.mjs
+ M tests/ui-outbound-tools.mjs
+ M tests/ui-smoke.mjs
+ M tests/ui-wrong-answers.mjs
+?? agent-handoff/PI_REVIEW_20261216.md
+?? agent-handoff/PI_REVIEW_20261216_PM.md
+?? agent-handoff/STYLE_REVIEW_PREVIEW_20261216.html
+?? agent-handoff/UI_AUDIT_20261216.md
+?? agent-handoff/UI_CRITIQUE_20261216_PM.md
+?? agent-handoff/history/r4-20261215/
+?? agent-handoff/r4/
+?? agent-handoff/verification/desktop-review-20261216-pm/
+?? agent-handoff/verification/desktop-review-20261216/
+?? agent-handoff/verification/gates-20261216/
+?? agent-handoff/verification/r4-01-20261215/
+?? agent-handoff/verification/r4-02-20261215/
+?? agent-handoff/verification/r4-03-20261215/
+?? agent-handoff/verification/r4-04-20261215/
+?? agent-handoff/verification/r4-05-20261215/
+?? agent-handoff/verification/r4-06-20261215/
+?? agent-handoff/verification/r4-07-20261215/
+?? agent-handoff/verification/r4-08-20261215/
+?? agent-handoff/verification/r4-09-20261215/
+?? agent-handoff/verification/r4-10-20261215/
+?? agent-handoff/verification/r4-11-20261215/
+?? agent-handoff/verification/r4-12-20261215/
+?? agent-handoff/verification/r4-13-20261215/
+?? agent-handoff/verification/r4-14-20261215/
+?? agent-handoff/verification/r4-15-20261215/
+?? agent-handoff/verification/r4-16-20261215/
+?? agent-handoff/verification/r4-17-20261215/
+?? agent-handoff/verification/r4-18-20261215/
+?? agent-handoff/verification/r4-19-20261215/
+?? agent-handoff/verification/r4-20-20261215/
+?? agent-handoff/verification/r4-21-20261215/
+?? agent-handoff/verification/r4-22-20261215/
+?? agent-handoff/verification/r4-d-eval-20261215/
+?? agent-handoff/verification/r4-intake-20261215/
+?? agent-handoff/verification/r4-integrated-20261215/
+?? agent-handoff/verification/r4-scenario-20261215/
+?? apps/desktop/src/AppDialogs.tsx
+?? apps/desktop/src/WorkspaceHome.tsx
+?? apps/desktop/src/articles/
+?? apps/desktop/src/data-tables/series.ts
+?? apps/desktop/src/learning/
+?? apps/desktop/src/personalization/
+?? apps/desktop/src/reports/
+?? apps/desktop/src/writing/
+?? crates/notebook-core/src/articles.rs
+?? crates/notebook-core/src/articles/
+?? crates/notebook-core/src/artifacts/claim_gate.rs
+?? crates/notebook-core/src/artifacts/editing.rs
+?? crates/notebook-core/src/artifacts/exporting.rs
+?? crates/notebook-core/src/artifacts/section_parser.rs
+?? crates/notebook-core/src/data_tables/series.rs
+?? crates/notebook-core/src/learning/next_action.rs
+?? crates/notebook-core/src/learning/observation.rs
+?? crates/notebook-core/src/learning/rubric.rs
+?? crates/notebook-core/src/learning/state_v2.rs
+?? crates/notebook-core/src/personalization.rs
+?? crates/notebook-core/src/personalization/
+?? crates/notebook-core/src/reports.rs
+?? crates/notebook-core/src/reports/
+?? crates/notebook-core/src/retrieval/owner_stats.rs
+?? crates/notebook-core/src/retrieval/stats.rs
+?? crates/notebook-core/src/retrieval/topk.rs
+?? crates/notebook-core/src/source_imports/identity_check.rs
+?? scripts/check-r4-integration.py
+?? tests/eval/consent-regression.mjs
+?? tests/eval/learning-outcomes.mjs
+?? tests/r3-t18-learning-transfer.test.mjs
+?? tests/r3-t18-mainline.mjs
+?? tests/r3-t18-preference-loop.test.mjs
+?? tests/r3-t18-report-verification.test.mjs
+?? tests/r3-t18-style-boundaries.test.mjs
+?? tests/r4-01.test.mjs
+?? tests/r4-02.test.mjs
+?? tests/r4-03.test.mjs
+?? tests/r4-04.test.mjs
+?? tests/r4-05.test.mjs
+?? tests/r4-06.test.mjs
+?? tests/r4-07.test.mjs
+?? tests/r4-08.test.mjs
+?? tests/r4-09.test.mjs
+?? tests/r4-10.test.mjs
+?? tests/r4-11.test.mjs
+?? tests/r4-12.test.mjs
+?? tests/r4-13.test.mjs
+?? tests/r4-14.test.mjs
+?? tests/r4-15.test.mjs
+?? tests/r4-16.test.mjs
+?? tests/r4-17.test.mjs
+?? tests/r4-18.test.mjs
+?? tests/r4-19.test.mjs
+?? tests/r4-20.test.mjs
+?? tests/r4-21.test.mjs
+?? tests/r4-22.test.mjs
+?? tests/r4-scenario.test.mjs
+?? tests/restore-privacy.test.mjs
+?? tests/scenario-fixtures.mjs
+?? tests/ui-reader-contract.mjs
+?? tests/ui-reading-layers.mjs
+?? tests/ui-recovery.mjs
+?? tests/ui-second-citation.mjs
+?? tests/ui-style-panel.mjs

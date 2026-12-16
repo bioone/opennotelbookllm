@@ -534,7 +534,12 @@ async fn submit_digest_job(
     Path(notebook_id): Path<String>,
     Json(body): Json<Value>,
 ) -> Result<Accepted> {
-    let source_ids = source_selection(&body)?;
+    let mut source_ids = source_selection(&body)?;
+    if let Some(ids) = &mut source_ids {
+        // The same selection in any order is the same request.
+        ids.sort();
+        ids.dedup();
+    }
     let idempotency_key = optional_text(&body, "idempotency_key", 160)?
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
@@ -569,6 +574,17 @@ async fn submit_digest_job(
                         let receipt = store::job(&tx, &existing_id)?;
                         if receipt["kind"] != DIGEST_JOB || receipt["notebook_id"] != notebook_id {
                             return Err(jobs::conflict("这个幂等键已用于其他任务"));
+                        }
+                        // The same key is a promise about the same request: a
+                        // changed selection must not silently inherit the old
+                        // result. Only the normalized recipe is compared.
+                        let existing_recipe: String = tx.query_row(
+                            "SELECT recipe FROM jobs WHERE id=?1",
+                            [&existing_id],
+                            |r| r.get(0),
+                        )?;
+                        if existing_recipe != recipe_json {
+                            return Err(jobs::conflict("这个幂等键已用于不同的资料范围，请更换键或重新发起"));
                         }
                         tx.commit()?;
                         return Ok((receipt, false));

@@ -1,0 +1,22 @@
+{
+  "id": "m6",
+  "scope_id": "book:b1",
+  "facet": "writing",
+  "slot": "order",
+  "audience": "self",
+  "genre": "review",
+  "language": "zh",
+  "value": "先交代可支持的结论，再写前提和局限",
+  "origin": "inferred",
+  "state": "active",
+  "revision": 1,
+  "basis": [
+    "e8",
+    "e9",
+    "e10"
+  ],
+  "approved_ms": 1797201000000,
+  "valid_from_ms": 1797200000000,
+  "expires_ms": null,
+  "supersedes": null
+}

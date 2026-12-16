@@ -1,0 +1,73 @@
+✖ R4-T19: after a re-parse or unlink the saved revision names the affected sections, sentence claims and anchors (288.5707ms)
+✖ R4-T19: candidate regeneration returns a unified diff and leaves the current revision current (220.3262ms)
+✖ R4-T19: an undecided manual conflict is an explicit 409 and keep preserves the user text (208.4675ms)
+✖ R4-T19: a concurrent edit invalidates a pending candidate instead of overwriting it (199.1044ms)
+✖ R4-T19: accept merges only the reviewed section and a restart resumes the same decision (209.9719ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1208.7425
+
+✖ failing tests:
+
+test at tests\r4-19.test.mjs:93:1
+✖ R4-T19: after a re-parse or unlink the saved revision names the affected sections, sentence claims and anchors (288.5707ms)
+  AssertionError [ERR_ASSERTION]: the dependency projection must carry the impact set, not only a unit table
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-19.test.mjs:102:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-19.test.mjs:145:1
+✖ R4-T19: candidate regeneration returns a unified diff and leaves the current revision current (220.3262ms)
+  AssertionError [ERR_ASSERTION]: the regeneration must answer with the reviewed merge, not only a published revision
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-19.test.mjs:161:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-19.test.mjs:194:1
+✖ R4-T19: an undecided manual conflict is an explicit 409 and keep preserves the user text (208.4675ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'candidate_id')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-19.test.mjs:205:39)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\r4-19.test.mjs:231:1
+✖ R4-T19: a concurrent edit invalidates a pending candidate instead of overwriting it (199.1044ms)
+  Error: 作品已被更新（当前版本 db8aea33-53bf-4da5-8204-737e0e5f54e0），请刷新后再编辑，避免覆盖他人或之前的修改
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-19.test.mjs:245:22)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 409,
+    code: 'conflict'
+  }
+
+test at tests\r4-19.test.mjs:263:1
+✖ R4-T19: accept merges only the reviewed section and a restart resumes the same decision (209.9719ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'candidate_id')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-19.test.mjs:280:39)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

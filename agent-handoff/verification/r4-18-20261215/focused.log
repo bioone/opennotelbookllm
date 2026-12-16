@@ -1,0 +1,54 @@
+✔ Studio documents: background requests share the same task, usage and immutable result (566.6257ms)
+✔ T09-A: a generated report keeps untouched sections and evidence when one section is edited (236.058ms)
+✔ T09-A: generation failure publishes nothing and a legacy markdown note round-trips with its citation (217.4988ms)
+✔ T09-A: artifact versions survive notebook export and import (227.8176ms)
+✔ Studio cancellation discards a successful reply for a new artifact received after the cancellation receipt (221.7893ms)
+✔ Studio cancellation discards a successful reply for a new revision received after the cancellation receipt (219.1891ms)
+✔ Studio cancellation discards a failed reply received after the cancellation receipt (217.9889ms)
+✔ R2-T21: a structured creation sees only the chosen sources, and an empty scope is refused (242.2111ms)
+✔ T26: deleting an artifact removes it from the notebook library and its detail (200.0615ms)
+✔ R4-T03: a contradicted measurement is not supported, the limitation survives, and the checks stay separate (245.2024ms)
+✔ R4-T03: the positive control 42 ms stays supported, locatable and span-verified (204.8008ms)
+✔ R4-T03: a limitation the report dropped is reported instead of silently disappearing (207.232ms)
+✔ R4-T03: an imported legacy report keeps its trailing limitation and reads back (180.4217ms)
+[R4-T12] (a) quick coverage={"mode":"partial","read_percent":37,"read_sources":3,"total_sources":8,"sent_chunks":3,"total_chunks":8,"unread":5}
+✔ R4-T12(a): read/unread accounting equals the set actually sent to the model (305.2726ms)
+✔ R4-T12(b): sources that disagree are explained in the plan before any averaging (224.1639ms)
+✔ R4-T12(c): claim items point at a legal source version and keep their limitations (192.6131ms)
+✔ R4-T12(d): switching purpose changes the outline inside the same budget, and the digest confirms it (256.4659ms)
+[R4-T12] (e) quick calls=1 bytes=5760 max_tokens=1200 sent=3/12 mode=partial read_percent=25
+[R4-T12] (e) guided calls=1 bytes=13869 max_tokens=4000 sent=10/12 mode=partial read_percent=79
+[R4-T12] (e) deep calls=1 bytes=17124 max_tokens=8192 sent=12/12 mode=complete read_percent=100
+✔ R4-T12(e): quick, guided and deep each stay inside their own request budget (326.8406ms)
+[R4-T12] (f) huge unread_ranges=[[9,11],[13,16],[18,22],[24,27],[29,38],[40,43]] read_percent=32 broken_reason=not_ready
+✔ R4-T12(f): a >50k source and an unparseable source are named as not fully read (345.8068ms)
+✔ R4-T12 notes: an annotation travels as evidence, is named, and an edit cannot silently change the plan (262.6216ms)
+✔ R4-T17: a mixed artifact is attributed segment by segment and a one-character edit never becomes the whole piece (247.7636ms)
+✔ R4-T17: a trusted sample only comes from verified user writing, and the corpus stores pointers and statistics, never text (208.1264ms)
+✔ R4-T17: pasted model text with one character changed is refused as ai_overlap, so AI content can never become the user style (230.3548ms)
+✔ R4-T17: a one-character manual note edit does not upgrade the note, and edit intents stay distinguishable (189.5143ms)
+✔ R4-T17: attribution survives a restart and a revision restore, and restore never upgrades the piece (323.3445ms)
+✔ R4-T17: three independent works trigger confirmation, fact corrections never do, and a held-out family never leaks (223.3829ms)
+✔ R4-T17: revoking a sample leaves no residue, survives restart, and a later restore cannot resurrect it (264.2499ms)
+# R4-T17 20 works processed offline in 138 ms; samples=17; egress=0
+✔ R4-T17: twenty works are processed offline with no egress and report timing (318.8944ms)
+✔ R4-T18: per-genre rules list what applies and why, and opposite genres stay independent (283.1895ms)
+✔ R4-T18: AI text can never become a style source; only a verified user span becomes an example (223.2546ms)
+# R4-T18 blind branch: chose label a -> adjusted; rule state active; equivalent=true
+✔ R4-T18: a blind A/B review hides which draft was adjusted and records the choice as an edit signal (271.8106ms)
+✔ R4-T18: a style rewrite that changes a number or drops a caveat is refused before a review is offered (724.4891ms)
+✔ R4-T18: generation applies only the active same-genre rules through the template path and records explain_ids (284.8912ms)
+✔ studio notes also use the template model unless the caller overrides it (218.4756ms)
+✔ playground sends only pasted text and literal template instructions, without writing workspace state (188.6011ms)
+✔ template changes persist and deleted templates cannot run (271.6439ms)
+✔ playground validates pasted input and rejects incomplete model output (238.0783ms)
+✔ six built-ins seed once, with only Dense Summary preselected (238.4703ms)
+✔ selected templates run as one source job with their own models and display titles (297.9697ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10882.2315

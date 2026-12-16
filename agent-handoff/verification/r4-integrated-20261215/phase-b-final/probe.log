@@ -1,0 +1,32 @@
+OBS recall {"first":"MEMORY_ALPHA: The log is recorded at noon [1].","afterDelete":[["system",false],["user",false]],"fresh":false}
+OBS budget {"count":2,"hasBlock":true,"beta":true}
+OBS revision {"stale":true,"oldInSystem":false}
+✔ OBS memory (265.6775ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 356.5608
+OBS bound {"n":1,"items":[{"answered":true,"kind":"incorrect","help":true},{"answered":false,"kind":"omitted","help":false},{"answered":false,"kind":"omitted","help":false}]}
+✔ OBS learning (277.7933ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 367.0409
+OBS chart {"exportIdentical":true,"chart":{"kind":"line","x":"名称","labels":["A","B","C"],"values":[null,-2,3]},"svg":"<svg role=\"img\" aria-label=\"分组数值图\" viewBox=\"0 0 520 200\" width=\"520\" height=\"200\"><line class=\"zero-axis\" data-zero-axis=\"true\" x1=\"40.0\" y1=\"108.0\" x2=\"500.0\" y2=\"108.0\"></line><line class=\"series-segment\" data-from=\"1\" data-to=\"2\" x1=\"270.0\" y1=\"172.0\" x2=\"500.0\" y2=\"12.0\"></line><circle class=\"series-missing\" data-point=\"0\" data-point-key=\"A\" data-missing=\"true\" cx=\"40.0\" cy=\"108.0\" r=\"3\"></circle><circle class=\"series-point\" data-point=\"1\" data-point-key=\"B\" data-value=\"-2\" data-missing=\"false\" cx=\"270.0\" cy=\"172.0\" r=\"3\"></circle><circle class=\"series-point\" data-point=\"2\" data-point-key=\"C\" data-value=\"3\" data-missing=\"false\" cx=\"500.0\" cy=\"12.0\" r=\"3\"></circle><text class=\"series-label\" data-point=\"0\" data-point-key=\"A\" x=\"40.0\" y=\"190.0\" text-anchor=\"middle\" font-size=\"11\">A</text><text class=\"series-label\" data-point=\"1\" data-point-key=\"B\" x=\"270.0\" y=\"190.0\" text-anchor=\"middle\" font-size=\"11\">B</text><text class=\"series-label\" data-point=\"2\" data-point-key=\"C\" x=\"500.0\" y=\"190.0\" text-anchor=\"middle\" font-size=\"11\">C</text></svg>"}
+✔ OBS chart and export bytes (272.9482ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 367.2683

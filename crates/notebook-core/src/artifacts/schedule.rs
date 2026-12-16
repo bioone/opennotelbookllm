@@ -94,11 +94,15 @@ fn input_digest(
             .ok_or_else(|| jobs::conflict("计划中的资料已从当前笔记本移除"))?;
         sources.push((source_id, stamp));
     }
-    let chunks = prepared
+    // The digest must not depend on database row order: two reads of the same
+    // unchanged inputs have to produce the same pin, or a concurrent duplicate
+    // request would be refused as a changed plan.
+    let mut chunks = prepared
         .chunks
         .iter()
-        .map(|chunk| (&chunk.id, &chunk.content_hash))
+        .map(|chunk| (chunk.id.as_str(), chunk.content_hash.as_str()))
         .collect::<Vec<_>>();
+    chunks.sort_unstable();
     Ok(retrieval::hash(&serde_json::to_string(&(
         &prepared.notebook_id,
         &options.kind,

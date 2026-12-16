@@ -1,0 +1,16 @@
+▶ R4-T06: one materialized series feeds chart, table, statistics and export
+  ✔ missing stays a break point, the negative stays negative (1.0617ms)
+  ✔ table, chart and statistics read the same seven key fields (0.17ms)
+  ✔ the export is byte-identical and point-identical to the chart (6.2604ms)
+  ✔ desktop geometry and export geometry are the same test vector (30.3638ms)
+  ✔ unknown or out-of-order steps are refused with a located error (15.5322ms)
+  ✔ a no-chart branch materializes the same series; an all-missing series explains itself (16.8588ms)
+✔ R4-T06: one materialized series feeds chart, table, statistics and export (333.4019ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 427.8854

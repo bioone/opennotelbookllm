@@ -1,0 +1,131 @@
+{
+  "mode": "production_http_mock",
+  "node": "v26.13.1",
+  "coreSha256": "10db97f4928fd501819f69b791130537c602d3c1a11ca5d294c5d7f1f9c5c1dd",
+  "parallel": {
+    "concurrencyEnv": "1",
+    "jobResults": [
+      "completed",
+      "completed",
+      "completed"
+    ],
+    "chatCalls": 3,
+    "simultaneousMockRequests": 1
+  },
+  "idempotency": {
+    "sameReturnsFirst": true,
+    "changedReturnsFirst": false,
+    "conflict": true,
+    "published": [
+      "Paper A"
+    ]
+  },
+  "analysis": {
+    "valid": {
+      "result_version": 2,
+      "columns": [
+        "group",
+        "value"
+      ],
+      "rows": [
+        [
+          "A",
+          "20.000000"
+        ],
+        [
+          "B",
+          "60.000000"
+        ]
+      ],
+      "grouped": true,
+      "group_column_index": 0,
+      "series_v2": {
+        "version": 2,
+        "kind": "bar",
+        "x": "group",
+        "unit": null,
+        "aggregate": "mean",
+        "valid_count": 2,
+        "missing_count": 0,
+        "points": [
+          {
+            "key": "A",
+            "value": 20,
+            "unit": null,
+            "missing": false
+          },
+          {
+            "key": "B",
+            "value": 60,
+            "unit": null,
+            "missing": false
+          }
+        ]
+      },
+      "chart": {
+        "kind": "bar",
+        "x": "group",
+        "labels": [
+          "A",
+          "B"
+        ],
+        "values": [
+          20,
+          60
+        ]
+      },
+      "skipped_non_numeric": 0
+    },
+    "invalid": {
+      "status": 400,
+      "error": "分析第 2 步（group_by）：分组必须出现在筛选之后、聚合与图表之前"
+    },
+    "inconsistent": {
+      "status": 400,
+      "error": "分析第 4 步（aggregate）：图表步骤之后不能再有操作，图表必须是最后一步"
+    },
+    "filterOp": {
+      "status": 400,
+      "error": "分析第 1 步（filter）：筛选操作符只能是 eq、neq、contains、gt 或 lt"
+    }
+  },
+  "portable": {
+    "tableCount": 1,
+    "sourceAnalyses": 1,
+    "sourceInteractive": 1,
+    "template": "chart_table_v1",
+    "itemKinds": [
+      "source",
+      "report",
+      "data_table"
+    ],
+    "omitted": [
+      "original_bytes",
+      "providers",
+      "settings",
+      "index",
+      "jobs",
+      "other_notebooks",
+      "connectors",
+      "receipts",
+      "learning_progress",
+      "data_table_analyses",
+      "interactive_artifacts"
+    ],
+    "importTables": 1,
+    "importAnalyses": 0,
+    "importInteractive": 0
+  },
+  "proposedChecks": {
+    "sameKey": true,
+    "changedKeyConflict": true,
+    "concurrency": true,
+    "tableControl": true,
+    "opOrder": true,
+    "chartTerminal": true,
+    "invalidFilter": true,
+    "tableListed": true,
+    "analysisListed": true,
+    "pageListed": true
+  }
+}

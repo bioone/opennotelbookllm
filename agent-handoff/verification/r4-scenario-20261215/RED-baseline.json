@@ -1,0 +1,13 @@
+{
+  "job_status": "completed",
+  "provider_calls": 1,
+  "request_carries": {
+    "paper_a": true,
+    "paper_b": true,
+    "annotation": true
+  },
+  "first_prompt_excerpt": "{\"question\":\"干燥季节、我们自己的站点上，哪种采样策略更可靠？\",\"evidence\":[{\"ref\":1,\"kind\":\"note\",\"title\":\"我的批注：只有干燥季节算数\",\"excerpt\":\"我关心的是我们自己的站点在干燥季节的表现；A 的样本全部来自雨季，而且只看瞬时峰值。\\nMARKER_ANNOTATION_PERSONAL\"},{\"ref\":2,\"kind\":\"source\",\"title\":\"干燥平原站：低频采样\",\"excerpt\":\"# 干燥平原站：低频采样的对照报告\\n\\n观测站点：干燥平原站。样本：多台设备，记录日均值而非瞬时峰值。\\n结论：低频采样（每小时 1 次）与高频采样的日均值差异不显著，低频足以支撑日均判断。\\n口径说明：本报告比较的是日均值；瞬时峰值的丢失不影响日均结论。\\nMARKER_B_DRY_SEASON\"},{\"ref\":3",
+  "response_has_plan": false,
+  "response_has_coverage": false,
+  "report_status": "completed"
+}

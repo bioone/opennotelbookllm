@@ -1,0 +1,14 @@
+✔ R4-T18: per-genre rules list what applies and why, and opposite genres stay independent (1558.2311ms)
+✔ R4-T18: AI text can never become a style source; only a verified user span becomes an example (224.2023ms)
+# R4-T18 blind branch: chose label a -> control; rule state blocked; equivalent=true
+✔ R4-T18: a blind A/B review hides which draft was adjusted and records the choice as an edit signal (251.8695ms)
+✔ R4-T18: a style rewrite that changes a number or drops a caveat is refused before a review is offered (701.6506ms)
+✔ R4-T18: generation applies only the active same-genre rules through the template path and records explain_ids (253.5948ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3095.4987

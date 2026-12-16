@@ -1,0 +1,116 @@
+✖ R4-T14(a): a broken submission time can never promote, and repairing it keeps the pair explainable (322.7025ms)
+✖ R4-T14(b): the same question under a new id is one family and one context, never migration (381.4312ms)
+✖ R4-T14(c): a correct answer one hour after an error does not restore demonstrated (363.5455ms)
+✖ R4-T14(d): retained cross-day success in a genuinely new context is explainable and later counter-evidence wins (382.0979ms)
+✖ R4-T14(e): a high-confidence wrong answer stays wrong and never becomes independent (263.4826ms)
+✖ R4-T14(f): reverse-order binding is idempotent and reaches the same decision (308.0129ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 0
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2113.8882
+
+✖ failing tests:
+
+test at tests\r4-14.test.mjs:117:1
+✖ R4-T14(a): a broken submission time can never promote, and repairing it keeps the pair explainable (322.7025ms)
+  AssertionError [ERR_ASSERTION]: a record with an unreadable date must never promote
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-14.test.mjs:134:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'demonstrated',
+    expected: 'demonstrated',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-14.test.mjs:168:1
+✖ R4-T14(b): the same question under a new id is one family and one context, never migration (381.4312ms)
+  AssertionError [ERR_ASSERTION]: a regenerated question is not a second independent check
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-14.test.mjs:183:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'demonstrated',
+    expected: 'demonstrated',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-14.test.mjs:198:1
+✖ R4-T14(c): a correct answer one hour after an error does not restore demonstrated (363.5455ms)
+  AssertionError [ERR_ASSERTION]: a fast correct answer never erases an error
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-14.test.mjs:217:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'demonstrated',
+    expected: 'demonstrated',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-14.test.mjs:231:1
+✖ R4-T14(d): retained cross-day success in a genuinely new context is explainable and later counter-evidence wins (382.0979ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'promotion')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-14.test.mjs:247:30)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\r4-14.test.mjs:273:1
+✖ R4-T14(e): a high-confidence wrong answer stays wrong and never becomes independent (263.4826ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - 'high'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-14.test.mjs:290:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'high',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-14.test.mjs:310:1
+✖ R4-T14(f): reverse-order binding is idempotent and reaches the same decision (308.0129ms)
+  AssertionError [ERR_ASSERTION]: the binding order never decides the current assessment
+  + actual - expected
+  
+    {
+      basis_attempt_id: '04125517-fb9e-4efe-a9a9-c08cde48f21d',
+  +   basis_evidence_id: '65c50430-80dc-4029-90d0-f4d3b0285ffd',
+  -   basis_evidence_id: '26c69b47-a5bf-415b-8d09-84cf7817f240',
+      basis_kind: 'incorrect',
+      due_at: 1796259600000,
+      evidence_count: 2,
+      next_action: 'review_source',
+      reason: '最近一次有效作答错误，先回原文复习',
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-14.test.mjs:332:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: { state: 'needs_practice', next_action: 'review_source', due_at: 1796259600000, reason: '最近一次有效作答错误，先回原文复习', basis_evidence_id: '65c50430-80dc-4029-90d0-f4d3b0285ffd', basis_attempt_id: '04125517-fb9e-4efe-a9a9-c08cde48f21d', basis_kind: 'incorrect', evidence_count: 2 },
+    expected: { state: 'needs_practice', next_action: 'review_source', due_at: 1796259600000, reason: '最近一次有效作答错误，先回原文复习', basis_evidence_id: '26c69b47-a5bf-415b-8d09-84cf7817f240', basis_attempt_id: '04125517-fb9e-4efe-a9a9-c08cde48f21d', basis_kind: 'incorrect', evidence_count: 2 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

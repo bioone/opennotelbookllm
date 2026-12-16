@@ -1,0 +1,24 @@
+=== 2026-12-16T04:08:18Z handoff ===
+PASS 交接台账一致：唯一 R3 队列、编号互引、CSV 投影、STATE 投影、入口文档与版本标记全部符合
+EXIT=0
+=== self-test ===
+PASS self-test baseline：干净副本通过
+PASS self-test checkpoint-conflict：被拒绝（STATE.json 的 checkpoint.receipt 没有指向当前任务回执）
+PASS self-test conflicting-queue：被拒绝（活动队列必须唯一且为 agent-handoff/review/development_backlog.json；实际 ['agent-handoff\\review\\development_backlog.json', 'agent-handoff\\review2\\development_backlog.json']）
+PASS self-test first-task-conflict：被拒绝（development_backlog.first_code_task 应为 R3-T02：R3-T99）
+PASS self-test duplicate-task-id：被拒绝（R3 任务必须恰好为 R3-T01–R3-T35 且唯一：实际 35 张）
+PASS self-test state-conflict：被拒绝（STATE.json.first_product_task 应为 R3-T02：R3-T99）
+PASS self-test version-drift：被拒绝（STATE.json.database_schema=52 与代码 schema v53 不一致）
+PASS self-test stale-doc：被拒绝（README.md 仍含过期声明：SQLite v40）
+PASS self-test false-issue-closure：被拒绝（问题 R3-I01 标 open，但其全部任务已 verified：应闭合或说明残留）
+
+PASS self-test：注入的 8 类冲突全部被拒绝，干净副本通过
+EXIT=0
+=== r4 self-test ===
+PASS 95 份原件摘要、35 张原票、22 张提案、31 条依赖、26 个指标及桌面范围
+当前下一票 R3-T18 桌面原票 {'verified': 16, 'in_progress': 16}
+PASS 自测 5 个冲突样本均被拒绝
+关联提案 R4-T05, R4-T11, R4-T14, R4-T15, R4-T16
+EXIT=0
+=== r4 ticket ===
+EXIT=0

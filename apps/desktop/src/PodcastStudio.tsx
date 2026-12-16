@@ -293,7 +293,7 @@ export function PodcastStudio({ notebookId, notebookName, episodeId, timelineId,
       {episode.status === 'needs_correction' && <p role="status">台词需要修正，尚未合成。</p>}
       {active && <p role="status">{job.status === 'queued' ? '播客任务排队中' : job.progress.total > 0
         ? `合成进度 ${job.progress.done}/${job.progress.total}` : '正在编写台词…'}</p>}
-      {job?.status === 'failed' && <div className="error-box" role="alert">{job.error || '播客合成失败。'}</div>}
+      {job?.status === 'failed' && <div className="error-box" role="alert">{job.error || '播客合成失败。'}{job.progress.total > 0 && `（已发 ${job.progress.done} 句，未发 ${Math.max(job.progress.total - job.progress.done, 0)} 句）`}</div>}
       {job?.status === 'failed' && <EgressBlockedNotice error={job.error} />}
       {job?.status === 'cancelled' && <p role="status">合成已取消。</p>}
       {synthesized !== null && <p role="status" data-tts-requests={synthesized} data-tts-total={lines.length}>

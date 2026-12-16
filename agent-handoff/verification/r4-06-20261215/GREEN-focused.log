@@ -1,0 +1,21 @@
+✔ R3-T24: registered analysis replays identically and never runs code (286.8808ms)
+✔ R3-T24: the saved scope names its revision and stays refused when it is another table's (289.4033ms)
+✔ Studio table appends verified ranges, edits atomically, and keeps previous cell evidence (442.2887ms)
+✔ portable notebook restores its workbook cells, edited table, and remapped citations (657.2674ms)
+✔ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (363.5045ms)
+▶ R4-T06: one materialized series feeds chart, table, statistics and export
+  ✔ missing stays a break point, the negative stays negative (0.8176ms)
+  ✔ table, chart and statistics read the same seven key fields (0.1253ms)
+  ✔ the export is byte-identical and point-identical to the chart (5.5066ms)
+  ✔ desktop geometry and export geometry are the same test vector (31.3677ms)
+  ✔ unknown or out-of-order steps are refused with a located error (17.0555ms)
+  ✔ a no-chart branch materializes the same series; an all-missing series explains itself (17.1386ms)
+✔ R4-T06: one materialized series feeds chart, table, statistics and export (329.5512ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2758.3124

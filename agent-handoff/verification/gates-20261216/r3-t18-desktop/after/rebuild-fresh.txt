@@ -1,0 +1,6 @@
+=== rebuild ===
+warning: `open-notebook-core` (lib) generated 12 warnings (run `cargo fix --lib -p open-notebook-core` to apply 2 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.37s
+EXIT=0
+=== fresh ===
+EXIT=0

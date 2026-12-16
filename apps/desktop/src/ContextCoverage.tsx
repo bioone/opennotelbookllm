@@ -122,3 +122,77 @@ export function GuideCoverage({ coverage }: { coverage?: GuideReceipt | null }) 
     {budget(coverage.window_tokens, coverage.input_estimate, coverage.output_reserve)}
   </Coverage>
 }
+
+// R4-T12. The report plan's own coverage receipt: the set actually sent, the
+// material left unread and the reason. `claimed_full_text` is true only when
+// every readable source went whole; a partial receipt can never round up to a
+// 100% claim.
+export type ReportUnread = {
+  kind?: 'source' | 'note'
+  source_id?: string | null
+  note_id?: string | null
+  source_title: string
+  reason: string
+  reason_text?: string
+  unread_chunks: number
+  unread_chunk_ranges?: Interval[]
+}
+export type ReportCoverageRow = {
+  kind: 'source' | 'note'
+  source_title: string
+  version_id?: string | null
+  total_chunks: number
+  sent_chunks: number
+  clipped_chunks: number
+  fully_read: boolean
+  unread_chunk_ranges: Interval[]
+}
+export type ReportCoverageReceipt = {
+  version: 1
+  mode: 'complete' | 'partial'
+  claimed_full_text: boolean
+  read_percent: number
+  total_sources: number
+  read_sources: number
+  total_chunks: number
+  sent_chunks: number
+  clipped_chunks: number
+  partial_reasons: string[]
+  unread: ReportUnread[]
+  sent: { ref: number; kind: 'source' | 'note'; source_title: string; chunk_id: string; clipped: boolean }[]
+  sources: ReportCoverageRow[]
+}
+
+const reportReasonLabels: Record<string, string> = {
+  window_budget: '模型窗口预算',
+  selection_limit: '片段数量上限',
+  no_readable_text: '没有可解析的正文',
+  not_ready: '资料尚未就绪',
+}
+
+export function ReportCoverage({ coverage }: { coverage?: ReportCoverageReceipt | null }) {
+  if (coverage?.version !== 1) return unknownCoverage()
+  const partial = coverage.mode === 'partial' || !coverage.claimed_full_text
+  const reasons = coverage.partial_reasons.map(key => reportReasonLabels[key] ?? key)
+  const summary = `已读 ${coverage.read_sources}/${coverage.total_sources} 份资料 · ${coverage.read_percent}%`
+  return <Coverage partial={partial} summary={summary}>
+    {!coverage.claimed_full_text && <p data-testid="report-coverage-not-full">
+      本次没有读完全部所选范围，报告不得声称覆盖全文。
+    </p>}
+    {reasons.length > 0 && <p>限制来自：{reasons.join('、')}。</p>}
+    <ul>{coverage.sources.map((row, index) => <li key={`${row.kind}-${index}`} data-testid="report-coverage-source">
+      <strong>{row.source_title}</strong> · {row.kind === 'note' ? '批注（只读）' : '资料'}
+      {' · '}已送出 {row.sent_chunks}/{row.total_chunks} 个片段
+      {row.clipped_chunks > 0 && `，其中 ${row.clipped_chunks} 个仅送出节选`}
+      {!row.fully_read && '（未读完）'}
+      {row.unread_chunk_ranges.length > 0 && <p>未送出第 {formatRanges(row.unread_chunk_ranges)} 个片段</p>}
+    </li>)}</ul>
+    {coverage.unread.length > 0 && <div data-testid="report-coverage-unread">
+      <p>未读资料不会进入结论：</p>
+      <ul>{coverage.unread.map((entry, index) => <li key={`unread-${index}`}>
+        {entry.source_title} · {entry.reason_text ?? reportReasonLabels[entry.reason] ?? entry.reason}
+        {entry.unread_chunks > 0 && `（${entry.unread_chunks} 个片段）`}
+      </li>)}</ul>
+    </div>}
+  </Coverage>
+}

@@ -1,0 +1,84 @@
+✖ R4-T03: a contradicted measurement is not supported, the limitation survives, and the checks stay separate (1010.8265ms)
+✖ R4-T03: the positive control 42 ms stays supported, locatable and span-verified (194.3266ms)
+✖ R4-T03: a limitation the report dropped is reported instead of silently disappearing (191.9096ms)
+✖ R4-T03: an imported legacy report keeps its trailing limitation and reads back (177.9704ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1662.4928
+
+✖ failing tests:
+
+test at tests\r4-03.test.mjs:40:1
+✖ R4-T03: a contradicted measurement is not supported, the limitation survives, and the checks stay separate (1010.8265ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      '结论',
+  -   '局限'
+    ]
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-03.test.mjs:47:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ '结论' ],
+    expected: [ '结论', '局限' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-03.test.mjs:89:1
+✖ R4-T03: the positive control 42 ms stays supported, locatable and span-verified (194.3266ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'find')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-03.test.mjs:97:41)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\r4-03.test.mjs:108:1
+✖ R4-T03: a limitation the report dropped is reported instead of silently disappearing (191.9096ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(Array.isArray(created.missing_limits) && created.missing_limits.length >= 1)
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-03.test.mjs:113:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-03.test.mjs:119:1
+✖ R4-T03: an imported legacy report keeps its trailing limitation and reads back (177.9704ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      '结论',
+  -   '局限'
+    ]
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-03.test.mjs:125:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ '结论' ],
+    expected: [ '结论', '局限' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

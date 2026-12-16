@@ -1,0 +1,17 @@
+✔ T23-A harness refuses a file that is not an NSIS package (313.8757ms)
+✔ T23-A harness reports not_run, never a pass, when the candidate is missing (270.223ms)
+✔ T23-A harness rejects an unknown phase instead of silently skipping it (256.8131ms)
+✔ T23-A a requested phase that never ran cannot make the run pass (280.0049ms)
+✔ T23-A the harness arms cleanup as soon as the installer has run (592.4037ms)
+✔ T23-A the identity phase persists the installer it inspected for later phases (276.73ms)
+﹣ T23-A identity phase hashes the bytes it was given, and a pinned digest is compared (0.2828ms) # set ON_INSTALLER to a built candidate
+﹣ T23-A an unidentified or unexpected candidate cannot pass the identity phase (0.071ms) # set ON_INSTALLER to a built candidate
+✔ R4-T22 the restore drill binds its release proof to the artifact bytes and the running platform (360.6656ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 2
+ℹ todo 0
+ℹ duration_ms 2444.6435

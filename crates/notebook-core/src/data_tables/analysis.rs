@@ -4,6 +4,7 @@
 //! every step and its input revision are saved, and a replay re-runs the same
 //! steps against the same revision. Formula-looking cells (`=1+1`) are data and
 //! are never evaluated.
+use super::series::{Point, Series, Stage, stage_of, step_error};
 use crate::{ApiError, AppState, Result, id, now, retrieval};
 use axum::{
     Json, Router,
@@ -80,7 +81,7 @@ fn cell<'a>(row: &'a [String], index: usize) -> &'a str {
 }
 
 fn number(text: &str) -> Option<f64> {
-    text.trim().parse::<f64>().ok()
+    text.trim().parse::<f64>().ok().filter(|value| value.is_finite())
 }
 
 fn compare(value: &str, operator: &str, target: &str) -> Result<bool> {
@@ -94,7 +95,11 @@ fn compare(value: &str, operator: &str, target: &str) -> Result<bool> {
     })
 }
 
-fn aggregate(rows: &[Vec<String>], index: usize, function: &str) -> Result<(Value, u64)> {
+/// Returns the aggregate as a nullable scalar: an aggregate over a group
+/// whose cells are all missing stays missing (`None`), never a carried value
+/// and never a fake zero. The count of non-empty non-numeric cells is the
+/// statistic the result reports separately.
+fn aggregate(rows: &[Vec<String>], index: usize, function: &str) -> Result<(Option<f64>, u64)> {
     let mut numbers = Vec::new();
     let mut skipped = 0u64;
     for row in rows {
@@ -106,33 +111,24 @@ fn aggregate(rows: &[Vec<String>], index: usize, function: &str) -> Result<(Valu
         }
     }
     let value = match function {
-        "count" => json!(rows.len() as u64),
-        "sum" => json!(numbers.iter().sum::<f64>()),
-        "mean" => {
-            if numbers.is_empty() {
-                Value::Null
-            } else {
-                json!(numbers.iter().sum::<f64>() / numbers.len() as f64)
-            }
-        }
-        "min" => numbers.iter().copied().reduce(f64::min).map(|value| json!(value)).unwrap_or(Value::Null),
-        "max" => numbers.iter().copied().reduce(f64::max).map(|value| json!(value)).unwrap_or(Value::Null),
+        "count" => Some(rows.len() as f64),
+        "sum" => (!numbers.is_empty()).then(|| numbers.iter().sum::<f64>()),
+        "mean" => (!numbers.is_empty()).then(|| numbers.iter().sum::<f64>() / numbers.len() as f64),
+        "min" => numbers.iter().copied().reduce(f64::min),
+        "max" => numbers.iter().copied().reduce(f64::max),
         _ => return Err(ApiError::validation("聚合函数只能是 count、sum、mean、min 或 max")),
     };
     Ok((value, skipped))
 }
 
-fn value_key(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::Number(number) => format!("{number:.6}"),
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
-    }
-}
-
-/// Run the registered operations. Pure apart from the deadline: the same grid
-/// and steps always produce the same numbers.
+/// Run the registered operations in the one declared order: `filter* ->
+/// group_by? -> aggregate? -> chart?`, with `chart` terminal. Pure apart from
+/// the deadline: the same grid and steps always produce the same numbers.
+///
+/// The aggregate step materializes one signed nullable [`Series`]; the
+/// returned table, the compatibility `chart` object and the stored
+/// `series_v2` are all projections of that same point list, so the chart can
+/// never freeze one statistic while the table continues with another.
 pub(crate) fn execute(rows: &[Vec<String>], steps: &[Value]) -> Result<Value> {
     if steps.is_empty() || steps.len() > MAX_STEPS {
         return Err(ApiError::validation("分析步骤需要在 1 到 8 步之间"));
@@ -140,10 +136,10 @@ pub(crate) fn execute(rows: &[Vec<String>], steps: &[Value]) -> Result<Value> {
     let started = Instant::now();
     let header = rows.first().cloned().unwrap_or_default();
     let mut working: Vec<Vec<String>> = rows.iter().skip(1).cloned().collect();
+    let mut stage = Stage::Filter;
     let mut grouped: Option<(String, Vec<(String, Vec<Vec<String>>)>)> = None;
     let mut grouped_index: Option<usize> = None;
-    let mut aggregates: Option<Vec<Value>> = None;
-    let mut aggregate_target: Option<String> = None;
+    let mut series: Option<Series> = None;
     let mut chart: Option<Value> = None;
     let mut skipped_total = 0u64;
 
@@ -151,24 +147,38 @@ pub(crate) fn execute(rows: &[Vec<String>], steps: &[Value]) -> Result<Value> {
         if started.elapsed() > DEADLINE {
             return Err(ApiError::validation("分析超时，请缩小数据范围或减少步骤"));
         }
-        let op = step["op"].as_str().ok_or_else(|| ApiError::validation("分析步骤缺少 op"))?;
+        let step_at = |message: &str| step_error(position, step, message);
+        let op = step["op"].as_str().ok_or_else(|| step_at("分析步骤缺少 op"))?;
+        let next = stage_of(op).ok_or_else(|| step_at("不支持的分析操作，只允许注册的 filter、group_by、aggregate、chart"))?;
+        if stage == Stage::Chart {
+            return Err(step_at("图表步骤之后不能再有操作，图表必须是最后一步"));
+        }
+        if next < stage {
+            let message = match op {
+                "filter" => "筛选必须是第一步",
+                "group_by" => "分组必须出现在筛选之后、聚合与图表之前",
+                "aggregate" => "聚合必须出现在分组之后、图表之前",
+                _ => "操作顺序无效",
+            };
+            return Err(step_at(message));
+        }
         match op {
             "filter" => {
-                if position != 0 {
-                    return Err(ApiError::validation("筛选必须是第一步"));
-                }
-                let column = step["column"].as_str().ok_or_else(|| ApiError::validation("筛选缺少 column"))?;
+                let column = step["column"].as_str().ok_or_else(|| step_at("筛选缺少 column"))?;
                 let operator = step["operator"].as_str().unwrap_or("eq");
+                if !matches!(operator, "eq" | "neq" | "contains" | "gt" | "lt") {
+                    return Err(step_at("筛选操作符只能是 eq、neq、contains、gt 或 lt"));
+                }
                 let target = step["value"].as_str().unwrap_or_default();
-                let index = column_index(&header, column)?;
+                let index = column_index(&header, column).map_err(|error| step_at(&error.message))?;
                 working.retain(|row| compare(cell(row, index), operator, target).unwrap_or(false));
             }
             "group_by" => {
                 if grouped.is_some() {
-                    return Err(ApiError::validation("一次分析只能分组一次"));
+                    return Err(step_at("一次分析只能分组一次"));
                 }
-                let column = step["column"].as_str().ok_or_else(|| ApiError::validation("分组缺少 column"))?;
-                let index = column_index(&header, column)?;
+                let column = step["column"].as_str().ok_or_else(|| step_at("分组缺少 column"))?;
+                let index = column_index(&header, column).map_err(|error| step_at(&error.message))?;
                 let mut groups: Vec<(String, Vec<Vec<String>>)> = Vec::new();
                 for row in working.drain(..) {
                     if started.elapsed() > DEADLINE {
@@ -187,79 +197,93 @@ pub(crate) fn execute(rows: &[Vec<String>], steps: &[Value]) -> Result<Value> {
                 }
                 grouped = Some((column.to_owned(), groups));
                 grouped_index = Some(index);
+                stage = Stage::Group;
             }
             "aggregate" => {
-                let column = step["column"].as_str().ok_or_else(|| ApiError::validation("聚合缺少 column"))?;
+                if stage == Stage::Aggregate {
+                    return Err(step_at("一次分析只能聚合一次"));
+                }
+                let column = step["column"].as_str().ok_or_else(|| step_at("聚合缺少 column"))?;
                 let function = step["function"].as_str().unwrap_or("count");
-                let index = column_index(&header, column)?;
-                aggregate_target = Some(column.to_owned());
-                match &grouped {
-                    Some((_, groups)) => {
-                        let mut values = Vec::new();
-                        for (_, group_rows) in groups {
+                if !matches!(function, "count" | "sum" | "mean" | "min" | "max") {
+                    return Err(step_at("聚合函数只能是 count、sum、mean、min 或 max"));
+                }
+                let index = column_index(&header, column).map_err(|error| step_at(&error.message))?;
+                let mut points = Vec::new();
+                let x = match &grouped {
+                    Some((group_column, groups)) => {
+                        for (key, group_rows) in groups {
                             let (value, skipped) = aggregate(group_rows, index, function)?;
                             skipped_total += skipped;
-                            values.push(value);
+                            points.push(match value {
+                                Some(value) => Point::defined(key.clone(), value),
+                                None => Point::missing(key.clone()),
+                            });
                         }
-                        aggregates = Some(values);
+                        group_column.clone()
                     }
                     None => {
                         let (value, skipped) = aggregate(&working, index, function)?;
                         skipped_total += skipped;
-                        aggregates = Some(vec![value]);
+                        points.push(match value {
+                            Some(value) => Point::defined(column.to_owned(), value),
+                            None => Point::missing(column.to_owned()),
+                        });
+                        column.to_owned()
                     }
-                }
+                };
+                series = Some(Series {
+                    kind: "table".to_owned(),
+                    x,
+                    aggregate: Some(function.to_owned()),
+                    points,
+                });
+                stage = Stage::Aggregate;
             }
             "chart" => {
                 let kind = step["kind"].as_str().unwrap_or("bar");
                 if !matches!(kind, "bar" | "line") {
-                    return Err(ApiError::validation("图表类型只能是 bar 或 line"));
+                    return Err(step_at("图表类型只能是 bar 或 line"));
                 }
-                let Some((column, groups)) = &grouped else {
-                    return Err(ApiError::validation("图表需要先分组"));
+                if grouped.is_none() {
+                    return Err(step_at("图表需要先分组"));
+                }
+                let Some(active) = series.as_mut() else {
+                    return Err(step_at("图表需要先聚合"));
                 };
-                let Some(values) = &aggregates else {
-                    return Err(ApiError::validation("图表需要先聚合"));
-                };
+                active.kind = kind.to_owned();
+                let (labels, values) = active.chart_parts();
                 chart = Some(json!({
                     "kind": kind,
-                    "x": column,
-                    "labels": groups.iter().map(|(key, _)| key.clone()).collect::<Vec<_>>(),
+                    "x": active.x,
+                    "labels": labels,
                     "values": values,
                 }));
+                stage = Stage::Chart;
             }
-            _ => return Err(ApiError::validation("不支持的分析操作，只允许注册的 filter、group_by、aggregate、chart")),
+            _ => unreachable!("stage_of already rejected unknown operations"),
         }
     }
 
-    let (columns, output) = match &grouped {
-        Some((column, groups)) => (
+    let (columns, output) = match (&grouped, &series) {
+        (Some(_), Some(series)) => series.table(),
+        (Some((column, groups)), None) => (
             vec![column.clone(), "value".to_owned()],
-            groups
-                .iter()
-                .enumerate()
-                .map(|(index, (key, _))| {
-                    vec![key.clone(), aggregates.as_ref().and_then(|values| values.get(index)).map(value_key).unwrap_or_default()]
-                })
-                .collect::<Vec<_>>(),
+            groups.iter().map(|(key, _)| vec![key.clone(), String::new()]).collect(),
         ),
-        None => match (&aggregate_target, &aggregates) {
-            (Some(column), Some(values)) => (
-                vec![column.clone(), "value".to_owned()],
-                vec![vec![column.clone(), values.first().map(value_key).unwrap_or_default()]],
-            ),
-            _ => (
-                header.clone(),
-                working.into_iter().map(|row| row.into_iter().map(|value| value_key(&Value::String(value))).collect()).collect(),
-            ),
-        },
+        (None, Some(series)) => series.table(),
+        (None, None) => (header.clone(), working),
     };
     let mut result = json!({
+        "result_version": 2,
         "columns": columns,
         "rows": output,
         "grouped": grouped.is_some(),
         "group_column_index": grouped_index,
     });
+    if let Some(series) = &series {
+        result["series_v2"] = series.json();
+    }
     if let Some(chart) = chart {
         result["chart"] = chart;
     }

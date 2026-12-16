@@ -1,0 +1,15 @@
+✔ R4-T21: missing, refused, not-run and not-ready attempts never become passes (1.2596ms)
+✔ R4-T21: a zero denominator is NA, never a pass (0.1125ms)
+✔ R4-T21: withdrawal keeps the participant in the denominator and out of the raw outcomes (0.6548ms)
+✔ R4-T21: a model score cannot substitute for a human result and a locked family cannot leak (0.1737ms)
+✔ R4-T21: facts right but the reader did not understand is recorded honestly (0.8291ms)
+✔ R4-T21: the paired reading design keeps bounds for missing arms and names every downgrade (0.4878ms)
+✔ R4-T21: the delayed 8-pair study is Not Run without authorization and the receipt is deterministic (0.3782ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 80.8594

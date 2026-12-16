@@ -1,0 +1,92 @@
+✔ R3-T18(a): a transcription of the same record is a review, never transfer (1292.5995ms)
+✔ R3-T18(b): a reworded question about the same record stays developing (362.5232ms)
+✔ R3-T18(c): a genuinely new record with a new prompt still demonstrates across a day (370.5391ms)
+✖ R3-T19: a different citation boundary on the same fact is consolidation, while a new condition still transfers (611.3801ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (1294.5327ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (356.2727ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (423.697ms)
+✔ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (330.4064ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (291.4577ms)
+✖ R3-T19: calendar export follows the today plan for skips, offers an explicit full schedule, and stays byte-identical across a restart (260.5208ms)
+✔ R3-T19: local DST offset changes keep due instants and calendar events fixed (284.4264ms)
+✖ R3-T19: skip and defer are scoped to the objective revision, and repeated clicks stay idempotent (270.7991ms)
+✖ R3-T19: late-bound evidence lifts a skip without shortening a deferral, and a revoked basis stays reviewable (367.9239ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 9
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4011.5742
+
+✖ failing tests:
+
+test at tests\r3-t18-learning-transfer.test.mjs:168:1
+✖ R3-T19: a different citation boundary on the same fact is consolidation, while a new condition still transfers (611.3801ms)
+  AssertionError [ERR_ASSERTION]: punctuation must not demonstrate
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r3-t18-learning-transfer.test.mjs:261:16)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'demonstrated',
+    expected: 'demonstrated',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\review-queue.test.mjs:284:1
+✖ R3-T19: calendar export follows the today plan for skips, offers an explicit full schedule, and stays byte-identical across a restart (260.5208ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  undefined !== 'due'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:295:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'due',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\review-queue.test.mjs:372:1
+✖ R3-T19: skip and defer are scoped to the objective revision, and repeated clicks stay idempotent (270.7991ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:388:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\review-queue.test.mjs:432:1
+✖ R3-T19: late-bound evidence lifts a skip without shortening a deferral, and a revoked basis stays reviewable (367.9239ms)
+  AssertionError [ERR_ASSERTION]: revoking the basis does not resurrect a consumed skip
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/review-queue.test.mjs:494:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

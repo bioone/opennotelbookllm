@@ -1,0 +1,12 @@
+✔ R4-T03: a contradicted measurement is not supported, the limitation survives, and the checks stay separate (1225.6553ms)
+✔ R4-T03: the positive control 42 ms stays supported, locatable and span-verified (241.3251ms)
+✔ R4-T03: a limitation the report dropped is reported instead of silently disappearing (211.4338ms)
+✔ R4-T03: an imported legacy report keeps its trailing limitation and reads back (184.523ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1968.2004

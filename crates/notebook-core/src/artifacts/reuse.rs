@@ -17,12 +17,13 @@
 //! `artifact_evidence`, `sources.version_id`, `source_versions` and `chunks`.
 use super::{
     ARTIFACT_JOB, ArtifactSection, EvidenceRow, GENERATION_CLOSED, GenerationFailure,
+    claim_gate,
     fail_artifact_job, insert_evidence_rows, journal_generation, load_artifact_detail,
     load_revision_evidence,
 };
 use crate::{
     ApiError, AppState, Result, id, job_steps, jobs, now, optional_text, providers, required,
-    retrieval, store, usage_ledger,
+    reports::{impact, merge}, retrieval, store, usage_ledger,
 };
 use axum::{
     Json,
@@ -127,6 +128,11 @@ pub(super) fn project(
         1 => UNIT_SNAPSHOT_ONLY,
         _ => UNIT_CURRENT,
     };
+    // R4-T19. The same rows answer "which sentence must change, and why":
+    // sentence-level claims and reader anchors over the drifted evidence, plus
+    // the pending reviewed-merge checkpoint when one exists.
+    let impact = impact::project(db, artifact_id, &target_revision, &units)?;
+    let merge_view = merge::view(db, artifact_id)?;
     Ok(json!({
         "artifact_id": artifact_id,
         "notebook_id": notebook_id,
@@ -134,6 +140,8 @@ pub(super) fn project(
         "revision_number": revision_number,
         "status": overall,
         "units": units,
+        "impact": impact,
+        "merge": merge_view,
     }))
 }
 
@@ -440,13 +448,31 @@ pub(super) async fn continue_artifact_route(
                 .iter()
                 .map(|row| row.evidence_id.clone())
                 .collect::<Vec<_>>();
+            // R4-T03 consistency: a reused/regenerated section passes the same
+            // claim gate as freshly generated text. A resolvable [n] alone is
+            // not support, so a copied claim cannot inherit "supported".
+            let section_evidence = seed_rows
+                .iter()
+                .map(|row| claim_gate::ClaimEvidence {
+                    label: row.label,
+                    source_title: &row.source_title,
+                    content: &row.content,
+                })
+                .collect::<Vec<_>>();
+            let claim_checks = claim_gate::gate_section(&new_section_id, &body, &section_evidence);
+            let status = if evidence_ids.is_empty() || claim_checks.iter().any(|check| !check.trusted()) {
+                "needs_review"
+            } else {
+                "supported"
+            };
             let new_sections = vec![ArtifactSection {
                 id: new_section_id,
                 heading,
                 body,
                 edited_by_user: false,
-                status: "supported".into(),
+                status: status.into(),
                 evidence_ids,
+                layers: None,
             }];
 
             let mut source_ids = seeds
@@ -660,6 +686,32 @@ pub(super) async fn regenerate_section_route(
 ) -> Result<Json<Value>> {
     let base_revision_id = required(&body, "base_revision_id", 100)?;
     let provider_id = optional_text(&body, "provider_id", 100)?;
+    let candidate_id = optional_text(&body, "candidate_id", 120)?;
+    let publish_candidate = body
+        .get("candidate")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let decision = merge::Decision::parse(optional_text(&body, "decision", 20)?.as_deref())?;
+    // R4-T19. A reviewed decision never spends a model call: it validates the
+    // stored checkpoint and the current revision inside one write transaction.
+    // An undecided manual conflict is refused there instead of overwriting.
+    if candidate_id.is_some() || decision != merge::Decision::Auto {
+        let candidate_id = candidate_id
+            .ok_or_else(|| ApiError::validation("请提供要审的候选编号，先生成候选修订再决定"))?;
+        let detail = state
+            .db(move |db| {
+                decide_candidate(
+                    db,
+                    &artifact_id,
+                    &base_revision_id,
+                    &candidate_id,
+                    &section_id,
+                    decision,
+                )
+            })
+            .await?;
+        return Ok(Json(detail));
+    }
 
     let base = {
         let artifact_id = artifact_id.clone();
@@ -806,6 +858,7 @@ pub(super) async fn regenerate_section_route(
         mut sections,
         evidence,
     } = base;
+    let manual_edit_at_base = sections[target].edited_by_user;
     let new_revision_id = id();
     let jid_publish = job_id.clone();
     let sid_publish = step_id.clone();
@@ -854,72 +907,147 @@ pub(super) async fn regenerate_section_route(
                 row.label = *label;
                 target_rows.push(row);
             }
-            sections[target] = ArtifactSection {
+            // R4-T03 consistency: a regenerated unit passes the same claim gate
+            // as fresh generation; a resolvable [n] alone must not publish a
+            // contradiction as supported.
+            let section_evidence = target_rows
+                .iter()
+                .map(|row| claim_gate::ClaimEvidence {
+                    label: row.label,
+                    source_title: &row.source_title,
+                    content: &row.content,
+                })
+                .collect::<Vec<_>>();
+            let claim_checks =
+                claim_gate::gate_section(&target_section_id, &new_body, &section_evidence);
+            let status = if evidence_ids.is_empty()
+                || claim_checks.iter().any(|check| !check.trusted())
+            {
+                "needs_review"
+            } else {
+                "supported"
+            };
+            let candidate_section = ArtifactSection {
                 id: target_section_id.clone(),
                 heading: sections[target].heading.clone(),
                 body: new_body.clone(),
                 edited_by_user: false,
-                status: "supported".into(),
+                status: status.into(),
                 evidence_ids,
+                layers: None,
             };
-            // Untouched units keep their exact rows; the rewritten unit's rows
-            // keep their evidence identity and only move to the current parse.
-            let mut next_evidence: Vec<EvidenceRow> = evidence
-                .iter()
-                .filter(|row| row.section_id != target_section_id)
-                .cloned()
-                .collect();
-            next_evidence.extend(target_rows);
-
-            let mut scope: Value =
-                serde_json::from_str(&scope_snapshot).unwrap_or_else(|_| json!({}));
-            if let Some(fields) = scope.as_object_mut() {
-                fields.insert(
-                    "regenerated_section_id".into(),
-                    json!(target_section_id.clone()),
-                );
-            }
             let ts = now();
-            tx.execute(
-                "INSERT INTO artifact_revisions(id, artifact_id, revision_number, parent_revision_id, origin, template_id, template_prompt_hash, provider_id, model_name, job_id, scope_snapshot, title, sections_json, created_at)
-                 VALUES(?1, ?2, ?3, ?4, 'generated', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-                params![
-                    new_revision_id,
-                    artifact_id,
-                    max_number + 1,
-                    base_revision_id,
-                    template_id,
-                    template_prompt_hash,
+            let mut merge_payload = Value::Null;
+            let mut detail;
+            if publish_candidate {
+                // A candidate is a proposal, not a revision: it takes no
+                // revision number (a manual edit right after the review must
+                // not collide with it) and never becomes current before a
+                // person decides. The exact section and evidence the model
+                // produced are stored in the checkpoint, so `accept` needs no
+                // second model call.
+                let mut candidate_sections = sections.clone();
+                candidate_sections[target] = candidate_section.clone();
+                let diff = merge::section_diffs(&sections, &candidate_sections);
+                let candidate_id = format!("cand-{}", id());
+                let checkpoint = merge::candidate_checkpoint(
+                    &artifact_id,
+                    &base_revision_id,
+                    max_number,
+                    &candidate_id,
+                    &target_section_id,
+                    manual_edit_at_base,
+                    candidate_section,
+                    target_rows,
                     resolved_provider_id,
                     resolved_model_name,
-                    jid_publish,
-                    scope.to_string(),
-                    title,
-                    serde_json::to_string(&sections)?,
-                    ts
-                ],
-            )?;
-            insert_evidence_rows(&tx, &artifact_id, &new_revision_id, &next_evidence)?;
-            tx.execute(
-                "UPDATE artifacts SET current_revision_id=?1, updated_at=?2 WHERE id=?3",
-                params![new_revision_id, ts, artifact_id],
-            )?;
-            let result = json!({
-                "artifact_id": artifact_id,
-                "revision_id": new_revision_id,
-                "revision_number": max_number + 1,
-                "regenerated_section_id": target_section_id,
-            });
-            if tx.execute(
-                "UPDATE jobs SET status='completed', phase='done', progress_done=2, progress_total=2, result=?1, updated_at=?2
-                 WHERE id=?3 AND status='running' AND result IS NULL",
-                params![result.to_string(), ts, jid_publish],
-            )? != 1
-            {
-                return Err(jobs::conflict(GENERATION_CLOSED));
+                    jid_publish.clone(),
+                    diff.clone(),
+                );
+                merge::save_checkpoint(&tx, &artifact_id, &checkpoint)?;
+                merge_payload = merge::review_payload(&checkpoint, diff, None);
+                let result = json!({
+                    "artifact_id": artifact_id,
+                    "candidate": true,
+                    "candidate_id": candidate_id,
+                    "base_revision_id": base_revision_id,
+                    "regenerated_section_id": target_section_id,
+                });
+                if tx.execute(
+                    "UPDATE jobs SET status='completed', phase='done', progress_done=2, progress_total=2, result=?1, updated_at=?2
+                     WHERE id=?3 AND status='running' AND result IS NULL",
+                    params![result.to_string(), ts, jid_publish],
+                )? != 1
+                {
+                    return Err(jobs::conflict(GENERATION_CLOSED));
+                }
+                job_steps::emit_event(&tx, &jid_publish, None, "job_completed", &result)?;
+                detail = load_artifact_detail(&tx, &artifact_id, Some(&base_revision_id))?;
+            } else {
+                sections[target] = candidate_section;
+                // Untouched units keep their exact rows; the rewritten unit's
+                // rows keep their evidence identity and only move to the
+                // current parse.
+                let mut next_evidence: Vec<EvidenceRow> = evidence
+                    .iter()
+                    .filter(|row| row.section_id != target_section_id)
+                    .cloned()
+                    .collect();
+                next_evidence.extend(target_rows);
+
+                let mut scope: Value =
+                    serde_json::from_str(&scope_snapshot).unwrap_or_else(|_| json!({}));
+                if let Some(fields) = scope.as_object_mut() {
+                    fields.insert(
+                        "regenerated_section_id".into(),
+                        json!(target_section_id.clone()),
+                    );
+                }
+                tx.execute(
+                    "INSERT INTO artifact_revisions(id, artifact_id, revision_number, parent_revision_id, origin, template_id, template_prompt_hash, provider_id, model_name, job_id, scope_snapshot, title, sections_json, created_at)
+                     VALUES(?1, ?2, ?3, ?4, 'generated', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                    params![
+                        new_revision_id,
+                        artifact_id,
+                        max_number + 1,
+                        base_revision_id,
+                        template_id,
+                        template_prompt_hash,
+                        resolved_provider_id,
+                        resolved_model_name,
+                        jid_publish,
+                        scope.to_string(),
+                        title,
+                        serde_json::to_string(&sections)?,
+                        ts
+                    ],
+                )?;
+                insert_evidence_rows(&tx, &artifact_id, &new_revision_id, &next_evidence)?;
+                tx.execute(
+                    "UPDATE artifacts SET current_revision_id=?1, updated_at=?2 WHERE id=?3",
+                    params![new_revision_id, ts, artifact_id],
+                )?;
+                let result = json!({
+                    "artifact_id": artifact_id,
+                    "revision_id": new_revision_id,
+                    "revision_number": max_number + 1,
+                    "regenerated_section_id": target_section_id,
+                    "candidate": false,
+                });
+                if tx.execute(
+                    "UPDATE jobs SET status='completed', phase='done', progress_done=2, progress_total=2, result=?1, updated_at=?2
+                     WHERE id=?3 AND status='running' AND result IS NULL",
+                    params![result.to_string(), ts, jid_publish],
+                )? != 1
+                {
+                    return Err(jobs::conflict(GENERATION_CLOSED));
+                }
+                job_steps::emit_event(&tx, &jid_publish, None, "job_completed", &result)?;
+                detail = load_artifact_detail(&tx, &artifact_id, Some(&new_revision_id))?;
             }
-            job_steps::emit_event(&tx, &jid_publish, None, "job_completed", &result)?;
-            let detail = load_artifact_detail(&tx, &artifact_id, Some(&new_revision_id))?;
+            if !merge_payload.is_null() {
+                detail["merge"] = merge_payload;
+            }
             tx.commit()?;
             Ok(detail)
         })
@@ -931,6 +1059,133 @@ pub(super) async fn regenerate_section_route(
             fail_artifact_job(&state, &job_id, &step_id, error, GenerationFailure::Publish).await,
         ),
     }
+}
+
+/// R4-T19. Apply one reviewed decision without a model call. The candidate,
+/// the checkpoint and the current revision are re-checked inside one immediate
+/// transaction: a review whose base moved conflicts and writes nothing, and a
+/// manually edited section is only replaced when the decision is `accept`.
+fn decide_candidate(
+    db: &mut Connection,
+    artifact_id: &str,
+    base_revision_id: &str,
+    candidate_id: &str,
+    section_id: &str,
+    decision: merge::Decision,
+) -> Result<Value> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let checkpoint = merge::load_checkpoint(&tx, artifact_id)?
+        .ok_or_else(|| jobs::conflict("没有待审的候选修订，先生成候选修订再决定"))?;
+    if checkpoint["candidate_id"].as_str() != Some(candidate_id) {
+        return Err(jobs::conflict("待审候选已变化，请刷新后重试"));
+    }
+    if checkpoint["section_id"].as_str() != Some(section_id) {
+        return Err(jobs::conflict("待审候选不属于该章节，请刷新后重试"));
+    }
+    let (current, max_number): (Option<String>, i64) = tx.query_row(
+        "SELECT a.current_revision_id, COALESCE((SELECT MAX(revision_number) FROM artifact_revisions WHERE artifact_id=a.id), 0)
+         FROM artifacts a WHERE a.id=?1",
+        [artifact_id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if current.as_deref() != Some(base_revision_id) {
+        return Err(jobs::conflict(
+            "作品已有新修订，待审候选已失效，请刷新后重试",
+        ));
+    }
+    let base = load_base(&tx, artifact_id, base_revision_id)?;
+    let candidate_section: ArtifactSection =
+        serde_json::from_value(checkpoint["candidate"]["section"].clone())
+            .map_err(|_| ApiError::internal("待审候选内容无效，请重新生成"))?;
+    let candidate_evidence: Vec<EvidenceRow> =
+        serde_json::from_value(checkpoint["candidate"]["evidence"].clone())
+            .map_err(|_| ApiError::internal("待审候选证据无效，请重新生成"))?;
+    let manual_edit = base
+        .sections
+        .iter()
+        .find(|section| section.id == section_id)
+        .map(|section| section.edited_by_user)
+        .unwrap_or(false);
+    let (sections, mut summary) = merge::merge_sections(
+        &base.sections,
+        &[candidate_section],
+        section_id,
+        decision,
+        manual_edit,
+    )?;
+    summary["base_revision_id"] = json!(base_revision_id);
+    summary["candidate_id"] = json!(candidate_id);
+    let mut next_checkpoint = checkpoint.clone();
+    next_checkpoint["state"] = json!("decided");
+    next_checkpoint["decision"] = summary["decision"].clone();
+    next_checkpoint["updated_at"] = json!(now());
+    let applied = summary["applied"].as_bool().unwrap_or(false);
+    let mut detail;
+    let payload;
+    if applied {
+        let new_revision_id = id();
+        let ts = now();
+        let mut next_evidence: Vec<EvidenceRow> = base
+            .evidence
+            .iter()
+            .filter(|row| row.section_id != section_id)
+            .cloned()
+            .collect();
+        next_evidence.extend(
+            candidate_evidence
+                .iter()
+                .filter(|row| row.section_id == section_id)
+                .cloned(),
+        );
+        let mut scope: Value =
+            serde_json::from_str(&base.scope_snapshot).unwrap_or_else(|_| json!({}));
+        if let Some(fields) = scope.as_object_mut() {
+            fields.insert(
+                "merge".into(),
+                json!({
+                    "base_revision_id": base_revision_id,
+                    "candidate_id": candidate_id,
+                    "section_id": section_id,
+                    "decision": summary["decision"].clone(),
+                }),
+            );
+        }
+        tx.execute(
+            "INSERT INTO artifact_revisions(id, artifact_id, revision_number, parent_revision_id, origin, template_id, template_prompt_hash, provider_id, model_name, job_id, scope_snapshot, title, sections_json, created_at)
+             VALUES(?1, ?2, ?3, ?4, 'generated', ?5, ?6, NULL, NULL, NULL, ?7, ?8, ?9, ?10)",
+            params![
+                new_revision_id,
+                artifact_id,
+                max_number + 1,
+                base_revision_id,
+                base.template_id,
+                base.template_prompt_hash,
+                scope.to_string(),
+                base.title,
+                serde_json::to_string(&sections)?,
+                ts
+            ],
+        )?;
+        insert_evidence_rows(&tx, artifact_id, &new_revision_id, &next_evidence)?;
+        tx.execute(
+            "UPDATE artifacts SET current_revision_id=?1, updated_at=?2 WHERE id=?3",
+            params![new_revision_id, ts, artifact_id],
+        )?;
+        next_checkpoint["applied_revision_id"] = json!(new_revision_id);
+        merge::save_checkpoint(&tx, artifact_id, &next_checkpoint)?;
+        let diff = merge::diff_revisions(&tx, artifact_id, base_revision_id, &new_revision_id)?;
+        payload = merge::review_payload(&next_checkpoint, diff, Some(&new_revision_id));
+        detail = load_artifact_detail(&tx, artifact_id, Some(&new_revision_id))?;
+    } else {
+        next_checkpoint["applied_revision_id"] = Value::Null;
+        merge::save_checkpoint(&tx, artifact_id, &next_checkpoint)?;
+        let diff = checkpoint["diff"].clone();
+        payload = merge::review_payload(&next_checkpoint, diff, None);
+        detail = load_artifact_detail(&tx, artifact_id, Some(base_revision_id))?;
+    }
+    detail["merge"] = payload;
+    tx.commit()?;
+    Ok(detail)
 }
 
 pub(super) use continue_artifact_route as continue_artifact;

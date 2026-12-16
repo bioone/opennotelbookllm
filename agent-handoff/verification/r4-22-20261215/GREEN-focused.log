@@ -1,0 +1,44 @@
+✔ T23-A harness refuses a file that is not an NSIS package (285.6506ms)
+✔ T23-A harness reports not_run, never a pass, when the candidate is missing (345.826ms)
+✔ T23-A harness rejects an unknown phase instead of silently skipping it (276.1715ms)
+✔ T23-A a requested phase that never ran cannot make the run pass (282.7383ms)
+✔ T23-A the harness arms cleanup as soon as the installer has run (593.4035ms)
+✔ T23-A the identity phase persists the installer it inspected for later phases (270.4144ms)
+﹣ T23-A identity phase hashes the bytes it was given, and a pinned digest is compared (0.14ms) # set ON_INSTALLER to a built candidate
+﹣ T23-A an unidentified or unexpected candidate cannot pass the identity phase (0.0556ms) # set ON_INSTALLER to a built candidate
+✔ R4-T22 the restore drill binds its release proof to the artifact bytes and the running platform (333.1267ms)
+T31 metrics {"import_ms":2657,"list_ms":5,"workspace_ms":6,"search_ms":3,"notebooks":100,"sources":1000}
+T31 restore metrics {"restore_ms":373,"first_open_ms":7,"files":1,"tables":{"jobs":0,"messages":0,"notebook_sources":1001,"notebooks":100,"notes":0,"podcast_episodes":0,"sessions":0,"source_insights":0,"sources":1000}}
+T31 UI {"environment":{"platform":"win32","architecture":"x64","electron":"45.6.1","window_visible":true,"document_hidden":false,"headless":false,"display":null},"out_of_scope":{"status":"passed","foreign_marker":"MARK-99-9","in_scope_marker":"MARK-0-3","foreign_hits":0,"result_count":10},"notebook_focus_return":{"status":"passed","switched":["工作区 50","工作区 1"],"list_size":51},"reading_return":"passed","multi_window":"not_run"}
+✔ R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorable (6386.5021ms)
+✔ portable copy uses the notebook import size limit only on the import routes (2.6703ms)
+✔ portable import reaches the Rust manifest validator beyond the default 32 MiB limit (421.5249ms)
+✔ same-workspace portable copy isolates text sources, insights and transcripts (277.0622ms)
+✔ same-workspace portable copy isolates pdf sources, insights and transcripts (230.5532ms)
+✔ same-workspace portable copy isolates web sources, insights and transcripts (221.6378ms)
+✔ v22 report import rejects broken completed views atomically and keeps legacy snapshots (190.3845ms)
+✔ portable copy and JSON import preserve a 501-revision note (303.4433ms)
+✔ copy rekeys only valid, distinct records and keeps ordinary JSON relinking (210.0329ms)
+✔ T21-A: a manifest previews exactly what the copy carries and what it leaves (263.2403ms)
+✔ T21-A: the copy reopens the report and resolves the parse it was written for (548.3941ms)
+✔ T21-A: a copy without a manifest is refused (221.2495ms)
+✔ R2-T15: a copy carries reports, their evidence snapshots and candidate provenance (368.9443ms)
+✔ T23: the manifest discloses personal progress and the mode chooses what travels (561.4587ms)
+✔ R4-T08: a saved comparison keeps the source version it points at across restart and reclaim (979.4384ms)
+✔ R4-T08: a cited prefix never starves later reclaimable versions (529.7389ms)
+✔ R4-T08: a single-notebook copy names the derived categories it does not carry (326.3342ms)
+✔ R4-T22: a healthy copy restores with matching counts, readable media and a sealed ledger (660.1118ms)
+✔ R4-T22: an old or newer copy opens read-only with a named reason and is never migrated (1014.0211ms)
+✔ R4-T22: foreign key damage and an unreadable handoff are refused, not restored (700.7937ms)
+✔ R4-T22: a database that fails its own integrity check is refused before anything is installed (349.6545ms)
+✔ R4-T22: the drill manifest is deterministic and the desktop hands over the same raw rows (573.3476ms)
+✔ R4-T22: a deletion made after the backup stays deleted once the restore is acknowledged (641.9386ms)
+✔ R4-T22: a deletion made before the backup stays deleted on a new machine without a current ledger (470.3463ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 2
+ℹ todo 0
+ℹ duration_ms 19551.4888

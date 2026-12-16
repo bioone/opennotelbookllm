@@ -1,0 +1,43 @@
+PAGE_URL notebook://app/index.html
+PASS Electron starts the actual Rust core and loads the sandboxed React application
+PASS Opens template management from the icon-only sidebar in a narrow window
+PASS Creates a notebook through the desktop UI
+PASS Reopens a podcast and plays its local audio without another model request
+PASS Saves the default import embedding mode from the compact sidebar
+PASS Manages templates and previews pasted text through the desktop bridge without saving
+PASS Imports a text source and scopes the chat to selected evidence
+PASS Native file picker routes a real Markdown file through extraction and Rust persistence
+PASS Electron utility process imports a real PDF and preserves the second page
+PASS Retries a failed semantic index even if workspace refresh is unavailable
+PASS Answers via a configured provider, displays citations and opens their source text
+PASS Saves an answer as an editable, persisted research note
+PASS T08-A: the saved answer keeps its original answer and snapshots across a restart
+PASS T08-B: opening the current original is gated on the server-side check
+PASS T08-A: the saved note is reachable from the search entry
+PASS T05-A/T05-B: the reader names the media kind, explains a failed track, and only a caption offers jumps
+PASS Searches actual notebook content and returns a source fragment
+PASS Finds a note, opts it into chat, and opens its unchanged citation snapshot after editing
+PASS Copies an insight once even if the workspace refresh fails
+PASS Tracks an accepted insight across reopening and cancels it despite workspace refresh failure
+PASS Opts into insight text search and opens the exact original under its owning source
+PASS Controls per-source and bulk context and opens a persistent insight citation
+PASS Does not silently send an excluded source again when the same source is relinked
+PASS Manages independent source chats and reopens their truncated evidence snapshot
+PASS Applies preselected and additional templates to each imported file as source-only insights
+PASS Manages library-only and shared sources through the real desktop bridge
+PASS Keeps two same-text PDF originals separate, then reclaims one on global deletion without losing the citation or user files
+PASS Reopens and retries a failed web refresh receipt while the saved copy stays readable
+PASS Publishes only successful files, reopens receipts, and retries the failed file into two selected notebooks
+PASS Parses multiple link lines and shows a separate failure receipt for each
+PASS Keeps research candidates and imports with their selected notebook despite late responses
+PASS Searches the library in compact Electron and opens exact cross-notebook records
+PASS A delayed search result cannot overwrite a newer notebook draft
+PASS Keeps vector and hybrid pages consistent across fallback, recovery and ranking changes
+PASS Rebuilds the index in compact Electron, reopens progress and follows a semantic note hit
+PASS Saves Ask in two notebooks, then reopens original answers, scoped citations and parsed passages after reload and edits
+PASS Streams real model fragments in notebook and source chats, stops, reloads and cancels Ask
+PASS T20-A: a citation opened from a long conversation returns to the same answer and keeps the unsent draft
+PASS T02-C: the egress policy control reads, writes and explains the policy, and a refusal offers the way out
+PASS T09/T10: edits one report section, keeps the other, and shows the job in the task center
+PASS Renders the workspace without runtime errors or horizontal overflow
+PASS ui-smoke complete: 41 steps recorded in E:\electron\notebook\open-notebook-rust\test-output\ui-validation.json

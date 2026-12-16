@@ -1,0 +1,37 @@
+✔ R3-T18(i): three desktop preference saves form one confirmable, revocable genre rule (2337.4711ms)
+✔ R3-T18(e): a normal blind pair dispatches twice, meters twice and never sends the sample by default (2341.7399ms)
+✔ R3-T18(f): a zero cap refuses the review before dispatch and a single-request cap stops the pair (510.4799ms)
+✔ R3-T18(g): a sample withdrawn during the control call aborts the pair without sending it (522.8805ms)
+✔ R3-T18(h): deleting the notebook removes the authorship, style and memory documents (536.275ms)
+✔ R3-T18(j): two identically wrong drafts are refused against the original section and cited evidence (791.464ms)
+✔ R3-T18(k): a sample withdrawn after the second dispatch prevents publication but keeps both metered calls (779.0843ms)
+✔ R3-T18(l): unlinking the report source during the control call stops the styled arm (555.1527ms)
+✔ R3-T18(m): differently worded drafts that keep the original facts and limits are still accepted (479.8287ms)
+✔ R4-T17: a mixed artifact is attributed segment by segment and a one-character edit never becomes the whole piece (2139.9623ms)
+✔ R4-T17: a trusted sample only comes from verified user writing, and the corpus stores pointers and statistics, never text (451.5614ms)
+✔ R4-T17: pasted model text with one character changed is refused as ai_overlap, so AI content can never become the user style (404.2937ms)
+✔ R4-T17: a one-character manual note edit does not upgrade the note, and edit intents stay distinguishable (417.5168ms)
+✔ R4-T17: attribution survives a restart and a revision restore, and restore never upgrades the piece (630.2635ms)
+✔ R4-T17: three independent works trigger confirmation, fact corrections never do, and a held-out family never leaks (650.7912ms)
+✔ R4-T17: revoking a sample leaves no residue, survives restart, and a later restore cannot resurrect it (779.9677ms)
+# R4-T17 20 works processed offline in 260 ms; samples=17; egress=0
+✔ R4-T17: twenty works are processed offline with no egress and report timing (641.2149ms)
+✔ R4-T18: per-genre rules list what applies and why, and opposite genres stay independent (1955.692ms)
+✔ R4-T18: AI text can never become a style source; only a verified user span becomes an example (525.9276ms)
+# R4-T18 blind branch: chose label a -> adjusted; rule state active; equivalent=true
+✔ R4-T18: a blind A/B review hides which draft was adjusted and records the choice as an edit signal (479.2122ms)
+✔ R4-T18: a style rewrite that changes a number or drops a caveat is refused before a review is offered (1823.4287ms)
+✔ R4-T18: generation applies only the active same-genre rules through the template path and records explain_ids (727.9998ms)
+✔ R4-T19: after a re-parse or unlink the saved revision names the affected sections, sentence claims and anchors (2081.2896ms)
+✔ R4-T19: candidate regeneration returns a unified diff and leaves the current revision current (503.1688ms)
+✔ R4-T19: an undecided manual conflict is an explicit 409 and keep preserves the user text (448.204ms)
+✔ R4-T19: a concurrent edit invalidates a pending candidate instead of overwriting it (504.4222ms)
+✔ R4-T19: accept merges only the reviewed section and a restart resumes the same decision (889.065ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6826.6573

@@ -45,6 +45,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::video::routes())
         .merge(crate::learning::routes())
         .merge(crate::memory::routes())
+        .merge(crate::personalization::routes())
         .merge(crate::mind_maps::routes())
         .merge(crate::quizzes::routes())
         .merge(crate::learning_overviews::routes())
@@ -235,6 +236,8 @@ pub(crate) fn delete_notebook_rows(tx: &Connection, id: &str) -> Result<Value> {
     crate::studio_jobs::cancel_for_notebook(tx, id)?;
     tx.execute("UPDATE jobs SET status='cancelled',error='关联笔记本已删除',updated_at=?1 WHERE notebook_id=?2 AND status IN ('queued','running')",params![now(),id])?;
     let memory_rows = crate::memory::purge_notebook(tx, id)?;
+    let author_rows = crate::personalization::authorship::purge_notebook(tx, id)?;
+    let style_rows = crate::personalization::style::purge_notebook(tx, id)?;
     let journal_rows = crate::learning::purge_journal(tx, id)?;
     let relations_rows = crate::learning::purge_relations(tx, id)?;
     let wrong = crate::quizzes::purge_wrong_answers(tx, id)?;
@@ -242,6 +245,8 @@ pub(crate) fn delete_notebook_rows(tx: &Connection, id: &str) -> Result<Value> {
     tx.execute("DELETE FROM notebooks WHERE id=?1",[id])?;
     Ok(json!({
         "memory_rows": memory_rows,
+        "author_rows": author_rows,
+        "style_rows": style_rows,
         "journal_rows": journal_rows,
         "relations_documents": relations_rows,
         "wrong_answer_notes": wrong.notes,

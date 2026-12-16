@@ -1,0 +1,21 @@
+✔ R3-T18(a): a transcription of the same record is a review, never transfer (621.6862ms)
+✔ R3-T18(b): a reworded question about the same record stays developing (558.0011ms)
+✔ R3-T18(c): a genuinely new record with a new prompt still demonstrates across a day (551.1572ms)
+✔ R3-T19: a different citation boundary on the same fact is consolidation, while a new condition still transfers (866.718ms)
+✔ R3-T19: one independent correct is developing and the queue stays unique across restarts (709.3073ms)
+✔ R3-T19: two independent corrects 24 hours apart demonstrate, a newer error wins, skip and defer never complete (502.0067ms)
+✔ R3-T19: an empty goal keeps one due time and one decision row, and past defers are refused (558.2704ms)
+✔ R3-T19: the 24-hour boundary is scored on the submission time, not the binding order (531.171ms)
+✔ R3-T19: the local midnight boundary and a timezone change never move a pinned due instant (516.018ms)
+✔ R3-T19: calendar export follows the today plan for skips, offers an explicit full schedule, and stays byte-identical across a restart (660.5581ms)
+✔ R3-T19: local DST offset changes keep due instants and calendar events fixed (460.675ms)
+✔ R3-T19: skip and defer are scoped to the objective revision, and repeated clicks stay idempotent (513.5364ms)
+✔ R3-T19: late-bound evidence lifts a skip without shortening a deferral, and a revoked basis stays reviewable (708.4025ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5370.937

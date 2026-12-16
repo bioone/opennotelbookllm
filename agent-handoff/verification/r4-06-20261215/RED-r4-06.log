@@ -1,0 +1,119 @@
+▶ R4-T06: one materialized series feeds chart, table, statistics and export
+  ✖ missing stays a break point, the negative stays negative (0.6726ms)
+  ✖ table, chart and statistics read the same seven key fields (0.6017ms)
+  ✖ the export is byte-identical and point-identical to the chart (4.3793ms)
+  ✖ desktop geometry and export geometry are the same test vector (0.7695ms)
+  ✖ unknown or out-of-order steps are refused with a located error (3.4686ms)
+  ✖ a no-chart branch materializes the same series; an all-missing series explains itself (3.0092ms)
+✖ R4-T06: one materialized series feeds chart, table, statistics and export (260.2429ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 0
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 362.1048
+
+✖ failing tests:
+
+test at tests\r4-06.test.mjs:78:11
+✖ missing stays a break point, the negative stays negative (0.6726ms)
+  AssertionError [ERR_ASSERTION]: a charted analysis must materialize series_v2
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:80:12)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at TestContext.test (node:internal/test_runner/test:400:20)
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:78:11)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-06.test.mjs:96:11
+✖ table, chart and statistics read the same seven key fields (0.6017ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'points')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:99:54)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at TestContext.test (node:internal/test_runner/test:400:20)
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:96:11)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+
+test at tests\r4-06.test.mjs:112:11
+✖ the export is byte-identical and point-identical to the chart (4.3793ms)
+  AssertionError [ERR_ASSERTION]: the chart declares a zero axis
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:121:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:112:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-06.test.mjs:161:11
+✖ desktop geometry and export geometry are the same test vector (0.7695ms)
+  Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'E:\electron\notebook\open-notebook-rust\apps\desktop\src\data-tables\series.ts' imported from E:\electron\notebook\open-notebook-rust\tests\r4-06.test.mjs
+      at finalizeResolution (node:internal/modules/esm/resolve:241:11)
+      at moduleResolve (node:internal/modules/esm/resolve:846:10)
+      at defaultResolve (node:internal/modules/esm/resolve:973:11)
+      at #cachedDefaultResolve (node:internal/modules/esm/loader:708:20)
+      at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:728:38)
+      at ModuleLoader.resolveSync (node:internal/modules/esm/loader:766:56)
+      at #resolve (node:internal/modules/esm/loader:690:17)
+      at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:610:35)
+      at node:internal/modules/esm/loader:639:32
+      at TracingChannel.tracePromise (node:diagnostics_channel:582:22) {
+    code: 'ERR_MODULE_NOT_FOUND',
+    url: 'file:///E:/electron/notebook/open-notebook-rust/apps/desktop/src/data-tables/series.ts'
+  }
+
+test at tests\r4-06.test.mjs:186:11
+✖ unknown or out-of-order steps are refused with a located error (3.4686ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /第 1 步（exec）[\s\S]*不支持的分析操作/. Input:
+  
+  '不支持的分析操作，只允许注册的 filter、group_by、aggregate、chart'
+  
+      at Object.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:191:16)
+      at expectedException (node:assert:547:17)
+      at expectsError (node:assert:672:21)
+      at strict.rejects (node:assert:738:3)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:195:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:186:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '不支持的分析操作，只允许注册的 filter、group_by、aggregate、chart',
+    expected: /第 1 步（exec）[\s\S]*不支持的分析操作/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests\r4-06.test.mjs:206:11
+✖ a no-chart branch materializes the same series; an all-missing series explains itself (3.0092ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'kind')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:209:43)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-06.test.mjs:206:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)

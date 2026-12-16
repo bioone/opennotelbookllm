@@ -1,0 +1,124 @@
+✖ R4-T17: a mixed artifact is attributed segment by segment and a one-character edit never becomes the whole piece (1369.1756ms)
+✖ R4-T17: a trusted sample only comes from verified user writing, and the corpus stores pointers and statistics, never text (196.8785ms)
+✖ R4-T17: pasted model text with one character changed is refused as ai_overlap, so AI content can never become the user style (196.3432ms)
+✖ R4-T17: a one-character manual note edit does not upgrade the note, and edit intents stay distinguishable (181.8864ms)
+✖ R4-T17: attribution survives a restart and a revision restore, and restore never upgrades the piece (193.7113ms)
+✖ R4-T17: three independent works trigger confirmation, fact corrections never do, and a held-out family never leaks (168.2859ms)
+✖ R4-T17: revoking a sample leaves no residue, survives restart, and a later restore cannot resurrect it (168.7879ms)
+✖ R4-T17: twenty works are processed offline with no egress and report timing (162.6304ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 0
+ℹ fail 8
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2732.5141
+
+✖ failing tests:
+
+test at tests\r4-17.test.mjs:87:1
+✖ R4-T17: a mixed artifact is attributed segment by segment and a one-character edit never becomes the whole piece (1369.1756ms)
+  AssertionError [ERR_ASSERTION]: the read must project per-segment authorship: undefined
+      at authorshipOf (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:75:10)
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:94:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-17.test.mjs:152:1
+✖ R4-T17: a trusted sample only comes from verified user writing, and the corpus stores pointers and statistics, never text (196.8785ms)
+  AssertionError [ERR_ASSERTION]: the read must project per-segment authorship: undefined
+      at authorshipOf (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:75:10)
+      at changedSegments (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:84:10)
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:158:19)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-17.test.mjs:225:1
+✖ R4-T17: pasted model text with one character changed is refused as ai_overlap, so AI content can never become the user style (196.3432ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:241:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-17.test.mjs:273:1
+✖ R4-T17: a one-character manual note edit does not upgrade the note, and edit intents stay distinguishable (181.8864ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'segments')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:278:47)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at tests\r4-17.test.mjs:303:1
+✖ R4-T17: attribution survives a restart and a revision restore, and restore never upgrades the piece (193.7113ms)
+  AssertionError [ERR_ASSERTION]: the read must project per-segment authorship: undefined
+      at authorshipOf (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:75:10)
+      at changedSegments (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:84:10)
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:325:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-17.test.mjs:367:1
+✖ R4-T17: three independent works trigger confirmation, fact corrections never do, and a held-out family never leaks (168.2859ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:375:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-17.test.mjs:432:1
+✖ R4-T17: revoking a sample leaves no residue, survives restart, and a later restore cannot resurrect it (168.7879ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:442:22)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-17.test.mjs:475:1
+✖ R4-T17: twenty works are processed offline with no egress and report timing (162.6304ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-17.test.mjs:484:22)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }

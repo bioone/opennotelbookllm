@@ -1,0 +1,41 @@
+✔ T09-C: one revision exports as Markdown and HTML with sources and a manifest (251.7967ms)
+✔ R2-T17: an export can pin the displayed revision, and a foreign revision is refused (239.5761ms)
+✔ R3-T24: registered analysis replays identically and never runs code (251.7316ms)
+✔ R3-T24: the saved scope names its revision and stays refused when it is another table's (237.6869ms)
+✔ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (325.803ms)
+▶ R4-T06: one materialized series feeds chart, table, statistics and export
+  ✔ missing stays a break point, the negative stays negative (0.7618ms)
+  ✔ table, chart and statistics read the same seven key fields (0.1446ms)
+  ✔ the export is byte-identical and point-identical to the chart (4.8018ms)
+  ✔ desktop geometry and export geometry are the same test vector (29.428ms)
+  ✔ unknown or out-of-order steps are refused with a located error (15.3961ms)
+  ✔ a no-chart branch materializes the same series; an all-missing series explains itself (15.9697ms)
+✔ R4-T06: one materialized series feeds chart, table, statistics and export (311.8912ms)
+[R4-T12] (a) quick coverage={"mode":"partial","read_percent":37,"read_sources":3,"total_sources":8,"sent_chunks":3,"total_chunks":8,"unread":5}
+✔ R4-T12(a): read/unread accounting equals the set actually sent to the model (275.9182ms)
+✔ R4-T12(b): sources that disagree are explained in the plan before any averaging (190.734ms)
+✔ R4-T12(c): claim items point at a legal source version and keep their limitations (176.6786ms)
+✔ R4-T12(d): switching purpose changes the outline inside the same budget, and the digest confirms it (193.8129ms)
+[R4-T12] (e) quick calls=1 bytes=5760 max_tokens=1200 sent=3/12 mode=partial read_percent=25
+[R4-T12] (e) guided calls=1 bytes=13870 max_tokens=4000 sent=10/12 mode=partial read_percent=79
+[R4-T12] (e) deep calls=1 bytes=17125 max_tokens=8192 sent=12/12 mode=complete read_percent=100
+✔ R4-T12(e): quick, guided and deep each stay inside their own request budget (286.6066ms)
+[R4-T12] (f) huge unread_ranges=[[9,11],[13,16],[18,22],[24,27],[29,38],[40,43]] read_percent=32 broken_reason=not_ready
+✔ R4-T12(f): a >50k source and an unparseable source are named as not fully read (315.7989ms)
+✔ R4-T12 notes: an annotation travels as evidence, is named, and an edit cannot silently change the plan (237.9865ms)
+✔ R4-T13: one revision carries the same required facts through brief/core/deep (329.0683ms)
+✔ R4-T13: the three rendered exports keep identical facts, stay scriptless and call nobody (284.4456ms)
+✔ R4-T13: unknown components, orphan claims and missing caveats are refused or degraded (215.1893ms)
+✔ R4-T13: claim anchors still resolve to the original passage after a restart (269.9399ms)
+[R4-T13] long-revision claims=180 blocks=45 spec_ms=35 export_ms=52
+✔ R4-T13: a long revision hits the contract caps with visible degradation and still renders (384.2737ms)
+✔ R4-scenario: the plan states the paper difference and names the personal annotation (200.3808ms)
+✔ R4-scenario: the report keeps the confirmed plan, the annotation, and honest coverage (204.2745ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5798.1495

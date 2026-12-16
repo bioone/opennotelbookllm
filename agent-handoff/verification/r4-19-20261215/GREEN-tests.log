@@ -1,0 +1,13 @@
+✔ R4-T19: after a re-parse or unlink the saved revision names the affected sections, sentence claims and anchors (1312.7084ms)
+✔ R4-T19: candidate regeneration returns a unified diff and leaves the current revision current (252.079ms)
+✔ R4-T19: an undecided manual conflict is an explicit 409 and keep preserves the user text (248.9651ms)
+✔ R4-T19: a concurrent edit invalidates a pending candidate instead of overwriting it (232.6308ms)
+✔ R4-T19: accept merges only the reviewed section and a restart resumes the same decision (368.8375ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2520.8005

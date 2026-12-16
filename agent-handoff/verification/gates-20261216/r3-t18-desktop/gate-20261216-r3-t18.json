@@ -1,0 +1,626 @@
+{
+ "ticket": "R3-T18",
+ "evaluation_ids": [
+  "R3-E18"
+ ],
+ "issue_ids": [
+  "R3-I17"
+ ],
+ "status": "verified",
+ "as_of": "2026-12-16T04:35:30Z",
+ "head_base": "23b627f",
+ "changes_uncommitted": true,
+ "source_sha256": {
+  "crates/notebook-core/src/learning/rubric.rs": "4bb468e4d17914973b57aef5bc84b1f1ce5cbc0d089117dec0426e4444ee55ab",
+  "crates/notebook-core/src/learning/policy.rs": "197275e961b03aff5a63f8b76ed9c88c216d7f028b89a81e49d9b8660329dac0",
+  "crates/notebook-core/src/grounded_reply/measurements.rs": "7bde26dcdcfc5901067721014e25b948981302f53cc59ab80141bab5c9901af7",
+  "crates/notebook-core/src/grounded_reply.rs": "26e3853f1578dd28b3b2b0a434b3745fadf005a90ebf7d34c6cba4d7f306f7f2",
+  "crates/notebook-core/src/artifacts/claim_gate.rs": "f673f927638e048c852ca5b5dd664f45f1a2dfffa71f0bde29b6549fbe0cadf8",
+  "crates/notebook-core/src/articles/spec.rs": "9a02994c5b3b3b3f93d9b4f83fc3b37f7081a3102120f5cd8a63bd6d570682fb",
+  "crates/notebook-core/src/articles/export.rs": "3366504bfbacca189bf004d98a056b7657fd6ff60128b166acfa8db5764b7da3",
+  "crates/notebook-core/src/personalization/style.rs": "6467da159dd52dbc16203d7188881219f1bf56f51962be6f4d69a3adfd4c3bad",
+  "crates/notebook-core/src/personalization/style_jobs.rs": "e75e9cfa3538ac23d024b43e3262cd32ccc384b0e60807654a8e830ea4473c57",
+  "crates/notebook-core/src/personalization/authorship.rs": "bbdb69ecbb713a91d113619df79ee22831a7a777af859bd5115467428d74ef0f",
+  "crates/notebook-core/src/personalization.rs": "4833d87235514d417d6efe12e69cdbe2bd0fc89a133a229fcfafa06a9f611829",
+  "crates/notebook-core/src/usage_ledger/studio.rs": "bfe6bb395e99379d5d5d14a82a081051c0af127fdf946f285c62c9d479883c22",
+  "crates/notebook-core/src/api.rs": "9364a12202bb1a4b83666d798919cbc1be5b8889d672bc5a197311ff4ffd5cad",
+  "crates/notebook-core/src/artifacts.rs": "159cd2219541fa1f086b40d4187d9bbde42c7a814566398bec2e4657ad97ed8a",
+  "apps/desktop/electron/policy.cjs": "f92c69c15ca6f6cc2d642cba95bc176fa0f582abd2b09e733ce8de7eb79a305c",
+  "apps/desktop/src/articles/Reader.tsx": "16e19305c562124e0032cf9b6cf4a1a54b67c44bb920f2e30e07e522870c8cb9",
+  "apps/desktop/src/articles/DepthSwitch.tsx": "e7b1fe5a1eb702553e3fc007105384470a82af16dd94b8b9c7c0e5c48cb3ea63",
+  "apps/desktop/src/ArtifactEditor.tsx": "2a2fad8ef40cf1b9f5e79c806cb4aa0102f11c2c23f907a52ad5a1b743d00d07",
+  "apps/desktop/src/styles.css": "43a29748fbfeff2bf26bc842af3f685cc7440b50490cda91c02bd99d8cc73094",
+  "apps/desktop/src/job-status.ts": "e87eb595bc3106d4c7497c52a5fe4c5f008b4f15df147aa796f20518b735292c",
+  "apps/desktop/src/types.ts": "641d3b3c64100ef0d10a63a868e968f9d0875bfa72b15e35617e762b6d03d464",
+  "tests/desktop.test.mjs": "dd2f2a507f0aed583b668f38ba4e5754fe04b5ac53be9edf3eabed935393a6f7",
+  "package.json": "42b788f546b770fc2ca7d5d045de1bd952d85723a569a89747106de48b457ab8",
+  "tests/r3-t18-learning-transfer.test.mjs": "7e2634997a27ed35a6c94d8115a3392ec6c97c87688b472fafdafb73d8447051",
+  "tests/r3-t18-report-verification.test.mjs": "64d0f85a24513c99071066d71ee4b9bf795235a0423a548616781d49a9d52dff",
+  "tests/r3-t18-style-boundaries.test.mjs": "fa7df02da6de08b8f4468199642fae5d6b97736f147a96ff34824bec25e9532b",
+  "tests/r3-t18-preference-loop.test.mjs": "01036dfda12a8b3f84db6828b6dbebda13c33004314e31c1c69455268d1569e0",
+  "tests/r3-t18-mainline.mjs": "62605b0f21a9747023b7ca6ef957741af3059e414fe0111cb259e47a5c827ad0",
+  "tests/ui-second-citation.mjs": "4e881680f6ec733bf4a18030cc808892f384ec14a56a11c0c7b521de22ad83b7",
+  "tests/ui-reader-contract.mjs": "7fd255d5f378e11131610d928cedf97e871db60ced9e036f7293c9bf9ea81dfe"
+ },
+ "input_sha256": {},
+ "core_sha256": "5eebcbeae4f552b69752ecd0988ad8736649ddaaea8086982c5032e5456593f0",
+ "environment": {
+  "os": "Windows-11-10.0.26300-SP0",
+  "arch": "AMD64",
+  "node": "v26.13.1",
+  "python": "3.14.10",
+  "schema": 53,
+  "bundle_max": 22,
+  "model": "loopback mock provider only (no real model, no network provider)"
+ },
+ "criteria": [
+  {
+   "requirement": "Editor/report wrong number, wrong object and reversed finding all keep needs_review through brief/core/deep export",
+   "case_id": "r3-t18-review-assertions-1",
+   "scope": "temporary_workspace + loopback mock",
+   "expected": "report-reading.mjs 7/7",
+   "observed": "7/7 exit 0",
+   "red": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/report-reading.txt (3/7, exit 1)",
+   "green": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/report-reading.txt",
+   "verdict": "pass"
+  },
+  {
+   "requirement": "Blind review: two metered dispatches, zero-cap refusal, sample withdrawal aborts, delete removes drafts",
+   "case_id": "r3-t18-review-assertions-2",
+   "scope": "temporary_workspace + loopback mock + SQLite read-back",
+   "expected": "style-boundaries.mjs 8/8",
+   "observed": "8/8 exit 0",
+   "red": "baseline/style-boundaries.txt (4/8, exit 1)",
+   "green": "after/style-boundaries.txt",
+   "verdict": "pass"
+  },
+  {
+   "requirement": "Paraphrase is a review and a transcription is not transfer; a new record still promotes",
+   "case_id": "r3-t18-review-assertions-3",
+   "scope": "temporary_workspace",
+   "expected": "learning-context.mjs 4/4",
+   "observed": "4/4 exit 0",
+   "red": "baseline/learning-context.txt (1/4, exit 1)",
+   "green": "after/learning-context.txt",
+   "verdict": "pass"
+  },
+  {
+   "requirement": "Second citation opens its own source; [2]->[1]->[2]; late response ignored",
+   "case_id": "r3-t18-review-assertions-4",
+   "scope": "real Electron + loopback mock",
+   "expected": "reader-desktop.mjs 4/4 + ui-second-citation.mjs",
+   "observed": "4/4 exit 0 + ui test pass with RED/GREEN guard proof",
+   "red": "baseline/reader-desktop.txt (2/4, exit 1)",
+   "green": "after/reader-desktop.txt",
+   "verdict": "pass"
+  },
+  {
+   "requirement": "Desktop can teach a genre rule from three preference saves",
+   "case_id": "r3-t18-review-assertions-5",
+   "scope": "real Electron + restart + SQLite",
+   "expected": "writing-editor.mjs 3/3",
+   "observed": "3/3 exit 0",
+   "red": "baseline/writing-editor.txt (2/3, exit 1)",
+   "green": "after/writing-editor.txt",
+   "verdict": "pass"
+  },
+  {
+   "requirement": "Reader focus/first screen, dark contrast, deduplicated prose, zoom, layout",
+   "case_id": "r3-t18-ui-special",
+   "scope": "real Electron, 1480x960/1000x680/200% both themes",
+   "expected": "desktop-audit.mjs 6/6 with screenshots",
+   "observed": "6/6 exit 0; reader surfaces 0 low-contrast rows both themes; no overflow at 200%",
+   "red": "baseline/desktop-audit.txt (1/6, exit 1)",
+   "green": "after/desktop-audit.txt",
+   "verdict": "pass"
+  },
+  {
+   "requirement": "Depth/export/style-rule buttons operable with bounded queries; invalid shapes still refused",
+   "case_id": "r3-t18-electron-contract",
+   "scope": "policy module + real Electron download unpack",
+   "expected": "desktop.test 21/21, route-parity 5/5, ui-reader-contract pass",
+   "observed": "all pass; export file unpacked (level/revision/claim/citation/limitation)",
+   "verdict": "pass"
+  },
+  {
+   "requirement": "Performance re-measured, thresholds unchanged",
+   "case_id": "r3-t18-perf",
+   "scope": "same machine, Debug build, 3 interleaved rounds each of 10k/50k/100k",
+   "expected": "guard replay exit 0, warnings recorded",
+   "observed": "10k 87/3/0, 50k 88/2/0, 100k 94/4/0; 0 hard fails; quality stable",
+   "red": "review single round had 10 fails (perf-guard.json, prior receipt)",
+   "green": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/guard-100000.json",
+   "verdict": "pass"
+  },
+  {
+   "requirement": "Acceptance mainline walks the real desktop: contested sources -> report -> reader -> offline page -> second citation -> personal edit -> reopen",
+   "case_id": "r3-t18-mainline",
+   "scope": "real Electron + loopback mock",
+   "expected": "tests/r3-t18-mainline.mjs pass",
+   "observed": "pass (needs_review visible, deep export unpacked, BRAVO source, revision 2 survives restart)",
+   "verdict": "pass"
+  }
+ ],
+ "commands": [
+  {
+   "argv": [
+    "python",
+    "scripts/check-handoff-consistency.py"
+   ],
+   "exit_code": 0,
+   "evidence": "after/handoff.txt"
+  },
+  {
+   "argv": [
+    "python",
+    "scripts/check-handoff-consistency.py",
+    "--self-test"
+   ],
+   "exit_code": 0,
+   "evidence": "after/handoff.txt"
+  },
+  {
+   "argv": [
+    "python",
+    "scripts/check-r4-integration.py",
+    "--self-test"
+   ],
+   "exit_code": 0,
+   "evidence": "after/handoff.txt"
+  },
+  {
+   "argv": [
+    "python",
+    "scripts/check-r4-integration.py",
+    "--ticket",
+    "R3-T18"
+   ],
+   "exit_code": 0,
+   "evidence": "after/handoff.txt"
+  },
+  {
+   "argv": [
+    "cargo",
+    "build",
+    "--locked",
+    "-p",
+    "open-notebook-core"
+   ],
+   "exit_code": 0,
+   "evidence": "after/build.txt"
+  },
+  {
+   "argv": [
+    "npm",
+    "run",
+    "build:web"
+   ],
+   "exit_code": 0,
+   "evidence": "after/build.txt"
+  },
+  {
+   "argv": [
+    "npm",
+    "run",
+    "typecheck"
+   ],
+   "exit_code": 0,
+   "evidence": "after/build.txt"
+  },
+  {
+   "argv": [
+    "npm",
+    "run",
+    "test:guards"
+   ],
+   "exit_code": 0,
+   "passed": 20,
+   "failed": 0,
+   "evidence": "suites/guards.txt"
+  },
+  {
+   "argv": [
+    "npm",
+    "run",
+    "test:desktop"
+   ],
+   "exit_code": 0,
+   "passed": 29,
+   "failed": 0,
+   "evidence": "suites/desktop.txt"
+  },
+  {
+   "argv": [
+    "npm",
+    "run",
+    "test:integration"
+   ],
+   "exit_code": 0,
+   "passed": 704,
+   "failed": 0,
+   "evidence": "suites/integration.txt"
+  },
+  {
+   "argv": [
+    "npm",
+    "run",
+    "test:ui"
+   ],
+   "exit_code": 0,
+   "passed_lines": 141,
+   "failed": 0,
+   "evidence": "suites/ui.txt"
+  },
+  {
+   "argv": [
+    "cargo",
+    "test",
+    "--locked",
+    "--workspace",
+    "--no-fail-fast"
+   ],
+   "exit_code": 0,
+   "passed": 615,
+   "failed": 0,
+   "evidence": "suites/rust.txt"
+  },
+  {
+   "argv": [
+    "npm",
+    "run",
+    "test:baseline"
+   ],
+   "exit_code": 0,
+   "passed": 11,
+   "failed": 0,
+   "evidence": "suites/baseline.txt"
+  },
+  {
+   "argv": [
+    "npm",
+    "run",
+    "test:release"
+   ],
+   "exit_code": 0,
+   "passed": 19,
+   "skipped": 3,
+   "failed": 0,
+   "evidence": "suites/release.txt"
+  },
+  {
+   "argv": [
+    "node",
+    "agent-handoff/verification/desktop-review-20261216/<6 scripts>",
+    "--check"
+   ],
+   "exit_code": 0,
+   "passed": 32,
+   "failed": 0,
+   "evidence": "after/review-summary.txt"
+  },
+  {
+   "argv": [
+    "node",
+    "tests/eval/lexical-bench.mjs",
+    "--size",
+    "{10000,50000,100000}",
+    "--cold-runs",
+    "1",
+    "--require-background"
+   ],
+   "exit_code": 0,
+   "rounds": 9,
+   "evidence": "perf/README.md"
+  },
+  {
+   "argv": [
+    "node",
+    "tests/eval/perf-guard.mjs",
+    "--replay",
+    "perf/r3-<size>.json"
+   ],
+   "exit_code": 0,
+   "evidence": "perf/README.md"
+  }
+ ],
+ "not_run": [
+  "真实付费模型与真实供应商账单",
+  "人工盲评与真人 8 对延迟试验",
+  "真人长期学习效果（D0/D1/D7/D30 记忆与迁移）",
+  "安装包/签名与 macOS/Linux 平台验收",
+  "真实复杂 PDF 解析端到端性能与百万级规模、OCR、外部嵌入",
+  "Office 视觉验收与全部媒体解码回归"
+ ],
+ "rollback": "关闭目标评估/风格规则入口即可保留原测验、概览、卡片与全部原始作答；本轮回执的所有新文件与改动均在未提交工作树，可按文件级还原；新增 job 类型 style_review 只写 jobs/workflow_steps，停用入口后无残留依赖。",
+ "next_command": "python scripts/check-handoff-consistency.py",
+ "evidence_manifest": [
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/build.txt",
+   "sha256": "0125ad6b0269e2951dac323a95502d4b81c48a46ca44cc8fab4a23dfaf938aa6"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/desktop-audit.txt",
+   "sha256": "f63a6512329c8ac9357211dedeb0eb4d992ed6df11324c270f8b5c261cc17756"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/final-checks.txt",
+   "sha256": "d4388252ac03ead960b70503c5d091161ab42037e143fdba431ae550f807e5a5"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/handoff.txt",
+   "sha256": "718494871d90d6744bfa77836e0b9ea82a60678994d15a5620c483081d4cb03f"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/learning-context.txt",
+   "sha256": "b21b08472b948f86155c544d67df4516ab0109c31ac6ef7a7e4cfb07877f8ed4"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/reader-desktop.txt",
+   "sha256": "cc1e7bd9ce13857773eac901daf015d256642b44da04262decb298fba265df20"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/rebuild-fresh.txt",
+   "sha256": "98c8bc13dadf099f6cb7d199399390b9706e7a37c1595384b343e898a8c1786e"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/report-reading.txt",
+   "sha256": "9a5a0748de2efb2397ae07e4bbc7deba95d7537ae5ab3f45ef466c0edbacc3ab"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/review-scripts.txt",
+   "sha256": "23b04629906ebb23a0ae7a0d7a288c45666eefd8b38afe4801cdab4be69a1047"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/review-summary.txt",
+   "sha256": "e8304633529065b80b57e97bdaf460a5665f59ce3fc43f5f944390a94b20d740"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/style-boundaries.txt",
+   "sha256": "0f4b9a7460aa40ddfe8cd88797a9d78cb5bb377fce75d4e8effc47a9671efe13"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/writing-editor.txt",
+   "sha256": "e8498eeecd2c2f5129a9b18839f720d52c5cbddad58a1f5fe5ce9e9feb4de806"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-after.txt",
+   "sha256": "f3d3b2f45793270b83c9e1eca5a637e73b64a16d5f8894e0b25a96c624105537"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-after2.txt",
+   "sha256": "529844793c6616bbd15972c1bd06c60191fc3bc4b0daa9a90300a490f6cd8940"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-after3.txt",
+   "sha256": "c82b1f2e5d6eb1f2437a92f0e541025a347634b27733d1452db36ae794745f54"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-after4.txt",
+   "sha256": "dd599f046c68ce2a1e59704067fc66eb2c34571ded33128d5a35716e99a5001e"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-final.txt",
+   "sha256": "1a8ae0d03f7be247ee039a7160c961fa2f95918ac51c3e9ca2f47e8be6c21765"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-final2.txt",
+   "sha256": "9a6de2ec92eb0e3ffd8abed901904483fc566c9672f76fd2c1c0b932b6edf421"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-final3.txt",
+   "sha256": "a2dd6afeadb47146083e6ccbabc3d3170c52b2ec4ce18d011edc0d6d2ef8e9aa"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-final4.txt",
+   "sha256": "be02513a99cebc35e74ecf8e6bead9c6568af0242059a05a49adad46826a594f"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-final5.txt",
+   "sha256": "010fd41743709748602ba8bb3abd8ea3ead2d8c78c3fd6f85a7953a1293e5942"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit-final6.txt",
+   "sha256": "d833d755f0a6ce0294fba08d1a4bedc6d04d45830b96b5459d504e1d573aef18"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/desktop-audit.txt",
+   "sha256": "86775e7515323e0ae1ae615624f1887435c091ce167ca7d2de14b49bf3d30d20"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/learning-context-after.txt",
+   "sha256": "e30d317bf81a53d38fd2b6c714a12eed487fed9f3beded244d023ebb875e12a1"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/learning-context-after2.txt",
+   "sha256": "b21b08472b948f86155c544d67df4516ab0109c31ac6ef7a7e4cfb07877f8ed4"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/learning-context.txt",
+   "sha256": "aa83fbac1e96d27e4b76f212974f264c470ad02f5e10d2e0f97cd6eb6d3a5610"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/reader-desktop-after.txt",
+   "sha256": "114b3b988bb3e149dd774e032b3fd448e5f950c42fbe90750d92a01d99284c81"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/reader-desktop-after2.txt",
+   "sha256": "4e770f1d508c60fa7d3cbcf94c0d8e5e8a267b7b19c50fdb1ec089d07127069f"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/reader-desktop-after3.txt",
+   "sha256": "078fdff920178fb226a0ebd86a3f8c66e8096cb38898ddaef6373ffd195d4e17"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/reader-desktop-final.txt",
+   "sha256": "56015bf29091cf1299eb8291ad46571c667be7a9f956ec13c993d56324cc6ad5"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/reader-desktop.txt",
+   "sha256": "9005d60e5714cc9908136fdbbe6c7f5cd3df77ce3afc1c584a181a4aca35593e"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/README.md",
+   "sha256": "174b8500c6d598cc7d8bb1d274bfa5c2a421d689f3adc6a94de5bf3b6278e2b5"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/report-reading-after.txt",
+   "sha256": "a01f620a6adab5114651a161dbd4eef78243ef3cb451fb506d37517fa3d35336"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/report-reading-after2.txt",
+   "sha256": "fd428a418fad0763ef2fadc170130cd1d79c8bb8aeb5b72e1497bde5f317dcc5"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/report-reading-after3.txt",
+   "sha256": "9a5a0748de2efb2397ae07e4bbc7deba95d7537ae5ab3f45ef466c0edbacc3ab"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/report-reading.txt",
+   "sha256": "23e134b0d78b26955a0cb32730fe0d94911b0615d16d40f8bea46e3db68f01fd"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/style-boundaries-after.txt",
+   "sha256": "0f4b9a7460aa40ddfe8cd88797a9d78cb5bb377fce75d4e8effc47a9671efe13"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/style-boundaries.txt",
+   "sha256": "5537aa24482cb81fe6a0dcdff51be8303ce3427d53cfe65f8fb675b687fd5b7d"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/writing-editor-after.txt",
+   "sha256": "e8498eeecd2c2f5129a9b18839f720d52c5cbddad58a1f5fe5ce9e9feb4de806"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/baseline/writing-editor.txt",
+   "sha256": "3cdd025813fc2502194bef176a4e3f7825ece676250d43cf8076b9893cbf1299"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/guard-10000.json",
+   "sha256": "97c78978f4be481de3797bce25d7ca33292c612427e5ee9186cb92ef9414e7b2"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/guard-100000.json",
+   "sha256": "02ac91c57910f7a8823cc68e709a3104a3178d6f53792bbc21f85cb22682baa1"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/guard-50000.json",
+   "sha256": "9cea3553e56b3297a0ec7db7ed5e06f87311655d2b74045999239f3ff27e1da6"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r1-10000.json",
+   "sha256": "ceb1150681650e21863102fc49ac3347b030cfef609b486e647cf0eec4a4a8ea"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r1-100000.json",
+   "sha256": "f82e739bad241d1ca063373a5ecb523ae114ea288b175c5a2665d648ffdb4444"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r1-50000.json",
+   "sha256": "9ffb5f74a59b3fa3dea6fc42c005cdecbc0f7422dbcddb910271d958c4dd4145"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r2-10000.json",
+   "sha256": "6255807da2c47ff75416eb3e8d95dc9efde1cbf66336b985cfcccb1e30b81060"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r2-100000.json",
+   "sha256": "b6f993db6e5d32d498faf3105fb2a57d3e99a810a8a0300b90f38745777f3160"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r2-50000.json",
+   "sha256": "41d7b85ed35809c56d1abeec31565012e307329839919c18dc7fc6e70cb7d540"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r3-10000.json",
+   "sha256": "962eb6552116c5a46a6451d863a6f6634acf709a55e563ff7ca7666716ddf258"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r3-100000.json",
+   "sha256": "81059dc648511da0cf2ae5fb1b62b3c11699ae586a6e8536b5d66efd5ac6abcc"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/r3-50000.json",
+   "sha256": "d29520a7aca14b6307af9fbf558fef7ad807f5aa1a6c1e6fba7a4ba685b9edf4"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/README.md",
+   "sha256": "9c146cee6f59a354aa5ba2e092ff1531077f0fe1bd4586b6da10f443e5ea85ce"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/smoke-10k.json",
+   "sha256": "7314bfcb1a64bb71c9c2bfc6a13661fc3ce73a8312a0ec7b8a4e99efc1fe7241"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/baseline.txt",
+   "sha256": "a82bcb1d69fe1d5de9f58706683a2579a902b6006681b7bdcc2794e00c97d5d9"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/desktop.txt",
+   "sha256": "75d5743aa27c6266d6edc363898b4cc7fae3c9de04fe92f61423afbdf9a73674"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/guards.txt",
+   "sha256": "1f0ade4a963a2e232661666c31a23a76b3f144fbe7a691b9651f3e40143b5a35"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/integration.txt",
+   "sha256": "394c02664513750886f3a2d74520ccc03eb87811b35a3a1390b70e0fe75df80c"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/r3-t18-tests.txt",
+   "sha256": "c697cc6a32f5c1087f9dede6a2805eb1bf51ee205f59ddea6de668822bff317a"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/release.txt",
+   "sha256": "9dc43031cb04a17b443711ac722dbf2d990c538b7f4380dbb3f103cee8163b52"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/rust.txt",
+   "sha256": "c695acf507e23277a87dc5e600fd2c4d012f035659a01237e5a6080e43b81655"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/ui-tail.txt",
+   "sha256": "740babd6bc21f68c0824dc47fd33c77c48ac9b048683b68829a4ed97ca9f02fd"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/ui.txt",
+   "sha256": "cc6e687088b1ff8e9fe983e9491eabdd38d1674b280724e423e41588bc024ebe"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/editor-full.png",
+   "sha256": "efc08151d389a29d13f00737d8e7d480ec02ee041dc02c17f8f6f2e44f892fba"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/metrics.json",
+   "sha256": "eb36820a1ae95443679c58fe77c4a3e24c3baf69bcf831f73094521fab2faaac"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/reader-dark.png",
+   "sha256": "28b2e6f443ddf9bba69413ded9f2125e2cf1126e07de0966014740ff922865c2"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/reader-full.png",
+   "sha256": "736de15715a5d59c51556a47c0d8ab8d3f1f482377c67e6ade349b1c6a042481"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/reader-immediate.png",
+   "sha256": "736de15715a5d59c51556a47c0d8ab8d3f1f482377c67e6ade349b1c6a042481"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/summary.json",
+   "sha256": "85c6b8a45319a64debec2b780da8bc24594c58612c0fdaa7178f31acec74239c"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/workspace-1000.png",
+   "sha256": "f2613cea2549bd99f9eaafcfbdc25e79370682418966e11fa8b4e3329d77d979"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/workspace.png",
+   "sha256": "e873e655b67dfd12ed9426f7ef590350459d6ff13085a306d1d7251e6db0d9cf"
+  },
+  {
+   "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/ui/zoom200.png",
+   "sha256": "d14073c6b2d406c4e5dbfc90192fb8698d536073a5e16d9a6af06ac82f0d49a7"
+  }
+ ]
+}

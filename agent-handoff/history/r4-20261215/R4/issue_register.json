@@ -1,0 +1,812 @@
+{
+  "scope": "R4 每行是风险簇或能力建议，并非独立缺陷数。证据指向诊断上下文；设计建议不由样本证明。R3 原状态见只读映射。",
+  "issues": [
+    {
+      "issue_id": "R4-I01",
+      "priority": "P0",
+      "status": "open",
+      "classification": "实验",
+      "summary": "首句在途时解绑后仍发两次并短暂写 voiced",
+      "impact": "播客配音中移除资料",
+      "files": [
+        "crates/notebook-core/src/podcast.rs",
+        "crates/notebook-core/src/podcast/scope.rs",
+        "crates/notebook-core/src/jobs.rs",
+        "apps/desktop/src/PodcastLineEditor.tsx"
+      ],
+      "evidence": "verification/report-podcast-results.json",
+      "task_id": "R4-T01",
+      "correct_behavior": "撤销后新增请求和新发布均为0，旧账单保留",
+      "r3_links": [
+        "R3-T17",
+        "R3-T09",
+        "R3-T13"
+      ]
+    },
+    {
+      "issue_id": "R4-I02",
+      "priority": "P0",
+      "status": "open",
+      "classification": "实验",
+      "summary": "关闭 embedding 时 B 洞见可挂回 A 原文",
+      "impact": "重复导入同一份 PDF 但解析文本变化",
+      "files": [
+        "crates/notebook-core/src/source_imports.rs",
+        "crates/notebook-core/src/store.rs",
+        "crates/notebook-core/src/insights.rs",
+        "crates/notebook-core/src/evidence.rs",
+        "apps/desktop/src/SourceImports.tsx"
+      ],
+      "evidence": "verification/import_identity_probe.json",
+      "task_id": "R4-T02",
+      "correct_behavior": "两种开关均无错绑，冲突无重复付费",
+      "r3_links": [
+        "R3-T03",
+        "R3-T05",
+        "R3-T14"
+      ]
+    },
+    {
+      "issue_id": "R4-I03",
+      "priority": "P0",
+      "status": "open",
+      "classification": "实验",
+      "summary": "错数获 supported，来源行后局限丢失",
+      "impact": "把含数字和局限的报告用于汇报",
+      "files": [
+        "crates/notebook-core/src/artifacts.rs",
+        "crates/notebook-core/src/grounded_reply/claims.rs",
+        "crates/notebook-core/src/grounded_reply/measurements.rs",
+        "apps/desktop/src/ArtifactEditor.tsx"
+      ],
+      "evidence": "verification/report-podcast-results.json",
+      "task_id": "R4-T03",
+      "correct_behavior": "错误不能标 checked，局限完整，原文不丢",
+      "r3_links": [
+        "R3-T02",
+        "R3-T06",
+        "R3-T16"
+      ]
+    },
+    {
+      "issue_id": "R4-I04",
+      "priority": "P0",
+      "status": "open",
+      "classification": "实验",
+      "summary": "助手历史回显，改笔记不 stale，长条遮蔽短项",
+      "impact": "在原会话删记忆后继续问",
+      "files": [
+        "crates/notebook-core/src/memory.rs",
+        "crates/notebook-core/src/notebook_chat.rs",
+        "crates/notebook-core/src/ask.rs",
+        "apps/desktop/src/LearningMemory.tsx"
+      ],
+      "evidence": "verification/probe.log",
+      "task_id": "R4-T04",
+      "correct_behavior": "受影响旧历史自动携带为0，修改来源暂停，预算解释与实发相等",
+      "r3_links": [
+        "R3-T11",
+        "R3-T13",
+        "R3-T29"
+      ]
+    },
+    {
+      "issue_id": "R4-I05",
+      "priority": "P0",
+      "status": "open",
+      "classification": "实验",
+      "summary": "两道空答计错，提示后错答丢失帮助，整卷可绑无关目标",
+      "impact": "测验只答一题并打开提示",
+      "files": [
+        "crates/notebook-core/src/quizzes/model.rs",
+        "crates/notebook-core/src/learning/objectives.rs",
+        "apps/desktop/src/LearningGoals.tsx",
+        "apps/desktop/src/QuizStudio.tsx"
+      ],
+      "evidence": "verification/probe.log",
+      "task_id": "R4-T05",
+      "correct_behavior": "旧尝试可追溯，v2 独立错误仅计实答，重绑幂等",
+      "r3_links": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ]
+    },
+    {
+      "issue_id": "R4-I06",
+      "priority": "P0",
+      "status": "open",
+      "classification": "实验",
+      "summary": "缺失错位、负号消失、步骤顺序可令图表脱离表格",
+      "impact": "给含缺测和负数的表画折线图",
+      "files": [
+        "crates/notebook-core/src/data_tables/analysis.rs",
+        "crates/notebook-core/src/interactive.rs",
+        "apps/desktop/src/AnalysisPanel.tsx",
+        "apps/desktop/src/InteractivePreview.tsx"
+      ],
+      "evidence": "verification/workspace-results.json",
+      "task_id": "R4-T06",
+      "correct_behavior": "图、表、导出逐点等价，非法管线拒绝",
+      "r3_links": [
+        "R3-T24",
+        "R3-T25"
+      ]
+    },
+    {
+      "issue_id": "R4-I07",
+      "priority": "P0",
+      "status": "open",
+      "classification": "实验",
+      "summary": "并发1时3个深研在途，同键改源仍复用，输出上限可能只记账",
+      "impact": "并发生成深研、摘要与语音",
+      "files": [
+        "crates/notebook-core/src/research_reports/runtime.rs",
+        "crates/notebook-core/src/job_steps.rs",
+        "crates/notebook-core/src/providers.rs",
+        "crates/notebook-core/src/usage_ledger/meter.rs",
+        "crates/notebook-core/src/studio_jobs.rs",
+        "apps/desktop/src/TaskUsage.tsx"
+      ],
+      "evidence": "verification/workspace-results.json",
+      "task_id": "R4-T07",
+      "correct_behavior": "限1时峰值≤1，同键改源409，实发与账本一致",
+      "r3_links": [
+        "R3-T13",
+        "R3-T29",
+        "R3-T26"
+      ]
+    },
+    {
+      "issue_id": "R4-I08",
+      "priority": "P0",
+      "status": "open",
+      "classification": "实验",
+      "summary": "构造换版后旧版本回收；迁移副本漏报分析和交互页",
+      "impact": "半年后重开旧比较或迁移工作区",
+      "files": [
+        "crates/notebook-core/src/store.rs",
+        "crates/notebook-core/src/lib.rs",
+        "crates/notebook-core/src/portable_copy.rs",
+        "crates/notebook-core/src/transfer.rs",
+        "crates/notebook-core/src/workspace_backup.rs",
+        "crates/notebook-core/src/research_reports/comparison_saved.rs",
+        "apps/desktop/src/PortableCopyDialog.tsx"
+      ],
+      "evidence": "verification/comparison_gc_probe.json",
+      "task_id": "R4-T08",
+      "correct_behavior": "历史可达或明确已删，携带和遗漏逐类对账，删除隐私要求优先",
+      "r3_links": [
+        "R3-T14",
+        "R3-T15",
+        "R3-T22",
+        "R3-T23",
+        "R3-T25"
+      ]
+    },
+    {
+      "issue_id": "R4-I09",
+      "priority": "P1",
+      "status": "open",
+      "classification": "实验",
+      "summary": "混合检索覆盖计数，导入分段时间与索引读取不全",
+      "impact": "首导大库后急需查证",
+      "files": [
+        "crates/notebook-core/src/library_search.rs",
+        "crates/notebook-core/src/library_search/lexical.rs",
+        "crates/notebook-core/src/retrieval_perf.rs",
+        "crates/notebook-core/src/source_imports.rs",
+        "tests/eval/lexical-bench.mjs"
+      ],
+      "evidence": "verification/perf-r4-100000.json",
+      "task_id": "R4-T09",
+      "correct_behavior": "关键时段无漏算、质量基线不变、失败轮保留",
+      "r3_links": [
+        "R3-T12",
+        "R3-T31"
+      ]
+    },
+    {
+      "issue_id": "R4-I10",
+      "priority": "P1",
+      "status": "open",
+      "classification": "实验",
+      "summary": "广泛命中仍全表正文，混入笔记后路径失效",
+      "impact": "一条笔记加入大库后反复搜索",
+      "files": [
+        "crates/notebook-core/src/library_search/lexical.rs",
+        "crates/notebook-core/src/retrieval/lexical_index.rs",
+        "crates/notebook-core/src/retrieval/lexical_index/postings.rs",
+        "crates/notebook-core/src/index_rebuild.rs",
+        "apps/desktop/src/LibraryIndex.tsx"
+      ],
+      "evidence": "verification/mixed_search_probe.json",
+      "task_id": "R4-T10",
+      "correct_behavior": "金集回归及15章分档预算通过才默认启用",
+      "r3_links": [
+        "R3-T12",
+        "R3-T31",
+        "R3-T11"
+      ]
+    },
+    {
+      "issue_id": "R4-I11",
+      "priority": "P0",
+      "status": "proposal",
+      "classification": "已有反例或原型，扩展未实现",
+      "summary": "没有独立的确认、依赖闭包、恢复屏蔽",
+      "impact": "按用途查看、修改、关闭和删除个性化",
+      "files": [
+        "crates/notebook-core/src/memory.rs",
+        "crates/notebook-core/src/store.rs",
+        "crates/notebook-core/src/workspace_backup.rs",
+        "apps/desktop/src/LearningMemory.tsx"
+      ],
+      "evidence": "verification/probe.log",
+      "task_id": "R4-T11",
+      "correct_behavior": "默认关闭、撤销漏用为0、来源可解释、旧库兼容",
+      "r3_links": [
+        "R3-T11",
+        "R3-T18",
+        "R3-T23"
+      ]
+    },
+    {
+      "issue_id": "R4-I12",
+      "priority": "P1",
+      "status": "proposal",
+      "classification": "已有反例或原型，扩展未实现",
+      "summary": "默认摘要、长度拒绝和覆盖口径分裂",
+      "impact": "围绕一个问题读20篇论文",
+      "files": [
+        "crates/notebook-core/src/artifacts.rs",
+        "crates/notebook-core/src/research_reports/synthesis.rs",
+        "crates/notebook-core/src/studio_evidence.rs",
+        "crates/notebook-core/src/context_plan/studio.rs",
+        "apps/desktop/src/StudioGenerationInputs.tsx",
+        "apps/desktop/src/ContextCoverage.tsx"
+      ],
+      "evidence": "verification/report-podcast-results.json",
+      "task_id": "R4-T12",
+      "correct_behavior": "关键主张全部指向合法版本和限制，未读显式，三档请求不越界",
+      "r3_links": [
+        "R3-T11",
+        "R3-T16",
+        "R3-T14",
+        "R3-T15",
+        "R3-T33",
+        "R3-T04"
+      ]
+    },
+    {
+      "issue_id": "R4-I13",
+      "priority": "P1",
+      "status": "proposal",
+      "classification": "已有反例或原型，扩展未实现",
+      "summary": "缺稳定可交互分块及多深度绑定",
+      "impact": "一篇报告从速读切到推导再点出处",
+      "files": [
+        "crates/notebook-core/src/interactive.rs",
+        "crates/notebook-core/src/artifacts.rs",
+        "apps/desktop/src/InteractivePreview.tsx",
+        "apps/desktop/src/VersionPassage.tsx",
+        "apps/desktop/src/ArtifactEditor.tsx"
+      ],
+      "evidence": "verification/study.md",
+      "task_id": "R4-T13",
+      "correct_behavior": "必需事实三档一致、离线可读、自动外联为0",
+      "r3_links": [
+        "R3-T16",
+        "R3-T21",
+        "R3-T25",
+        "R3-T07",
+        "R3-T08"
+      ]
+    },
+    {
+      "issue_id": "R4-I14",
+      "priority": "P1",
+      "status": "open",
+      "classification": "实验",
+      "summary": "同题新ID或错误时间可升级，错后快速恢复",
+      "impact": "看懂了例子，能否处理没见过的问题",
+      "files": [
+        "crates/notebook-core/src/learning/policy.rs",
+        "crates/notebook-core/src/learning/objectives.rs",
+        "crates/notebook-core/src/learning/projection.rs",
+        "apps/desktop/src/LearningGoals.tsx",
+        "apps/desktop/src/StudySession.tsx"
+      ],
+      "evidence": "verification/learning_policy_probe.log",
+      "task_id": "R4-T14",
+      "correct_behavior": "无证据升级0，跨日保留可解释且不吞反证",
+      "r3_links": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ]
+    },
+    {
+      "issue_id": "R4-I15",
+      "priority": "P1",
+      "status": "proposal",
+      "classification": "静态与设计",
+      "summary": "路径首项可能已通过且未到期，延期取最大值",
+      "impact": "明天从已通过的先修回到未学内容",
+      "files": [
+        "crates/notebook-core/src/learning/path.rs",
+        "crates/notebook-core/src/learning/review_queue.rs",
+        "crates/notebook-core/src/learning/projection.rs",
+        "apps/desktop/src/LearningPath.tsx",
+        "apps/desktop/src/LearningJournal.tsx"
+      ],
+      "evidence": "verification/learning_policy_probe.log",
+      "task_id": "R4-T15",
+      "correct_behavior": "两个入口一致，跳过生效，草稿不丢",
+      "r3_links": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20",
+        "R3-T21"
+      ]
+    },
+    {
+      "issue_id": "R4-I16",
+      "priority": "P1",
+      "status": "proposal",
+      "classification": "静态与设计",
+      "summary": "缺本次预览、独立深度和反向解释",
+      "impact": "会机器学习但初读统计推断的用户读评测",
+      "files": [
+        "crates/notebook-core/src/context_plan.rs",
+        "apps/desktop/src/SelectionActions.tsx",
+        "apps/desktop/src/LearningMemory.tsx",
+        "apps/desktop/src/VersionPassage.tsx"
+      ],
+      "evidence": "verification/probe.log",
+      "task_id": "R4-T16",
+      "correct_behavior": "切换已有层零调用，撤销后无个性化残留",
+      "r3_links": [
+        "R3-T11",
+        "R3-T18",
+        "R3-T21"
+      ]
+    },
+    {
+      "issue_id": "R4-I17",
+      "priority": "P1",
+      "status": "proposal",
+      "classification": "静态与设计",
+      "summary": "人工编辑一字无法证明整篇自写",
+      "impact": "导入20篇自写与混合文稿",
+      "files": [
+        "crates/notebook-core/src/note_revisions.rs",
+        "crates/notebook-core/src/artifacts.rs",
+        "apps/desktop/src/ArtifactEditor.tsx",
+        "apps/desktop/src/NoteDialog.tsx"
+      ],
+      "evidence": "verification/study.md",
+      "task_id": "R4-T17",
+      "correct_behavior": "模型原文进入本人样本为0，无测试族泄漏",
+      "r3_links": [
+        "R3-T16",
+        "R3-T21",
+        "R3-T23"
+      ]
+    },
+    {
+      "issue_id": "R4-I18",
+      "priority": "P2",
+      "status": "proposal",
+      "classification": "静态与设计",
+      "summary": "缺按体裁解释规则与局改验收",
+      "impact": "一份证据分别写组会简报和科研综述",
+      "files": [
+        "crates/notebook-core/src/transformations.rs",
+        "crates/notebook-core/src/artifacts.rs",
+        "apps/desktop/src/TemplateManager.tsx",
+        "apps/desktop/src/ArtifactEditor.tsx"
+      ],
+      "evidence": "verification/study.md",
+      "task_id": "R4-T18",
+      "correct_behavior": "事实零退化，按Q13–15记录弃权和净改稿；无真人结果保持可选",
+      "r3_links": [
+        "R3-T16",
+        "R3-T23",
+        "R3-T29"
+      ]
+    },
+    {
+      "issue_id": "R4-I19",
+      "priority": "P1",
+      "status": "proposal",
+      "classification": "已有反例或原型，扩展未实现",
+      "summary": "缺跨修订影响分析与保留手改的统一差异",
+      "impact": "半年100篇后加入4篇新作和1篇修订",
+      "files": [
+        "crates/notebook-core/src/research_reports/snapshot.rs",
+        "crates/notebook-core/src/research_reports/publication.rs",
+        "crates/notebook-core/src/artifacts/reuse.rs",
+        "apps/desktop/src/DeepResearch.tsx",
+        "apps/desktop/src/ArtifactLibrary.tsx"
+      ],
+      "evidence": "verification/comparison_gc_probe.json",
+      "task_id": "R4-T19",
+      "correct_behavior": "不受影响块摘要不变，手改冲突待审，旧版可回看",
+      "r3_links": [
+        "R3-T03",
+        "R3-T06",
+        "R3-T15",
+        "R3-T16",
+        "R3-T21",
+        "R3-T33"
+      ]
+    },
+    {
+      "issue_id": "R4-I20",
+      "priority": "P2",
+      "status": "proposal",
+      "classification": "静态与设计",
+      "summary": "无学习价值和打扰成本的选择规则",
+      "impact": "遇到前置缺口或过时结论",
+      "files": [
+        "crates/notebook-core/src/job_notifications.rs",
+        "crates/notebook-core/src/learning/projection.rs",
+        "apps/desktop/src/JobNotifications.tsx",
+        "apps/desktop/src/LearningJournal.tsx"
+      ],
+      "evidence": "verification/learning_policy_probe.log",
+      "task_id": "R4-T20",
+      "correct_behavior": "关闭后展示0，单会话≤1，每天≤2；净收益未知不默认开",
+      "r3_links": [
+        "R3-T13",
+        "R3-T19",
+        "R3-T21"
+      ]
+    },
+    {
+      "issue_id": "R4-I21",
+      "priority": "P0",
+      "status": "proposal",
+      "classification": "已有反例或原型，扩展未实现",
+      "summary": "模型、用户、长期保留与实际桌面证据不完整",
+      "impact": "验收一次新版本能否帮我真正学会",
+      "files": [
+        "tests/eval/score_claims.mjs",
+        "tests/eval/run-model-baseline.mjs",
+        "tests/ui-render-stability.mjs",
+        "tests/ui-reading-selection.mjs",
+        "tests/ui-wrong-answers.mjs",
+        "tests/ui-citation-return.mjs",
+        "tests/ui-learning-journal.mjs",
+        "tests/ui-learning-memory.mjs",
+        "tests/ui-outbound-tools.mjs",
+        "tests/ui-slide-export.mjs"
+      ],
+      "evidence": "verification/probe.log",
+      "task_id": "R4-T21",
+      "correct_behavior": "门禁执行器拒绝虚假通过，真人、模型、平台独立给结论",
+      "r3_links": [
+        "R3-T10",
+        "R3-T14",
+        "R3-T15",
+        "R3-T23",
+        "R3-T30",
+        "R3-T31",
+        "R3-T01"
+      ]
+    },
+    {
+      "issue_id": "R4-I22",
+      "priority": "P1",
+      "status": "proposal",
+      "classification": "已有反例或原型，扩展未实现",
+      "summary": "当前平台无法证明安装升级、私有数据恢复和稳定性",
+      "impact": "更换工作目录或升级失败后恢复",
+      "files": [
+        "crates/notebook-core/src/workspace_backup.rs",
+        "crates/notebook-core/src/transfer.rs",
+        "crates/notebook-core/src/store.rs",
+        "tests/install-verification.test.mjs",
+        "tests/large-workspace.test.mjs",
+        "apps/desktop/electron/main.cjs"
+      ],
+      "evidence": "verification/workspace-results.json",
+      "task_id": "R4-T22",
+      "correct_behavior": "恢复零静默丢失，跨平台与真实模型按独立回执，未跑不得放行",
+      "r3_links": [
+        "R3-T22",
+        "R3-T23",
+        "R3-T24",
+        "R3-T25",
+        "R3-T26",
+        "R3-T30",
+        "R3-T31"
+      ]
+    }
+  ],
+  "r3_index": [
+    {
+      "issue_id": "R3-I01",
+      "title": "数值主张借用相邻引用后仍发布为 cited",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T02"
+      ],
+      "related_r4": [
+        "R4-T03"
+      ]
+    },
+    {
+      "issue_id": "R3-I02",
+      "title": "单个研究缺口 no_hits 提前终止整个 gap 队列",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T04"
+      ],
+      "related_r4": [
+        "R4-T12"
+      ]
+    },
+    {
+      "issue_id": "R3-I03",
+      "title": "同 URL 候选批准丢弃刚读取的新正文，返回旧 source",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T05"
+      ],
+      "related_r4": [
+        "R4-T02"
+      ]
+    },
+    {
+      "issue_id": "R3-I04",
+      "title": "报告与候选缺少显式事务，完成写入失败后残留候选",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T06"
+      ],
+      "related_r4": [
+        "R4-T03",
+        "R4-T19"
+      ]
+    },
+    {
+      "issue_id": "R3-I05",
+      "title": "深研证据与 expected ScopeStamp 非原子获取，可将旧证据配上新状态",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T03"
+      ],
+      "related_r4": [
+        "R4-T02",
+        "R4-T19"
+      ]
+    },
+    {
+      "issue_id": "R3-I06",
+      "title": "删页后按位置关联场景导致旁白错页和单场重建 409",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T07"
+      ],
+      "related_r4": [
+        "R4-T13"
+      ]
+    },
+    {
+      "issue_id": "R3-I07",
+      "title": "更新页面依据后可继续使用旧旁白、字幕和音频并标记 ready",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T08"
+      ],
+      "related_r4": [
+        "R4-T13"
+      ]
+    },
+    {
+      "issue_id": "R3-I08",
+      "title": "混合暂存音频和自动 TTS 时无效音频在外部调用后才校验",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T09"
+      ],
+      "related_r4": [
+        "R4-T01"
+      ]
+    },
+    {
+      "issue_id": "R3-I09",
+      "title": "Studio/Source Guide 的固定截取无法表示目标章节已被覆盖",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T11",
+        "R3-T33"
+      ],
+      "related_r4": [
+        "R4-T04",
+        "R4-T10",
+        "R4-T11",
+        "R4-T12",
+        "R4-T16",
+        "R4-T19"
+      ]
+    },
+    {
+      "issue_id": "R3-I10",
+      "title": "新增模型基线评分器无法提供可靠质量分数",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T10"
+      ],
+      "related_r4": [
+        "R4-T21"
+      ]
+    },
+    {
+      "issue_id": "R3-I11",
+      "title": "当前交接入口仍同时指向旧队列与新队列",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T01"
+      ],
+      "related_r4": [
+        "R4-T21"
+      ]
+    },
+    {
+      "issue_id": "R3-I12",
+      "title": "真实安装物许可清单与跨平台发布尚未闭环",
+      "status": "open",
+      "desktop_task_ids": [
+        "R3-T22"
+      ],
+      "related_r4": [
+        "R4-T08",
+        "R4-T22"
+      ]
+    },
+    {
+      "issue_id": "R3-I13",
+      "title": "词法检索仍每次物化并排序全部选定分块",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T12"
+      ],
+      "related_r4": [
+        "R4-T09",
+        "R4-T10"
+      ]
+    },
+    {
+      "issue_id": "R3-I14",
+      "title": "真实资料和模型的质量、学习与媒体效果尚未实测",
+      "status": "open",
+      "desktop_task_ids": [
+        "R3-T14",
+        "R3-T15",
+        "R3-T23"
+      ],
+      "related_r4": [
+        "R4-T02",
+        "R4-T08",
+        "R4-T11",
+        "R4-T12",
+        "R4-T17",
+        "R4-T18",
+        "R4-T19",
+        "R4-T21",
+        "R4-T22"
+      ]
+    },
+    {
+      "issue_id": "R3-I15",
+      "title": "独立 UI 回归门禁仍有失败与超时",
+      "status": "open",
+      "desktop_task_ids": [
+        "R3-T30"
+      ],
+      "related_r4": [
+        "R4-T21",
+        "R4-T22"
+      ]
+    },
+    {
+      "issue_id": "R3-I16",
+      "title": "幻灯片、播客和卡片的内容深度仍是有限首版",
+      "status": "open",
+      "desktop_task_ids": [
+        "R3-T16",
+        "R3-T17",
+        "R3-T20"
+      ],
+      "related_r4": [
+        "R4-T01",
+        "R4-T03",
+        "R4-T05",
+        "R4-T12",
+        "R4-T13",
+        "R4-T14",
+        "R4-T15",
+        "R4-T17",
+        "R4-T18",
+        "R4-T19"
+      ]
+    },
+    {
+      "issue_id": "R3-I17",
+      "title": "学习活动还未形成目标—独立证据—复习闭环",
+      "status": "open",
+      "desktop_task_ids": [
+        "R3-T18",
+        "R3-T19",
+        "R3-T20"
+      ],
+      "related_r4": [
+        "R4-T05",
+        "R4-T11",
+        "R4-T14",
+        "R4-T15",
+        "R4-T16",
+        "R4-T20"
+      ]
+    },
+    {
+      "issue_id": "R3-I18",
+      "title": "完整产品目标仍包含未实现的独立能力",
+      "status": "open",
+      "desktop_task_ids": [
+        "R3-T24",
+        "R3-T25",
+        "R3-T26",
+        "R3-T31",
+        "R3-T34",
+        "R3-T35"
+      ],
+      "related_r4": [
+        "R4-T06",
+        "R4-T07",
+        "R4-T08",
+        "R4-T09",
+        "R4-T10",
+        "R4-T13",
+        "R4-T21",
+        "R4-T22"
+      ]
+    },
+    {
+      "issue_id": "R3-I19",
+      "title": "多个长生成入口尚未统一使用任务事件与成果导航",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T13",
+        "R3-T21"
+      ],
+      "related_r4": [
+        "R4-T01",
+        "R4-T04",
+        "R4-T07",
+        "R4-T13",
+        "R4-T15",
+        "R4-T16",
+        "R4-T17",
+        "R4-T19",
+        "R4-T20"
+      ]
+    },
+    {
+      "issue_id": "R3-I20",
+      "title": "能力、窗口估算与真实用量的跨模块表达尚未统一",
+      "status": "closed",
+      "desktop_task_ids": [
+        "R3-T29"
+      ],
+      "related_r4": [
+        "R4-T04",
+        "R4-T07",
+        "R4-T18"
+      ]
+    }
+  ]
+}

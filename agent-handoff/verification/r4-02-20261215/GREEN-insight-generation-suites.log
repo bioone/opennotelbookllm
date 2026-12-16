@@ -1,0 +1,46 @@
+✔ failed embedding retains progress without replacing an earlier index; retry is explicit and deduplicated (318.3546ms)
+✔ failed multi-template command retries the same templates and provider without publishing the first output (264.8006ms)
+✔ retry rejects a failed job after its original membership was removed and recreated (207.7681ms)
+✔ queued cancellation and unlink during a batch stop subsequent batches and publish no vectors (273.8668ms)
+✔ core termination after a partial paid job fails explicitly on restart without replay (397.3102ms)
+✔ a publish transaction that rejects the second vector does not expose the first or mark the job complete (202.4233ms)
+✔ v7 jobs reopen with their original IDs and no fabricated retry options (386.9824ms)
+✔ source sessions are independently managed and require a linked source (204.1378ms)
+✔ source chat cites only the linked original and insights within the selected model budget (405.6024ms)
+✔ a completed source-chat transcript restores transactionally, and a plain reply carries the unverified marker (512.9142ms)
+✔ deleted or relinked sessions discard late responses; changed evidence blocks uncited history (253.5983ms)
+✔ source chat insight snapshots survive backup after deletion without a false live target (457.5003ms)
+✔ R2-T10: a single-source question reaches the matching passage wherever it sits (535.0204ms)
+✔ global library searches and pages across notebooks, including unlinked sources (198.5164ms)
+✔ bulk linking is atomic and idempotent; metadata is shared without replacing content (205.771ms)
+✔ undoing a title edit does not replay invalidated history in either chat mode (226.2103ms)
+✔ native backup restores topics on a fresh source without overwriting an existing shared copy (186.2013ms)
+✔ global deletion preserves historical evidence and removes only owned local originals (318.993ms)
+✔ web refresh uses the saved URL, rejects private destinations, and preserves committed content on failure (199.2641ms)
+✔ import into the global library does not require a notebook (162.1912ms)
+✔ cleanup refuses a redirected workspace assets directory (165.5441ms)
+✔ a v6 SQLite workspace reopens as v11 without changing its source IDs, links, chunks or originals (395.6432ms)
+✔ T03-B: two addresses serving the same words stay two sources (187.1151ms)
+✔ T03-B: the same address imported twice reuses one source (185.1868ms)
+✔ T03-B: URL normalization decides whether two addresses are one provenance (165.0391ms)
+✔ T03-B: a non-http address and a malformed URL are refused (175.0766ms)
+✔ T03-B: the requested address is stored and the final address is recorded separately (166.8445ms)
+✔ FIX: a web address carrying credentials is refused before anything is stored (187.4874ms)
+✔ T05-A: a caption source keeps its timings and a description source has none (177.7049ms)
+✔ T05-B: a failed caption track leaves an explanation next to the media kind (180.0473ms)
+✔ R2-T02: a notebook bundle keeps web addresses apart and restores a moved body as its own snapshot (252.212ms)
+✔ R2-T03: the caption track and its timings survive the notebook exchange, and a bad track is refused (327.8815ms)
+✔ studio notes also use the template model unless the caller overrides it (217.2787ms)
+✔ playground sends only pasted text and literal template instructions, without writing workspace state (187.9218ms)
+✔ template changes persist and deleted templates cannot run (260.3308ms)
+✔ playground validates pasted input and rejects incomplete model output (173.1093ms)
+✔ six built-ins seed once, with only Dense Summary preselected (233.0938ms)
+✔ selected templates run as one source job with their own models and display titles (275.4918ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 38
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10183.555

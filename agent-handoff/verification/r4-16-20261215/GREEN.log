@@ -1,0 +1,10 @@
+✔ R4-T16: preview before apply, per-concept depth and a reversible direction (3210.9645ms)
+ℹ 200 concept switches: 1295 ms; first deltas 0, -132, 132, -132, 132, -132
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3326.924

@@ -1,0 +1,65 @@
+{
+ "reader-dark": {
+  "measured": 35,
+  "flagged": 0,
+  "overflowing": [],
+  "viewport": [
+   1480,
+   960
+  ]
+ },
+ "reader-full": {
+  "measured": 35,
+  "flagged": 0,
+  "overflowing": [],
+  "viewport": [
+   1480,
+   960
+  ]
+ },
+ "zoom200": {
+  "measured": 35,
+  "flagged": 2,
+  "overflowing": [],
+  "viewport": [
+   740,
+   480
+  ]
+ },
+ "workspace": {
+  "measured": 86,
+  "flagged": 31,
+  "overflowing": [],
+  "viewport": [
+   1480,
+   960
+  ]
+ },
+ "workspace-1000": {
+  "measured": 57,
+  "flagged": 19,
+  "overflowing": [],
+  "viewport": [
+   1000,
+   680
+  ]
+ },
+ "empty": {
+  "measured": 52,
+  "flagged": 15,
+  "overflowing": [],
+  "viewport": [
+   1480,
+   960
+  ]
+ },
+ "editor-full": {
+  "measured": 50,
+  "flagged": 15,
+  "overflowing": [],
+  "viewport": [
+   1480,
+   960
+  ]
+ }
+}

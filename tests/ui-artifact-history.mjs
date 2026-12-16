@@ -69,14 +69,60 @@ try {
     await page.getByRole('heading', { name, exact: true }).waitFor()
   }
   const editor = () => page.getByRole('dialog', { name: '结构化作品', exact: true })
+  const history = () => editor().locator('.artifact-history')
+  const historyToggle = () => history().locator('.artifact-history-toggle')
+  const expandHistory = async () => {
+    const toggle = historyToggle()
+    await toggle.waitFor()
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'the history disclosure is expanded')
+    await history().locator('ul button').first().waitFor()
+  }
+  const layoutWidths = () => editor().locator('.artifact-layout').evaluate(element => {
+    const body = element.querySelector('.artifact-sections').getBoundingClientRect()
+    const section = element.querySelector('.artifact-history').getBoundingClientRect()
+    return { body: Math.round(body.width), history: Math.round(section.width), overflow: element.scrollWidth > element.clientWidth + 1 }
+  })
   const viewRevision = async number => {
+    await expandHistory()
     await editor().getByRole('button', { name: `第 ${number} 版 模型生成`, exact: true }).click()
     await editor().getByText(new RegExp(`第 ${number} 版.*历史版本（只读）`)).waitFor()
   }
 
   await openBook(bookName)
   await page.getByRole('button', { name: /版本历史报告/ }).click()
+  const aside = history()
+  await aside.waitFor()
+  // F14: the version history starts collapsed so the long-form body gets the
+  // width. The toggle is a real keyboard-operable button with
+  // aria-expanded/aria-controls; versions stay hidden until it is opened.
+  const toggle = historyToggle()
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'the version history is collapsed by default')
+  assert.equal(await toggle.getAttribute('aria-controls'), await aside.locator('ul').getAttribute('id'), 'the toggle names the list it controls')
+  assert.equal(await editor().getByRole('button', { name: '版本历史（2）', exact: true }).count(), 1, 'the disclosure has a clear accessible name with the revision count')
+  assert.equal(await editor().getByRole('button', { name: '第 2 版 人工修订', exact: true }).isVisible(), false, 'version buttons are not shown while collapsed')
+  const collapsed = await layoutWidths()
+  assert.ok(collapsed.body >= 600, `collapsed history gives the long-form body the wide column: ${JSON.stringify(collapsed)}`)
+  assert.ok(collapsed.history <= 64, `collapsed history is only a narrow strip: ${JSON.stringify(collapsed)}`)
+  assert.equal(collapsed.overflow, false, `the collapsed editor has no horizontal overflow: ${JSON.stringify(collapsed)}`)
+
+  // Expanding with the keyboard keeps focus on the toggle and opens the same
+  // bounded history column; collapsing returns the width to the body.
+  await toggle.focus()
+  await page.keyboard.press('Enter')
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'Enter expands the history')
+  assert.equal(await toggle.evaluate(element => element === document.activeElement), true, 'expanding keeps focus on the toggle')
   await editor().getByRole('button', { name: '第 2 版 人工修订', exact: true }).waitFor()
+  const expanded = await layoutWidths()
+  assert.ok(expanded.history >= 220 && expanded.history <= 250, `expanded history takes the bounded column: ${JSON.stringify(expanded)}`)
+  assert.ok(collapsed.body > expanded.body + 100, `collapsing returns width to the body: ${JSON.stringify({ collapsed, expanded })}`)
+  await page.keyboard.press('Space')
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'Space collapses the history')
+  assert.equal(await toggle.evaluate(element => element === document.activeElement), true, 'collapsing keeps focus on the toggle')
+  assert.equal(await editor().getByRole('button', { name: '第 2 版 人工修订', exact: true }).isVisible(), false, 'collapsing hides the version buttons again')
+  await page.keyboard.press('Enter')
+  await editor().getByRole('button', { name: '第 2 版 人工修订', exact: true }).waitFor()
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true', 'Enter re-expands the history')
   assert.ok((await editor().innerText()).includes(r2Body), 'the editor opens on the current head')
 
   // Reading R1: the editor shows the older text and its read-only banner.

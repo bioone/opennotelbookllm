@@ -3,6 +3,10 @@
 mod backup;
 mod journal;
 mod objectives;
+mod next_action;
+mod observation;
+mod rubric;
+mod state_v2;
 mod path;
 mod policy;
 mod projection;

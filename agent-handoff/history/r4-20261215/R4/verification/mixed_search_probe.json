@@ -1,0 +1,300 @@
+{
+  "node": "v24.24.0",
+  "platform": "linux",
+  "queries": [
+    {
+      "name": "default before note",
+      "times_ms": [
+        50.855,
+        49.268,
+        50.332,
+        47.282,
+        50.355
+      ],
+      "tok_us": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "read_us": [
+        39020,
+        40477,
+        40408,
+        37292,
+        39526
+      ],
+      "mode": "text",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 0,
+        "insights": 0,
+        "vectors": 0,
+        "maintenance": 0,
+        "read_total": 4000
+      },
+      "sql": {
+        "vm_steps": 161866,
+        "statement_runs": 8
+      },
+      "lexical": {
+        "path": "scope_scan",
+        "generation": 32,
+        "corpus_passages": 4000,
+        "corpus_tokens": 140000,
+        "metadata_records": 4000,
+        "maintenance_rows": 0,
+        "committed_batches": 0,
+        "scored_from_index": true
+      },
+      "total": 20,
+      "provider_calls": 0,
+      "median_ms": 50.332
+    },
+    {
+      "name": "selected same sources",
+      "times_ms": [
+        195.898,
+        200.375,
+        190.646,
+        200.928,
+        206.071
+      ],
+      "tok_us": [
+        166919,
+        173520,
+        159138,
+        174054,
+        173366
+      ],
+      "read_us": [
+        17491,
+        16722,
+        22129,
+        17800,
+        18466
+      ],
+      "mode": "text",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 0,
+        "insights": 0,
+        "vectors": 0,
+        "maintenance": 0,
+        "read_total": 4000
+      },
+      "sql": {
+        "vm_steps": 169339,
+        "statement_runs": 8
+      },
+      "lexical": {
+        "path": "scope_scan",
+        "generation": 32,
+        "corpus_passages": 4000,
+        "corpus_tokens": 140000,
+        "metadata_records": 4000,
+        "maintenance_rows": 0,
+        "committed_batches": 0,
+        "scored_from_index": false
+      },
+      "total": 20,
+      "provider_calls": 0,
+      "median_ms": 200.375
+    },
+    {
+      "name": "default after note",
+      "times_ms": [
+        225.748,
+        211.456,
+        559.856,
+        252.441,
+        237.782
+      ],
+      "tok_us": [
+        198567,
+        176580,
+        228193,
+        222891,
+        206807
+      ],
+      "read_us": [
+        18343,
+        20702,
+        318587,
+        20328,
+        21846
+      ],
+      "mode": "text",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 1,
+        "insights": 0,
+        "vectors": 0,
+        "maintenance": 0,
+        "read_total": 4001
+      },
+      "sql": {
+        "vm_steps": 161867,
+        "statement_runs": 7
+      },
+      "lexical": {
+        "path": "scope_scan",
+        "generation": 33,
+        "corpus_passages": 4001,
+        "corpus_tokens": 140004,
+        "metadata_records": 4001,
+        "maintenance_rows": 0,
+        "committed_batches": 0,
+        "scored_from_index": false
+      },
+      "total": 20,
+      "provider_calls": 0,
+      "median_ms": 237.782
+    },
+    {
+      "name": "explicit source only",
+      "times_ms": [
+        55.138,
+        54.159,
+        50.291,
+        50.578,
+        49.747
+      ],
+      "tok_us": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "read_us": [
+        44372,
+        37625,
+        39240,
+        40516,
+        40508
+      ],
+      "mode": "text",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 0,
+        "insights": 0,
+        "vectors": 0,
+        "maintenance": 0,
+        "read_total": 4000
+      },
+      "sql": {
+        "vm_steps": 161473,
+        "statement_runs": 3
+      },
+      "lexical": {
+        "path": "scope_scan",
+        "generation": 33,
+        "corpus_passages": 4000,
+        "corpus_tokens": 140000,
+        "metadata_records": 4000,
+        "maintenance_rows": 0,
+        "committed_batches": 0,
+        "scored_from_index": true
+      },
+      "total": 20,
+      "provider_calls": 0,
+      "median_ms": 50.578
+    },
+    {
+      "name": "vector",
+      "times_ms": [
+        89.866,
+        79.055,
+        98.453,
+        88.314,
+        96.352
+      ],
+      "tok_us": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "read_us": [
+        63739,
+        58644,
+        73962,
+        68383,
+        74553
+      ],
+      "mode": "vector",
+      "rows_read": {
+        "chunks": 0,
+        "notes": 0,
+        "insights": 0,
+        "vectors": 4001,
+        "maintenance": 0,
+        "read_total": 4001
+      },
+      "sql": {
+        "vm_steps": 96083,
+        "statement_runs": 3
+      },
+      "lexical": null,
+      "total": 20,
+      "provider_calls": 5,
+      "median_ms": 89.866
+    },
+    {
+      "name": "hybrid",
+      "times_ms": [
+        418.601,
+        295.978,
+        269.339,
+        250.232,
+        281.202
+      ],
+      "tok_us": [
+        218087,
+        200445,
+        187198,
+        171409,
+        194437
+      ],
+      "read_us": [
+        160872,
+        56540,
+        51433,
+        43416,
+        47926
+      ],
+      "mode": "hybrid",
+      "rows_read": {
+        "chunks": 4000,
+        "notes": 1,
+        "insights": 0,
+        "vectors": 4001,
+        "maintenance": 0,
+        "read_total": 8002
+      },
+      "sql": {
+        "vm_steps": 108093,
+        "statement_runs": 3
+      },
+      "lexical": null,
+      "total": 20,
+      "provider_calls": 5,
+      "median_ms": 281.202
+    }
+  ],
+  "embedding": {
+    "status": "completed",
+    "result": {
+      "sources": 20,
+      "notes": 1,
+      "insights": 0,
+      "skipped": 0,
+      "failed": 0
+    },
+    "calls": 261,
+    "ms": 688.176
+  }
+}

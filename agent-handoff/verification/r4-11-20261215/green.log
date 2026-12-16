@@ -1,0 +1,13 @@
+✔ R4-T11 a revoked basis and its summary dependents leave every request, while history stays (285.8572ms)
+✔ R4-T11 cyclic dependencies terminate and the whole closure is isolated (201.5177ms)
+✔ R4-T11 one key keeps one active value and opposite genres coexist (208.6283ms)
+✔ R4-T11 default is off, every item explains its basis, and legacy documents stay readable (300.644ms)
+✔ R4-T11 an old backup restore is sealed until the user explicitly accepts it (517.1501ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1604.434

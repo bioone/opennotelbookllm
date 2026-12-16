@@ -1,0 +1,86 @@
+✔ G29: a chat citation opens its committed source phrase within its own notebook (751.769003ms)
+✔ T08-B: a saved citation resolves to the phrase and occurrence of the cited text (179.151962ms)
+✔ T08-B: a page that cannot pin the cited text reports an inexact locator and why (210.684865ms)
+✔ T08-B: an exact box is a claim about the current page, not about the saved answer (183.661172ms)
+✔ R3-T15: comparison keeps conditions, units, conflicts and evidence apart (539.728798ms)
+✔ R3-T15: the comparison entry is cross-checked against an independently unpacked exported table (427.647296ms)
+✔ R3-T15: the server recomputes values from the source and refuses unsupported comparisons (496.666601ms)
+✔ R3-T15: a partial locator or a non-point structure is not a single observation (971.91898ms)
+✔ R3-T15: inequalities, signs, compound units and ambiguous spans need confirmation (683.724195ms)
+✔ R3-T14: table rows, captions and equations retain physical page positions and units (436.162142ms)
+✔ R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes (316.503949ms)
+✔ R3-T14: borderless rows continue across physical pages without interleaving prose columns (200.869105ms)
+✔ R3-T14: OCR supplements do not inherit the native running header locator (1271.911442ms)
+✔ T04-B: a two column page is read band by band, not half by half (274.623415ms)
+✔ full rebuild indexes every eligible kind; semantic results use current scope and invalidation (304.825098ms)
+✔ records edited during rebuild are skipped and retries keep the admitted model and pending records (578.887813ms)
+✔ termination leaves the committed index usable and does not replay paid rebuild requests (291.608185ms)
+✔ retry rejects a changed vector dimension without replacing a valid index (246.929357ms)
+✔ cancelling a rebuild keeps completed records and discards its late reply (303.0307ms)
+✔ lexical index status is reported next to the semantic rebuild job and cancellation is explicit (145.909972ms)
+✔ v9 workspaces retain source vectors and note/insight data through the v10 migration (506.785355ms)
+✔ large lexical searches answer from the live scope while background work is pending (710.352578ms)
+✔ large imports and reopen prebuild the lexical index without a query (1170.622003ms)
+✔ lexical refresh commits short batches and falls back after a later batch fails (225.83056ms)
+✔ lexical BM25 matches the exhaustive scorer across tokenization, scopes, pages and rebuild failure (678.271156ms)
+✔ persisted lexical candidates read only matching bodies in scope and repair stale postings (362.468009ms)
+✔ library search scopes parent records before relevance ranking and exact pagination (365.347616ms)
+✔ vector pages use only current in-scope indexed sources and send only the query (230.032144ms)
+✔ equal scores have stable identities across pages past legacy candidate limits and after reopening (328.739325ms)
+✔ staged and failed batch imports cannot enter search before atomic publication (230.823605ms)
+✔ lexical maintenance applies edits incrementally and keeps the last published index intact while a batch fails (189.322129ms)
+✔ an interrupted background build resumes from its checkpoint and never serves a half-built index (3514.181234ms)
+✔ a failed background maintenance batch stays pending and observable until a retry completes it (1957.599432ms)
+✔ cancelling lexical maintenance stops the work, keeps the previous state queryable and reports why (9928.986034ms)
+✔ R3-T14: PDF workers stop before and after spawn and discard late messages (2.557269ms)
+✔ R3-T14: oversize and malformed PDF inputs fail without producing pages (121.984529ms)
+✔ R3-T14: only a confirmed cancellation interrupts its own extraction and frees the queue (5.871965ms)
+✔ extracts scanned PDF pages and images with local OCR and preserves native PDF text (1571.858766ms)
+✔ OCR supplements a short native heading over a full-page scan, but leaves a small illustration alone (772.701165ms)
+✔ an import publishes shared text, chunks, and insights only after all selected work succeeds (268.165199ms)
+✔ import embedding honors persisted Ask, Always, and Never without publishing a failed index (305.004223ms)
+✔ a link batch keeps per-item receipts and never stores an authenticated web URL (165.495229ms)
+✔ file import owns a staged snapshot and publishes bytes only with the successful job (440.903414ms)
+✔ global source reads expose committed insights even without a notebook (140.396733ms)
+✔ atomic file publication removes the final copy if SQLite rejects the completion (182.598065ms)
+✔ reopening after interrupted file processing keeps retry input but removes unpublished originals and never replays a model (241.647354ms)
+✔ a full retained import queue asks the user to discard before admitting more input (397.316692ms)
+✔ PDF identity: same text with different graphics stays two sources with their own originals (185.491749ms)
+✔ PDF identity: a renamed copy reuses the canonical source and a pages-only request cannot impersonate it (172.633653ms)
+✔ A04: an embedding failure leaves no final original, and the retry publishes the same bytes (186.242453ms)
+✔ A04: two concurrent retries of one failed job return the same receipt (150.744491ms)
+✔ A04: an interruption after commit keeps the original and reclaims leftover staging (165.156068ms)
+✖ T02-A: local-only policy sends no audio to a remote destination, and an explicit allow sends exactly one (0.784699ms)
+✔ T02-A: a loopback destination stays usable under the local-only policy (166.110145ms)
+✔ T04-A: a rotated page anchors the right occurrence and the box survives scaling (689.570925ms)
+✔ T11-D: a web item whose PDF is already staged publishes by byte identity without fetching again (163.918723ms)
+✔ R2-T01: two web addresses with the same body stay two sources with requested/final provenance (200.425603ms)
+✔ R2-T03: a batch web import commits the caption track with the body, and a refresh replaces or clears it (292.604401ms)
+ℹ tests 58
+ℹ suites 0
+ℹ pass 57
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 37845.651651
+
+✖ failing tests:
+
+test at tests/source-imports.test.mjs:560:1
+✖ T02-A: local-only policy sends no audio to a remote destination, and an explicit allow sends exactly one (0.784699ms)
+  SystemError [ERR_SYSTEM_ERROR]: A system error occurred: uv_interface_addresses returned Unknown system error 1 (Unknown system error 1)
+      at Object.networkInterfaces (node:os:218:16)
+      at nonLoopbackAddress (file:///workspace/scratch/8da13ff29916/run/tests/source-imports.test.mjs:534:39)
+      at TestContext.<anonymous> (file:///workspace/scratch/8da13ff29916/run/tests/source-imports.test.mjs:561:19)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7) {
+    code: 'ERR_SYSTEM_ERROR',
+    info: { errno: 1, code: 'Unknown system error 1', message: 'Unknown system error 1', syscall: 'uv_interface_addresses' },
+    errno: 1,
+    syscall: 'uv_interface_addresses'
+  }

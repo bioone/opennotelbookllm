@@ -837,6 +837,38 @@ pub(crate) fn summary(plan: &Plan, chunks: &[Chunk]) -> Value {
     })
 }
 
+/// One reading item (an explanation block or a component) is estimated like a
+/// message part: its UTF-8 byte length plus the framing allowance. The reader
+/// depth preview reports its deltas in this same unit, so the number a reader
+/// sees is comparable with the outbound request budget instead of a second
+/// invented scale.
+pub(crate) fn estimate_block(text: &str) -> usize {
+    text.len() + MESSAGE_FRAMING
+}
+
+/// The before/after reading cost of one depth choice, in `ESTIMATE_UNIT`.
+pub(crate) struct DepthEstimate {
+    pub unit: &'static str,
+    pub current: usize,
+    pub proposed: usize,
+    pub delta: i64,
+}
+
+/// The exact estimate for the two item sets. Nothing here invents a scale: the
+/// caller passes the rendered text of the items that are visible before and
+/// after the depth change.
+pub(crate) fn depth_estimate(current: &[&str], proposed: &[&str]) -> DepthEstimate {
+    let sum = |items: &[&str]| items.iter().map(|text| estimate_block(text)).sum::<usize>();
+    let current_bytes = sum(current);
+    let proposed_bytes = sum(proposed);
+    DepthEstimate {
+        unit: ESTIMATE_UNIT,
+        current: current_bytes,
+        proposed: proposed_bytes,
+        delta: proposed_bytes as i64 - current_bytes as i64,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,33 @@
+{
+  "notices": [
+    "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+    "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。",
+    "这个体裁还没有可审阅的规则。先在同体裁作品上记录三次一致的编辑偏好。"
+  ],
+  "signals": 3,
+  "fromEditor": {
+    "rules": [],
+    "genreWorks": []
+  },
+  "apiAssigned": {
+    "rules": [
+      {
+        "slot": "general",
+        "action": "prefer",
+        "state": "needs_confirmation",
+        "works": 3
+      }
+    ],
+    "genreWorks": [
+      [
+        "brief",
+        3
+      ]
+    ]
+  },
+  "checks": {
+    "edits_saved": true,
+    "explicit_genre_control": true,
+    "desktop_rule_reachable": false
+  }
+}

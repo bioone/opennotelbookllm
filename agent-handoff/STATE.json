@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "project": "open-notebook-rs",
-  "as_of": "2026-12-15",
+  "as_of": "2026-12-16",
   "authority": "R3",
   "release_scope": {
     "product": "个人本地桌面版",
@@ -12,8 +12,15 @@
     ],
     "reason": "2026-12-15 用户明确排除多人协作、云同步和移动端。对应整票保留历史，不排期、不计入发布缺口或完成度，不影响本地导入导出、备份恢复、桌面语音和模型选择。"
   },
-  "current_ticket": "R3-T16（桌面计划/导出/选材闭环完成，并行 T15、T20/T23 与 schema v53 集成；票保持 in_progress 待用户门禁标 verified）：8 份复审脚本 34/34 不回退且三份 desktop-audit 20/20 全绿；Electron 创建→审核→重开→导出经 Python 独立解包；T12 候选优化实测。人工盲评/真实模型/安装物 Not Run。",
-  "next_action": "下一票 R3-T17（依赖 T09/T11/T13 均 verified）：先检查 handoff 与断点，遵循 §8.1 RED→GREEN；本轮回执见 agent-handoff/verification/gates-20261215/（r3-t16-desktop、perf-candidate-r3、gates-full/20261215-075218）。未覆盖：T12/T31 安静时段复测与导入阶段内部计时、T14 人工标注、T15 人工盲评、T22/T23 实机与真实模型、Office 视觉渲染。",
+  "current_ticket": "R3-T19 已收口；下一票按 STATE.checkpoint.next_ticket",
+  "next_action": "R3-T19 已 verified（回执 agent-handoff/verification/gates-20261216/r3-t19-desktop/RECEIPT.md）：下午复审四份脚本 13/27 → 27/27，上午六份 32/32 保持；独立审计返工补齐 F11（style-rules evidence[] 真实改前/改后句与出处，POST /edit-signals/{id}/exclude 排除依据，撤销偏好走既有 decision reject；ui-style-panel 9 步）与 F14（编辑器版本历史默认收起，主栏 475→667px，展开恢复 240px）；H1–H10 同量表复审 18/40 → 36/40（design-panel/heuristics-after.md，非独立评审）。最终全量门禁（gate-logs-pass-rework）15/15 exit 0：rust 637 通过/0 失败/2 ignored、guards 20/20、integration 715/715、desktop 31/31、baseline 11/11、release 19 通过/3 skipped、ui 150 PASS；core 0bd8c96a…。性能同机同构建模式交错 18/18 marker_checks_passed，与修前基线差异在噪声内。外部授权项（真实付费模型、人工盲评、真人 8 对延迟与长期学习效果、安装包/签名、macOS/Linux）与独立评审复评继续 Not Run。下一票 R3-T20：自动出卡、翻面练习与到期复习入口；先跑 python scripts/check-r4-integration.py --ticket R3-T20 复核关联增量。",
+  "r4_reference": {
+    "archive": "agent-handoff/history/r4-20261215/R4",
+    "guide": "agent-handoff/r4/README.md",
+    "lookup": "scripts/check-r4-integration.py",
+    "receipt": "agent-handoff/verification/r4-intake-20261215/intake.json",
+    "role": "只读评审、增量验收和双向映射，进度沿用 R3。"
+  },
   "database_schema": 53,
   "bundle_version": 22,
   "first_product_task": "R3-T02",
@@ -289,23 +296,23 @@
       "phase": "M3",
       "priority": "P2",
       "status": "in_progress",
-      "receipt": "agent-handoff/verification/gates-20261214/t17/gate-20261214-t17.json"
+      "receipt": "agent-handoff/verification/r4-integrated-20261215/PHASE-D-RECEIPT.md"
     },
     {
       "id": "R3-T18",
       "title": "在现有测验与学习概览上增加学习目标证据",
       "phase": "M3",
       "priority": "P2",
-      "status": "in_progress",
-      "receipt": "agent-handoff/verification/pi-round-20261215/review-evidence/NOTES.md"
+      "status": "verified",
+      "receipt": "agent-handoff/verification/gates-20261216/r3-t18-desktop/RECEIPT.md"
     },
     {
       "id": "R3-T19",
       "title": "为评估证据建立可解释的复习策略",
       "phase": "M3",
       "priority": "P2",
-      "status": "in_progress",
-      "receipt": "agent-handoff/verification/pi-round-20261215/review-evidence/NOTES.md"
+      "status": "verified",
+      "receipt": "agent-handoff/verification/gates-20261216/r3-t19-desktop/RECEIPT.md"
     },
     {
       "id": "R3-T20",
@@ -7712,16 +7719,585 @@
       "exit_code": 0,
       "evidence": "agent-handoff/verification/gates-20261215/gates-full/20261215-075218/GATES.md",
       "core": "625c3123"
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R3-T17",
+        "R4-T01"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "red_as_expected",
+      "exit_code": 1,
+      "command": "node agent-handoff/history/r4-20261215/R4/verification/report-podcast-probes.mjs --enforce",
+      "assertion": "修前 RED：duringDispatch/duringPublish=false；during.calls=3、callsAfterUnlink=2、已写 voiced+audio+timeline；核心 625c3123",
+      "evidence": "agent-handoff/verification/r4-01-20261215/RED-report-podcast.json"
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R3-T17",
+        "R4-T01"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 1,
+      "command": "node agent-handoff/history/r4-20261215/R4/verification/report-podcast-probes.mjs --enforce",
+      "assertion": "T01 四字段全绿（control/preRevoked/duringDispatch/duringPublish）；during.calls=1、callsAfterUnlink=0、failed、timeline=0、账本 1、预留 0；整体 exit 1 仅剩 T03/T07 断言，未降低其他检查；核心 279ae365",
+      "evidence": "agent-handoff/verification/r4-01-20261215/GREEN-report-podcast.json"
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R4-T01"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "node --test --test-concurrency=1 tests/r4-01.test.mjs tests/podcast-segments.test.mjs tests/podcast.test.mjs tests/podcast-voice.test.mjs tests/podcast-playback.test.mjs tests/podcast-recording.test.mjs",
+      "assertion": "27/27 通过，其中 tests/r4-01.test.mjs 5/5（首句在途、末句发布事务、重连代次、入队前重连、旧成品保留，含重启查库）",
+      "evidence": "agent-handoff/verification/r4-01-20261215/focused-tests.log"
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R4-T01"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "env -u ELECTRON_RUN_AS_NODE node tests/ui-podcast-lines.mjs",
+      "assertion": "真实桌面入口 6 场景 PASS；失败提示显示撤销原因与已发/未发句数，旧成品仍可播放",
+      "evidence": "agent-handoff/verification/r4-01-20261215/ui-podcast-lines.log"
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R4-T01"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "node agent-handoff/verification/r4-01-20261215/perf-guard-probe.mjs",
+      "assertion": "逐句复核点查 median 0.033ms / p95 0.040ms（100 样本）；100 句端到端排队吞吐 Not Run",
+      "evidence": "agent-handoff/verification/r4-01-20261215/perf-guard.json"
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R3-T17",
+        "R4-T01"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "bash /tmp/run-gate.sh（§8.2 15 步：handoff/selftest/r4check/buildCore/rust/rebuild/fresh/typecheck/buildWeb/guards/integration/desktop/baseline/release/ui）",
+      "assertion": "15/15 exit 0；rust 517/0、guards 20/20、integration 580/580（含 r4-01）、desktop 28/28、baseline 11/11、release 18 通过、ui validation complete/passed",
+      "evidence": "test-output/pi/R3-T17/20261215-182903/commands.jsonl"
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R4-T01"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "not_run",
+      "command": "real model calls; human listening review; 100-line end-to-end queue throughput",
+      "reason": "未经授权的付费模型与人工评审，按 PI_AGENT_GUIDE 保留 Not Run；吞吐实验需独立时段",
+      "assertion": null,
+      "evidence": null
+    },
+    {
+      "ticket": "R3-T17",
+      "batch": [
+        "R4-T01"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T01",
+      "assertion": "在途解绑后新增请求 0、不发布、账本保留、重连不复活；r4-01 5/5",
+      "evidence": "agent-handoff/verification/r4-01-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T03/T05/T14",
+      "batch": [
+        "R4-T02"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T02",
+      "assertion": "strict 双开关无错绑、0 次重复付费；r4-02 通过",
+      "evidence": "agent-handoff/verification/r4-02-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T02/T06/T16",
+      "batch": [
+        "R4-T03"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T03",
+      "assertion": "错数不获 supported、局限保留；报告探针 7/7",
+      "evidence": "agent-handoff/verification/r4-03-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T11/T13/T29",
+      "batch": [
+        "R4-T04"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T04",
+      "assertion": "删除即截断回放、改源失效、预算=实发；probe 观测项全绿",
+      "evidence": "agent-handoff/verification/r4-04-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T18/T19/T20",
+      "batch": [
+        "R4-T05"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T05",
+      "assertion": "未答 omitted、帮助保留；probe bound 符合契约",
+      "evidence": "agent-handoff/verification/r4-05-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T24/T25",
+      "batch": [
+        "R4-T06"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T06",
+      "assertion": "图表/表/导出共用 [null,-2,3] 序列；workspace 10/10",
+      "evidence": "agent-handoff/verification/r4-06-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T13/T29/T26",
+      "batch": [
+        "R4-T07"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T07",
+      "assertion": "限 1 峰值 1、同键异参 409、实发=账本；槽位 1/2/4 实测",
+      "evidence": "agent-handoff/verification/r4-07-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T14/T15/T22/T23/T25",
+      "batch": [
+        "R4-T08"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T08",
+      "assertion": "比较版本存活、回收防饥饿、清单披露；comparison GC exit 0",
+      "evidence": "agent-handoff/verification/r4-08-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T12/T31",
+      "batch": [
+        "R4-T09"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T09",
+      "assertion": "explain trace 可复算、无覆盖、质量不变；r4-09 4/4",
+      "evidence": "agent-handoff/verification/r4-09-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T10/T14/T15/T23/T30/T31/T01",
+      "batch": [
+        "R4-T21"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase A increment R4-T21",
+      "assertion": "评价体系拒绝虚假通过；r4-21 7/7；真人 8 对 Not Run",
+      "evidence": "agent-handoff/verification/r4-21-20261215/RECEIPT.md"
+    },
+    {
+      "ticket": "R4-Phase-A",
+      "batch": [
+        "R4-T01",
+        "R4-T02",
+        "R4-T03",
+        "R4-T04",
+        "R4-T05",
+        "R4-T06",
+        "R4-T07",
+        "R4-T08",
+        "R4-T09",
+        "R4-T21"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "bash /tmp/run-gate.sh（§8.2 15 步）",
+      "assertion": "15/15 exit 0；rust 532/0、guards 20/20、integration 625/625（含 10 份 R4 回归）、desktop 28/28、baseline 11/11、release 18、ui complete/passed；五份接入反例脚本全部 exit 0",
+      "evidence": "test-output/pi/R4-phase-a-final/20261215-200204/commands.jsonl"
+    },
+    {
+      "ticket": "R3-T12/T31/T11",
+      "batch": [
+        "R4-T10"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase B increment R4-T10",
+      "assertion": "文本路径只取页面正文（4000 语料 rows_read 10、24–31ms）、10k 分档全过、100k 部分超提案不默认启用；gold 质量不变",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T11/T18/T23",
+      "batch": [
+        "R4-T11"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase B increment R4-T11",
+      "assertion": "撤销闭包/祖先拒绝/恢复封印；请求体无已撤内容；无迁移；5/5 + UI 通过",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T11/T16/T14/T15/T33/T04",
+      "batch": [
+        "R4-T12"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase B increment R4-T12",
+      "assertion": "计划/覆盖/矛盾/三档预算/批注入证；7/7 RED→GREEN",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T16/T21/T25/T07/T08",
+      "batch": [
+        "R4-T13"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase B increment R4-T13",
+      "assertion": "ArticleSpec 三档一致、零外联、静态退化、锚点可达；5/5 + 26/26 focused",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T18/T19/T20",
+      "batch": [
+        "R4-T14"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase B increment R4-T14",
+      "assertion": "坏日期/同题新 ID/错后速恢复不再升级；probe 全字段修正；6/6",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T18/T19/T20/T21",
+      "batch": [
+        "R4-T15"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase B increment R4-T15",
+      "assertion": "下一步可执行并接回原文；延期取最近；7/7",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-B-RECEIPT.md"
+    },
+    {
+      "ticket": "R4-Phase-B",
+      "batch": [
+        "R4-T10",
+        "R4-T11",
+        "R4-T12",
+        "R4-T13",
+        "R4-T14",
+        "R4-T15"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "bash /tmp/run-gate.sh（§8.2 15 步）",
+      "assertion": "15/15 exit 0；rust 574/0、guards 20/20、integration 661/661、desktop 28/28、baseline 11/11、release 18、ui complete/passed；六份探针 exit 0；场景套件 4/4（含 102 源规模）",
+      "evidence": "test-output/pi/R4-phase-b/20261215-232759/commands.jsonl"
+    },
+    {
+      "ticket": "R4-Phase-B",
+      "batch": [
+        "R4-Scenario"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "npm run test:integration（门禁后测试增补的最终注册校验）",
+      "assertion": "663/663；R4 全套 88/88（含 r4-scenario 4/4）",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/phase-b-final/r4-suite.log"
+    },
+    {
+      "ticket": "R3-T11/T18/T21",
+      "batch": [
+        "R4-T16"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase C increment R4-T16",
+      "assertion": "按概念深度+应用前预览+可逆切换，facts/claims 字节不变；无迁移；r4-16 + focused 21/21",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-C-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T16/T21/T23",
+      "batch": [
+        "R4-T17"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase C increment R4-T17",
+      "assertion": "五源逐段归因、AI 文本池降级、可信样本门禁；r4-17 8/8；20 部 123–158ms，外发 0",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-C-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T16/T23/T29",
+      "batch": [
+        "R4-T18"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase C increment R4-T18",
+      "assertion": "按体裁规则、盲评 A/B 隐藏标签、claim gate 保严谨；r4-18 5/5 + 6 轮分支矩阵",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-C-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T03/T06/T15/T16/T21/T33",
+      "batch": [
+        "R4-T19"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase C increment R4-T19",
+      "assertion": "影响集具名、候选统一 diff、手改保留/冲突显式、checkpoint 可续；r4-19 5/5",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-C-RECEIPT.md"
+    },
+    {
+      "ticket": "R4-Phase-C",
+      "batch": [
+        "R4-T16",
+        "R4-T17",
+        "R4-T18",
+        "R4-T19"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "bash /tmp/run-gate.sh（§8.2 15 步）",
+      "assertion": "15/15 exit 0；rust 599/0、guards 20/20、integration 682/682、desktop 28/28、baseline 11/11、release 18、ui complete/passed；六份探针 exit 0；R4 全套 107/107",
+      "evidence": "test-output/pi/R4-phase-c/（commands.jsonl）"
+    },
+    {
+      "ticket": "R3-T13/T19/T21",
+      "batch": [
+        "R4-T20"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase D increment R4-T20",
+      "assertion": "默认关闭、评分+上限+安静、忽略跨重启、本地周回顾零模型调用、计数一致；r4-20 6/6",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-D-RECEIPT.md"
+    },
+    {
+      "ticket": "R3-T22/T23/T24/T25/T26/T30/T31",
+      "batch": [
+        "R4-T22"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "command": "R4 Phase D increment R4-T22",
+      "assertion": "恢复演练 schema/FK/计数/媒体/账本合并/封印/只读降级/确定性 manifest；r4-22 5/5 + privacy 2/2 + ui-recovery 3 PASS",
+      "evidence": "agent-handoff/verification/r4-integrated-20261215/PHASE-D-RECEIPT.md"
+    },
+    {
+      "ticket": "R4-Phase-D",
+      "batch": [
+        "R4-T20",
+        "R4-T22"
+      ],
+      "platform": "win32-x64 node v26.13.1",
+      "status": "passed",
+      "exit_code": 0,
+      "command": "bash /tmp/run-gate.sh（§8.2 15 步）",
+      "assertion": "15/15 exit 0；rust 609/0、guards 20/20、integration 695/695、desktop 28/28、baseline 11/11、release 19、ui complete/passed；六份探针 exit 0；R4 全套 120/120",
+      "evidence": "test-output/pi/R4-phase-d/20261216-033839/commands.jsonl"
+    },
+    {
+      "ticket": "R3-T18",
+      "command": "python scripts/check-r4-integration.py --ticket R3-T18",
+      "platform": "windows",
+      "exit_code": 0,
+      "status": "pass",
+      "assertion": "R4-T05/11/14/15/16 关联与范围",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/handoff.txt"
+    },
+    {
+      "ticket": "R3-T18",
+      "command": "node agent-handoff/verification/desktop-review-20261216/*.mjs --check (6 scripts)",
+      "platform": "windows",
+      "exit_code": 0,
+      "status": "pass",
+      "assertion": "32/32（修前 13/32）",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/after/review-summary.txt"
+    },
+    {
+      "ticket": "R3-T18",
+      "command": "cargo test --locked --workspace --no-fail-fast",
+      "platform": "windows",
+      "exit_code": 0,
+      "status": "pass",
+      "assertion": "615 pass / 0 fail",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/suites/rust.txt"
+    },
+    {
+      "ticket": "R3-T18",
+      "command": "node tests/eval/lexical-bench.mjs --size {10000,50000,100000} x3 rounds + perf-guard --replay",
+      "platform": "windows",
+      "exit_code": 0,
+      "status": "pass",
+      "assertion": "9/9 marker_checks_passed；guard 10k 87/3/0、50k 88/2/0、100k 94/4/0，0 hard fail",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t18-desktop/perf/README.md"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "python scripts/check-handoff-consistency.py && python scripts/check-r4-integration.py --ticket R3-T19",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "改代码前：交接台账一致；R4 摘要 95/35/22/31/26 及桌面范围；下一票 R3-T19；断点为当前工作树 worktree e3314353… 772 文件（非 HEAD 23b627f）",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/baseline/handoff-check.txt"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "node agent-handoff/verification/desktop-review-20261216-pm/{claim-context,writing-integrity,study-and-calendar,style-panel}.mjs --check（修前）",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "red_as_expected",
+      "assertion": "13/27，14 条未满足：claim-context 4/10、writing-integrity 4/7、study-and-calendar 4/7、style-panel 1/3，与下午复审一致",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/baseline/"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "node agent-handoff/verification/desktop-review-20261216-pm/{claim-context,writing-integrity,study-and-calendar,style-panel}.mjs --check（修后）",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "27/27：10/10、7/7、7/7、3/3",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/verify/"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "node agent-handoff/verification/desktop-review-20261216/{report-reading,style-boundaries,learning-context,reader-desktop,writing-editor,desktop-audit}.mjs --check",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "上午六份回归 32/32 保持（7+8+4+4+3+6）",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/verify/morning-*.json"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "cargo test --locked -p open-notebook-core --lib {grounded_reply,artifacts::claim_gate,learning::,personalization::}",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "Rust 单测：grounded_reply 18、claim_gate 9、learning 44、personalization 38，全部通过；各线 RED 已留档",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/{claims,study,writing}/"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "node --test tests/r3-t18-report-verification.test.mjs tests/claim-outcome.test.mjs tests/r3-t18-learning-transfer.test.mjs tests/r4-14.test.mjs tests/review-queue.test.mjs tests/learning-objectives.test.mjs tests/learning.test.mjs tests/r3-t18-style-boundaries.test.mjs tests/r3-t18-preference-loop.test.mjs tests/r4-17.test.mjs tests/r4-18.test.mjs tests/r4-19.test.mjs",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "67 通过 / 0 失败；另 artifacts/artifact-dependencies/artifact-export/r4-13/r4-16/portable-copy 41 通过",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/gate-logs-pass/integration.log"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "node tests/ui-style-panel.mjs && node tests/ui-reading-layers.mjs && node tests/ui-learning-journal.mjs && node tests/ui-reader-contract.mjs",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "ui-style-panel 8 步（连续 3 次稳定）；ui-reading-layers 全部 true（三层文本不同、事实一致、切层 0 调用、旧修订空态、首页顺序、17px/1.8/38 字）；ui-learning-journal 12 PASS（新导出按钮与不含跳过文案）；ui-reader-contract 通过",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/design-panel/、design-read/"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "bash /tmp/run_gate.sh（手册 §8.2 全量门禁，第一次完整运行）",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 1,
+      "status": "failed_then_fixed",
+      "assertion": "13/15 exit 0；integration 1（tests/r4-12.test.mjs R4-T12(a)：报告提示新增分层格式说明后，quick 档在同一夹具把第 3 块以 clipped 摘录送出而测试未按 clipped 分支）；ui 1（ui-style-panel 两处测试竞态 + 焦点依赖双 rAF）。已修：测试按契约 clipped 分支、settles() 轮询、reduced-motion 关闭过渡、焦点改 state effect",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/gate-logs-attempt1-failed/"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "bash /tmp/run_gate.sh（手册 §8.2 全量门禁，第二次完整运行，修复后整轮重跑）",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "15/15 exit 0：handoff/selftest/r4selftest/buildCore/rust/rebuild/fresh/typecheck/buildWeb/guards/integration/desktop/baseline/release/ui 全通过；rust 39 套 634 通过 0 失败 2 ignored；guards 20/20；integration 714/714；desktop 30/30；baseline 11/11；release 19 通过 3 skipped；ui 149 PASS",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/gate-logs-pass/commands.jsonl"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "ON_CORE_BIN=<current|baseline> node tests/eval/lexical-bench.mjs --size {10000,50000,100000} --cold-runs 1 --require-background --out <receipt>（交错 3 轮）+ perf-guard --replay",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed_with_guard_replay_fail",
+      "assertion": "18/18 marker_checks_passed exit 0（current 9 + 修前基线 a12bc98e 9）；100k current 导入 52.6–54.0s、首次可用 3.26–3.50s、索引就绪 44.0–46.4s、热精确 P50 157.7–172.0ms、高频全库 P50 2054–2180ms、限定 P50 347–400ms，与基线差异在噪声内；perf-guard --replay 6 组 exit 1（历史文档包线，current 5/8/12 FAIL、baseline 5/6/11 FAIL，两侧一致，不作回退归因）",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/perf/"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "cargo test --locked -p open-notebook-core --lib personalization::; node --test tests/r3-t18-preference-loop.test.mjs tests/r3-t18-style-boundaries.test.mjs tests/r4-17.test.mjs tests/r4-18.test.mjs tests/r4-19.test.mjs; node tests/ui-style-panel.mjs; node tests/ui-artifact-history.mjs; node tests/ui-artifact-continue.mjs; node tests/r3-t18-mainline.mjs",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "独立审计返工 F11/F14：personalization 41 单测通过；28 项 Node 测试通过（含 R3-T18(n) 真实改前/改后、排除依据使 support 3→2 退出计划、撤销偏好 rejected、未知信号 404、跨本拒绝）；ui-style-panel 9 步；ui-artifact-history/continue、ui-reader-contract、r3-t18-mainline 通过；F14 折叠主栏 475→667px、历史 48px，展开恢复 240px，200% 无溢出",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/f11/、f14/"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "node agent-handoff/verification/desktop-review-20261216-pm/{claim-context,writing-integrity,study-and-calendar,style-panel}.mjs --check + morning six（返工后复跑）",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "下午四脚本 27/27（10/10、7/7、7/7、3/3）；上午六脚本 32/32 保持",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/verify/"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "bash /tmp/run_gate.sh（手册 §8.2 全量门禁，第三次完整运行，F11/F14 返工后）",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "15/15 exit 0：rust 637 通过/0 失败/2 ignored；guards 20/20；integration 715/715；desktop 31/31；baseline 11/11；release 19 通过/3 skipped；ui 150 PASS（含 ui-style-panel 9 步、ui-smoke 42 步）；core 0bd8c96a…",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/gate-logs-pass-rework/commands.jsonl"
+    },
+    {
+      "ticket": "R3-T19",
+      "command": "python scripts/check-handoff-consistency.py && python scripts/check-r4-integration.py --ticket R3-T19（返工收尾后）",
+      "platform": "win32-x64 node v26.13.1, Python 3.14.10, rustc/cargo 1.100.1, Electron 45.6.1",
+      "exit_code": 0,
+      "status": "passed",
+      "assertion": "交接台账一致；R4 映射自测与关联检查通过；下一票 R3-T20，桌面原票 18 verified / 14 in_progress",
+      "evidence": "agent-handoff/verification/gates-20261216/r3-t19-desktop/RECEIPT.md"
     }
   ],
   "checkpoint": {
-    "ticket": "R3-T16",
-    "status": "in_progress",
-    "done": "桌面计划闭环：固定修订导出证据资格、计划/成品按页 ID 合并（删页不复活/手改保留/未变页稳定）、目标用途核心起草与未填模板门禁；并行 T15 测量+保存回跳、T20 默认副本位置；schema v53 入链与领域拆分；§8.2 全量 14/14（rust 517/0/2、integration 575/575、guards 20/20、desktop 28/28、baseline 11/11、release 18/0/3、ui 49 脚本/138 行）；T12 候选高频词 0.56–0.65×（质量不变，慢状态门槛如实失败）。票保持 in_progress 待用户门禁标 verified。",
-    "next_ticket": "R3-T17",
-    "next_command": "python scripts/check-handoff-consistency.py",
-    "receipt": "agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md",
+    "ticket": "R3-T19",
+    "status": "verified",
+    "done": "主张绑定 10/10；写作核实与单次授权 7/7；复习情境与跳过/ICS 一致 7/7；风格面板与授权 3/3（ui-style-panel 9 步含真实改前/改后与排除/撤销）；阅读分层三层真实且切层 0 调用；F14 版本历史默认收起；Impeccable 面板 CDP 1→0、阅读器 77→61、工作区 71→63；H1–H10 同量表复审 18/40→36/40（非独立评审）；四脚本 27/27、六脚本 32/32、最终全量门禁 15/15（rust 637/0/2ignored、integration 715/715、desktop 31/31、ui 150 PASS，core 0bd8c96a…）；性能 18/18 与修前基线差异在噪声内。",
+    "next_ticket": "R3-T20",
+    "next_command": "python scripts/check-r4-integration.py --ticket R3-T20",
+    "receipt": "agent-handoff/verification/gates-20261216/r3-t19-desktop/RECEIPT.md",
     "history": "agent-handoff/history/r1r2-2026-12-11/"
   },
-  "update_note": "2026-12-15 R3-T16 断点闭环：T16 三块 + 并行 T15/T20 + v53 集成，§8.2 14/14，T12 候选实测；详见 gates-20261215。"
+  "update_note": "2026-12-16 R4 Phase D 与全阶段收口：T20、T22 + A–D 22 卡；最终 §8.2 15/15；回执 verification/r4-integrated-20261215/PHASE-D-RECEIPT.md。"
 }

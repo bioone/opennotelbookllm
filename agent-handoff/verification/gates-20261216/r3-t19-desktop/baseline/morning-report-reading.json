@@ -1,0 +1,112 @@
+{
+  "source": "甲设备延迟 42 ms。乙设备延迟 73 ms。实验未发现缓存能提高准确率。只测了两台设备，不能外推。",
+  "results": {
+    "correct": {
+      "claim": "甲设备延迟 42 ms。[1]",
+      "status": "supported",
+      "checks": [
+        {
+          "state": "supported",
+          "reason": "数值与引用原文一致",
+          "resolved": true,
+          "fact_supported": true
+        }
+      ],
+      "type": "reported",
+      "qualification": "只测了两台设备，不能外推。",
+      "anchorCount": 1,
+      "articleValidation": true,
+      "warningInEveryExport": false,
+      "visibleEverywhere": true,
+      "sameSections": true,
+      "distinctExportTextsIgnoringLevelLabel": 1,
+      "extraCalls": 0
+    },
+    "wrongNumber": {
+      "claim": "甲设备延迟 98765 ms。[1]",
+      "status": "needs_review",
+      "checks": [
+        {
+          "state": "needs_review",
+          "reason": "正文数值与引用 [1] 的原文不符；正文数值没有绑定到引用 [1] 原文中的同一对象",
+          "resolved": true,
+          "fact_supported": false
+        }
+      ],
+      "type": "reported",
+      "qualification": "只测了两台设备，不能外推。；正文数值与引用 [1] 的原文不符；正文数值没有绑定到引用 [1] 原文中的同一对象",
+      "anchorCount": 1,
+      "articleValidation": true,
+      "warningInEveryExport": true,
+      "visibleEverywhere": true,
+      "sameSections": true,
+      "distinctExportTextsIgnoringLevelLabel": 1,
+      "extraCalls": 0
+    },
+    "wrongDevice": {
+      "claim": "乙设备延迟 42 ms。[1]",
+      "status": "needs_review",
+      "checks": [
+        {
+          "state": "needs_review",
+          "reason": "正文数值没有绑定到引用 [1] 原文中的同一对象",
+          "resolved": true,
+          "fact_supported": false
+        }
+      ],
+      "type": "reported",
+      "qualification": "只测了两台设备，不能外推。；正文数值没有绑定到引用 [1] 原文中的同一对象",
+      "anchorCount": 1,
+      "articleValidation": true,
+      "warningInEveryExport": false,
+      "visibleEverywhere": true,
+      "sameSections": true,
+      "distinctExportTextsIgnoringLevelLabel": 1,
+      "extraCalls": 0
+    },
+    "reversedFinding": {
+      "claim": "实验发现缓存能提高准确率。[1]",
+      "status": "needs_review",
+      "checks": [
+        {
+          "state": "needs_review",
+          "reason": "该主张的方向或否定与引用原文相反，需核对",
+          "resolved": true,
+          "fact_supported": false
+        }
+      ],
+      "type": "reported",
+      "qualification": "只测了两台设备，不能外推。；该主张的方向或否定与引用原文相反，需核对",
+      "anchorCount": 1,
+      "articleValidation": true,
+      "warningInEveryExport": false,
+      "visibleEverywhere": true,
+      "sameSections": true,
+      "distinctExportTextsIgnoringLevelLabel": 1,
+      "extraCalls": 0
+    },
+    "careful": {
+      "claim": "实验未发现缓存能提高准确率。[1]",
+      "status": "supported",
+      "checks": [],
+      "type": "reported",
+      "qualification": "只测了两台设备，不能外推。",
+      "anchorCount": 1,
+      "articleValidation": true,
+      "warningInEveryExport": false,
+      "visibleEverywhere": true,
+      "sameSections": true,
+      "distinctExportTextsIgnoringLevelLabel": 1,
+      "extraCalls": 0
+    }
+  },
+  "checks": {
+    "correct_control": true,
+    "wrong_number_control": true,
+    "rendering_control": true,
+    "keep_downgrade_in_reading_view": true,
+    "keep_downgrade_in_static_export": true,
+    "no_cross_device_support": true,
+    "no_reversed_finding_support": true
+  }
+}

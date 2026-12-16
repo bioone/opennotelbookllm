@@ -1,0 +1,8 @@
+ff49d97add548e0b773d0876e0e438945a97571288545ad62897cd1010b32433 *apps/desktop/dist/assets/LibraryAsk-5BXq91YO.css
+a07f8fd831cc2a3144c5a6830b6b145b70f416f0054cb6ab1282b76db16a68bf *apps/desktop/dist/assets/LibraryAsk-Do6bH7im.js
+188add385278422a9953f06577d16e53d26ae1f2a5e30b739bc12cb86eb139e8 *apps/desktop/dist/assets/index-BdEt_I62.js
+6663801210e124d94e6ce798a0971ea76ef99521c1ec8df380dc52776c39385c *apps/desktop/dist/assets/index-Bql2aokG.css
+117ca01c42303c980fc4b265cbe40c399638892dae26143db4351f3dde726089 *apps/desktop/dist/assets/pdf-DQoqbecX.js
+9e21d45e346e2fab11657b1232839448ec13f920b4b772059f7f4e0e1ffb5fc2 *apps/desktop/dist/assets/pdf.worker-Bsdafs8N.js
+92444a0ed61049c315a06d8c30cc9b3991c9fe1e4db50bd8d5def31197e25edb *apps/desktop/dist/index.html
+d49b4aa890c728fc3a5158f27acba2d2e598cf957fb964232f2d127b8f861849 *apps/desktop/dist/podcast-recorder-worklet.js

@@ -1,0 +1,10 @@
+PASS Renders rule, plan limits, readable hints and a 16px checkbox with an adjacent label inside the panel
+PASS Checkbox cannot be toggled from far away and no model call happens before explicit confirmation
+PASS Consent resets on genre/section changes; empty genre gives first-use guidance with real counts
+PASS Loading and failure states have visible feedback and retry recovers the rules view
+PASS Consent is consumed after exactly two model calls and pair comparison uses 更喜欢 wording with equal drafts
+PASS Narrow width switches drafts per tab, dark mode keeps contrast and 200% zoom does not overflow
+PASS Closing returns focus, reopening resumes the undecided review without model calls, and skip ends the round cleanly
+PASS First-use guidance opens the section editor with the preference intent and focus
+PASS Evidence shows real before/after sentences with provenance, excluding a basis updates support/state, and revoking a preference renders rejected/blocked copy
+# style-panel UI: 9 steps passed

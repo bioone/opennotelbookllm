@@ -1,0 +1,10 @@
+sha256  generated 2026-12-15T13:35:07Z
+00eb3e65fc3ef45126d78013de4bf2209837775e0a29dc2fdbc1bde25367a39a *target/debug/open-notebook-core.exe
+e93e9f6cb8893f121695cb7533d27d638beec3775875cf878f3374ee9a98c85e *crates/notebook-core/src/learning/path.rs
+19ed24eecfd9821f2822ff95f3878c809a52139b9ae7ffd5f439a8b153b1516e *crates/notebook-core/src/learning/projection.rs
+a4c8e210d45f0a28afb5b85d94b8b4169f9cd95c3d7f964d67556fd7ea043fb7 *crates/notebook-core/src/learning/review_queue.rs
+c34fccd99301144c81131ef70750c2f93f60116dcda81e77a854ad287ae621e4 *crates/notebook-core/src/learning/next_action.rs
+2aa5fba17cf2ad1f06f27399232e2ae45276db7a29aae3193e57f4eac9cdc997 *apps/desktop/src/LearningPath.tsx
+82638e1eb05ff7ee1423b371c55948376aeadb4b955ff1f723b36c64e1c8b925 *apps/desktop/src/LearningJournal.tsx
+2c559a96b9c0f29bc94ca8536e0aeca65f9fc8c4bf2e3394f0330d7370cdefad *apps/desktop/src/learning/Resume.tsx
+75243ad99d9fce05057a7685dcec29567f11ad0ec44d45f431676efe6e0f71e4 *tests/r4-15.test.mjs

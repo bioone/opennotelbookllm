@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>写作偏好 · 离线交互样稿</title>
+<style>
+:root{color-scheme:light dark;--canvas:#f0f2ed;--paper:#fff;--ink:#192e26;--muted:#53645b;--rule:#d8dfd7;--action:#20593f;--on:#fff;--tint:#edf4eb;--line:#a7b8ad;--focus:#0e714c;--shade:#f8f9f6;--accent:#29583c}
+@media(prefers-color-scheme:dark){:root{--canvas:#101713;--paper:#19241f;--ink:#ebf0e9;--muted:#bacabf;--rule:#405149;--action:#a4d7b5;--on:#143122;--tint:#213d2d;--line:#698576;--focus:#93ddad;--shade:#202d27;--accent:#b3e2c0}}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.65 'Segoe UI','Microsoft YaHei UI','Microsoft YaHei',sans-serif;min-height:100vh}main{max-width:816px;margin:0 auto;padding:clamp(18px,6vh,70px) 24px 40px}nav,header,footer,.line,.buttons,.states,.field,.provenance{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav,header,footer,.line,.provenance{justify-content:space-between}nav{margin-bottom:20px}nav strong{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px;letter-spacing:.01em}nav span{color:var(--muted);font-size:13px}svg{display:block;flex:none}button,select{font:inherit;cursor:pointer;color:inherit}button{background:transparent;border:0;border-radius:7px;min-height:40px;padding:8px 14px;font-weight:600;line-height:1.5;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .14s}button:hover{background:var(--tint)}button.primary{background:var(--action);color:var(--on);padding-inline:19px}button.primary:hover{filter:brightness(1.1)}button.sub{border:1px solid var(--line)}button.link{color:var(--action);padding-inline:6px}.states{gap:4px;align-items:stretch}.states button{border-radius:6px;min-height:36px;padding:6px 11px;color:var(--muted);font-size:13px}.states button[aria-pressed=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 4px #162b1b14}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}.panel{background:var(--paper);border:1px solid var(--rule);border-radius:16px;overflow:hidden}header,section,footer{padding:24px 32px}header{border-bottom:1px solid var(--rule);align-items:center}section{padding-block:27px}footer{border-top:1px solid var(--rule);padding-block:19px;background:var(--shade)}h1,h2,h3,p,blockquote{margin:0}h1{font-size:25px;line-height:1.4;font-weight:650;letter-spacing:-.02em}h2{font-size:20px;line-height:1.5;letter-spacing:-.01em}h3{font-size:15px}p{line-height:1.7}p.muted{max-width:42em;margin-top:7px}.muted,small{color:var(--muted)}small,.small{font-size:13px;line-height:1.6}.field{font-size:14px;color:var(--muted);gap:10px}select{color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:7px 13px;min-height:39px;border-radius:7px;max-width:100%}.quote{padding:17px 20px;background:var(--tint);border-radius:10px;margin-top:20px}blockquote{font-family:'Songti SC',SimSun,serif;font-size:18px;line-height:1.9}.quote small{display:block;margin-bottom:6px;color:var(--accent);font-weight:600}.rule{display:flex;align-items:flex-start;gap:14px}.icon{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--tint);color:var(--accent);flex:none}.rule h2{margin-bottom:3px}.line{margin-top:21px}.line select{min-width:260px}.permission{margin-top:23px;padding-top:20px;border-top:1px solid var(--rule)}.permission label{display:flex;align-items:flex-start;gap:10px;font-size:15px;font-weight:600;cursor:pointer;width:fit-content}.permission input{flex:0 0 18px;width:18px;height:18px;margin:4px 0 0;accent-color:var(--action)}.permission small{display:block;margin:4px 0 0 28px}details{margin-top:13px}summary{cursor:pointer;color:var(--action);font-size:14px;line-height:2.1;min-height:32px}details p{color:var(--muted);font-size:14px;padding:6px 0}aside{margin:16px 4px;color:var(--muted);font-size:13px}.buttons{gap:8px}.provenance{border-block:1px solid var(--rule);padding-block:14px;margin-top:20px}.drafts{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin:25px 0 8px}.drafts article+article{padding-left:24px;border-left:1px solid var(--rule)}.drafts p{font-size:16px;line-height:1.95;margin:10px 0 12px}.drafts button{width:100%;margin-top:10px}.drafts article{display:flex;flex-direction:column;align-items:start}.drafts p{flex:1}.progress{display:flex;align-items:center;gap:12px;margin-top:18px}.segments{display:flex;gap:5px;width:125px}.segments i{height:5px;border-radius:5px;background:var(--rule);flex:1}.segments i.done{background:var(--action)}.intro{display:flex;align-items:center;gap:12px}.hint{margin-top:13px;color:var(--muted);font-size:14px}[hidden]{display:none!important}::selection{background:#c2e5cc;color:#1b3224}
+@media(max-width:660px){main{padding:16px 12px}header,section,footer{padding:19px 18px}.drafts{grid-template-columns:1fr;gap:15px}.drafts article+article{padding:15px 0 0;border-left:0;border-top:1px solid var(--rule)}.line select{min-width:0;width:100%}footer .buttons{width:100%;justify-content:end}.states button{padding-inline:8px}h1{font-size:22px}.field{gap:6px}.header h1{white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+<main>
+<nav aria-label="预览不同状态">
+  <strong><svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14M5 9h4m-4 4h4m6-4h4m-4 4h3"/></svg>Open Notebook <span>交互样稿</span></strong>
+  <div class="states"><button data-page="first">初次使用</button><button data-page="ready">偏好已就绪</button><button data-page="pair">对比两稿</button></div>
+</nav>
+<div class="panel">
+<header><h1 id="title" tabindex="-1">写作偏好</h1><label class="field" id="genreField">文章类型<select id="genre"><option>文献综述</option><option>组会简报</option></select></label></header>
+<div id="first">
+<section>
+  <h2>你希望这一节怎么开头？</h2>
+  <p class="muted">从一段自己的文字开始。标记你想保留的写法，其他类型的文章不受影响。</p>
+  <div class="quote"><small>问题从哪里来 · 示例原文</small><blockquote>合上论文，还能复述结论。换一组材料，你还会用同样的方法判断吗？</blockquote></div>
+  <div class="progress"><span class="segments" aria-hidden="true"><i></i><i></i><i></i></span><small id="count">还未标记作品 · 0 / 3 篇</small></div>
+  <p class="hint">三篇不同作品出现相同偏好后，由你决定是否长期采用。</p>
+</section>
+<footer><small>原文会保留，标记偏好无需调用模型。</small><div class="buttons"><button class="link" data-page="ready">看已有偏好的示例</button><button class="primary" data-page="choose">标记这段写法</button></div></footer>
+</div>
+<div id="choose" hidden>
+<section>
+<h2>哪一点值得记住？</h2><p class="muted">选择你希望同类文章沿用的表达方式。</p>
+<div class="quote"><blockquote>合上论文，还能复述结论。换一组材料，你还会用同样的方法判断吗？</blockquote></div>
+<div class="line"><label class="field">开头方式<select id="choice"><option>先用一个问题引入</option><option>先给结论，再说明依据</option><option>先讲一个具体例子</option></select></label></div>
+</section>
+<footer><small>只记录写法，示例原文不会作为范文发送。</small><div class="buttons"><button data-page="first">取消</button><button class="primary" id="record">记录本篇偏好</button></div></footer>
+</div>
+<div id="ready" hidden>
+<section>
+<div class="rule"><span class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg></span><div><h2 id="preference">先给结论，再说明依据</h2><small id="basis">依据为你确认的 3 篇文献综述 · 仅本体裁生效</small></div></div>
+<div class="line"><label for="section">对比小节</label><select id="section"><option>问题从哪里来</option><option>这项研究的局限</option></select></div>
+<div class="permission">
+<label><input id="allow" type="checkbox"><span>本次允许模型参考我的原文片段</span></label>
+<small id="what">默认只发送待改小节、引用依据和写作规则，不发送个人范文。</small>
+<details><summary>查看本次发送内容</summary><p id="payload"></p></details>
+</div>
+</section>
+<footer><div><h3>两份草稿，隐藏写法标签</h3><small>预计调用模型 2 次 · 原文保持不变</small></div><div class="buttons"><button data-page="first">返回</button><button class="primary" id="compare">生成两稿并对比</button></div></footer>
+</div>
+<div id="pair" hidden>
+<section>
+<h2 id="which">哪一稿更适合这一节？</h2>
+<p class="muted">两稿引用同一份材料。选择后才会揭晓哪一稿使用了偏好。</p>
+<div class="drafts">
+<article><h3>稿 A</h3><p id="textA"></p><button class="sub" data-vote="A">更喜欢 A</button></article>
+<article><h3>稿 B</h3><p id="textB"></p><button class="sub" data-vote="B">更喜欢 B</button></article>
+</div>
+<details><summary>核对共同依据</summary><p>演示资料 [1] 仅记录当天复述的表现。没有隔周复测，无法判断长期记忆或迁移效果。</p></details>
+</section>
+<footer><small>只记录这次选择，不会替换正文。</small><div class="buttons"><button data-vote="tie">两稿相当</button><button data-vote="skip">跳过并结束</button></div></footer>
+</div>
+<div id="finish" hidden>
+<section><h2 id="response"></h2><p class="muted" id="result"></p><div class="quote"><small>原文保持不变</small><blockquote id="original"></blockquote></div></section>
+<footer><small>选择只用于本次演示，关闭页面后即丢弃。</small><button data-page="ready" class="primary">返回写作偏好</button></footer>
+</div>
+</div>
+<aside>离线设计示意 · 仅使用固定样稿，不调用模型、不读取笔记、不保存偏好。</aside>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const saved=new Map()
+const stories=[['读者在试读当天能复述 8 个要点 [1]。这能说明一周后他还会用这些知识吗？','一周后能否应用，仍需复测。本次只观察到读者在当天能复述 8 个要点 [1]。'],['研究只在当天进行了复述测验。[1] 因此，关于隔周使用的判断仍缺少复测数据。','我们还不知道读者一周后能否应用这些知识，因为这项研究只在当天做了复述测验。[1]']]
+function setText(){
+  const genre=el('genre').value
+  const note=saved.get(genre)
+  el('count').textContent=note?'已标记 1 / 3 篇 · '+note:'还未标记作品 · 0 / 3 篇'
+  document.querySelector('.segments i').classList.toggle('done',!!note)
+  el('basis').textContent='依据为你确认的 3 篇'+genre+' · 仅对'+genre+'生效'
+  el('what').textContent=el('allow').checked?'本次另附 1 段已确认的示例。切换小节或重新对比时需重新授权。':'默认只发送待改小节、引用依据和写作规则，不发送个人范文。'
+  el('payload').textContent='小节《'+el('section').value+'》、资料 [1] 和「先给结论，再说明依据」。'+(el('allow').checked?'示例片段「样本的边界，比结果本身更值得先说明。」':'不包含任何范文。')
+  const pair=stories[el('section').selectedIndex]
+  el('textA').textContent=pair[0]
+  el('textB').textContent=pair[1]
+  el('original').textContent=el('section').selectedIndex?'只在当天做了复述测验。':'合上论文，还能复述结论。换一组材料，你还会用同样的方法判断吗？'
+}
+function show(id,focus=true){
+  for(const p of ['first','choose','ready','pair','finish'])el(p).hidden=p!==id
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.page===id))
+  el('genreField').hidden=['pair','finish'].includes(id)
+  el('title').textContent=id==='pair'?'对比两种写法':id==='finish'?'对比结果':'写作偏好'
+  el('allow').checked=false
+  for(const d of document.querySelectorAll('details'))d.open=false
+  setText()
+  if(focus)el('title').focus()
+}
+document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.page)))
+for(const id of ['genre','section','allow'])el(id).addEventListener('change',()=>{if(id!=='allow')el('allow').checked=false;setText()})
+el('compare').onclick=()=>show('pair')
+el('record').onclick=()=>{saved.set(el('genre').value,el('choice').value);show('first')}
+document.querySelectorAll('[data-vote]').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.vote
+  el('response').textContent=k==='skip'?'已跳过本轮':k==='tie'?'两稿相当':'你更喜欢稿 '+k
+  el('result').textContent='使用「先给结论，再说明依据」的是稿 B。'+(k==='tie'||k==='skip'?'本轮不改变偏好。':'你可以在回到正文后再决定是否修改，偏好不会自动启用。')
+  show('finish')
+})
+show(location.hash==='#first'?'first':location.hash==='#pair'?'pair':'ready',false)
+</script></html>

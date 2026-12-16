@@ -280,3 +280,238 @@ test('R3-T19: the local midnight boundary and a timezone change never move a pin
   const repeated = await request('GET', queueBase(book))
   assert.equal(itemOf(repeated).due_at, dayStart, 'repeated reads never drift the due instant')
 })
+
+test('R3-T19: calendar export follows the today plan for skips, offers an explicit full schedule, and stays byte-identical across a restart', { timeout: 60_000 }, async t => {
+  const { app, request, book } = await setup(t)
+  const base = `/api/notebooks/${book.id}`
+  const objective = await request('POST', `${base}/learning-objectives`, { title: '演示复习' })
+  const east = 480
+  const day = new Date(Date.now() + east * 60_000).toISOString().slice(0, 10)
+  const plan = () => request('GET', `${base}/learning-plan/${day}/${east}`)
+  const dueExport = () => request('GET', `${base}/review-queue/export`)
+  const allExport = () => request('GET', `${base}/review-queue/export?scope=all`)
+
+  const fresh = await dueExport()
+  assert.equal(fresh.scope, 'due')
+  assert.equal(fresh.item_count, 1)
+  assert.ok(fresh.content.includes(`UID:review-${objective.id}@open-notebook`))
+  const freshAll = await allExport()
+  assert.equal(freshAll.scope, 'all')
+  assert.equal(freshAll.item_count, 1)
+  assert.equal((await plan()).due_count, 1)
+
+  const before = (await request('GET', queueBase(book))).items.find(item => item.objective_id === objective.id)
+  const skipped = await request('POST', `${queueBase(book)}/${objective.id}/skip`, {})
+  assert.equal(skipped.skipped, true, 'the round is marked skipped')
+  assert.equal(skipped.override, 'skip')
+  assert.equal(skipped.state, 'not_assessed', 'skip is not completion')
+  assert.equal(skipped.due_at, before.due_at, 'skip never moves the due instant')
+
+  const hidden = await dueExport()
+  assert.equal(hidden.item_count, 0, 'the default due export excludes a skipped round just like the today plan')
+  assert.ok(!hidden.content.includes(objective.id))
+  const full = await allExport()
+  assert.equal(full.item_count, 1, 'scope=all keeps the skipped item in the full schedule')
+  assert.ok(full.content.includes(objective.id))
+  assert.equal((await plan()).due_count, 0)
+
+  assert.equal((await dueExport()).content, hidden.content, 'a repeated due export is byte-identical')
+  assert.equal((await allExport()).content, full.content, 'a repeated full export is byte-identical')
+  const uids = full.content.match(/UID:[^\r\n]+/g)
+  assert.equal(new Set(uids).size, uids.length, 'each objective keeps one stable UID')
+  const dtstart = /DTSTART:(\d{8}T\d{6}Z)/.exec(full.content)[1]
+  const expected = iso(before.due_at).replace(/\.\d{3}Z$/, 'Z').replace(/[-:]/g, '')
+  assert.equal(dtstart, expected, 'DTSTART is derived from the stored due instant in UTC')
+
+  const invalid = await request('GET', `${base}/review-queue/export?scope=everything`).then(() => null, caught => caught)
+  assert.ok(invalid && invalid.status === 400, 'an unknown export scope is a validation error')
+
+  // Different local timezone windows never move the stored due instant or the
+  // exported event; the calendar only reads stored UTC instants.
+  const west = await request('GET', `${base}/learning-plan/${day}/-300`)
+  assert.equal(west.due_count, 0)
+  assert.equal(itemOf(await request('GET', queueBase(book))).due_at, before.due_at)
+
+  await app.core.stop()
+  const resumed = await startCore(app.dataDir)
+  try {
+    const read = resumed.core.request.bind(resumed.core)
+    const afterDue = await read('GET', `${base}/review-queue/export`)
+    const afterAll = await read('GET', `${base}/review-queue/export?scope=all`)
+    assert.equal(afterDue.content, hidden.content, 'a restart keeps the default export stable')
+    assert.equal(afterAll.content, full.content, 'a restart keeps the full export stable')
+    const row = (await read('GET', queueBase(book))).items.find(item => item.objective_id === objective.id)
+    assert.equal(row.skipped, true, 'the skip survives the restart')
+    assert.equal(row.due_at, before.due_at)
+    assert.equal(row.state, 'not_assessed')
+  } finally { await resumed.cleanup() }
+})
+
+test('R3-T19: local DST offset changes keep due instants and calendar events fixed', { timeout: 40_000 }, async t => {
+  const { request, book, db } = await setup(t)
+  const base = `/api/notebooks/${book.id}`
+  const objective = await request('POST', `${base}/learning-objectives`, { title: '夏令时边界' })
+  const pinned = Date.parse('2026-03-08T06:30:00.000Z')
+  db.prepare('UPDATE learning_objective_revisions SET created_at=? WHERE objective_id=?').run(iso(pinned), objective.id)
+  const exported = await request('GET', `${base}/review-queue/export`)
+  assert.equal(exported.item_count, 1)
+  const dtstart = /DTSTART:(\d{8}T\d{6}Z)/.exec(exported.content)[1]
+  assert.equal(dtstart, '20260308T063000Z', 'the event uses the stored UTC instant, not a local offset')
+
+  for (const offset of [-300, -240]) {
+    const day = await request('GET', `${base}/learning-plan/2026-03-08/${offset}`)
+    assert.equal(day.due_count, 1, `the due item is still planned on the local day at offset ${offset}`)
+    assert.equal(day.due[0].due_at, pinned)
+    const previous = await request('GET', `${base}/learning-plan/2026-03-07/${offset}`)
+    assert.equal(previous.due_count, 0, 'an item due after the local day ends is not pulled back a day')
+  }
+  const after = await request('GET', `${base}/review-queue/export`)
+  assert.equal(after.content, exported.content, 'a timezone change never shifts or duplicates the event')
+})
+
+test('R3-T19: skip and defer are scoped to the objective revision, and repeated clicks stay idempotent', { timeout: 60_000 }, async t => {
+  const { request, book } = await setup(t)
+  const base = `/api/notebooks/${book.id}`
+  const objectives = `${base}/learning-objectives`
+  const queue = `${base}/review-queue`
+  const objective = await request('POST', objectives, { title: '演示复习' })
+  const row = async () => (await request('GET', queue)).items.find(item => item.objective_id === objective.id)
+  const dueExport = () => request('GET', `${queue}/export`)
+
+  const firstSkip = await request('POST', `${queue}/${objective.id}/skip`, {})
+  const secondSkip = await request('POST', `${queue}/${objective.id}/skip`, {})
+  assert.equal(firstSkip.skipped, true)
+  assert.equal(secondSkip.skipped, true)
+  assert.equal(firstSkip.override, 'skip')
+  assert.equal(secondSkip.override, 'skip')
+  assert.equal(secondSkip.due_at, firstSkip.due_at, 'a repeated skip is idempotent')
+  assert.equal((await dueExport()).item_count, 0)
+
+  const rev2 = await request('PATCH', `${objectives}/${objective.id}`, { base_revision: 1, title: '第二版目标' })
+  assert.equal(rev2.revision, 2)
+  const afterSkipRevision = await row()
+  assert.equal(afterSkipRevision.objective_revision, 2)
+  assert.equal(afterSkipRevision.skipped, false, 'a new objective revision opens a new round')
+  assert.equal(afterSkipRevision.override, null)
+  assert.equal(afterSkipRevision.override_stale, true)
+  assert.equal(afterSkipRevision.override_revision, 1)
+  assert.equal(afterSkipRevision.due, true, 'the new round is due immediately')
+  assert.equal((await dueExport()).item_count, 1, 'the new round is back in the default due export')
+
+  const until = Date.now() + 48 * 3_600_000
+  const deferred = await request('POST', `${queue}/${objective.id}/defer`, { until_ms: until })
+  assert.equal(deferred.override, 'defer')
+  assert.equal(deferred.override_stale, false)
+  assert.equal(deferred.override_revision, 2)
+  assert.equal(deferred.skipped, false)
+  assert.equal(deferred.due, false)
+  assert.equal((await dueExport()).item_count, 0)
+  const repeatedDefer = await request('POST', `${queue}/${objective.id}/defer`, { until_ms: until })
+  assert.equal(repeatedDefer.due_at, deferred.due_at, 'a repeated deferral is idempotent')
+  assert.equal(repeatedDefer.override, 'defer')
+  const shorter = await request('POST', `${queue}/${objective.id}/defer`, { until_ms: Date.now() + 24 * 3_600_000 })
+  assert.ok(shorter.due_at < deferred.due_at, 'a later shorter deferral replaces the earlier one')
+
+  const rev3 = await request('PATCH', `${objectives}/${objective.id}`, { base_revision: 2, title: '第三版目标' })
+  assert.equal(rev3.revision, 3)
+  const afterDeferRevision = await row()
+  assert.equal(afterDeferRevision.objective_revision, 3)
+  assert.equal(afterDeferRevision.override, null, 'an older deferral no longer suppresses the new revision')
+  assert.equal(afterDeferRevision.override_stale, true)
+  assert.equal(afterDeferRevision.override_revision, 2)
+  assert.equal(afterDeferRevision.skipped, false)
+  assert.equal(afterDeferRevision.valid_until, null)
+  assert.equal(afterDeferRevision.due, true)
+  const east = 480
+  const day = new Date(Date.now() + east * 60_000).toISOString().slice(0, 10)
+  const plan = await request('GET', `${base}/learning-plan/${day}/${east}`)
+  assert.ok(plan.due.some(item => item.objective_id === objective.id), 'the revised goal is back in today plan')
+  assert.equal((await dueExport()).item_count, 1, 'the revised goal is back in the default due export')
+})
+
+test('R3-T19: late-bound evidence lifts a skip without shortening a deferral, and a revoked basis stays reviewable', { timeout: 60_000 }, async t => {
+  const { request, book, quiz, db } = await setup(t)
+  const base = `/api/notebooks/${book.id}`
+  const objectives = `${base}/learning-objectives`
+  const queue = `${base}/review-queue`
+  const bind = (objective, attempt, questionIds) => request('POST', `${evidencePath(book, objective)}`,
+    { attempt_id: attempt.id, question_ids: questionIds })
+  const pin = (attempt, at) => db.prepare('UPDATE quiz_attempts SET updated_at=? WHERE id=?').run(iso(at), attempt.id)
+  const rowOf = async id => (await request('GET', queue)).items.find(item => item.objective_id === id)
+  const dueExport = () => request('GET', `${queue}/export`)
+  const east = 480
+  const day = new Date(Date.now() + east * 60_000).toISOString().slice(0, 10)
+  const plan = () => request('GET', `${base}/learning-plan/${day}/${east}`)
+
+  // Late-bound evidence (bound after the skip) opens the next round.
+  const late = await request('POST', objectives, { title: '晚绑定证据' })
+  await request('POST', `${queue}/${late.id}/skip`, {})
+  const lateAttempt = await submittedAttempt(request, book, quiz)
+  pin(lateAttempt, Date.now() - 4 * 86_400_000)
+  await bind(late, lateAttempt, [lateAttempt.questions[0].id])
+  const lateRow = await rowOf(late.id)
+  assert.equal(lateRow.skipped, false, 'evidence bound after the skip is newer evidence')
+  assert.equal(lateRow.due, true, 'the recall from four days ago is due again')
+  assert.ok((await plan()).due.some(item => item.objective_id === late.id))
+
+  // A newer piece of evidence does not shorten an explicit deferral on the
+  // same revision.
+  const deferred = await request('POST', objectives, { title: '延期不被新证据缩短' })
+  const until = Date.now() + 48 * 3_600_000
+  const deferral = await request('POST', `${queue}/${deferred.id}/defer`, { until_ms: until })
+  assert.equal(deferral.override, 'defer')
+  await wait(5)
+  const wrongAttempt = await request('POST', `${quizPath(book, quiz)}/attempts`, {})
+  const wrongAnswers = correctAnswers(wrongAttempt).map((answer, index) => index === 0
+    ? { ...answer, selected_ids: [wrongAttempt.questions[0].options[2].id] }
+    : answer)
+  const graded = await request('POST', `${attemptPath(book, quiz, wrongAttempt)}/submit`, {
+    base_version: wrongAttempt.version, answers: wrongAnswers,
+  })
+  assert.equal(graded.status, 'submitted')
+  pin(wrongAttempt, Date.now() - 5 * 86_400_000)
+  await bind(deferred, wrongAttempt, [wrongAttempt.questions[0].id])
+  const deferredRow = await rowOf(deferred.id)
+  assert.equal(deferredRow.override, 'defer')
+  assert.equal(deferredRow.due, false)
+  assert.ok(deferredRow.due_at >= until, 'newer evidence does not shorten the explicit deferral')
+  assert.ok(!(await dueExport()).content.includes(deferred.id), 'the deferred item stays out of the due export')
+
+  // Revoking the cited basis after a skip was already lifted must not resurrect
+  // the skip: the goal becomes a review-source item, not hidden.
+  const revoked = await request('POST', objectives, { title: '资料撤销' })
+  await request('POST', `${queue}/${revoked.id}/skip`, {})
+  await wait(5)
+  const revokedAttempt = await submittedAttempt(request, book, quiz)
+  pin(revokedAttempt, Date.now() - 5 * 86_400_000)
+  await bind(revoked, revokedAttempt, [revokedAttempt.questions[0].id])
+  assert.equal((await rowOf(revoked.id)).skipped, false, 'binding new evidence consumed the skip')
+  const links = db.prepare('SELECT source_id FROM notebook_sources WHERE notebook_id=?').all(book.id)
+  for (const { source_id: sourceId } of links) {
+    db.prepare('DELETE FROM notebook_sources WHERE notebook_id=? AND source_id=?').run(book.id, sourceId)
+  }
+  const revokedRow = await rowOf(revoked.id)
+  assert.equal(revokedRow.skipped, false, 'revoking the basis does not resurrect a consumed skip')
+  assert.equal(revokedRow.state, 'not_assessed')
+  assert.equal(revokedRow.next_action, 'review_source')
+  assert.match(revokedRow.reason, /原文/)
+  assert.equal(revokedRow.basis_stale, true)
+  assert.equal(revokedRow.due, true)
+  const revokedExport = await dueExport()
+  assert.ok(revokedExport.content.includes(revoked.id), 'a stale basis stays in the due export')
+
+  // Old decision rows stay readable while a read recomputes with the current
+  // policy and appends at most one new decision row.
+  const history = await request('POST', objectives, { title: '旧决策历史' })
+  db.prepare('INSERT INTO review_decisions(id,notebook_id,objective_id,policy_version,state,next_action,due_at,reason,decided_at) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run('legacy-decision', book.id, history.id, 0, 'legacy_state', 'legacy_action', 1, '旧策略原因', '2020-01-01T00:00:00.000Z')
+  const historyRow = await rowOf(history.id)
+  assert.notEqual(historyRow.state, 'legacy_state', 'the read recomputes with the current policy')
+  assert.equal(historyRow.policy_version, 1)
+  const historyRows = () => db.prepare('SELECT policy_version,state,reason FROM review_decisions WHERE objective_id=? ORDER BY decided_at,id').all(history.id)
+  const firstRows = historyRows()
+  assert.ok(firstRows.some(row => row.policy_version === 0 && row.reason === '旧策略原因'), 'the old policy row stays readable')
+  assert.ok(firstRows.some(row => row.policy_version === 1 && row.state === historyRow.state), 'the recomputed decision is appended')
+  await request('GET', queue)
+  assert.equal(historyRows().length, firstRows.length, 'repeated reads append no duplicate decision')
+})

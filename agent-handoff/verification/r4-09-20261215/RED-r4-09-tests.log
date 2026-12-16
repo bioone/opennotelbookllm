@@ -1,0 +1,80 @@
+✖ R4-T09: the explain trace is recomputable and its stages never overcount (402.6961ms)
+✖ R4-T09: enabling the trace does not change the ranking (170.0419ms)
+✖ R4-T09: a failed round does not lose the next trace and keeps its own error (169.2776ms)
+✖ R4-T09: cold and warm searches both trace, and the dense branch reports coverage rows (249.7738ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1075.2326
+
+✖ failing tests:
+
+test at tests\r4-09.test.mjs:32:1
+✖ R4-T09: the explain trace is recomputable and its stages never overcount (402.6961ms)
+  AssertionError [ERR_ASSERTION]: explain answers carry a trace
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-09.test.mjs:39:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-09.test.mjs:61:1
+✖ R4-T09: enabling the trace does not change the ranking (170.0419ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(traceOf(withTrace))
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-09.test.mjs:68:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-09.test.mjs:75:1
+✖ R4-T09: a failed round does not lose the next trace and keeps its own error (169.2776ms)
+  AssertionError [ERR_ASSERTION]: a refused request leaves the trace path usable
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-09.test.mjs:83:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-09.test.mjs:91:1
+✖ R4-T09: cold and warm searches both trace, and the dense branch reports coverage rows (249.7738ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(trace)
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-09.test.mjs:98:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

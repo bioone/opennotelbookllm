@@ -41,7 +41,9 @@ async function setup(t, respond) {
       background: true, question: 'PRIVATE_QUERY 样本记录如何？', budget: 1,
       search_base_url: base + '/api.php', ...fields,
     })
-    assert.equal(response.status, 'running')
+    // R4-T07: admission answers as soon as the task is durable; the shared
+    // slot is taken by the runner afterwards, so the receipt is `queued`.
+    assert.equal(response.status, 'queued')
     return { id: response.job_id, status: response.status }
   }
   return { app, book, request, calls, total, limit, details, start }

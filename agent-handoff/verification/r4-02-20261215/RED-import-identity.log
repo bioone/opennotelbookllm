@@ -1,0 +1,79 @@
+{
+  "node": "v26.13.1",
+  "platform": "win32",
+  "binary_sha256": "543ea95230287d2a8f8e3896344a129f5ad256787410dcae3cc5c19e0f49053d",
+  "fixture_sha256": "22fe455b5fd41db1c3705ec49e3da2c493308efc02f5ad137a20ce1ecb24e048",
+  "a": "Figure 1. Same extracted caption.",
+  "b": "Figure 1. Same extracted caption. OCR_B_ONLY",
+  "rows": [
+    {
+      "name": "identical",
+      "status": "completed",
+      "error": null,
+      "created": false,
+      "same_id": true,
+      "provider_calls": [
+        "/v1/chat/completions"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    },
+    {
+      "name": "drift, embed=true",
+      "status": "failed",
+      "error": "资料的片段版本不同，无法保存本次导入索引",
+      "same_id": false,
+      "provider_calls": [
+        "/v1/chat/completions",
+        "/v1/embeddings"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    },
+    {
+      "name": "drift, embed=false",
+      "status": "completed",
+      "error": null,
+      "created": false,
+      "same_id": true,
+      "provider_calls": [
+        "/v1/chat/completions"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromB",
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [
+        "insight"
+      ],
+      "mismatch": true
+    }
+  ]
+}
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Wrong-version insight published
+
+true !== false
+
+    at file:///E:/electron/notebook/open-notebook-rust/agent-handoff/history/r4-20261215/R4/verification/import_identity_probe.mjs:45:48 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: true,
+  expected: false,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.1

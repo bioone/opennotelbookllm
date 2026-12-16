@@ -1,0 +1,13 @@
+✔ R4-T22: a healthy copy restores with matching counts, readable media and a sealed ledger (708.7039ms)
+✔ R4-T22: an old or newer copy opens read-only with a named reason and is never migrated (959.2973ms)
+✔ R4-T22: foreign key damage and an unreadable handoff are refused, not restored (703.54ms)
+✔ R4-T22: a database that fails its own integrity check is refused before anything is installed (341.3175ms)
+✔ R4-T22: the drill manifest is deterministic and the desktop hands over the same raw rows (551.2458ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3377.2943

@@ -10,6 +10,15 @@ import './source-imports.css'
 const endpoint = '/api/source-imports'
 const settings = '/api/source-import-settings'
 const itemKey = (job: ImportJob) => `${job.batch_id}:${job.position}`
+// A refused re-parse: the same original already holds another extracted body,
+// so this item's derivation is not reusable and nothing may be merged into the
+// stored source. The core reports the conflict; the desktop marks it apart
+// from ordinary failures.
+const versionConflict = (job: ImportJob) => job.status === 'failed' && /解析版本不同/.test(job.error ?? '')
+// A completed duplicate that carried a changed extraction the core did not
+// adopt: the saved parse stays readable, and nothing was silently merged.
+const parseNotAdopted = (job: ImportJob) => job.status === 'completed'
+  && (job.result as { content_adopted?: boolean; source_id?: string; created?: boolean } | null)?.content_adopted === false
 const maxItems = 50
 const maxTemplates = 32
 
@@ -105,7 +114,7 @@ export function ImportReceipts({ activity, batchId, onOpen }: { activity: Activi
     {error && <div className="error-box" role="alert">{error}</div>}
     {!jobs.length && !activity.error && <p>{activity.loaded ? '尚无导入记录。' : '正在读取导入记录…'}</p>}
     <ul>{jobs.map(job => <li key={itemKey(job)} aria-label={job.label}>
-      <div><strong>{job.label}</strong><p>{jobStatus(job)}{job.progress.total > 0 && ` · ${job.progress.done}/${job.progress.total}`}</p>{job.error && job.status === 'failed' && <small>{job.error}</small>}<EgressBlockedNotice error={job.status === 'failed' ? job.error : null} /></div>
+      <div><strong>{job.label}</strong><p>{jobStatus(job)}{job.progress.total > 0 && ` · ${job.progress.done}/${job.progress.total}`}</p>{job.error && job.status === 'failed' && <small>{job.error}</small>}<EgressBlockedNotice error={job.status === 'failed' ? job.error : null} />{versionConflict(job) && <p className="form-hint" role="status">这一版解析不可复用：原资料与已有洞见保持原样，本次派生内容已丢弃。</p>}{parseNotAdopted(job) && <p className="form-hint" role="status">本次提取的正文与已保存的解析不同，未采用；原资料保持原样。</p>}</div>
       <div className="import-receipt-actions">
         {job.status === 'completed' && job.source_id && <button className="text-button" type="button" onClick={() => onOpen(job.source_id!)}>查看资料</button>}
         {job.retryable && <button className="button secondary" type="button" disabled={Boolean(acting)} onClick={() => void act(job, 'retry')}>重试</button>}

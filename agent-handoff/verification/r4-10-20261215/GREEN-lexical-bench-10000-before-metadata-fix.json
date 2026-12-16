@@ -1,0 +1,4594 @@
+{
+  "task": "R3-T12",
+  "evaluation": "R3-E12",
+  "started_at": "2026-12-15T13:20:09.014Z",
+  "command": {
+    "cwd": "E:\\electron\\notebook\\open-notebook-rust",
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "E:\\electron\\notebook\\open-notebook-rust\\tests\\eval\\lexical-bench.mjs",
+      "--size",
+      "10000",
+      "--cold-runs",
+      "1",
+      "--out",
+      "agent-handoff/verification/r4-10-20261215/GREEN-lexical-bench-10000.json"
+    ],
+    "ON_CORE_BIN": "E:/electron/notebook/open-notebook-rust/target/r4-10/debug/open-notebook-core.exe"
+  },
+  "core_sha256": "be58b60b8416bf14beb442312b60695685fba5984adcb41a3a59d6a5c0b22208",
+  "source_sha256": "6560a931176d511c1909c595ad5d7deebfb98174a7ba00f4b04b697a2e00fabf",
+  "module_sha256": {
+    "metrics.mjs": "f510b386ebbe1908673481f986a32d2bdc46ac7b0b4ac02224518c907db12e4f",
+    "readiness.mjs": "4b73175324a6848e0a113e8128800d447a327a52410c6b9c05496f4006501b1a",
+    "relevance.mjs": "2070680424857ac1181d1b269bd3757faada01833aaf00166b225d3b4051a80b",
+    "workload.mjs": "1978233234b4d12654831da94b45eaf5ae751a8d8e484ef9de62ebfd531b58da",
+    "trial.mjs": "98adfd9f644640c5ba4d5b07ea09d7714eba572664a104474a6f350b2f797f0f",
+    "judgments.json": "a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea"
+  },
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "os": "10.0.26300",
+    "cpu": "Intel(R) Core(TM) Ultra X7 358H",
+    "logical_cores": 16,
+    "memory_bytes": 33873752064,
+    "node": "v26.13.1"
+  },
+  "dataset": {
+    "sources": 100,
+    "pages_per_source": 100,
+    "passages": 10000,
+    "selected_sources": 5,
+    "kind": "synthetic PDF page text supplied over HTTP; no PDF parser or network provider"
+  },
+  "method": {
+    "cold": "First exact global request after the last import, from a fresh workspace. May use exhaustive BM25 during background indexing. OS file cache is not flushed.",
+    "readiness": "Times from last import acknowledgement. First usable is the validated query response. Last pending and first empty bound completion by SQL observation. Postings confirmed includes the follow-up query after both first response and drain.",
+    "warm": "12 distinct exact markers per scope, first global marker also confirms postings. Timings are end-to-end HTTP milliseconds, nearest-rank percentiles.",
+    "frequent": "Three high-frequency terms per scope, paginated. Every indexed result page is checked against exhaustive BM25 without an embedding provider.",
+    "counters": "rows_read.maintenance counts foreground only. Derived SQL readiness counters use a single-writer insert-only workload. SQLite logical size includes the whole database.",
+    "rss": "Core process resident bytes at named checkpoints, not peak RSS. Null means unavailable.",
+    "target": "250 ms P95 is a proposal only. Samples and exceedances are reported per workload. Passing marker checks does not certify latency or relevance."
+  },
+  "human_labeled_queries": {
+    "status": "Not Run",
+    "required": 100,
+    "evaluated": 0
+  },
+  "runs": [
+    {
+      "input_sha256": "daeab4a8b5b57eb98db4a95a6049ac1bd7debc1d5e7337535fe56cadf3694667",
+      "import_ms": 1563.455,
+      "counts": {
+        "schema_version": 53,
+        "format": 2,
+        "generation": 79,
+        "chunks": 10000,
+        "documents": 10000,
+        "pending": 0,
+        "postings": 210000,
+        "posting_groups": 11676,
+        "sqlite_logical_bytes": 17924096
+      },
+      "cold": {
+        "marker": "zqxplant00000000",
+        "http_ms": 174.98,
+        "hits": 1,
+        "rows_read": {
+          "chunks": 10000,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 10000
+        },
+        "lexical": {
+          "path": "scan",
+          "fallback": "background_build",
+          "index_state": "building",
+          "maintenance_rows": 0,
+          "committed_batches": 0,
+          "scored_from_index": false
+        },
+        "sql": {
+          "vm_steps": 131426,
+          "statement_runs": 3
+        },
+        "elapsed_us": {
+          "read": 24749,
+          "sparse": 146018,
+          "dense": 0,
+          "fuse": 0,
+          "page": 79,
+          "total": 170971,
+          "bm25": {
+            "query_tokens_us": 26,
+            "doc_tokenize_us": 145715,
+            "term_frequency_us": 0,
+            "term_stats_us": 0,
+            "scoring_us": 158,
+            "sort_us": 0,
+            "copy_us": 15,
+            "documents": 10000,
+            "query_terms": 1,
+            "matched_documents": 1,
+            "streamed": true
+          }
+        }
+      },
+      "readiness": {
+        "initial": {
+          "format": 2,
+          "generation": 0,
+          "pending": 10000,
+          "documents": 0
+        },
+        "at_first_response": {
+          "format": 2,
+          "generation": 11,
+          "pending": 8592,
+          "documents": 1408
+        },
+        "final": {
+          "format": 2,
+          "generation": 79,
+          "pending": 0,
+          "documents": 10000
+        },
+        "first_query_dispatched_ms": 3.315,
+        "first_usable_ms": 178.501,
+        "last_pending_ms": 1448.716,
+        "first_empty_ms": 1507.25,
+        "polls": 26,
+        "poll_interval_ms": 50,
+        "maintenance": {
+          "foreground_rows": 0,
+          "foreground_batches": 0,
+          "indexed_by_first_dispatch": 0,
+          "remaining_nonforeground_rows": 10000,
+          "committed_generations": 79
+        },
+        "postings_confirmed_ms": 1515.381
+      },
+      "warm": {
+        "global": {
+          "passages": 10000,
+          "markers": 12,
+          "top1_exact": 12,
+          "n": 12,
+          "p50_ms": 3.917,
+          "p95_ms": 7.636,
+          "max_ms": 7.636,
+          "samples": [
+            {
+              "marker": "zqxplant00000000",
+              "http_ms": 7.636,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 5915,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 78,
+                "total": 6052,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000909",
+              "http_ms": 4.594,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 3320,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 34,
+                "total": 3406,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 3,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00001818",
+              "http_ms": 5.061,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 3676,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 38,
+                "total": 3760,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 3,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00002727",
+              "http_ms": 3.917,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2773,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 28,
+                "total": 2840,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00003636",
+              "http_ms": 3.394,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2501,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 28,
+                "total": 2564,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 1,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00004545",
+              "http_ms": 3.367,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2356,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 28,
+                "total": 2418,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 1,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00005454",
+              "http_ms": 3.963,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2666,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 31,
+                "total": 2729,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00006363",
+              "http_ms": 4.434,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 3239,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 46,
+                "total": 3330,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00007272",
+              "http_ms": 3.878,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2944,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 29,
+                "total": 3027,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00008181",
+              "http_ms": 3.526,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2361,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 59,
+                "total": 2453,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 1,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00009090",
+              "http_ms": 3.633,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2487,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 38,
+                "total": 2568,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00009999",
+              "http_ms": 4.745,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 3487,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 38,
+                "total": 3565,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 3,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            }
+          ]
+        },
+        "selected": {
+          "passages": 500,
+          "markers": 12,
+          "top1_exact": 12,
+          "n": 12,
+          "p50_ms": 3.773,
+          "p95_ms": 4.831,
+          "max_ms": 4.831,
+          "samples": [
+            {
+              "marker": "zqxplant00000000",
+              "http_ms": 4.428,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 3136,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 30,
+                "total": 3248,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 1,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000045",
+              "http_ms": 4.634,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 3417,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 37,
+                "total": 3509,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000090",
+              "http_ms": 4.513,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2758,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 43,
+                "total": 2851,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000136",
+              "http_ms": 4.42,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 3060,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 33,
+                "total": 3158,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000181",
+              "http_ms": 4.135,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2818,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 36,
+                "total": 2914,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 3,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000226",
+              "http_ms": 3.772,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2537,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 29,
+                "total": 2615,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000272",
+              "http_ms": 3.677,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2310,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 34,
+                "total": 2395,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 1,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000317",
+              "http_ms": 3.755,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2670,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 31,
+                "total": 2758,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 1,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000362",
+              "http_ms": 3.773,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2594,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 32,
+                "total": 2680,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 1,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000408",
+              "http_ms": 3.723,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2564,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 64,
+                "total": 2684,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000453",
+              "http_ms": 3.644,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 2768,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 27,
+                "total": 2838,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 1,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            },
+            {
+              "marker": "zqxplant00000499",
+              "http_ms": 4.831,
+              "hits": 1,
+              "rows_read": {
+                "chunks": 1,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 1
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 43,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 3685,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 43,
+                "total": 3772,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 0,
+                  "sort_us": 0,
+                  "copy_us": 2,
+                  "documents": 1,
+                  "query_terms": 1,
+                  "matched_documents": 1,
+                  "streamed": true
+                }
+              }
+            }
+          ]
+        }
+      },
+      "excluded": {
+        "marker": "zqxplant00009999",
+        "http_ms": 4.226,
+        "hits": 0,
+        "rows_read": {
+          "chunks": 0,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 0
+        },
+        "lexical": {
+          "path": "postings",
+          "index_state": "ready",
+          "generation": 79,
+          "corpus_passages": 500,
+          "corpus_tokens": 11000,
+          "metadata_records": 500,
+          "maintenance_rows": 0,
+          "committed_batches": 0,
+          "scored_from_index": true
+        },
+        "sql": {
+          "vm_steps": 0,
+          "statement_runs": 0
+        },
+        "elapsed_us": {
+          "read": 3172,
+          "sparse": 12,
+          "dense": 0,
+          "fuse": 0,
+          "page": 16,
+          "total": 3251,
+          "bm25": {
+            "query_tokens_us": 10,
+            "doc_tokenize_us": 0,
+            "term_frequency_us": 0,
+            "term_stats_us": 0,
+            "scoring_us": 0,
+            "sort_us": 0,
+            "copy_us": 0,
+            "documents": 0,
+            "query_terms": 1,
+            "matched_documents": 0,
+            "streamed": false
+          }
+        }
+      },
+      "after_restart": {
+        "marker": "zqxplant00009999",
+        "http_ms": 10.332,
+        "hits": 1,
+        "rows_read": {
+          "chunks": 1,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 1
+        },
+        "lexical": {
+          "path": "postings",
+          "index_state": "ready",
+          "generation": 79,
+          "corpus_passages": 10000,
+          "corpus_tokens": 220000,
+          "metadata_records": 10000,
+          "maintenance_rows": 0,
+          "committed_batches": 0,
+          "scored_from_index": true
+        },
+        "sql": {
+          "vm_steps": 43,
+          "statement_runs": 1
+        },
+        "elapsed_us": {
+          "read": 6538,
+          "sparse": 0,
+          "dense": 0,
+          "fuse": 0,
+          "page": 77,
+          "total": 6752,
+          "bm25": {
+            "query_tokens_us": 0,
+            "doc_tokenize_us": 0,
+            "term_frequency_us": 0,
+            "term_stats_us": 0,
+            "scoring_us": 3,
+            "sort_us": 0,
+            "copy_us": 11,
+            "documents": 1,
+            "query_terms": 1,
+            "matched_documents": 1,
+            "streamed": true
+          }
+        }
+      },
+      "rss_bytes": {
+        "before_import": 21966848,
+        "after_index_ready": 35135488,
+        "after_warm": 35287040,
+        "after_frequent": 36495360,
+        "after_restart_search": 28708864
+      },
+      "frequent": {
+        "selected": {
+          "passages": 500,
+          "n": 3,
+          "p50_ms": 40.192,
+          "p95_ms": 48.773,
+          "max_ms": 48.773,
+          "samples": [
+            {
+              "query": "校准 calibration",
+              "http_ms": 48.773,
+              "hits": 5,
+              "rows_read": {
+                "chunks": 3,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 3
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 89,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 47019,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 70,
+                "total": 47203,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 34,
+                  "sort_us": 86,
+                  "copy_us": 55,
+                  "documents": 500,
+                  "query_terms": 4,
+                  "matched_documents": 500,
+                  "streamed": true
+                }
+              },
+              "exhaustive": {
+                "http_ms": 14.893,
+                "rows_read": {
+                  "chunks": 500,
+                  "notes": 0,
+                  "insights": 0,
+                  "vectors": 0,
+                  "maintenance": 0,
+                  "read_total": 500
+                }
+              }
+            },
+            {
+              "query": "sampling",
+              "http_ms": 27.323,
+              "hits": 5,
+              "rows_read": {
+                "chunks": 3,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 3
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 89,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 25531,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 86,
+                "total": 25691,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 11,
+                  "sort_us": 47,
+                  "copy_us": 47,
+                  "documents": 500,
+                  "query_terms": 1,
+                  "matched_documents": 500,
+                  "streamed": true
+                }
+              },
+              "exhaustive": {
+                "http_ms": 12.453,
+                "rows_read": {
+                  "chunks": 500,
+                  "notes": 0,
+                  "insights": 0,
+                  "vectors": 0,
+                  "maintenance": 0,
+                  "read_total": 500
+                }
+              }
+            },
+            {
+              "query": "定期",
+              "http_ms": 40.192,
+              "hits": 5,
+              "rows_read": {
+                "chunks": 3,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 3
+              },
+              "lexical": {
+                "path": "postings",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 500,
+                "corpus_tokens": 11000,
+                "metadata_records": 500,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 89,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 38323,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 98,
+                "total": 38552,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 20,
+                  "sort_us": 80,
+                  "copy_us": 50,
+                  "documents": 500,
+                  "query_terms": 3,
+                  "matched_documents": 500,
+                  "streamed": true
+                }
+              },
+              "exhaustive": {
+                "http_ms": 12.534,
+                "rows_read": {
+                  "chunks": 500,
+                  "notes": 0,
+                  "insights": 0,
+                  "vectors": 0,
+                  "maintenance": 0,
+                  "read_total": 500
+                }
+              }
+            }
+          ]
+        },
+        "global": {
+          "passages": 10000,
+          "n": 3,
+          "p50_ms": 86.951,
+          "p95_ms": 98.535,
+          "max_ms": 98.535,
+          "samples": [
+            {
+              "query": "校准 calibration",
+              "http_ms": 98.535,
+              "hits": 100,
+              "rows_read": {
+                "chunks": 3,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 3
+              },
+              "lexical": {
+                "path": "scope_scan",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 89,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 97153,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 71,
+                "total": 97269,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 442,
+                  "sort_us": 5759,
+                  "copy_us": 1095,
+                  "documents": 10000,
+                  "query_terms": 4,
+                  "matched_documents": 10000,
+                  "streamed": true
+                }
+              },
+              "exhaustive": {
+                "http_ms": 211.65,
+                "rows_read": {
+                  "chunks": 10000,
+                  "notes": 0,
+                  "insights": 0,
+                  "vectors": 0,
+                  "maintenance": 0,
+                  "read_total": 10000
+                }
+              }
+            },
+            {
+              "query": "sampling",
+              "http_ms": 63.989,
+              "hits": 100,
+              "rows_read": {
+                "chunks": 3,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 3
+              },
+              "lexical": {
+                "path": "scope_scan",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 89,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 62261,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 80,
+                "total": 62417,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 226,
+                  "sort_us": 7020,
+                  "copy_us": 1173,
+                  "documents": 10000,
+                  "query_terms": 1,
+                  "matched_documents": 10000,
+                  "streamed": true
+                }
+              },
+              "exhaustive": {
+                "http_ms": 210.891,
+                "rows_read": {
+                  "chunks": 10000,
+                  "notes": 0,
+                  "insights": 0,
+                  "vectors": 0,
+                  "maintenance": 0,
+                  "read_total": 10000
+                }
+              }
+            },
+            {
+              "query": "定期",
+              "http_ms": 86.951,
+              "hits": 100,
+              "rows_read": {
+                "chunks": 3,
+                "notes": 0,
+                "insights": 0,
+                "vectors": 0,
+                "maintenance": 0,
+                "read_total": 3
+              },
+              "lexical": {
+                "path": "scope_scan",
+                "index_state": "ready",
+                "generation": 79,
+                "corpus_passages": 10000,
+                "corpus_tokens": 220000,
+                "metadata_records": 10000,
+                "maintenance_rows": 0,
+                "committed_batches": 0,
+                "scored_from_index": true
+              },
+              "sql": {
+                "vm_steps": 89,
+                "statement_runs": 1
+              },
+              "elapsed_us": {
+                "read": 85380,
+                "sparse": 0,
+                "dense": 0,
+                "fuse": 0,
+                "page": 84,
+                "total": 85518,
+                "bm25": {
+                  "query_tokens_us": 0,
+                  "doc_tokenize_us": 0,
+                  "term_frequency_us": 0,
+                  "term_stats_us": 0,
+                  "scoring_us": 538,
+                  "sort_us": 5873,
+                  "copy_us": 1226,
+                  "documents": 10000,
+                  "query_terms": 3,
+                  "matched_documents": 10000,
+                  "streamed": true
+                }
+              },
+              "exhaustive": {
+                "http_ms": 203.361,
+                "rows_read": {
+                  "chunks": 10000,
+                  "notes": 0,
+                  "insights": 0,
+                  "vectors": 0,
+                  "maintenance": 0,
+                  "read_total": 10000
+                }
+              }
+            }
+          ]
+        }
+      },
+      "parity": {
+        "scope": "selected",
+        "query": "校准 calibration",
+        "grouped_records": 5,
+        "identical_results_scores_pagination": true,
+        "indexed": {
+          "chunks": 3,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 3
+        },
+        "exhaustive": {
+          "chunks": 500,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 500
+        }
+      },
+      "proposed_latency": {
+        "marker_global": {
+          "proposed_p95_ms": 250,
+          "observed_p95_ms": 7.636,
+          "samples": 12,
+          "exceeded": false,
+          "provisional": true
+        },
+        "marker_selected": {
+          "proposed_p95_ms": 250,
+          "observed_p95_ms": 4.831,
+          "samples": 12,
+          "exceeded": false,
+          "provisional": true
+        },
+        "frequent_global": {
+          "proposed_p95_ms": 250,
+          "observed_p95_ms": 98.535,
+          "samples": 3,
+          "exceeded": false,
+          "provisional": true
+        },
+        "frequent_selected": {
+          "proposed_p95_ms": 250,
+          "observed_p95_ms": 48.773,
+          "samples": 3,
+          "exceeded": false,
+          "provisional": true
+        }
+      }
+    }
+  ],
+  "cold_http": {
+    "n": 1,
+    "p50_ms": 174.98,
+    "p95_ms": 174.98,
+    "max_ms": 174.98
+  },
+  "first_usable": {
+    "n": 1,
+    "p50_ms": 178.501,
+    "p95_ms": 178.501,
+    "max_ms": 178.501
+  },
+  "index_ready": {
+    "n": 1,
+    "p50_ms": 1507.25,
+    "p95_ms": 1507.25,
+    "max_ms": 1507.25
+  },
+  "postings_confirmed": {
+    "n": 1,
+    "p50_ms": 1515.381,
+    "p95_ms": 1515.381,
+    "max_ms": 1515.381
+  },
+  "proposed_first_usable_latency": {
+    "proposed_p95_ms": 250,
+    "observed_p95_ms": 178.501,
+    "samples": 1,
+    "exceeded": false,
+    "provisional": true
+  },
+  "synthetic_relevance": {
+    "status": "scored",
+    "kind": "synthetic_bilingual_fixed_judgments",
+    "dataset": "tests/eval/lexical/judgments.json",
+    "dataset_sha256": "a6a357669a2c8fade169af23bfb8ba87047455907ac3d1d77419be28eed58bea",
+    "documents": 25,
+    "passages": 50,
+    "method": "One expected source, page and exact sentence per query. Rank 0 means absent from top 5. Source-only recall is separate. No human label or model evaluation.",
+    "exhaustive_parity_cases": 100,
+    "overall": {
+      "count": 100,
+      "top1": 98,
+      "top5": 100,
+      "recall_at_1": 0.98,
+      "recall_at_5": 1,
+      "mrr_at_5": 0.9866666666666667,
+      "source_recall_at_5": 1
+    },
+    "by_language": {
+      "zh": {
+        "count": 50,
+        "top1": 49,
+        "top5": 50,
+        "recall_at_1": 0.98,
+        "recall_at_5": 1,
+        "mrr_at_5": 0.9866666666666666,
+        "source_recall_at_5": 1
+      },
+      "en": {
+        "count": 50,
+        "top1": 49,
+        "top5": 50,
+        "recall_at_1": 0.98,
+        "recall_at_5": 1,
+        "mrr_at_5": 0.9866666666666666,
+        "source_recall_at_5": 1
+      }
+    },
+    "by_form": {
+      "lookup": {
+        "count": 50,
+        "top1": 50,
+        "top5": 50,
+        "recall_at_1": 1,
+        "recall_at_5": 1,
+        "mrr_at_5": 1,
+        "source_recall_at_5": 1
+      },
+      "question": {
+        "count": 50,
+        "top1": 48,
+        "top5": 50,
+        "recall_at_1": 0.96,
+        "recall_at_5": 1,
+        "mrr_at_5": 0.9733333333333333,
+        "source_recall_at_5": 1
+      }
+    },
+    "timing_including_first_query": {
+      "n": 100,
+      "p50_ms": 3.271,
+      "p95_ms": 4.181,
+      "max_ms": 15.112
+    },
+    "samples": [
+      {
+        "doc": "rain",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "雨量筒 集水口堵塞",
+        "quote": "雨量筒的集水口被落叶堵住，午后累计降雨量偏低。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 15.112,
+        "top5": [
+          {
+            "doc": "rain",
+            "page": 1
+          },
+          {
+            "doc": "turbidity",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "rain",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "为什么午后的降雨记录少了？",
+        "quote": "雨量筒的集水口被落叶堵住，午后累计降雨量偏低。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.637,
+        "top5": [
+          {
+            "doc": "rain",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "turbidity",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "rain",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "rain gauge blockage",
+        "quote": "Leaves blocked the rain gauge inlet and reduced the afternoon rainfall total.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.202,
+        "top5": [
+          {
+            "doc": "rain",
+            "page": 2
+          },
+          {
+            "doc": "river",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "rain",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Why was the afternoon rainfall reading too low?",
+        "quote": "Leaves blocked the rain gauge inlet and reduced the afternoon rainfall total.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.909,
+        "top5": [
+          {
+            "doc": "rain",
+            "page": 2
+          },
+          {
+            "doc": "river",
+            "page": 2
+          },
+          {
+            "doc": "snow",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "wind",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "屋顶风速仪 东南风",
+        "quote": "屋顶风速仪在东南风时受烟囱遮挡，比空地测得的风速低。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.266,
+        "top5": [
+          {
+            "doc": "wind",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "humidity",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "wind",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "哪个障碍物影响了楼顶的测风结果？",
+        "quote": "屋顶风速仪在东南风时受烟囱遮挡，比空地测得的风速低。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 4.002,
+        "top5": [
+          {
+            "doc": "wind",
+            "page": 1
+          },
+          {
+            "doc": "hall",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          },
+          {
+            "doc": "humidity",
+            "page": 1
+          },
+          {
+            "doc": "salinity",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "wind",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "rooftop anemometer readings",
+        "quote": "A chimney sheltered the rooftop anemometer from southeast winds, giving lower readings than the open field.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.672,
+        "top5": [
+          {
+            "doc": "wind",
+            "page": 2
+          },
+          {
+            "doc": "sunshine",
+            "page": 2
+          },
+          {
+            "doc": "humidity",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "wind",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "What obstructed the wind coming from the southeast?",
+        "quote": "A chimney sheltered the rooftop anemometer from southeast winds, giving lower readings than the open field.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.843,
+        "top5": [
+          {
+            "doc": "wind",
+            "page": 2
+          },
+          {
+            "doc": "salinity",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "humidity",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "湿度探头 凝露",
+        "quote": "温室湿度探头遇到凝露后示值偏高，通风后恢复正常。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.55,
+        "top5": [
+          {
+            "doc": "humidity",
+            "page": 1
+          },
+          {
+            "doc": "salinity",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          },
+          {
+            "doc": "theater",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "humidity",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "温室读数偏高后采取了什么通风措施？",
+        "quote": "温室湿度探头遇到凝露后示值偏高，通风后恢复正常。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.579,
+        "top5": [
+          {
+            "doc": "humidity",
+            "page": 1
+          },
+          {
+            "doc": "river",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "wind",
+            "page": 1
+          },
+          {
+            "doc": "rain",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "humidity",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "greenhouse humidity probe",
+        "quote": "Condensation on the greenhouse humidity probe inflated its readings until ventilation cleared the droplets.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.856,
+        "top5": [
+          {
+            "doc": "humidity",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "humidity",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "How did ventilation affect the condensation error?",
+        "quote": "Condensation on the greenhouse humidity probe inflated its readings until ventilation cleared the droplets.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.017,
+        "top5": [
+          {
+            "doc": "humidity",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "sunshine",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "日照记录仪 玻璃罩",
+        "quote": "日照记录仪的玻璃罩积尘，清洁后晨间辐照度上升。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.275,
+        "top5": [
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          },
+          {
+            "doc": "wind",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "sunshine",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "清洁仪器以后早晨的辐照读数怎样变化？",
+        "quote": "日照记录仪的玻璃罩积尘，清洁后晨间辐照度上升。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.431,
+        "top5": [
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          },
+          {
+            "doc": "river",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "sunshine",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "solar recorder glass dome",
+        "quote": "Dust coated the glass dome of the solar recorder. Cleaning restored the morning irradiance readings.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.339,
+        "top5": [
+          {
+            "doc": "sunshine",
+            "page": 2
+          },
+          {
+            "doc": "museum",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "sunshine",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "What changed in morning irradiance after cleaning?",
+        "quote": "Dust coated the glass dome of the solar recorder. Cleaning restored the morning irradiance readings.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.862,
+        "top5": [
+          {
+            "doc": "sunshine",
+            "page": 2
+          },
+          {
+            "doc": "color",
+            "page": 2
+          },
+          {
+            "doc": "turbidity",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "snow",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "木栈道 雪深",
+        "quote": "降雪后木栈道旁的雪深明显较大，观察员改在草坪中心取样。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.018,
+        "top5": [
+          {
+            "doc": "snow",
+            "page": 1
+          },
+          {
+            "doc": "pedestrian",
+            "page": 1
+          },
+          {
+            "doc": "river",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "snow",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "观察员为什么把积雪测点移到了草地中间？",
+        "quote": "降雪后木栈道旁的雪深明显较大，观察员改在草坪中心取样。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.865,
+        "top5": [
+          {
+            "doc": "snow",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "pedestrian",
+            "page": 1
+          },
+          {
+            "doc": "wind",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "snow",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "snow depth boardwalk",
+        "quote": "Snow depth was greater near the boardwalk, so observers moved the sampling point to the middle of the lawn.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.093,
+        "top5": [
+          {
+            "doc": "snow",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "snow",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Where did the observers measure the snow after moving?",
+        "quote": "Snow depth was greater near the boardwalk, so observers moved the sampling point to the middle of the lawn.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.116,
+        "top5": [
+          {
+            "doc": "snow",
+            "page": 2
+          },
+          {
+            "doc": "library",
+            "page": 2
+          },
+          {
+            "doc": "turbidity",
+            "page": 2
+          },
+          {
+            "doc": "color",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "river",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "水位计 桥墩 回流",
+        "quote": "河道水位计在桥墩附近受回流干扰，校准时采用上游标尺读数。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.15,
+        "top5": [
+          {
+            "doc": "river",
+            "page": 1
+          },
+          {
+            "doc": "rain",
+            "page": 1
+          },
+          {
+            "doc": "tide",
+            "page": 1
+          },
+          {
+            "doc": "turbidity",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "river",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "河道校准参考的是哪一段的水尺？",
+        "quote": "河道水位计在桥墩附近受回流干扰，校准时采用上游标尺读数。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.29,
+        "top5": [
+          {
+            "doc": "river",
+            "page": 1
+          },
+          {
+            "doc": "salinity",
+            "page": 1
+          },
+          {
+            "doc": "tide",
+            "page": 1
+          },
+          {
+            "doc": "hall",
+            "page": 1
+          },
+          {
+            "doc": "rain",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "river",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "river gauge calibration",
+        "quote": "Eddies around the bridge pier disturbed the river gauge. Calibration used the upstream staff reading.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.494,
+        "top5": [
+          {
+            "doc": "river",
+            "page": 2
+          },
+          {
+            "doc": "rain",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "river",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Which upstream reference compensated for the eddies?",
+        "quote": "Eddies around the bridge pier disturbed the river gauge. Calibration used the upstream staff reading.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.006,
+        "top5": [
+          {
+            "doc": "river",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "tide",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "潮位站 时钟",
+        "quote": "潮位站断电后时钟慢了五分钟，校时后才重新计算高潮时刻。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.279,
+        "top5": [
+          {
+            "doc": "tide",
+            "page": 1
+          },
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          },
+          {
+            "doc": "river",
+            "page": 1
+          },
+          {
+            "doc": "hall",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "tide",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "计算高潮时间之前怎样处理断电误差？",
+        "quote": "潮位站断电后时钟慢了五分钟，校时后才重新计算高潮时刻。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 4.181,
+        "top5": [
+          {
+            "doc": "tide",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "pedestrian",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "tide",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "tide station clock",
+        "quote": "The tide station clock lost five minutes during a power cut. Staff corrected it before recalculating high tide.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.662,
+        "top5": [
+          {
+            "doc": "tide",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "tide",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "What delay followed the power cut at the coast?",
+        "quote": "The tide station clock lost five minutes during a power cut. Staff corrected it before recalculating high tide.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.594,
+        "top5": [
+          {
+            "doc": "tide",
+            "page": 2
+          },
+          {
+            "doc": "library",
+            "page": 2
+          },
+          {
+            "doc": "turbidity",
+            "page": 2
+          },
+          {
+            "doc": "panorama",
+            "page": 2
+          },
+          {
+            "doc": "tram",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "salinity",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "海湾 表层盐度",
+        "quote": "海湾盐度测线从河口延伸到外海，表层盐度沿线逐渐升高。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.157,
+        "top5": [
+          {
+            "doc": "salinity",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "humidity",
+            "page": 1
+          },
+          {
+            "doc": "turbidity",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "salinity",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "从河口向外海航行时盐度趋势如何？",
+        "quote": "海湾盐度测线从河口延伸到外海，表层盐度沿线逐渐升高。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.662,
+        "top5": [
+          {
+            "doc": "salinity",
+            "page": 1
+          },
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "pedestrian",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "turbidity",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "salinity",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "surface salinity transect",
+        "quote": "Surface salinity rose along the bay transect from the estuary toward the open sea.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.321,
+        "top5": [
+          {
+            "doc": "salinity",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "salinity",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "How salty was the water farther from the estuary?",
+        "quote": "Surface salinity rose along the bay transect from the estuary toward the open sea.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.098,
+        "top5": [
+          {
+            "doc": "salinity",
+            "page": 2
+          },
+          {
+            "doc": "snow",
+            "page": 2
+          },
+          {
+            "doc": "wind",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "turbidity",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "入湖口 湖水浊度",
+        "quote": "暴雨后的湖水浊度在入湖口最高，第二天清晨才接近原值。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.374,
+        "top5": [
+          {
+            "doc": "turbidity",
+            "page": 1
+          },
+          {
+            "doc": "salinity",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "rain",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "turbidity",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "降雨后水体的清澈程度何时恢复？",
+        "quote": "暴雨后的湖水浊度在入湖口最高，第二天清晨才接近原值。",
+        "rank": 3,
+        "source_rank": 3,
+        "http_ms": 4.279,
+        "top5": [
+          {
+            "doc": "rain",
+            "page": 1
+          },
+          {
+            "doc": "humidity",
+            "page": 1
+          },
+          {
+            "doc": "turbidity",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "turbidity",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "lake turbidity storm",
+        "quote": "Lake turbidity peaked at the inlet after the storm and approached baseline the next morning.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.966,
+        "top5": [
+          {
+            "doc": "turbidity",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "turbidity",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "When did the water near the inlet become clear again?",
+        "quote": "Lake turbidity peaked at the inlet after the storm and approached baseline the next morning.",
+        "rank": 3,
+        "source_rank": 3,
+        "http_ms": 2.779,
+        "top5": [
+          {
+            "doc": "snow",
+            "page": 2
+          },
+          {
+            "doc": "rain",
+            "page": 2
+          },
+          {
+            "doc": "turbidity",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "wave",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "浮标 锚链松动",
+        "quote": "浮标的锚链松动导致波高曲线出现尖峰，紧固后异常消失。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.17,
+        "top5": [
+          {
+            "doc": "wave",
+            "page": 1
+          },
+          {
+            "doc": "focus",
+            "page": 1
+          },
+          {
+            "doc": "river",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "archive",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "wave",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "波高记录为什么会有突然的尖峰？",
+        "quote": "浮标的锚链松动导致波高曲线出现尖峰，紧固后异常消失。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.883,
+        "top5": [
+          {
+            "doc": "wave",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "focus",
+            "page": 1
+          },
+          {
+            "doc": "humidity",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "wave",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "buoy anchor chain",
+        "quote": "A loose anchor chain on the buoy caused spikes in the wave height trace. Tightening it removed the spikes.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.018,
+        "top5": [
+          {
+            "doc": "wave",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "wave",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "How were the sudden wave height spikes eliminated?",
+        "quote": "A loose anchor chain on the buoy caused spikes in the wave height trace. Tightening it removed the spikes.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.775,
+        "top5": [
+          {
+            "doc": "wave",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "lens",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "夜间照片 光晕",
+        "quote": "镜头边缘的水滴让夜间照片出现光晕，擦干后路灯轮廓变清晰。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.28,
+        "top5": [
+          {
+            "doc": "lens",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "pedestrian",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "lens",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "怎样改善路灯在镜头里的模糊轮廓？",
+        "quote": "镜头边缘的水滴让夜间照片出现光晕，擦干后路灯轮廓变清晰。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.069,
+        "top5": [
+          {
+            "doc": "lens",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          },
+          {
+            "doc": "ferry",
+            "page": 1
+          },
+          {
+            "doc": "humidity",
+            "page": 1
+          },
+          {
+            "doc": "focus",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "lens",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "night photographs halos",
+        "quote": "Droplets around the lens produced halos in night photographs. Drying the lens sharpened the streetlights.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.158,
+        "top5": [
+          {
+            "doc": "lens",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "lens",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Why did the streetlights look blurry before drying?",
+        "quote": "Droplets around the lens produced halos in night photographs. Drying the lens sharpened the streetlights.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.088,
+        "top5": [
+          {
+            "doc": "lens",
+            "page": 2
+          },
+          {
+            "doc": "tide",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "focus",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "相机 自动对焦 树枝",
+        "quote": "相机自动对焦锁定了前景树枝，改用手动对焦才看清远处塔尖。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.295,
+        "top5": [
+          {
+            "doc": "focus",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "wave",
+            "page": 1
+          },
+          {
+            "doc": "exposure",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "focus",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "远处塔尖如何重新变得清楚？",
+        "quote": "相机自动对焦锁定了前景树枝，改用手动对焦才看清远处塔尖。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.673,
+        "top5": [
+          {
+            "doc": "focus",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "tide",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "focus",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "camera autofocus branch",
+        "quote": "The camera autofocus locked onto a foreground branch. Manual focus brought the distant tower into view.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.974,
+        "top5": [
+          {
+            "doc": "focus",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "focus",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "What brought the faraway tower back into focus?",
+        "quote": "The camera autofocus locked onto a foreground branch. Manual focus brought the distant tower into view.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 4.027,
+        "top5": [
+          {
+            "doc": "focus",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "exposure",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "快门曝光 运动拖影",
+        "quote": "缩短快门曝光时间后，列车车窗的运动拖影减少，但画面变暗。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.025,
+        "top5": [
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "focus",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "exposure",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "拍摄高速列车时减少模糊付出了什么代价？",
+        "quote": "缩短快门曝光时间后，列车车窗的运动拖影减少，但画面变暗。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.413,
+        "top5": [
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          },
+          {
+            "doc": "wind",
+            "page": 1
+          },
+          {
+            "doc": "wave",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "exposure",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "shutter exposure motion blur",
+        "quote": "Shorter shutter exposure reduced motion blur in the train windows but darkened the image.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.254,
+        "top5": [
+          {
+            "doc": "exposure",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "exposure",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Why did the train photograph become darker?",
+        "quote": "Shorter shutter exposure reduced motion blur in the train windows but darkened the image.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.748,
+        "top5": [
+          {
+            "doc": "exposure",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "color",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "灰卡 白平衡",
+        "quote": "展厅灯光色温变化后，摄影师用灰卡重新设置了白平衡。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.392,
+        "top5": [
+          {
+            "doc": "color",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "color",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "展厅照明颜色改变后如何恢复准确色彩？",
+        "quote": "展厅灯光色温变化后，摄影师用灰卡重新设置了白平衡。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.157,
+        "top5": [
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "humidity",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "color",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "white balance gray card",
+        "quote": "After the gallery lighting changed color temperature, the photographer reset white balance with a gray card.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.706,
+        "top5": [
+          {
+            "doc": "color",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "color",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "How did the photographer compensate for the gallery lighting?",
+        "quote": "After the gallery lighting changed color temperature, the photographer reset white balance with a gray card.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.03,
+        "top5": [
+          {
+            "doc": "color",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "panorama",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "全景拼接 重影",
+        "quote": "全景照片拼接处有重影，检查后发现两帧之间的云层移动了。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.1,
+        "top5": [
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "focus",
+            "page": 1
+          },
+          {
+            "doc": "pedestrian",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "panorama",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "为什么相邻照片里的云层难以对齐？",
+        "quote": "全景照片拼接处有重影，检查后发现两帧之间的云层移动了。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.708,
+        "top5": [
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "focus",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "panorama",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "panorama seam ghosting",
+        "quote": "The panorama showed ghosting at a seam because clouds moved between adjacent frames.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.367,
+        "top5": [
+          {
+            "doc": "panorama",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "panorama",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Why did the clouds fail to align across frames?",
+        "quote": "The panorama showed ghosting at a seam because clouds moved between adjacent frames.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.992,
+        "top5": [
+          {
+            "doc": "panorama",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "bus",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "公交环线 临时站点",
+        "quote": "公交环线增设临时站点后，晚高峰单圈运行时间增加了八分钟。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.332,
+        "top5": [
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "tide",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          },
+          {
+            "doc": "salinity",
+            "page": 1
+          },
+          {
+            "doc": "wave",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "bus",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "晚高峰多停一站会让整圈多耗时多久？",
+        "quote": "公交环线增设临时站点后，晚高峰单圈运行时间增加了八分钟。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 4.333,
+        "top5": [
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "tide",
+            "page": 1
+          },
+          {
+            "doc": "wave",
+            "page": 1
+          },
+          {
+            "doc": "hall",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "bus",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "bus loop evening delay",
+        "quote": "An extra stop on the bus loop added eight minutes to the evening rush hour circuit.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.15,
+        "top5": [
+          {
+            "doc": "bus",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "bus",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "How much longer did the extra stop make the circuit?",
+        "quote": "An extra stop on the bus loop added eight minutes to the evening rush hour circuit.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.819,
+        "top5": [
+          {
+            "doc": "bus",
+            "page": 2
+          },
+          {
+            "doc": "tram",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "tram",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "有轨电车 换乘站",
+        "quote": "有轨电车在换乘站延长开门时间，乘客错过接驳车的次数减少。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.225,
+        "top5": [
+          {
+            "doc": "tram",
+            "page": 1
+          },
+          {
+            "doc": "tide",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "tram",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "怎样降低乘客错过接驳的次数？",
+        "quote": "有轨电车在换乘站延长开门时间，乘客错过接驳车的次数减少。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.736,
+        "top5": [
+          {
+            "doc": "tram",
+            "page": 1
+          },
+          {
+            "doc": "rain",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "wind",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "tram",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "tram doors interchange",
+        "quote": "The tram kept its doors open longer at the interchange and fewer passengers missed their connections.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.994,
+        "top5": [
+          {
+            "doc": "tram",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "tram",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Which change reduced missed connections for passengers?",
+        "quote": "The tram kept its doors open longer at the interchange and fewer passengers missed their connections.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.48,
+        "top5": [
+          {
+            "doc": "tram",
+            "page": 2
+          },
+          {
+            "doc": "ferry",
+            "page": 2
+          },
+          {
+            "doc": "rain",
+            "page": 2
+          },
+          {
+            "doc": "exposure",
+            "page": 2
+          },
+          {
+            "doc": "pedestrian",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "ferry",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "轮渡 大雾 改签",
+        "quote": "大雾导致轮渡首班船延迟，售票处先为持预约票的旅客办理改签。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.164,
+        "top5": [
+          {
+            "doc": "ferry",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          },
+          {
+            "doc": "lens",
+            "page": 1
+          },
+          {
+            "doc": "archive",
+            "page": 1
+          },
+          {
+            "doc": "focus",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "ferry",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "首班船晚点后哪类乘客优先换票？",
+        "quote": "大雾导致轮渡首班船延迟，售票处先为持预约票的旅客办理改签。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 4.018,
+        "top5": [
+          {
+            "doc": "ferry",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          },
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          },
+          {
+            "doc": "hall",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "ferry",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "ferry fog delay",
+        "quote": "Fog delayed the first ferry. The ticket office rebooked passengers with reservations first.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.883,
+        "top5": [
+          {
+            "doc": "ferry",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "ferry",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Who had priority for rebooking at the ticket office?",
+        "quote": "Fog delayed the first ferry. The ticket office rebooked passengers with reservations first.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.843,
+        "top5": [
+          {
+            "doc": "ferry",
+            "page": 2
+          },
+          {
+            "doc": "library",
+            "page": 2
+          },
+          {
+            "doc": "turbidity",
+            "page": 2
+          },
+          {
+            "doc": "panorama",
+            "page": 2
+          },
+          {
+            "doc": "tram",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "cycle",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "共享单车 地铁北口",
+        "quote": "共享单车在地铁北口集中堆积，调度员把部分车辆转移到南口。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.786,
+        "top5": [
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "archive",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          },
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "bus",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "cycle",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "调度员把多余的自行车运往哪里？",
+        "quote": "共享单车在地铁北口集中堆积，调度员把部分车辆转移到南口。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.369,
+        "top5": [
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "pedestrian",
+            "page": 1
+          },
+          {
+            "doc": "tram",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "cycle",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "shared bicycles subway",
+        "quote": "Shared bicycles crowded the north subway entrance. Dispatchers moved some to the south entrance.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.918,
+        "top5": [
+          {
+            "doc": "cycle",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "cycle",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Where did dispatchers take the surplus bikes?",
+        "quote": "Shared bicycles crowded the north subway entrance. Dispatchers moved some to the south entrance.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.656,
+        "top5": [
+          {
+            "doc": "cycle",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "pedestrian",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "人行横道 绿灯",
+        "quote": "人行横道的绿灯延长六秒后，行人在中间安全岛的等待时间缩短。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.911,
+        "top5": [
+          {
+            "doc": "pedestrian",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "bus",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "pedestrian",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "信号灯调整如何影响安全岛上的等候？",
+        "quote": "人行横道的绿灯延长六秒后，行人在中间安全岛的等待时间缩短。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.829,
+        "top5": [
+          {
+            "doc": "pedestrian",
+            "page": 1
+          },
+          {
+            "doc": "panorama",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "hall",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "pedestrian",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "crosswalk green light",
+        "quote": "Extending the crosswalk green light by six seconds reduced pedestrian waiting time on the refuge island.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.817,
+        "top5": [
+          {
+            "doc": "pedestrian",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "pedestrian",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "What happened to the wait on the pedestrian island?",
+        "quote": "Extending the crosswalk green light by six seconds reduced pedestrian waiting time on the refuge island.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.636,
+        "top5": [
+          {
+            "doc": "pedestrian",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "library",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "图书馆 预约取书架",
+        "quote": "图书馆把预约取书架移到入口后，服务台前的排队人数下降。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.377,
+        "top5": [
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "ferry",
+            "page": 1
+          },
+          {
+            "doc": "archive",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "library",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "什么布局变化缩短了服务台队伍？",
+        "quote": "图书馆把预约取书架移到入口后，服务台前的排队人数下降。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.447,
+        "top5": [
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "hall",
+            "page": 1
+          },
+          {
+            "doc": "pedestrian",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "library",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "library reservation shelf",
+        "quote": "Moving the library reservation shelf to the entrance shortened the queue at the service desk.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.345,
+        "top5": [
+          {
+            "doc": "library",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "library",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "Which layout change reduced the desk queue?",
+        "quote": "Moving the library reservation shelf to the entrance shortened the queue at the service desk.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.446,
+        "top5": [
+          {
+            "doc": "library",
+            "page": 2
+          },
+          {
+            "doc": "rain",
+            "page": 2
+          },
+          {
+            "doc": "exposure",
+            "page": 2
+          },
+          {
+            "doc": "pedestrian",
+            "page": 2
+          },
+          {
+            "doc": "museum",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "archive",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "档案馆 旧地图 年代",
+        "quote": "档案馆给旧地图增加了年代标签，检索同一地区不同年份的地图更方便了。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.751,
+        "top5": [
+          {
+            "doc": "archive",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "wind",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "archive",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "怎样区分同一地区各个年份的馆藏地图？",
+        "quote": "档案馆给旧地图增加了年代标签，检索同一地区不同年份的地图更方便了。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.599,
+        "top5": [
+          {
+            "doc": "archive",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "cycle",
+            "page": 1
+          },
+          {
+            "doc": "theater",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "archive",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "archive date labels",
+        "quote": "The archive added date labels to old maps to distinguish different years for the same region.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.641,
+        "top5": [
+          {
+            "doc": "archive",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "archive",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "How can visitors distinguish historic maps of one region?",
+        "quote": "The archive added date labels to old maps to distinguish different years for the same region.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.992,
+        "top5": [
+          {
+            "doc": "archive",
+            "page": 2
+          },
+          {
+            "doc": "theater",
+            "page": 2
+          },
+          {
+            "doc": "museum",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "museum",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "博物馆 展柜玻璃",
+        "quote": "博物馆更换展柜玻璃后反光减少，观众可以读清展品下方的小字。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.08,
+        "top5": [
+          {
+            "doc": "museum",
+            "page": 1
+          },
+          {
+            "doc": "sunshine",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "archive",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "museum",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "怎样减轻反光让参观者读到展品说明？",
+        "quote": "博物馆更换展柜玻璃后反光减少，观众可以读清展品下方的小字。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.661,
+        "top5": [
+          {
+            "doc": "museum",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "river",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "museum",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "museum display case glare",
+        "quote": "New display case glass at the museum reduced glare so visitors could read the small exhibit captions.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.508,
+        "top5": [
+          {
+            "doc": "museum",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "museum",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "What made the small exhibit captions easier to read?",
+        "quote": "New display case glass at the museum reduced glare so visitors could read the small exhibit captions.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.838,
+        "top5": [
+          {
+            "doc": "museum",
+            "page": 2
+          },
+          {
+            "doc": "theater",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "theater",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "剧院 字幕屏",
+        "quote": "剧院把字幕屏下移一排，后座观众不用抬头就能同时看清舞台和字幕。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.348,
+        "top5": [
+          {
+            "doc": "theater",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "theater",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "什么调整让后排观众更容易看到舞台？",
+        "quote": "剧院把字幕屏下移一排，后座观众不用抬头就能同时看清舞台和字幕。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.271,
+        "top5": [
+          {
+            "doc": "theater",
+            "page": 1
+          },
+          {
+            "doc": "museum",
+            "page": 1
+          },
+          {
+            "doc": "library",
+            "page": 1
+          },
+          {
+            "doc": "hall",
+            "page": 1
+          },
+          {
+            "doc": "snow",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "theater",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "theater subtitle screen",
+        "quote": "Lowering the theater subtitle screen by one row let the rear audience see both the stage and captions.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 4.782,
+        "top5": [
+          {
+            "doc": "theater",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "theater",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "How did the change help the audience in the rear seats?",
+        "quote": "Lowering the theater subtitle screen by one row let the rear audience see both the stage and captions.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.592,
+        "top5": [
+          {
+            "doc": "theater",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "hall",
+        "lang": "zh",
+        "form": "lookup",
+        "page": 1,
+        "query": "音乐厅 吸声帘",
+        "quote": "音乐厅增加吸声帘后，最后一排听到的混响时间缩短。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 5.164,
+        "top5": [
+          {
+            "doc": "hall",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "hall",
+        "lang": "zh",
+        "form": "question",
+        "page": 1,
+        "query": "后排听众感受到的回声持续时间如何变化？",
+        "quote": "音乐厅增加吸声帘后，最后一排听到的混响时间缩短。",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.434,
+        "top5": [
+          {
+            "doc": "hall",
+            "page": 1
+          },
+          {
+            "doc": "color",
+            "page": 1
+          },
+          {
+            "doc": "exposure",
+            "page": 1
+          },
+          {
+            "doc": "river",
+            "page": 1
+          },
+          {
+            "doc": "theater",
+            "page": 1
+          }
+        ]
+      },
+      {
+        "doc": "hall",
+        "lang": "en",
+        "form": "lookup",
+        "page": 2,
+        "query": "concert hall reverberation",
+        "quote": "Absorbing curtains in the concert hall shortened the reverberation heard in the last row.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 3.134,
+        "top5": [
+          {
+            "doc": "hall",
+            "page": 2
+          }
+        ]
+      },
+      {
+        "doc": "hall",
+        "lang": "en",
+        "form": "question",
+        "page": 2,
+        "query": "How did the curtains change the echo in the back row?",
+        "quote": "Absorbing curtains in the concert hall shortened the reverberation heard in the last row.",
+        "rank": 1,
+        "source_rank": 1,
+        "http_ms": 2.899,
+        "top5": [
+          {
+            "doc": "hall",
+            "page": 2
+          },
+          {
+            "doc": "theater",
+            "page": 2
+          }
+        ]
+      }
+    ]
+  },
+  "status": "marker_checks_passed",
+  "exit_code": 0,
+  "finished_at": "2026-12-15T13:20:15.747Z"
+}

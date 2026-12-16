@@ -1,0 +1,36 @@
+=== R3-T18 new formal tests 2026-12-16T04:35:08Z ===
+--- r3-t18-learning-transfer
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+EXIT=0
+--- r3-t18-report-verification
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+EXIT=0
+--- r3-t18-style-boundaries
+ℹ tests 4
+ℹ pass 4
+ℹ fail 0
+EXIT=0
+--- r3-t18-preference-loop
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+EXIT=0
+--- ui-second-citation
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+EXIT=0
+--- ui-reader-contract
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+EXIT=0
+--- r3-t18-mainline
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+EXIT=0

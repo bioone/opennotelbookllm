@@ -1,0 +1,39 @@
+✖ R4-T22: a deletion made after the backup stays deleted once the restore is acknowledged (459.8575ms)
+✖ R4-T22: a deletion made before the backup stays deleted on a new machine without a current ledger (909934.8656ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 910490.7479
+
+✖ failing tests:
+
+test at tests\restore-privacy.test.mjs:92:1
+✖ R4-T22: a deletion made after the backup stays deleted once the restore is acknowledged (459.8575ms)
+  Error: Command failed: E:\electron\notebook\open-notebook-rust\target\debug\open-notebook-core.exe --workspace-unpack C:\Users\Megarobo\AppData\Local\Temp\on-r4-22-privacy-after-BAdY9W\before-delete.onworkspace C:\Users\Megarobo\AppData\Local\Temp\on-r4-22-privacy-after-BAdY9W\restored
+  恢复需要空的暂存目录和绝对路径。
+  
+      at genericNodeError (node:internal/errors:999:15)
+      at wrappedFn (node:internal/errors:544:14)
+      at ChildProcess.exithandler (node:child_process:420:12)
+      at ChildProcess.emit (node:events:514:20)
+      at maybeClose (node:internal/child_process:1156:16)
+      at ChildProcess._handle.onexit (node:internal/child_process:334:5) {
+    code: 1,
+    killed: false,
+    signal: null,
+    cmd: 'E:\\electron\\notebook\\open-notebook-rust\\target\\debug\\open-notebook-core.exe --workspace-unpack C:\\Users\\Megarobo\\AppData\\Local\\Temp\\on-r4-22-privacy-after-BAdY9W\\before-delete.onworkspace C:\\Users\\Megarobo\\AppData\\Local\\Temp\\on-r4-22-privacy-after-BAdY9W\\restored',
+    stdout: '',
+    stderr: '恢复需要空的暂存目录和绝对路径。\n'
+  }
+
+test at tests\restore-privacy.test.mjs:161:1
+✖ R4-T22: a deletion made before the backup stays deleted on a new machine without a current ledger (909934.8656ms)
+  TypeError [Error]: Cannot read properties of undefined (reading 'state')
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/restore-privacy.test.mjs:194:42)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

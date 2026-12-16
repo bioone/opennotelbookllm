@@ -1,0 +1,103 @@
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: associated function `for_task_kind` is never used
+  --> crates\notebook-core\src\context_plan\studio.rs:78:19
+   |
+32 | impl Depth {
+   | ---------- associated function in this implementation
+...
+78 |     pub(crate) fn for_task_kind(task_kind: &str) -> Self {
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `clear_checkpoint` is never used
+  --> crates\notebook-core\src\reports\merge.rs:81:15
+   |
+81 | pub(crate) fn clear_checkpoint(db: &Connection, artifact_id: &str) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^^
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: method `choice_map` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:178:8
+    |
+170 | impl Request {
+    | ------------ method in this implementation
+...
+178 |     fn choice_map(&self) -> BTreeMap<String, &str> {
+    |        ^^^^^^^^^^
+
+warning: field `notebook_id` is never read
+   --> crates\notebook-core\src\personalization\reader.rs:317:5
+    |
+316 | struct Spec {
+    |        ---- field in this struct
+317 |     notebook_id: String,
+    |     ^^^^^^^^^^^
+
+warning: `open-notebook-core` (lib test) generated 10 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 6 tests
+test personalization::nudge::tests::day_math_survives_month_boundaries ... ok
+test personalization::nudge::tests::weekly_counts_follow_the_local_day_labels ... ok
+test personalization::nudge::tests::snooze_returns_after_deadline_with_history ... ok
+test personalization::nudge::tests::default_is_off_and_writes_nothing ... ok
+test personalization::nudge::tests::one_per_session_and_two_per_day_hold ... ok
+test personalization::nudge::tests::dismissal_is_permanent_and_double_rejection_conflicts ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 398 filtered out; finished in 0.55s
+

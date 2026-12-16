@@ -4,6 +4,7 @@ mod backup;
 mod cells;
 mod revisions;
 mod routes;
+mod series;
 mod sources;
 mod xlsx;
 

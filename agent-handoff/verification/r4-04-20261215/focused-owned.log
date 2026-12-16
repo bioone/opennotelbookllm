@@ -1,0 +1,208 @@
+✔ T29 Studio and research share the notebook cap before any request is sent (328.9858ms)
+✔ T29 Studio podcast script and speech have distinct receipts per line and no invented token price (375.5681ms)
+✔ T29 Studio rejects an unaffordable speech batch before charging the first line (359.915ms)
+✔ T29 Studio a running speech batch owns its remaining slots and releases only unsent lines on failure (369.2399ms)
+✖ T29 shared research quota reserves a slot before dispatch, survives restart and never stores prompts (205.6907ms)
+✖ T29 missing or partial provider usage is marked, live search counted, replay and invalid limits excluded (197.3591ms)
+✖ T29 a rejected provider reply consumes one request with unknown tokens and cost (240.5372ms)
+✖ T29 cancelling an in-flight call keeps the reservation and its unknown cost (228.3559ms)
+✖ T29 a cap reached after synthesis saves the supported part without sending search (217.6201ms)
+✖ T29 interrupted requests stay unknown across restart without refund or replay (188.5953ms)
+✔ Ask reserves output separately for 4K, 8K and 16K stage models (279.1815ms)
+✔ Ask rejects a planning prompt that only exceeds the budget after JSON escaping (249.0455ms)
+✔ Ask skips a higher-ranked oversized excerpt and only accepts sent references (330.9063ms)
+✔ Ask reports answering budget exhaustion when no matched excerpt fits (264.5412ms)
+✔ Ask refuses an over-budget synthesis without dropping findings or publishing a partial result (275.479ms)
+✔ chat style and response length are independent of scope and model in HTTP and SSE (319.6244ms)
+✔ a running turn retains its settings through concurrent edits, restart and portable backup (611.3872ms)
+✔ invalid settings and exact UTF-8 budget failures have no provider side effects (286.3244ms)
+[E06] {"id":"e06_4k_zh_answer_on_last_page","window":4096,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2203,"input_budget_bytes":3072,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2211,"margin_estimate_tokens":861,"encoding":"utf8-bytes-estimate","sent_pages":[12,14]}
+✔ e06_4k_zh_answer_on_last_page (265.5278ms)
+[E06] {"id":"e06_4k_en_answer_on_last_page","window":4096,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2412,"input_budget_bytes":3072,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2420,"margin_estimate_tokens":652,"encoding":"utf8-bytes-estimate","sent_pages":[1,14]}
+✔ e06_4k_en_answer_on_last_page (225.7544ms)
+[E06] {"id":"e06_8k_zh_answer_on_last_page","window":8192,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":5962,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":5,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":5,"request_estimate_tokens":5970,"margin_estimate_tokens":174,"encoding":"utf8-bytes-estimate","sent_pages":[8,6,10,12,14]}
+✔ e06_8k_zh_answer_on_last_page (311.283ms)
+[E06] {"id":"e06_8k_en_answer_on_last_page","window":8192,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":5310,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":4,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":4,"request_estimate_tokens":5318,"margin_estimate_tokens":826,"encoding":"utf8-bytes-estimate","sent_pages":[4,10,13,14]}
+✔ e06_8k_en_answer_on_last_page (277.3928ms)
+[E06] {"id":"e06_16k_zh_answer_on_last_page","window":16384,"lang":"zh","pages":14,"chunks":14,"characters":6019,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":12234,"input_budget_bytes":12288,"mode":"ranked_with_tail","sections_total":14,"sections_covered":10,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":10,"request_estimate_tokens":12242,"margin_estimate_tokens":46,"encoding":"utf8-bytes-estimate","sent_pages":[10,12,13,6,7,8,3,4,2,14]}
+✔ e06_16k_zh_answer_on_last_page (225.039ms)
+[E06] {"id":"e06_16k_en_answer_on_last_page","window":16384,"lang":"en","pages":14,"chunks":14,"characters":17055,"marker":"ZR-88","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":11093,"input_budget_bytes":12288,"mode":"ranked_with_tail","sections_total":14,"sections_covered":8,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":1,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":8,"request_estimate_tokens":11101,"margin_estimate_tokens":1187,"encoding":"utf8-bytes-estimate","sent_pages":[1,4,11,9,2,12,13,14]}
+✔ e06_16k_en_answer_on_last_page (321.3979ms)
+[E06] {"id":"e06_8k_zh_answer_on_first_page","window":8192,"lang":"zh","pages":14,"chunks":14,"characters":3455,"marker":"ZR-77","chat_calls":1,"rejected_by_endpoint":0,"outbound_bytes":2835,"input_budget_bytes":6144,"mode":"ranked_with_tail","sections_total":14,"sections_covered":2,"tails_total":1,"tails_covered":1,"tail_covered":true,"coverage_items":1,"coverage_swaps":0,"history_pairs_included":0,"history_pairs_omitted":0,"evidence_count":2,"request_estimate_tokens":2843,"margin_estimate_tokens":3301,"encoding":"utf8-bytes-estimate","sent_pages":[1,14]}
+✔ e06_8k_zh_answer_on_first_page (274.3649ms)
+✔ e06_8k_zh_long_history (324.0206ms)
+✔ e06_8k_zh_whole_document_fits (205.0863ms)
+✔ e06_over_budget_question_is_refused_before_any_outbound_call (178.091ms)
+✔ e06_endpoint_guard_rejects_when_the_budget_shrinks (182.5658ms)
+✔ memory is opt-in and off by default; entries enter and leave the real request without a restart (347.7234ms)
+✔ input validation and the injection cap are enforced (393.4154ms)
+✔ another notebook never leaks in, and foreign ids are rejected (238.2633ms)
+✔ derived entries follow their source and everything survives a restart (350.4083ms)
+✔ Ask carries the block only when exactly one notebook is scoped and memory is on (357.3304ms)
+✔ deleting one notebook erases only its own memory and journal rows (220.7455ms)
+✔ R4-T04 deleting an entry cuts the same session replay at a recorded floor (286.543ms)
+✔ R4-T04 editing a derived note source pauses injection until re-confirmation (265.1443ms)
+✔ R4-T04 the budget scan continues past oversized entries and matches the real request (235.8223ms)
+✔ R4-T04 an unrelated notebook keeps working while another notebook revokes (228.4367ms)
+✔ R4-T04 a single-notebook Ask follows the current selection and never replays revoked entries (316.7654ms)
+✔ R4-T04 a revocation during dispatch seals the answer that was in flight (238.2445ms)
+✔ R4-T04 no reading or model action writes a preference without explicit consent (221.8042ms)
+✔ structured refusals never stream the model draft and only publish canonical text (387.0805ms)
+✔ notebook chat streams split OpenAI text before any turn is saved (248.8721ms)
+✔ source chat streams fragmented anthropic without streaming its reasoning (223.0829ms)
+✔ source chat streams fragmented ollama without streaming its reasoning (248.2948ms)
+✔ Ask reconnects to a durable receipt and explicit cancellation closes the active provider stream (216.2142ms)
+✔ a committed request ID can be reconciled from history without resending to the model (234.8369ms)
+✔ an explicitly truncated buffered notebook reply is rejected without a saved turn (1138.6863ms)
+✔ a dropped notebook observer aborts the provider and a concurrent duplicate never starts (1058.782ms)
+✔ premature EOF, provider error and length limits cannot publish a streamed source answer (473.2939ms)
+✔ validated Ask steps stream while synthesis is still incomplete and only the finished result is saved (570.805ms)
+✔ editing evidence during a visible delta prevents publication of a late source answer (636.8801ms)
+✔ T06-A: a 4096 window sends a whole request that fits it and reserves a quarter for output (503.0136ms)
+✔ T06-A: an 8192 window and a Chinese question use the same budget rules (581.3412ms)
+✔ T06-A: an English question over a long history drops whole old pairs, never half a pair (804.8497ms)
+✔ T06-A: full-text mode that cannot fit fails with an actionable error instead of silently truncating (684.0609ms)
+✔ T06-A: retrieval mode sends only whole ranked chunks that fit, and cites only those (556.396ms)
+✔ T06-A: retrieval skips an oversized match and cites the next match in both chat modes (421.7692ms)
+✔ T06-A: a 2048 window rejects an over-long question before any outbound call (744.3245ms)
+✔ T06-A: buffered and streaming send the same evidence and the same output allowance (681.9721ms)
+✔ T06-A: the first and last selected source both reach the request when they fit (609.6029ms)
+✔ T06-A: an empty evidence selection is refused before any model call (676.5677ms)
+✔ T06-A: stopping a stream mid-answer does not change the planned budget or publish a turn (775.6709ms)
+ℹ tests 64
+ℹ suites 0
+ℹ pass 58
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24958.5839
+
+✖ failing tests:
+
+test at tests\research\usage.mjs:51:1
+✖ T29 shared research quota reserves a slot before dispatch, survives restart and never stores prompts (205.6907ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Promise.all (index 0)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:55:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:77:1
+✖ T29 missing or partial provider usage is marked, live search counted, replay and invalid limits excluded (197.3591ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:83:45)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:100:1
+✖ T29 a rejected provider reply consumes one request with unknown tokens and cost (240.5372ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:102:45)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:110:1
+✖ T29 cancelling an in-flight call keeps the reservation and its unknown cost (228.3559ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:119:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:135:1
+✖ T29 a cap reached after synthesis saves the supported part without sending search (217.6201ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:138:45)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\research\usage.mjs:148:1
+✖ T29 interrupted requests stay unknown across restart without refund or replay (188.5953ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'queued'
+  - 'running'
+  
+      at Object.start (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:44:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/research/usage.mjs:157:18)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'queued',
+    expected: 'running',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

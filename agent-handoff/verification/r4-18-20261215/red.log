@@ -1,0 +1,76 @@
+✖ R4-T18: per-genre rules list what applies and why, and opposite genres stay independent (191.5415ms)
+✖ R4-T18: AI text can never become a style source; only a verified user span becomes an example (199.3107ms)
+✖ R4-T18: a blind A/B review hides which draft was adjusted and records the choice as an edit signal (211.7668ms)
+✖ R4-T18: a style rewrite that changes a number or drops a caveat is refused before a review is offered (209.8358ms)
+✖ R4-T18: generation applies only the active same-genre rules through the template path and records explain_ids (204.662ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1107.5596
+
+✖ failing tests:
+
+test at tests\r4-18.test.mjs:99:1
+✖ R4-T18: per-genre rules list what applies and why, and opposite genres stay independent (191.5415ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-18.test.mjs:104:17)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-18.test.mjs:166:1
+✖ R4-T18: AI text can never become a style source; only a verified user span becomes an example (199.3107ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-18.test.mjs:170:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-18.test.mjs:209:1
+✖ R4-T18: a blind A/B review hides which draft was adjusted and records the choice as an edit signal (211.7668ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-18.test.mjs:214:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-18.test.mjs:285:1
+✖ R4-T18: a style rewrite that changes a number or drops a caveat is refused before a review is offered (209.8358ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-18.test.mjs:298:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-18.test.mjs:357:1
+✖ R4-T18: generation applies only the active same-genre rules through the template path and records explain_ids (204.662ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async prefer (file:///E:/electron/notebook/open-notebook-rust/tests/r4-18.test.mjs:83:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-18.test.mjs:363:24)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }

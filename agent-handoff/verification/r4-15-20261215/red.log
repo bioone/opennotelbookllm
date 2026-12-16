@@ -1,0 +1,106 @@
+✖ R4-T15(a): a passed, not-yet-due first path item is never the next action (1557.9017ms)
+✖ R4-T15(b): the last deferral decides the due instant, not the maximum one (176.9762ms)
+✖ R4-T15(c): the suggested action returns to its legal source passage (357.0039ms)
+✖ R4-T15(d): the action explains itself and replays identically after a restart (366.0234ms)
+✖ R4-T15(e): skip takes effect without moving the due instant, and reads write no suggestion history (398.7911ms)
+✔ R4-T15(e2): before anything exists the suggestion surface is empty and plan reads stay read-only (171.6755ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 1
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3133.856
+
+✖ failing tests:
+
+test at tests\r4-15.test.mjs:139:1
+✖ R4-T15(a): a passed, not-yet-due first path item is never the next action (1557.9017ms)
+  AssertionError [ERR_ASSERTION]: an already passed objective must not be the next action
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-15.test.mjs:148:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'b40bdcb5-1280-4d58-ad2f-d358cfb151ce',
+    expected: 'b40bdcb5-1280-4d58-ad2f-d358cfb151ce',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-15.test.mjs:159:1
+✖ R4-T15(b): the last deferral decides the due instant, not the maximum one (176.9762ms)
+  AssertionError [ERR_ASSERTION]: the last deferral (2026-12-16T13:24:49.914Z) must win, got 2026-12-18T13:24:49.914Z
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-15.test.mjs:169:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-15.test.mjs:179:1
+✖ R4-T15(c): the suggested action returns to its legal source passage (357.0039ms)
+  AssertionError [ERR_ASSERTION]: the due, not-passed objective is the next action
+  + actual - expected
+  
+  + 'b4db5a32-3b6f-4a19-896a-0c68479abbe5'
+  - '1afd6e8e-4ed4-49ad-881e-390dfde0c86d'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-15.test.mjs:182:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'b4db5a32-3b6f-4a19-896a-0c68479abbe5',
+    expected: '1afd6e8e-4ed4-49ad-881e-390dfde0c86d',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-15.test.mjs:201:1
+✖ R4-T15(d): the action explains itself and replays identically after a restart (366.0234ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + '713b83e9-1eab-4aac-81b8-a9651a41f9d0'
+  - 'e871c72e-585f-42e7-92a0-f870210f3cac'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-15.test.mjs:204:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '713b83e9-1eab-4aac-81b8-a9651a41f9d0',
+    expected: 'e871c72e-585f-42e7-92a0-f870210f3cac',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-15.test.mjs:243:1
+✖ R4-T15(e): skip takes effect without moving the due instant, and reads write no suggestion history (398.7911ms)
+  AssertionError [ERR_ASSERTION]: the skip is the last effective action
+  + actual - expected
+  
+  + undefined
+  - true
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-15.test.mjs:252:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -1,0 +1,26 @@
+✖ R4-T04 a revocation during dispatch seals the answer that was in flight (1302.8176ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1408.7412
+
+✖ failing tests:
+
+test at tests\r4-04.test.mjs:307:1
+✖ R4-T04 a revocation during dispatch seals the answer that was in flight (1302.8176ms)
+  AssertionError [ERR_ASSERTION]: the late answer is sealed behind the revocation floor
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-04.test.mjs:335:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

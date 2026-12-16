@@ -3,6 +3,7 @@ import { BookOpen, FileText, Film, Plus, RefreshCw, Search } from 'lucide-react'
 import { errorMessage, request } from './api'
 import type { InteractiveArtifactSummary, InteractiveArtifactTarget, Workspace } from './types'
 import { NotebookUsageLimit } from './TaskUsage'
+import { ArtifactChanges } from './reports/Changes'
 import { catalog, filterCatalog, groups, type Group, type StudioTarget } from './artifact-library/catalog'
 import './artifact-library/library.css'
 
@@ -27,6 +28,8 @@ export function ArtifactLibrary({ workspace, unread, onOpen, onRefresh }: {
   // app shows every stored page without generating anything.
   const [interactive, setInteractive] = useState<InteractiveArtifactSummary[]>([])
   const [interactiveError, setInteractiveError] = useState('')
+  // R4-T19: which artifact revision currently shows its impact card.
+  const [changes, setChanges] = useState<{ artifactId: string; revisionId?: string } | null>(null)
   const entries = useMemo(() => catalog(workspace), [workspace])
   const visible = useMemo(() => filterCatalog(entries, group, query), [entries, group, query])
   const interactiveVisible = useMemo(() => {
@@ -113,6 +116,7 @@ export function ArtifactLibrary({ workspace, unread, onOpen, onRefresh }: {
           {visible.map(entry => {
             const Icon = icons[entry.group]
             const itemKey = entry.target.type + ':' + entry.id
+            const artifactTarget = entry.target.type === 'artifact' ? entry.target : null
             return <li key={itemKey}>
               <button type="button" aria-label={`打开${entry.label} ${entry.title}`} data-result-id={entry.id}
                 aria-describedby={`result-${itemKey}`} onClick={() => onOpen(entry.target)}>
@@ -126,9 +130,17 @@ export function ArtifactLibrary({ workspace, unread, onOpen, onRefresh }: {
                   {entry.warning && <span className="artifact-library-warning">{entry.warning}</span>}
                 </span>
               </button>
+              {artifactTarget && <button type="button" className="text-button small-text"
+                data-testid={`changes-${entry.id}`} data-artifact-id={entry.id}
+                style={{ width: 'auto', padding: '2px 0', border: 'none', background: 'none' }}
+                onClick={() => setChanges({ artifactId: artifactTarget.artifactId, revisionId: artifactTarget.revisionId })}>
+                查看变化
+              </button>}
             </li>
           })}
         </ul>}
+      {changes && <ArtifactChanges artifactId={changes.artifactId} revisionId={changes.revisionId}
+        onClose={() => setChanges(null)} onChanged={onRefresh} />}
     </section>
   </div>
 }

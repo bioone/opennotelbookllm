@@ -1,0 +1,405 @@
+{
+  "machine": {
+    "sql": "3.55.0",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cpus": 9,
+    "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.12.16"
+  },
+  "scope": "SQLite scalar aggregation only, 100 rows per owner. No Rust, BM25, payloads, UI, cache eviction, or concurrent writers.",
+  "runs": [
+    {
+      "n": 10000,
+      "owners": 100,
+      "setup_ms": 25.98,
+      "timing": {
+        "global": {
+          "value": [
+            10000,
+            10000,
+            239996
+          ],
+          "per_document": {
+            "median_ms": 0.76972,
+            "max_ms": 1.20273,
+            "times_ms": [
+              1.20273,
+              0.72046,
+              0.76249,
+              0.71599,
+              0.70375,
+              0.68682,
+              0.77696,
+              0.97118,
+              0.83145,
+              0.72673,
+              0.83448,
+              0.89256
+            ],
+            "vm_steps_approx": 81300,
+            "plan": [
+              "SEARCH lexical_documents USING COVERING INDEX lexical_owner (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN sources"
+            ]
+          },
+          "per_owner": {
+            "median_ms": 0.04222,
+            "max_ms": 0.08482,
+            "times_ms": [
+              0.06568,
+              0.08482,
+              0.0446,
+              0.03748,
+              0.03886,
+              0.0384,
+              0.04807,
+              0.03867,
+              0.0465,
+              0.03978,
+              0.04586,
+              0.03983
+            ],
+            "vm_steps_approx": 2000,
+            "plan": [
+              "SEARCH r4_owner USING PRIMARY KEY (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN sources"
+            ]
+          }
+        },
+        "selected": {
+          "value": [
+            500,
+            500,
+            11990
+          ],
+          "per_document": {
+            "median_ms": 0.04232,
+            "max_ms": 0.09781,
+            "times_ms": [
+              0.04439,
+              0.042,
+              0.04247,
+              0.04177,
+              0.04154,
+              0.04424,
+              0.04428,
+              0.0412,
+              0.04217,
+              0.0418,
+              0.09781,
+              0.06888
+            ],
+            "vm_steps_approx": 4200,
+            "plan": [
+              "SEARCH lexical_documents USING COVERING INDEX lexical_owner (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 2",
+              "SEARCH ns USING COVERING INDEX sqlite_autoindex_notebook_sources_1 (notebook_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN json_each VIRTUAL TABLE INDEX 1:",
+              "SEARCH s USING INDEX sqlite_autoindex_sources_1 (id=?)"
+            ]
+          },
+          "per_owner": {
+            "median_ms": 0.0087,
+            "max_ms": 0.01885,
+            "times_ms": [
+              0.00955,
+              0.00903,
+              0.01245,
+              0.00876,
+              0.00846,
+              0.008,
+              0.00864,
+              0.00818,
+              0.00822,
+              0.00864,
+              0.01885,
+              0.01456
+            ],
+            "vm_steps_approx": 200,
+            "plan": [
+              "SEARCH r4_owner USING PRIMARY KEY (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 2",
+              "SEARCH ns USING COVERING INDEX sqlite_autoindex_notebook_sources_1 (notebook_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN json_each VIRTUAL TABLE INDEX 1:",
+              "SEARCH s USING INDEX sqlite_autoindex_sources_1 (id=?)"
+            ]
+          }
+        }
+      },
+      "parity": [
+        "hide",
+        "unlink",
+        "remove_owner",
+        "insert",
+        "restore",
+        "rollback"
+      ]
+    },
+    {
+      "n": 100000,
+      "owners": 1000,
+      "setup_ms": 304.979,
+      "timing": {
+        "global": {
+          "value": [
+            100000,
+            100000,
+            2399996
+          ],
+          "per_document": {
+            "median_ms": 8.98423,
+            "max_ms": 10.45215,
+            "times_ms": [
+              8.18033,
+              8.48707,
+              8.59015,
+              9.67565,
+              10.36559,
+              9.26528,
+              9.81503,
+              9.60018,
+              10.45215,
+              8.4599,
+              8.70317,
+              8.68239
+            ],
+            "vm_steps_approx": 813000,
+            "plan": [
+              "SEARCH lexical_documents USING COVERING INDEX lexical_owner (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN sources"
+            ]
+          },
+          "per_owner": {
+            "median_ms": 0.63115,
+            "max_ms": 0.80486,
+            "times_ms": [
+              0.5502,
+              0.45395,
+              0.52032,
+              0.45042,
+              0.71964,
+              0.6732,
+              0.77928,
+              0.80486,
+              0.65689,
+              0.60187,
+              0.6054,
+              0.68697
+            ],
+            "vm_steps_approx": 20000,
+            "plan": [
+              "SEARCH r4_owner USING PRIMARY KEY (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN sources"
+            ]
+          }
+        },
+        "selected": {
+          "value": [
+            5000,
+            5000,
+            119990
+          ],
+          "per_document": {
+            "median_ms": 0.65016,
+            "max_ms": 0.73418,
+            "times_ms": [
+              0.40851,
+              0.44424,
+              0.38214,
+              0.46474,
+              0.42806,
+              0.64445,
+              0.65588,
+              0.69992,
+              0.73418,
+              0.72492,
+              0.69305,
+              0.72582
+            ],
+            "vm_steps_approx": 41500,
+            "plan": [
+              "SEARCH lexical_documents USING COVERING INDEX lexical_owner (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 2",
+              "SEARCH ns USING COVERING INDEX sqlite_autoindex_notebook_sources_1 (notebook_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN json_each VIRTUAL TABLE INDEX 1:",
+              "SEARCH s USING INDEX sqlite_autoindex_sources_1 (id=?)"
+            ]
+          },
+          "per_owner": {
+            "median_ms": 0.09072,
+            "max_ms": 0.13037,
+            "times_ms": [
+              0.10621,
+              0.05872,
+              0.07695,
+              0.13037,
+              0.05561,
+              0.05273,
+              0.09473,
+              0.0875,
+              0.10189,
+              0.09171,
+              0.09544,
+              0.08973
+            ],
+            "vm_steps_approx": 1800,
+            "plan": [
+              "SEARCH r4_owner USING PRIMARY KEY (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 2",
+              "SEARCH ns USING COVERING INDEX sqlite_autoindex_notebook_sources_1 (notebook_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN json_each VIRTUAL TABLE INDEX 1:",
+              "SEARCH s USING INDEX sqlite_autoindex_sources_1 (id=?)"
+            ]
+          }
+        }
+      },
+      "parity": [
+        "hide",
+        "unlink",
+        "remove_owner",
+        "insert",
+        "restore",
+        "rollback"
+      ]
+    },
+    {
+      "n": 1000000,
+      "owners": 10000,
+      "setup_ms": 3065.589,
+      "timing": {
+        "global": {
+          "value": [
+            1000000,
+            1000000,
+            23999996
+          ],
+          "per_document": {
+            "median_ms": 117.81129,
+            "max_ms": 153.58743,
+            "times_ms": [
+              102.19279,
+              93.60349,
+              108.05597,
+              96.50355,
+              117.91025,
+              120.45447,
+              130.99521,
+              138.20479,
+              124.83686,
+              153.58743,
+              117.71233,
+              105.51192
+            ],
+            "vm_steps_approx": 8130000,
+            "plan": [
+              "SEARCH lexical_documents USING COVERING INDEX lexical_owner (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN sources"
+            ]
+          },
+          "per_owner": {
+            "median_ms": 8.59323,
+            "max_ms": 11.92928,
+            "times_ms": [
+              7.97872,
+              7.46995,
+              8.77081,
+              9.70486,
+              11.75501,
+              11.92928,
+              7.89915,
+              8.41565,
+              6.93926,
+              6.47833,
+              10.46403,
+              10.49468
+            ],
+            "vm_steps_approx": 200000,
+            "plan": [
+              "SEARCH r4_owner USING PRIMARY KEY (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN sources"
+            ]
+          }
+        },
+        "selected": {
+          "value": [
+            50000,
+            50000,
+            1199990
+          ],
+          "per_document": {
+            "median_ms": 4.76056,
+            "max_ms": 7.72136,
+            "times_ms": [
+              7.72136,
+              7.71381,
+              7.62597,
+              7.52606,
+              5.10637,
+              4.48548,
+              4.54582,
+              4.58128,
+              4.85591,
+              4.66521,
+              4.21536,
+              4.34392
+            ],
+            "vm_steps_approx": 414600,
+            "plan": [
+              "SEARCH lexical_documents USING COVERING INDEX lexical_owner (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 2",
+              "SEARCH ns USING COVERING INDEX sqlite_autoindex_notebook_sources_1 (notebook_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN json_each VIRTUAL TABLE INDEX 1:",
+              "SEARCH s USING INDEX sqlite_autoindex_sources_1 (id=?)"
+            ]
+          },
+          "per_owner": {
+            "median_ms": 0.71881,
+            "max_ms": 1.19932,
+            "times_ms": [
+              1.19932,
+              0.95647,
+              1.08549,
+              0.93847,
+              0.80524,
+              0.55274,
+              0.77823,
+              0.6594,
+              0.65402,
+              0.53495,
+              0.63001,
+              0.53225
+            ],
+            "vm_steps_approx": 18000,
+            "plan": [
+              "SEARCH r4_owner USING PRIMARY KEY (kind=? AND owner_id=?)",
+              "LIST SUBQUERY 2",
+              "SEARCH ns USING COVERING INDEX sqlite_autoindex_notebook_sources_1 (notebook_id=?)",
+              "LIST SUBQUERY 1",
+              "SCAN json_each VIRTUAL TABLE INDEX 1:",
+              "SEARCH s USING INDEX sqlite_autoindex_sources_1 (id=?)"
+            ]
+          }
+        }
+      },
+      "parity": [
+        "hide",
+        "unlink",
+        "remove_owner",
+        "insert",
+        "restore",
+        "rollback"
+      ]
+    }
+  ]
+}

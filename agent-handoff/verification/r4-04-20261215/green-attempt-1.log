@@ -1,0 +1,31 @@
+✖ R4-T04 deleting an entry cuts the same session replay at a recorded floor (1106.3736ms)
+✔ R4-T04 editing a derived note source pauses injection until re-confirmation (258.9023ms)
+✔ R4-T04 the budget scan continues past oversized entries and matches the real request (207.4043ms)
+✔ R4-T04 an unrelated notebook keeps working while another notebook revokes (215.8558ms)
+✔ R4-T04 a single-notebook Ask follows the current selection and never replays revoked entries (293.1701ms)
+✔ R4-T04 no reading or model action writes a preference without explicit consent (200.951ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 5
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2394.5625
+
+✖ failing tests:
+
+test at tests\r4-04.test.mjs:109:1
+✖ R4-T04 deleting an entry cuts the same session replay at a recorded floor (1106.3736ms)
+  AssertionError [ERR_ASSERTION]: deletion advances the lease epoch
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-04.test.mjs:130:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

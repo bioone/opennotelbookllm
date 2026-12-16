@@ -1,0 +1,66 @@
+=== attempt 1 20:42:13 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 5 warnings emitted
+=== attempt 2 20:43:25 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted
+=== attempt 3 20:44:59 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 5 warnings emitted
+=== attempt 4 20:46:01 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted
+=== attempt 5 20:47:17 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted
+=== attempt 6 20:48:43 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted
+=== attempt 7 20:49:53 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted
+=== attempt 8 20:51:03 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted
+=== attempt 9 20:52:12 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted
+=== attempt 10 20:53:17 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted
+=== attempt 11 20:54:32 ===
+error[E0618]: expected function, found `personalization::revoke::Gate`
+   --> crates\notebook-core\src\personalization\revoke.rs:191:20
+    |
+--
+error: could not compile `open-notebook-core` (lib test) due to 1 previous error; 4 warnings emitted

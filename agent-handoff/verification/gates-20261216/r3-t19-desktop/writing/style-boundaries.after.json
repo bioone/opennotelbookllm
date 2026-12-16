@@ -1,0 +1,75 @@
+{
+  "normal": {
+    "saved": true,
+    "actual": 2,
+    "ledgerDelta": 2,
+    "containsSample": [
+      false,
+      true
+    ]
+  },
+  "privateOnly": {
+    "saved": true,
+    "actual": 2,
+    "ledgerDelta": 2,
+    "containsSample": [
+      false,
+      false
+    ]
+  },
+  "capControl": {
+    "http": 409,
+    "error": "usage_budget_exhausted",
+    "calls": 0
+  },
+  "budget": {
+    "saved": false,
+    "http": 409,
+    "error": "usage_budget_exhausted",
+    "actual": 0,
+    "ledgerDelta": 0,
+    "containsSample": []
+  },
+  "firstAck": true,
+  "during": {
+    "saved": false,
+    "http": 409,
+    "error": "conflict",
+    "actual": 1,
+    "ledgerDelta": 1,
+    "containsSample": [
+      false
+    ]
+  },
+  "after": {
+    "saved": true,
+    "actual": 2,
+    "ledgerDelta": 2,
+    "containsSample": [
+      false,
+      false
+    ]
+  },
+  "existing": {
+    "prefixes": [
+      "personalization.author.v1",
+      "personalization.style.v1",
+      "personalization.v1"
+    ],
+    "savedDraftStillPresent": true
+  },
+  "removed": {
+    "prefixes": [],
+    "savedDraftStillPresent": false
+  },
+  "checks": {
+    "review_control": true,
+    "private_control": true,
+    "cap_control": true,
+    "ledger_matches": true,
+    "enforce_cap": true,
+    "withdrawal_control": true,
+    "no_use_after_withdrawal": true,
+    "no_orphaned_drafts": true
+  }
+}

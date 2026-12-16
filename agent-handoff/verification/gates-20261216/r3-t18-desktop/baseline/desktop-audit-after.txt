@@ -1,0 +1,111 @@
+{
+  "dir": "test-output\\ui-audit-1797390739884",
+  "keyboard": {
+    "ctrlKAndEscape": true,
+    "readerAfterEnter": {
+      "focusInReader": false,
+      "focused": "学习阅读",
+      "top": 2060,
+      "viewportHeight": 960,
+      "claimTop": 2313
+    },
+    "returnToReport": true
+  },
+  "checks": {
+    "keyboard_control": true,
+    "opens_reader_in_view": false,
+    "depth_ready": true,
+    "export_allowed": true,
+    "style_rules_load": true,
+    "readable_dark_claims": false
+  },
+  "integration": {
+    "depthVisible": true,
+    "depthError": [],
+    "exportErrors": [],
+    "styleErrors": []
+  },
+  "detector": {},
+  "summary": {
+    "empty": [
+      [
+        1480,
+        960
+      ],
+      52,
+      43,
+      7,
+      0
+    ],
+    "workspace": [
+      [
+        1480,
+        960
+      ],
+      86,
+      69,
+      16,
+      0
+    ],
+    "workspace-1000": [
+      [
+        1000,
+        680
+      ],
+      57,
+      42,
+      14,
+      0
+    ],
+    "editor-full": [
+      [
+        1480,
+        960
+      ],
+      41,
+      28,
+      12,
+      0
+    ],
+    "reader-full": [
+      [
+        1480,
+        960
+      ],
+      37,
+      22,
+      8,
+      0
+    ],
+    "reader-dark": [
+      [
+        1480,
+        960
+      ],
+      37,
+      29,
+      8,
+      0
+    ],
+    "reader-1000": [
+      [
+        1000,
+        680
+      ],
+      23,
+      14,
+      3,
+      0
+    ],
+    "zoom200": [
+      [
+        740,
+        480
+      ],
+      35,
+      17,
+      10,
+      1
+    ]
+  }
+}

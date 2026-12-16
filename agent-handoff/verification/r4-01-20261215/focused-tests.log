@@ -1,0 +1,35 @@
+✔ T18-A: interrupting at a fixed millisecond answers with the active line evidence and resumes the same position (749.4083ms)
+✔ finish flushes the final PCM16 samples before reporting completion (4.6487ms)
+✔ empty render blocks do not consume the 30-second budget and the last block is capped (269.0841ms)
+✔ R3-T17: the script request carries the selected source marker and never another notebook marker (518.8885ms)
+✔ R3-T17: an evidence excerpt outside the selected scope cannot become a line (422.6039ms)
+✔ R3-T17: a reparsed source flags the script and blocks voice until it is regenerated (504.2994ms)
+✔ R3-T17: editing one line re-synthesizes only that line and keeps the other spans byte-identical (709.6132ms)
+✔ R3-T17: a speech failure leaves the previous complete episode playable (614.5851ms)
+✔ R3-T17: a final write failure keeps the previous complete episode (760.6312ms)
+✔ R3-T17: an exhausted budget sends no first line and keeps the script unvoiced (474.3555ms)
+✔ R3-T17: an unlinked source is intercepted before the script request (354.3649ms)
+✔ R3-T17: a deleted source is intercepted before the script request (363.6165ms)
+✔ R3-T17: a fabricated citation beyond the dispatch window is rejected against the sent slices (434.6287ms)
+✔ R3-T17: a fabricated line is dropped while a line citing the sent text survives (428.8771ms)
+✔ R3-T17: an omitted scope is briefing-only and never reads the notebook (405.9518ms)
+✔ R3-T17: an explicit notebook scope freezes the sources at creation time (421.4624ms)
+✔ R3-T17: a source version change during the script request never overwrites the reviewed script (475.5096ms)
+✔ voice interruption uses measured playback time, returns audible grounded speech and resumes the saved position (804.6837ms)
+✔ the voice workflow stops after resume or unsupported evidence, and rejects a detached source (631.7669ms)
+✔ legacy audio stays usable until reviewed lines publish a verifiable voice timeline (778.89ms)
+✔ podcast synthesis uses durable receipts, handles cancellation and retry, and preserves unrelated audio (7838.1894ms)
+✔ T13-A: an invalid script is held for correction and never calls speech synthesis (473.6214ms)
+✔ R4-T01: unlinking during the first in-flight line stops the remaining dispatches and never publishes (734.243ms)
+✔ R4-T01: unlinking during the final in-flight line blocks publication inside the write transaction (553.7027ms)
+✔ R4-T01: unlinking and relinking the same source mid-run does not revive the stopped task (526.3793ms)
+✔ R4-T01: a relink before admission does not inherit the old script approval (430.2681ms)
+✔ R4-T01: a revoked re-synthesis keeps the previous finished episode playable (706.2559ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22390.3545

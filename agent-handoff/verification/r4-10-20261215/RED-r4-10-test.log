@@ -1,0 +1,85 @@
+✖ R4-T10: a broad high-frequency query ranks first and fetches only the page bodies (1505.7247ms)
+✖ R4-T10: one unrelated note neither disables indexed ranking nor multiplies body reads (1476.8205ms)
+✖ R4-T10: owner-scoped stats de-duplicate a source shared by two notebooks (201.6838ms)
+✖ R4-T10: an index that is not ready degrades explicitly and still returns the full ranking (195.2456ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3467.576
+
+✖ failing tests:
+
+test at tests\r4-10.test.mjs:70:1
+✖ R4-T10: a broad high-frequency query ranks first and fetches only the page bodies (1505.7247ms)
+  AssertionError [ERR_ASSERTION]: only the page bodies may be read, got 600 of 600
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-10.test.mjs:81:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-10.test.mjs:102:1
+✖ R4-T10: one unrelated note neither disables indexed ranking nor multiplies body reads (1476.8205ms)
+  AssertionError [ERR_ASSERTION]: a note in scope must not disable indexed ranking
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-10.test.mjs:114:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-10.test.mjs:127:1
+✖ R4-T10: owner-scoped stats de-duplicate a source shared by two notebooks (201.6838ms)
+  AssertionError [ERR_ASSERTION]: global: indexed ranking
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-10.test.mjs:157:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-10.test.mjs:169:1
+✖ R4-T10: an index that is not ready degrades explicitly and still returns the full ranking (195.2456ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - false
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-10.test.mjs:185:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

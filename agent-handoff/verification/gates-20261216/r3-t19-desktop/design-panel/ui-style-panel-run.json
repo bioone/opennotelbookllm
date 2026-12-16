@@ -1,0 +1,74 @@
+{
+  "checks": [
+    "Renders rule, plan limits, readable hints and a 16px checkbox with an adjacent label inside the panel",
+    "Checkbox cannot be toggled from far away and no model call happens before explicit confirmation",
+    "Consent resets on genre/section changes; empty genre gives first-use guidance with real counts",
+    "Loading and failure states have visible feedback and retry recovers the rules view",
+    "Consent is consumed after exactly two model calls and pair comparison uses 更喜欢 wording with equal drafts",
+    "Narrow width switches drafts per tab, dark mode keeps contrast and 200% zoom does not overflow",
+    "Closing returns focus, reopening resumes the undecided review without model calls, and skip ends the round cleanly",
+    "First-use guidance opens the section editor with the preference intent and focus"
+  ],
+  "evidence": {
+    "geometry": {
+      "panelLeft": 368.66668701171875,
+      "panelRight": 1091.3333740234375,
+      "checkboxWidth": 16,
+      "checkboxHeight": 16,
+      "labelHeight": 21.697917938232422,
+      "textLeft": 426,
+      "textRight": 805.4791870117188,
+      "hintTop": 398.8333435058594,
+      "hintHeaderOverlap": 0,
+      "hintSize": 13,
+      "labelWidth": 403.47918701171875
+    },
+    "detect-panel-rules": {
+      "status": 2,
+      "findings": 65,
+      "error": "Capture note: hover-layout-shift hovered and focused the first 18 of 114 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+    },
+    "pairLayout": [
+      {
+        "label": "a",
+        "width": 336.66668701171875,
+        "top": 640.7083740234375,
+        "background": "rgb(246, 248, 244)",
+        "border": "rgb(226, 232, 224)",
+        "fontSize": "15px",
+        "fontWeight": "400",
+        "lineHeight": "27.75px"
+      },
+      {
+        "label": "b",
+        "width": 336.66668701171875,
+        "top": 640.7083740234375,
+        "background": "rgb(246, 248, 244)",
+        "border": "rgb(226, 232, 224)",
+        "fontSize": "15px",
+        "fontWeight": "400",
+        "lineHeight": "27.75px"
+      }
+    ],
+    "detect-panel-pair": {
+      "status": 2,
+      "findings": 60,
+      "error": "Capture note: hover-layout-shift hovered and focused the first 18 of 120 controls on notebook://app/index.html (the check's 1500ms budget ran out); the rest were not checked.\n"
+    },
+    "contrast": {
+      "light": {
+        "measured": 40,
+        "failures": []
+      },
+      "dark": {
+        "measured": 40,
+        "failures": []
+      }
+    },
+    "zoomed": {
+      "panelOverflow": 0,
+      "overflowing": 0,
+      "width": 613
+    }
+  }
+}

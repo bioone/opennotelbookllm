@@ -77,15 +77,15 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
                 .as_str()
                 .unwrap_or_default()
                 .to_owned();
-            let history = store::recent_prompt_history(db, &sid)?;
+            // Reconcile the lease before reading history: a revocation observed
+            // now cuts the replay below at the recorded floor.
+            let memory = crate::memory::injection(db, &notebook)?;
+            let history = crate::memory::prompt_history(db, &sid, &notebook)?;
             let evidence = evidence::chat_evidence(db, &notebook, &selected, true)?;
             let settings = match settings_override {
                 Some(settings) => settings,
                 None => store::notebook_chat_settings(db, &notebook)?.unwrap_or_default(),
             };
-            // Read once, with the rest of the turn's inputs. Off or empty
-            // yields None, which renders the pre-memory prompt byte-for-byte.
-            let memory = crate::memory::injection_block(db, &notebook)?;
             Ok((notebook, history, evidence, settings, memory))
         })
         .await?;
@@ -96,7 +96,10 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
     let configured_window = provider["source_chat_context_tokens"].as_u64();
     let provider_kind = provider["kind"].as_str().unwrap_or_default();
     let window = context_plan::window(configured_window, provider_kind);
-    let prompt = settings.prompt_with_memory(window, &question, memory.as_deref())?;
+    let prompt = settings.prompt_with_memory(window, &question, memory.block.as_deref())?;
+    // If the lease moves while the provider is answering, the reply may echo a
+    // revoked entry; publication seals it behind the floor.
+    let memory_epoch = memory.epoch;
 
     // The document outline is taken from every eligible candidate, before
     // ranking, so a source longer than the window can still be routed by section
@@ -247,7 +250,7 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
             }
             evidence::verify_chat_scope(db, &notebook_id, &selection, &scope)?;
             live_chat::ensure_connected(feed.as_ref())?;
-            store::save_scoped_turn(
+            let message = store::save_scoped_turn(
                 db,
                 &session_id,
                 &question,
@@ -257,7 +260,11 @@ async fn run(state: AppState, body: Value, feed: Option<live_chat::Feed>) -> Res
                 answer_id,
                 Some(&outcome),
                 Some(&settings),
-            )
+            )?;
+            // A revocation during dispatch also covers this answer: it stays in
+            // the transcript but is never replayed into a later request.
+            crate::memory::seal_published_turn(db, &notebook_id, memory_epoch)?;
+            Ok(message)
         })
         .await?;
     Ok(

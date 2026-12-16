@@ -1,0 +1,37 @@
+{
+  "folder": "test-output\\style-panel-1797400544187",
+  "current": {
+    "width": 722.6666870117188,
+    "height": 315.375,
+    "checkboxWidth": 722.6666870117188,
+    "checkboxHeight": 14,
+    "labelLineWidth": 723,
+    "labelHeight": 176,
+    "textStartsAtX": 730.6666870117188,
+    "textStartsBeyondPanel": true,
+    "consentCopy": "允许把已确认的短示范放进这次对比（默认只发规则）",
+    "hintHeaderOverlapPx": 7,
+    "hintSize": "11px",
+    "buttonDisabled": true
+  },
+  "toggledOffCenter": true,
+  "isolatedCssControl": {
+    "width": 722.6666870117188,
+    "height": 251.9791717529297,
+    "checkboxWidth": 16,
+    "checkboxHeight": 16,
+    "labelLineWidth": 723,
+    "labelHeight": 16,
+    "textStartsAtX": 24,
+    "textStartsBeyondPanel": false,
+    "consentCopy": "允许把已确认的短示范放进这次对比（默认只发规则）",
+    "hintHeaderOverlapPx": 0,
+    "hintSize": "13px",
+    "buttonDisabled": true
+  },
+  "checks": {
+    "css_control": true,
+    "visible_permission_label": false,
+    "informative_copy_without_overlap": false
+  }
+}

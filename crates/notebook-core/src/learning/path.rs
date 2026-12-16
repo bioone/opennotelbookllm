@@ -106,6 +106,10 @@ pub(super) fn study_path(db: &Connection, notebook_id: &str, now_ms: i64) -> Res
         .filter_map(|item| Some((item["objective_id"].as_str()?, item["title"].as_str()?)))
         .collect();
     let order = topological_order(&items, &edges)?;
+    // The topological order is only for display; the executable next step comes
+    // from the same shared selector as the continue entry and the daily plan.
+    let (next_action, next_action_excluded) = super::next_action::select(&items, &edges);
+    let selected_id = next_action["objective_id"].as_str().unwrap_or_default();
     let mut steps = Vec::with_capacity(order.len());
     for (index, node) in order.iter().enumerate() {
         let item = &items[*node];
@@ -173,12 +177,17 @@ pub(super) fn study_path(db: &Connection, notebook_id: &str, now_ms: i64) -> Res
             "dependent_ids": dependent_ids,
             "weak_points": item["weak_points"],
             "next_step": item["next_step"],
+            "review": item["review"],
+            "actionable": objective_id == selected_id,
         }));
     }
     Ok(json!({
         "policy_version": PATH_POLICY_VERSION,
         "notebook_id": notebook_id,
         "now_ms": now_ms,
+        "next_action_version": super::next_action::NEXT_ACTION_VERSION,
+        "next_action": next_action,
+        "next_action_excluded": next_action_excluded,
         "steps": steps,
         "edges": edges.iter().map(|edge| json!({
             "dependent_id": edge.dependent_id,
@@ -362,15 +371,11 @@ pub(super) fn continue_learning(db: &Connection, notebook_id: &str, now_ms: i64)
     let position = candidates.into_iter().next().map(|(_, _, _, value)| value);
 
     let path = study_path(db, notebook_id, now_ms)?;
-    let mut next = path["steps"]
-        .as_array()
-        .and_then(|steps| steps.first())
-        .map(|step| step["next_step"].clone())
-        .filter(|value| !value.is_null());
-    if next.is_none() {
-        next = next_unread_chapter(db, notebook_id)?;
+    let mut next = path["next_action"].clone();
+    if next.is_null() {
+        next = next_unread_chapter(db, notebook_id)?.unwrap_or(Value::Null);
     }
-    let empty = position.is_none() && next.is_none();
+    let empty = position.is_none() && next.is_null();
     Ok(json!({
         "policy_version": PATH_POLICY_VERSION,
         "notebook_id": notebook_id,
@@ -378,6 +383,8 @@ pub(super) fn continue_learning(db: &Connection, notebook_id: &str, now_ms: i64)
         "empty": empty,
         "position": position,
         "next": next,
+        "next_action_version": super::next_action::NEXT_ACTION_VERSION,
+        "next_action_excluded": path["next_action_excluded"].clone(),
     }))
 }
 

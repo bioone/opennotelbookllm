@@ -1,0 +1,52 @@
+{
+  "tool": "impeccable detect (local CLI, --cdp real Electron for runtime, source scan for files)",
+  "before": {
+    "sourceFindings": 0,
+    "panelSource": "agent-handoff/verification/desktop-review-20261216-pm/style/source.json",
+    "windowCdpFindings": 69,
+    "panelCdpFindings": 1,
+    "panelFindings": [
+      {
+        "antipattern": "tiny-text",
+        "snippet": "11px body text",
+        "selector": "section.rule-review > p.form-hint:nth-of-type(1)"
+      }
+    ],
+    "heuristicScore": "18/40 (UI_CRITIQUE_20261216_PM.md, dual-agent review)"
+  },
+  "after": {
+    "sourceFindings": 0,
+    "panelCdpFindingsRulesState": 0,
+    "panelCdpFindingsPairState": 0,
+    "windowCdpFindingsRulesState": 65,
+    "windowCdpFindingsPairState": 60
+  },
+  "remainingPanelFindings": [],
+  "geometry": {
+    "before": {
+      "checkboxWidth": 722.67,
+      "checkboxHeight": 14,
+      "labelHeight": 176,
+      "textStartsAtX": 730.67,
+      "textStartsBeyondPanel": true,
+      "hintHeaderOverlapPx": 7,
+      "hintSize": "11px",
+      "toggledOffCenter": true
+    },
+    "after": {
+      "checkboxWidth": 16,
+      "checkboxHeight": 16,
+      "labelHeight": 21.7,
+      "textStartsAtX": 57.33,
+      "textStartsBeyondPanel": false,
+      "hintHeaderOverlapPx": 0,
+      "hintSize": "13px"
+    }
+  },
+  "contrast": {
+    "lightMeasured": 40,
+    "lightFailures": 0,
+    "darkMeasured": 40,
+    "darkFailures": 0
+  }
+}

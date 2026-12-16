@@ -1,0 +1,9 @@
+ M apps/desktop/src/LearningMemory.tsx
+ M apps/desktop/src/SelectionActions.tsx
+ M apps/desktop/src/VersionPassage.tsx
+ M crates/notebook-core/src/context_plan.rs
+?? apps/desktop/src/articles/DepthSwitch.tsx
+?? apps/desktop/src/articles/Reader.tsx
+?? crates/notebook-core/src/personalization.rs
+?? crates/notebook-core/src/personalization/reader.rs
+?? tests/r4-16.test.mjs

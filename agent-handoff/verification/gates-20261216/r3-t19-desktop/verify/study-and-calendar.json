@@ -1,0 +1,71 @@
+{
+  "variants": {
+    "same": {
+      "excerpt": "甲站在干燥条件下的延迟是 80 ms。",
+      "promotion": "developing",
+      "transfer": 0,
+      "reason": "两次独立正确仍落在同一任务条件与同一份引文原文上，换标点、换问法或重复原文只算巩固，不产生新的检验；请明确新增的条件或不同的判断"
+    },
+    "without_period": {
+      "excerpt": "甲站在干燥条件下的延迟是 80 ms",
+      "promotion": "developing",
+      "transfer": 0,
+      "reason": "两次独立正确仍落在同一任务条件与同一份引文原文上，换标点、换问法或重复原文只算巩固，不产生新的检验；请明确新增的条件或不同的判断"
+    },
+    "within_same_sentence": {
+      "excerpt": "甲站在干燥条件下的延迟是 80 ms。此条为同一份记录。",
+      "promotion": "developing",
+      "transfer": 0,
+      "reason": "两次独立正确仍落在同一任务条件与同一份引文原文上，换标点、换问法或重复原文只算巩固，不产生新的检验；请明确新增的条件或不同的判断"
+    }
+  },
+  "fresh": {
+    "due": true,
+    "skipped": false,
+    "override": null,
+    "planDue": 1,
+    "ics": 1,
+    "exported": true
+  },
+  "skipped": {
+    "due": true,
+    "skipped": true,
+    "override": "skip",
+    "planDue": 0,
+    "ics": 0,
+    "exported": false
+  },
+  "restarted": {
+    "due": true,
+    "skipped": true,
+    "override": "skip",
+    "planDue": 0,
+    "ics": 0,
+    "exported": false
+  },
+  "deferred": {
+    "due": false,
+    "skipped": false,
+    "override": "defer",
+    "planDue": 0,
+    "ics": 0,
+    "exported": false
+  },
+  "changedGoal": {
+    "due": true,
+    "skipped": false,
+    "override": null,
+    "planDue": 1,
+    "ics": 1,
+    "exported": true
+  },
+  "checks": {
+    "same_control": true,
+    "punctuation_not_transfer": true,
+    "extended_quote_not_transfer": true,
+    "before_skip_control": true,
+    "plan_skip_control": true,
+    "calendar_uses_same_skip": true,
+    "defer_control": true
+  }
+}

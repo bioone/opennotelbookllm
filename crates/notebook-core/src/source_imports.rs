@@ -1,6 +1,7 @@
 //! Initial source imports stage work outside every library and notebook view.
 mod assets;
 mod files;
+mod identity_check;
 pub(crate) use assets::{original_extensions, raw_digest, reconcile, verify_legacy_identities};
 pub(crate) use assets::{image_original_path, verified_image};
 
@@ -823,9 +824,49 @@ async fn run(
         api::validate_pages(&pages)?;
         None
     };
-    let verified_text_hash = prepared_image.as_ref().or(prepared_epub.as_ref()).map(|_| {
-        serde_json::to_string(&pages).map(|encoded| retrieval::hash(&format!("document\n{encoded}")))
-    }).transpose()?;
+    // The identity and the parse digest are decided before any provider call,
+    // so a re-import of the same original that extracted different text is
+    // refused without spending a derivation against a body the source does not
+    // hold. PDF, image and EPUB originals are identified by bytes; for EPUBs
+    // the digest above also binds the chapter spans to the bytes read by the
+    // worker.
+    let (identity, snapshot) = if let Some((identity, snapshot)) = prepared_image.or(prepared_epub) {
+        (identity, Some(snapshot))
+    } else { match asset.as_ref() {
+        Some(asset) => {
+            let snapshot = asset.snapshot(&directory)?;
+            let identity = if asset.kind == "pdf" {
+                store::SourceIdentity::verified_pdf(snapshot.digest.clone())?
+            } else {
+                store::SourceIdentity::LegacyContent
+            };
+            (identity, Some(snapshot))
+        }
+        None => match url.as_deref() {
+            // A fetched web page is identified by the address the user asked
+            // for: two addresses that serve the same words stay two sources,
+            // and the text hash only marks a version.
+            Some(address) if kind == "web" => (store::SourceIdentity::web_url(address)?, None),
+            _ => (store::SourceIdentity::LegacyContent, None),
+        },
+    } };
+    let parse = identity_check::parse_key(
+        &identity,
+        &store::content_version_hash(&kind, &pages)?,
+    )?;
+    let pending_parse = parse.clone();
+    let admission = state
+        .db(move |db| identity_check::admission(db, &pending_parse))
+        .await?;
+    // Derived content may not cross to another extracted body. A divergent
+    // duplicate that derives nothing is not refused: it publishes no insight,
+    // keeps the saved parse and completes as a no-op (the R3-T14 contract for
+    // duplicate imports). A divergent duplicate that would derive something is
+    // stopped here, before the first paid call.
+    let derives = !models.runs.is_empty() || models.embedding.is_some();
+    if derives && let identity_check::Admission::Divergent(stored) = admission {
+        return Err(identity_check::version_conflict(&stored));
+    }
     let chunks = models
         .embedding
         .as_ref()
@@ -869,28 +910,6 @@ async fn run(
         return Ok(());
     }
     let ticket = ticket.clone();
-    // PDF, image and EPUB originals are identified by bytes. For EPUBs the
-    // digest above also binds the chapter spans to the bytes read by the worker.
-    let (identity, snapshot) = if let Some((identity, snapshot)) = prepared_image.or(prepared_epub) {
-        (identity, Some(snapshot))
-    } else { match asset.as_ref() {
-        Some(asset) => {
-            let snapshot = asset.snapshot(&directory)?;
-            let identity = if asset.kind == "pdf" {
-                store::SourceIdentity::verified_pdf(snapshot.digest.clone())?
-            } else {
-                store::SourceIdentity::LegacyContent
-            };
-            (identity, Some(snapshot))
-        }
-        None => match url.as_deref() {
-            // A fetched web page is identified by the address the user asked
-            // for: two addresses that serve the same words stay two sources,
-            // and the text hash only marks a version.
-            Some(address) if kind == "web" => (store::SourceIdentity::web_url(address)?, None),
-            _ => (store::SourceIdentity::LegacyContent, None),
-        },
-    } };
     state.db(move |db| {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             if !ticket.check(&tx, "running")? { return Ok(()); }
@@ -898,7 +917,6 @@ async fn run(
             let db = &tx;
             let new_id = asset.as_ref().map(|asset| asset.source_id.clone());
             let provenance = (url.clone(), final_url.clone());
-            let incoming = store::content_version_hash(&kind, &pages)?;
             let body = pages
                 .iter()
                 .map(|page| page.text.as_str())
@@ -911,10 +929,20 @@ async fn run(
             let source_id = source["id"]
                 .as_str()
                 .ok_or_else(|| ApiError::internal("已保存的资料缺少 ID"))?;
+            // Compare-and-swap under the publishing write lock: the row this
+            // transaction deduplicated to must still hold the identity and the
+            // extracted body the derivation was generated from. A concurrent
+            // import that published another parse first is caught here instead
+            // of receiving the derivation.
+            let stored = identity_check::verify_commit(db, &parse, source_id)?;
             // A deduplicated import may carry a body the workspace already has,
             // or an older one. Only the same generation may write the landing
-            // address and the media, or the cues would caption other words.
-            let same_body = created || source["content_hash"].as_str() == Some(incoming.as_str());
+            // address, the media, the geometry or the derived content, or the
+            // saved parse would start describing words it never held.
+            let same_body = created || stored.body_hash == parse.body_hash;
+            if !same_body && derives {
+                return Err(identity_check::version_conflict(&stored));
+            }
             if same_body && (provenance.1.is_some() || !media.is_empty()) {
                 if let Some(address) = provenance.1.as_deref() {
                     db.execute(
@@ -938,15 +966,12 @@ async fn run(
                 let pairs = geometry.iter().map(|(page, value)| (*page, value.clone())).collect::<Vec<_>>();
                 store::replace_page_geometry(db, source_id, &pairs)?;
             }
-            if !cells.is_empty() {
+            if same_body && !cells.is_empty() {
                 store::replace_source_cells(db, source_id, &cells)?;
             }
             // A later extraction of the same original can produce new text.
             // Enrich the canonical source only with data for its saved text.
-            let enrich = verified_text_hash.as_deref().is_none_or(|hash| {
-                source["content_hash"].as_str() == Some(hash)
-            });
-            if enrich && let Some((fingerprint, staged, vectors)) = embeddings {
+            if same_body && let Some((fingerprint, staged, vectors)) = embeddings {
                 let published = store::source_chunks(db, source_id)?;
                 if !staged
                     .iter()
@@ -959,7 +984,7 @@ async fn run(
                 }
                 jobs::insert_embeddings(db, &fingerprint, &published, vectors)?;
             }
-            if enrich {
+            if same_body {
                 insights::insert_generated(db, &job, source_id, generated)?;
             }
             discard_input(db, &job)?;
@@ -970,7 +995,13 @@ async fn run(
                 (Some(asset), Some(snapshot)) if created => Some(asset.publish(&directory, snapshot)?),
                 _ => None,
             };
-            let result = json!({"source_id":source_id,"created":created,"url":provenance.0,"final_url":provenance.1}).to_string();
+            // Register the generation the derived content was bound to, so a
+            // later reader can tell which parse an import published against.
+            // `content_adopted` stays false when a duplicate carried a changed
+            // extraction this run deliberately did not adopt.
+            let result = json!({"source_id":source_id,"created":created,"url":provenance.0,"final_url":provenance.1,
+                "identity_key":parse.identity_key,"content_hash":stored.body_hash,"version_id":stored.version_id,
+                "content_adopted":same_body}).to_string();
             db.execute("UPDATE jobs SET source_id=?1,status='completed',phase='done',result=?2,updated_at=?3 WHERE id=?4",
                 params![source_id,result,now(),job])?;
             tx.commit()?;

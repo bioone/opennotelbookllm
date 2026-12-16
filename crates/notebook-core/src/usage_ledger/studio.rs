@@ -1,6 +1,6 @@
 //! Extend the v51 ledger in place. Keep the table names and every old request.
 //! The caller owns the outer schema migration transaction.
-use crate::{ApiError, Result, artifacts::ARTIFACT_JOB, podcast::SPEECH_JOB, studio_jobs};
+use crate::{ApiError, Result, artifacts::ARTIFACT_JOB, personalization::style_jobs::REVIEW_JOB, podcast::SPEECH_JOB, studio_jobs};
 use rusqlite::{Connection, OptionalExtension};
 
 pub(crate) fn migrate_studio(db: &Connection) -> Result<()> {
@@ -61,7 +61,7 @@ impl Owner {
             })
         ).optional()?.ok_or_else(|| ApiError::missing("任务用量"))?;
         if item.limit.is_some()
-            || matches!(item.kind.as_str(), ARTIFACT_JOB | SPEECH_JOB)
+            || matches!(item.kind.as_str(), ARTIFACT_JOB | SPEECH_JOB | REVIEW_JOB)
             || studio_jobs::is_studio_kind(&item.kind)
         {
             Ok(item)

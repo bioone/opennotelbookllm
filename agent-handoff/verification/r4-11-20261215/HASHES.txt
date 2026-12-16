@@ -1,0 +1,34 @@
+# R4-T11 evidence hashes (sha256)
+# generated 2026-12-15T13:24:35Z
+
+## source files
+cd7e0020d238781c4ded3dbc304a0edbddc97ca75e7e7371bb73e8d705cb5d78 *crates/notebook-core/src/memory.rs
+3f44e89924a6591bccb7141cd570c54af735fd1c77fe237d5f3b669d7aefc66a *crates/notebook-core/src/personalization.rs
+c74aeb42cb4b7da7ac2f7ade82f00671cb256ca479a4eec4d50b6f0fe3449857 *crates/notebook-core/src/personalization/repo.rs
+9d7769889c1e5f2967c56ccb6ed1c32b9b5d8ffb475893c2d4d7d4d5f0212671 *crates/notebook-core/src/personalization/revoke.rs
+be923af4820e66f9d88330147f6bf31239722cb12bec5a8ffb78a4ede60f462d *crates/notebook-core/src/workspace_backup.rs
+69782f3422a6495ad7aaf770104278d68050ac0389074dea56bf4632a3ccd67b *apps/desktop/src/LearningMemory.tsx
+f658a280475c9615f979d0d1b8e6f1c173e6ec2dca0b7caa6c3bb6d83c3f9b38 *apps/desktop/src/personalization/Inspector.tsx
+040f4237e4b63349261e544ab7effadaf7f86639a34963a03b4658047d21b832 *tests/r4-11.test.mjs
+
+## untouched proof: owned-but-not-needed store.rs and the desktop IPC policy
+de18dccb7df42fec35950286a439f54d217d0e19273dbad8c01ae62f0358d635 *crates/notebook-core/src/store.rs
+a06d326457422d61a8efb6d9479f301ba21367b4bff6d151fdf5bebd09918bfc *apps/desktop/electron/policy.cjs
+
+## core binary used for GREEN / focused runs
+bc7ab51a6a30d027fc111b5f93da7e9abd66aa38f3af50c1e965b3b11af42154 *target/debug/open-notebook-core.exe
+
+## RED baseline binary (isolated target-r4t11/pre-fix.exe, removed after capture)
+0d401cbefa5a556fc5822e655bc287c5c611a714a5cdf3c8c75be9dae86cf1fd  pre-fix.exe
+
+## evidence logs
+23b6f0c55926edaaa75ebea469b0fbac1154b2862e989eb408d9c0ba7df357a9 *agent-handoff/verification/r4-11-20261215/focused-exact.log
+d36f4a717c7088008918c572dbda4a51fd3c54877bd907c4ddf3c85d00b872e9 *agent-handoff/verification/r4-11-20261215/focused.log
+ed0ed3ed503122734f3e4c0ab5b4133ea60391a1e1e7047b27d8701abf5f8f3e *agent-handoff/verification/r4-11-20261215/green.log
+4c8878d6239667071bca69b650515491134775e2f3e97312dab5abfd70028255 *agent-handoff/verification/r4-11-20261215/red.log
+d681969f1a110d6e1cc9e36112707c9019259955bf58e16cc05a49e809db58c7 *agent-handoff/verification/r4-11-20261215/route-parity.log
+709795e7956e1949f2dd9626eb21154bec68de1067e60e57fe8ff9df8c8933ab *agent-handoff/verification/r4-11-20261215/rust-unit.log
+94a90053fac93f6691c24ac42a6a48789c2bf8dcf503deb6a614707c6a925999 *agent-handoff/verification/r4-11-20261215/ui-learning-memory.log
+
+## report
+72113b150b367864fe359054469f3410a87143850e243598287805b77ed849e7 *agent-handoff/verification/r4-11-20261215/RECEIPT.md

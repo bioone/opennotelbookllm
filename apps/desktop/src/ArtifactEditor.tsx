@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Download, History, Loader2, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, History, Loader2, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import { request, errorMessage } from './api'
 import { useStudioTask } from './useStudioTask'
 import { ArtifactSchedule, artifactNames as kindLabel, artifactRequest } from './ArtifactSchedule'
-import { StudioSourcePicker, useStudioGenerationInputs } from './StudioGenerationInputs'
+import { StudioSourcePicker, useStudioGenerationInputs, useReportPlanInputs, ReportPlanInputs } from './StudioGenerationInputs'
+import { ReportPlanPreview, type ReportPlan } from './reports/Plan'
+import { Reader } from './articles/Reader'
+import { RuleReview } from './writing/RuleReview'
 import type { ArtifactDetail, ArtifactEvidence, ArtifactDependencyProjection, ArtifactKind, ArtifactSectionView, Provider, Source, SourceCitation } from './types'
 
 const originLabel: Record<string, string> = {
@@ -23,6 +26,80 @@ const dependencyLabel: Record<string, string> = {
   snapshot_only: '依据 · 仅快照',
 }
 
+// R4-T18. The report purpose maps to the default genre the core consults when
+// it applies the author's confirmed style rules.
+const genreForPurpose = (purpose?: string) => purpose === 'brief' ? 'brief' : purpose === 'decision' ? 'decision' : 'review'
+
+// R4-T17. Per-segment authorship is computed by the core from the stored
+// revisions and the edit signals; the editor only shows it and sends back the
+// author's own classification of the change. A manual edit never upgrades the
+// whole piece, so the badge reports the mix, not a binary.
+type AuthorshipSegment = { origin: string; revision: number; block_id: string; start: number; end: number }
+type AuthorshipSummary = {
+  chars: Record<string, number>
+  user_written_ratio: number
+  fully_user_written: boolean
+  downgraded_chars: number
+  verification: string
+}
+type AuthorshipView = {
+  revision_id: string
+  revision_number: number
+  segments: AuthorshipSegment[]
+  summary: AuthorshipSummary
+  intent?: string | null
+}
+type SectionAuthorship = { segments: AuthorshipSegment[]; summary: AuthorshipSummary }
+const authorshipOriginLabel: Record<string, string> = {
+  user_original: '本人原文', ai_draft: '模型原稿', user_edit: '人工修改',
+  fact_correction: '事实更正', temporary: '一次性要求', unknown: '来源不明',
+}
+const intentLabel: Record<string, string> = {
+  user_edit: '人工修改（默认）',
+  fact_correction: '事实更正（锁定，永不学成风格）',
+  temporary: '一次性要求（只作用本次）',
+  preference: '编辑偏好候选',
+  structural: '结构调整候选',
+  user_original: '这段新写的内容是我的原文（声明后才可能进样本）',
+}
+
+function dominantOrigin(summary: AuthorshipSummary | undefined) {
+  const chars = summary?.chars ?? {}
+  let best = 'unknown'
+  let bestChars = -1
+  for (const [origin, count] of Object.entries(chars)) {
+    if (count > bestChars) { best = origin; bestChars = count }
+  }
+  return { origin: best, chars: Math.max(bestChars, 0) }
+}
+
+function authorshipLine(summary: AuthorshipSummary | undefined) {
+  if (!summary) return ''
+  const chars = summary.chars ?? {}
+  const parts = Object.entries(chars)
+    .filter(([, count]) => count > 0)
+    .map(([origin, count]) => `${authorshipOriginLabel[origin] ?? origin} ${count} 字`)
+  const percent = Math.round((summary.user_written_ratio ?? 0) * 100)
+  return `${parts.join(' · ')}（自写比例 ${percent}%）${summary.downgraded_chars > 0 ? `；${summary.downgraded_chars} 字与模型文本重合，已按人工修改处理` : ''}`
+}
+
+// R4-T03. Per-claim checks and the limitations the report left out are computed
+// by the core when the detail is read. The editor only displays them: nothing
+// is stored here and the original sentence is always shown verbatim.
+type ArtifactClaimCheck = {
+  block: string
+  span: { start: number; end: number }
+  text: string
+  anchors: number[]
+  citation_resolved: boolean
+  span_present: boolean
+  fact_supported: boolean
+  state: string
+  reason: string
+  original_excerpts?: string[]
+}
+type ArtifactMissingLimit = { label: number; source_title: string; phrase: string; text: string }
+
 export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds, initialArtifactId, initialRevisionId, onOpenedRevision, onOpenEvidenceSource, onOpenTaskCenter, onClose, onChanged, onDeleted }: {
   notebookId: string
   providers: Provider[]
@@ -41,11 +118,38 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
   const [detail, setDetail] = useState<ArtifactDetail | null>(null)
   const inputs = useStudioGenerationInputs(sources, providers, presetSourceIds?.length ? { source_ids: presetSourceIds } : undefined)
   const selectedIds = inputs.selected.map(source => source.id)
+  // R4-T12/R4-T13. The report plan inputs and the confirmed digest travel with
+  // the report request; other artifact kinds keep their previous request shape.
+  const planInputs = useReportPlanInputs()
+  const [planPreview, setPlanPreview] = useState<ReportPlan | null>(null)
+  const [planSignature, setPlanSignature] = useState('')
+  const [planBusy, setPlanBusy] = useState(false)
+  const [readerOpen, setReaderOpen] = useState(false)
+  const readerTrigger = useRef<HTMLButtonElement | null>(null)
+  const [ruleReviewOpen, setRuleReviewOpen] = useState(false)
+  const ruleReviewTrigger = useRef<HTMLButtonElement | null>(null)
+  // F14: version history is a disclosure that starts collapsed so long-form
+  // text keeps the editor width; the list only appears when the author asks.
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const editBodyRef = useRef<HTMLTextAreaElement | null>(null)
   const [kind, setKind] = useState<ArtifactKind>('report')
+  const currentPlanSignature = JSON.stringify([kind, [...selectedIds].sort(), planInputs.purpose, planInputs.depth, planInputs.reader.trim(), planInputs.question.trim()])
   const [providerId, setProviderId] = useState(providers.find(p => p.is_default)?.id ?? providers[0]?.id ?? '')
   const [editing, setEditing] = useState<string | null>(null)
+  const [focusBodyRequest, setFocusBodyRequest] = useState(0)
+  // R3-T19: focus the section body from a committed render instead of a
+  // double requestAnimationFrame. rAF callbacks are throttled or delayed under
+  // load, which made "editing this section from the style panel focuses the
+  // body" depend on frame timing; a state-driven effect runs right after the
+  // textarea has been mounted.
+  useEffect(() => {
+    if (!focusBodyRequest || !editing) return
+    setFocusBodyRequest(0)
+    editBodyRef.current?.focus()
+  }, [focusBodyRequest, editing])
   const [draftHeading, setDraftHeading] = useState('')
   const [draftBody, setDraftBody] = useState('')
+  const [draftIntent, setDraftIntent] = useState('user_edit')
   const [importText, setImportText] = useState('')
   const [showImport, setShowImport] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -75,7 +179,7 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
       if (data.artifact.id !== id || data.artifact.notebook_id !== notebookId || !data.revision.id ||
           (data.revision.artifact_id != null && data.revision.artifact_id !== id) ||
           data.revision.id !== (revisionId ?? data.artifact.current_revision_id)) throw new Error('作品或修订与所选记录不符，请重新读取。')
-      setDetail(data); setEditing(null); setConfirmDelete(false)
+      setDetail(data); setEditing(null); setConfirmDelete(false); setReaderOpen(false); setRuleReviewOpen(false)
       opened.current?.(id, data.revision.id)
     } catch (cause) {
       if (ticket === latestRead.current) setError(errorMessage(cause))
@@ -149,10 +253,38 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
     } finally { setRegenerating(null) }
   }
 
+  async function previewPlan() {
+    if (!selectedIds.length) { setError('请先选择至少一份来源，再预览报告计划。'); return }
+    setPlanBusy(true); setError(''); setNotice('')
+    try {
+      const plan = await request<ReportPlan>('POST', `/api/notebooks/${notebookId}/report-plans`, {
+        kind: 'report',
+        question: planInputs.question.trim() || undefined,
+        source_ids: selectedIds,
+        purpose: planInputs.purpose,
+        depth: planInputs.depth,
+        reader: planInputs.reader.trim() || undefined,
+      })
+      setPlanPreview(plan)
+      setPlanSignature(currentPlanSignature)
+      setNotice('报告计划已按当前用途与深度算好（未调用模型）；确认后生成会带上这份大纲。')
+    } catch (e) { setError(errorMessage(e)) } finally { setPlanBusy(false) }
+  }
+
   async function generate() {
     setBusy(true); setError(''); setNotice('')
     try {
-      const created = await task.run<ArtifactDetail>(`/api/notebooks/${notebookId}/artifacts`, artifactRequest(kind, providerId, selectedIds))
+      const body = kind === 'report'
+        ? {
+            ...artifactRequest(kind, providerId, selectedIds),
+            purpose: planInputs.purpose,
+            depth: planInputs.depth,
+            reader: planInputs.reader.trim() || undefined,
+            question: planInputs.question.trim() || undefined,
+            plan_digest: planPreview && planSignature === currentPlanSignature ? planPreview.digest : undefined,
+          }
+        : artifactRequest(kind, providerId, selectedIds)
+      const created = await task.run<ArtifactDetail>(`/api/notebooks/${notebookId}/artifacts`, body)
       setDetail(created)
       setNotice(`已生成第 ${created.revision.revision_number} 版，共 ${created.sections.length} 节。`)
       onChanged()
@@ -163,6 +295,7 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
     setEditing(section.id)
     setDraftHeading(section.heading)
     setDraftBody(section.body)
+    setDraftIntent('user_edit')
     setError(''); setNotice('')
   }
 
@@ -173,11 +306,11 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
     try {
       const updated = await request<ArtifactDetail>(
         'PATCH', `/api/artifacts/${detail.artifact.id}/sections/${sectionId}`,
-        { base_revision_id: detail.revision.id, heading: draftHeading, body: draftBody },
+        { base_revision_id: detail.revision.id, heading: draftHeading, body: draftBody, intent: draftIntent },
       )
       setDetail(updated)
       setEditing(null)
-      setNotice(`已保存为第 ${updated.revision.revision_number} 版，其余章节与引用保持不变。`)
+      setNotice(`已保存为第 ${updated.revision.revision_number} 版，其余章节与引用保持不变。保存前的文本仍按原归因保留。`)
       onChanged()
     } catch (e) {
       const message = errorMessage(e)
@@ -282,7 +415,27 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
     } catch (e) { setError(errorMessage(e)) } finally { setBusy(false) }
   }
 
+  function editSectionFromStylePanel(sectionId: string) {
+    if (!detail) return
+    const section = detail.sections.find(item => item.id === sectionId)
+    if (!section || detail.revision.id !== detail.artifact.current_revision_id) return
+    startEdit(section)
+    setDraftIntent('preference')
+    setRuleReviewOpen(false)
+    setError('')
+    setNotice('请检查这一节的修改，把修改意图设为「编辑偏好候选」后保存；事实更正和一次性要求不会被学成风格。')
+    setFocusBodyRequest(value => value + 1)
+  }
+
+  function closeRuleReview() {
+    setRuleReviewOpen(false)
+    requestAnimationFrame(() => ruleReviewTrigger.current?.focus())
+  }
+
   const isCurrent = detail ? detail.revision.id === detail.artifact.current_revision_id : true
+  const missingLimits = detail
+    ? ((detail as ArtifactDetail & { missing_limits?: ArtifactMissingLimit[] }).missing_limits ?? [])
+    : []
 
   // The projection re-reads on every shown revision, so history shows what was
   // true for that revision instead of the head's state.
@@ -319,6 +472,10 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
       </select></label>
       <StudioSourcePicker inputs={inputs} disabled={busy} />
       <p className="form-hint">{selectedIds.length ? `已选 ${selectedIds.length} 份来源，生成与预约都会用这份范围。` : '请选择至少一份来源；这里不会默认使用整本资料。'}</p>
+      {kind === 'report' && <ReportPlanInputs selections={planInputs} disabled={busy} noteCount={planPreview?.notes.length ?? 0}
+        busy={planBusy} onPreview={() => void previewPlan()} />}
+      {kind === 'report' && planPreview && <ReportPlanPreview plan={planPreview} busy={busy || planBusy}
+        onConfirm={() => void generate()} onCancel={() => { setPlanPreview(null); setPlanSignature('') }} />}
       <div className="artifact-actions">
         <button className="button primary" disabled={busy || !providerId || !selectedIds.length} onClick={() => void generate()}>{busy ? <Loader2 size={14} className="spin" /> : null}生成{kindLabel[kind]}</button>
         <button className="button secondary" disabled={busy} onClick={() => setShowImport(v => !v)}><Upload size={13} />导入 Markdown</button>
@@ -340,13 +497,26 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
       <AlertTriangle size={13} />有 {projection.units.filter(unit => unit.affected).length} 节依据已变化{isCurrent ? '，可按当前证据逐节重做。' : '（这是该历史版本的当时状态）。'}
     </p>}
 
+    {detail && missingLimits.length > 0 && <p className="artifact-dependency-banner" role="status" data-testid="missing-limits">
+      <AlertTriangle size={13} />来源里有 {missingLimits.length} 条限定没有写进报告：{missingLimits.map(item => item.text).join('；')}
+    </p>}
+
     {detail && <>
       <header className="artifact-header">
         <div>
           <strong>{detail.revision.title}</strong>
           <small>{kindLabel[detail.artifact.kind]} · 第 {detail.revision.revision_number} 版 · {originLabel[detail.revision.origin] ?? detail.revision.origin}{detail.revision.model_name ? ` · ${detail.revision.model_name}` : ''}{!isCurrent && ' · 历史版本（只读）'}</small>
+          {(detail as ArtifactDetail & { authorship?: AuthorshipView }).authorship && <small data-testid="artifact-authorship" data-fully-user-written={String((detail as ArtifactDetail & { authorship?: AuthorshipView }).authorship?.summary.fully_user_written ?? false)}>
+            归因：{authorshipLine((detail as ArtifactDetail & { authorship?: AuthorshipView }).authorship?.summary)}
+          </small>}
         </div>
         <div className="artifact-actions">
+          {detail.artifact.kind === 'report' && <button type="button" className="button secondary" disabled={busy}
+            ref={readerTrigger}
+            onClick={() => { setError(''); setNotice(''); setReaderOpen(true) }}>学习阅读</button>}
+          <button type="button" className="button secondary" disabled={busy} ref={ruleReviewTrigger}
+            aria-expanded={ruleReviewOpen} aria-controls="rule-review-panel"
+            onClick={() => { setError(''); setNotice(''); setRuleReviewOpen(value => !value) }}><ShieldCheck size={13} />风格规则与盲评</button>
           <button className="button secondary" disabled={busy} onClick={() => void exportMarkdown()}><Download size={13} />导出 Markdown</button>
           <button className="button secondary" disabled={busy} onClick={() => void exportHtml()}><Download size={13} />导出 HTML</button>
           {!isCurrent && <button className="button secondary" disabled={busy} onClick={() => void restore(detail.revision.id)}><RotateCcw size={13} />恢复此版本</button>}
@@ -354,6 +524,17 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
           <button className="text-button" onClick={onClose}>关闭</button>
         </div>
       </header>
+      {ruleReviewOpen && <RuleReview notebookId={notebookId} artifactId={detail.artifact.id} revisionId={detail.revision.id}
+        revisionNumber={detail.revision.revision_number}
+        sections={detail.sections.map(section => ({ id: section.id, heading: section.heading }))}
+        genre={genreForPurpose((detail as ArtifactDetail & { plan?: { purpose?: string } }).plan?.purpose)}
+        providerId={providerId || undefined}
+        providerLabel={(() => {
+          const active = providers.find(item => item.id === providerId) ?? providers.find(item => item.is_default) ?? providers[0]
+          return active ? `${active.name} · ${active.chat_model}` : undefined
+        })()}
+        onEditSection={editSectionFromStylePanel}
+        onClose={closeRuleReview} />}
       {confirmDelete && <div role="alertdialog" aria-label="删除作品确认" className="artifact-delete-confirm">
         <p>删除“{detail.revision.title}”及其全部 {detail.revisions.length} 个版本？此操作无法撤销。</p>
         <div className="artifact-actions">
@@ -361,14 +542,22 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
           <button className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>取消</button>
         </div>
       </div>}
-      <div className="artifact-layout">
+      <div className="artifact-layout" hidden={readerOpen}>
         <div className="artifact-sections">
           {detail.sections.map(section => {
             const unit = projection?.units.find(item => item.section_id === section.id)
+            const claimChecks = (section as ArtifactSectionView & { claim_checks?: ArtifactClaimCheck[] }).claim_checks ?? []
+            const flaggedClaims = claimChecks.filter(check => check.state !== 'supported')
             return <article key={section.id} className={`artifact-section ${section.status} ${unit ? `unit-${unit.status}` : ''}`} data-unit-status={unit?.status}>
             {editing === section.id ? <>
               <input aria-label="章节标题" value={draftHeading} onChange={e => setDraftHeading(e.target.value)} />
-              <textarea aria-label="章节正文" value={draftBody} onChange={e => setDraftBody(e.target.value)} rows={6} />
+              <textarea ref={editBodyRef} aria-label="章节正文" value={draftBody} onChange={e => setDraftBody(e.target.value)} rows={6} />
+              <label>这次修改算什么
+                <select aria-label="修改意图" value={draftIntent} disabled={busy} onChange={e => setDraftIntent(e.target.value)}>
+                  {Object.entries(intentLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <p className="form-hint">只改一个字的修改只算这一个字；事实更正和一次性要求不会被学成写作风格，声明为本人原文的段落还要经过与模型文本的核对。</p>
               <div className="artifact-actions">
                 <button className="button primary" disabled={busy} onClick={() => void saveEdit(section.id)}>保存此节</button>
                 <button className="button secondary" disabled={busy} onClick={() => setEditing(null)}>取消</button>
@@ -379,9 +568,27 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
                 <div>
                   <small className={`artifact-status ${section.status}`}>{statusLabel[section.status] ?? section.status}{section.edited_by_user && ' · 已人工修改'}</small>
                   {unit && <small className={`artifact-unit-state unit-${unit.status}`}>{dependencyLabel[unit.status] ?? unit.status}</small>}
+                  {(section as ArtifactSectionView & { authorship?: SectionAuthorship }).authorship && <small className="artifact-authorship" data-authorship-section={section.id} data-dominant={dominantOrigin((section as ArtifactSectionView & { authorship?: SectionAuthorship }).authorship?.summary).origin}>
+                    {authorshipOriginLabel[dominantOrigin((section as ArtifactSectionView & { authorship?: SectionAuthorship }).authorship?.summary).origin] ?? '来源不明'}
+                    {' · '}{authorshipLine((section as ArtifactSectionView & { authorship?: SectionAuthorship }).authorship?.summary)}
+                  </small>}
                 </div>
               </header>
               <p>{section.body}</p>
+              {flaggedClaims.length > 0 && <details className="artifact-claim-checks" data-testid={`claim-checks-${section.id}`}>
+                <summary><AlertTriangle size={13} />{flaggedClaims.length} 处主张待核对（原文保留）</summary>
+                <ul>
+                  {flaggedClaims.map((check, index) => <li key={`${check.span.start}-${index}`}>
+                    <p data-testid={`claim-text-${section.id}-${index}`}>{check.text}</p>
+                    <small>{check.reason}</small>
+                    {(check.original_excerpts ?? []).map((excerpt, position) => <small key={position}
+                      data-testid={`claim-original-${section.id}-${index}-${position}`} className="claim-original">
+                      原文：{excerpt}
+                    </small>)}
+                    <small>{check.citation_resolved ? '编号可解析' : '编号无法解析'} · {check.span_present ? '引句可见' : '引句不在原文'} · {check.fact_supported ? '事实受支持' : '事实待核对'}</small>
+                  </li>)}
+                </ul>
+              </details>}
               <div className="artifact-actions">
                 {isCurrent && <button className="text-button small-text" onClick={() => startEdit(section)}>编辑此节</button>}
                 {isCurrent && section.evidence.some(item => item.kind === 'source') && <button className="text-button small-text" disabled={busy || regenerating !== null}
@@ -425,9 +632,13 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
             </>}
           </article>})}
         </div>
-        <aside className="artifact-history">
-          <h4><History size={13} />版本历史</h4>
-          <ul>
+        <aside className={`artifact-history${historyOpen ? ' open' : ''}`}>
+          <button type="button" className="artifact-history-toggle" aria-expanded={historyOpen} aria-controls="artifact-version-history"
+            onClick={() => setHistoryOpen(value => !value)}>
+            <History size={13} aria-hidden="true" />
+            <span className="artifact-history-label">版本历史（{detail.revisions.length}）</span>
+          </button>
+          <ul id="artifact-version-history" hidden={!historyOpen}>
             {detail.revisions.map(rev => <li key={rev.id}>
               <button disabled={busy} className={rev.id === detail.revision.id ? 'active' : ''}
                 aria-current={rev.id === detail.revision.id ? 'true' : undefined} onClick={() => { setError(''); void openArtifact(detail.artifact.id, rev.id) }}>
@@ -437,6 +648,13 @@ export function ArtifactEditor({ notebookId, providers, sources, presetSourceIds
           </ul>
         </aside>
       </div>
+      {readerOpen && <div data-testid="article-reader" className="artifact-reader-view">
+        {/* R3-T18 UI: the reader is an independent view, not a section appended
+            below the editor list. It owns the dialog while open and the
+            trigger button gets focus back on close. */}
+        <Reader artifactId={detail.artifact.id} revisionId={detail.revision.id}
+          onClose={() => { setReaderOpen(false); requestAnimationFrame(() => readerTrigger.current?.focus()) }} />
+      </div>}
     </>}
   </div>
 }

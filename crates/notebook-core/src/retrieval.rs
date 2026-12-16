@@ -7,6 +7,9 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
 pub(crate) mod lexical_index;
+pub(crate) mod owner_stats;
+pub(crate) mod topk;
+pub(crate) mod stats;
 
 pub(crate) const CONTEXT_CHAR_BUDGET: usize = 50_000;
 const CONTEXT_ITEM_OVERHEAD: usize = 100;

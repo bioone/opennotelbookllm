@@ -11,7 +11,7 @@ pub(crate) use coverage::migrate_coverage;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) fn canonical_id(value: &str) -> bool {
     uuid::Uuid::parse_str(value).is_ok_and(|parsed| parsed.to_string() == value)
@@ -424,8 +424,12 @@ pub(crate) async fn generate_for(
         provider["source_chat_context_tokens"].as_u64(),
         provider["kind"].as_str().unwrap_or_default(),
     );
+    // The Studio evidence path keeps the verified window-based budget. The
+    // depth tiers (R4-T12) govern report generation in the report plan path;
+    // applying them here would silently shrink already-verified learning
+    // overviews on large windows, so they are not enforced on this path.
     let output = context_plan::output_reserve(window);
-    let input_budget = window - output;
+    let input_budget = window.saturating_sub(output);
     let offered = evidence_for_model(fields, system, &groups, input_budget)?;
     let content = serde_json::to_string(&Prompt {
         fields,
@@ -441,12 +445,45 @@ pub(crate) async fn generate_for(
     }
     let message = json!({"role":"user", "content":content});
     let (text, _) = providers::source_chat(state, &provider, system, &[message], output).await?;
+    let mut context_plan = coverage::receipt(
+        &goal,
+        &groups,
+        &offered,
+        window,
+        output,
+        request_estimate,
+    );
+    // Duplicate works must not read as independent confirmation; coverage
+    // itself stays a receipt for serialized excerpts.
+    context_plan["duplicate_sources"] = json!(duplicate_sources(&groups));
     Ok(StudioGeneration {
         text,
-        context_plan: coverage::receipt(&goal, &groups, &offered, window, output, request_estimate),
+        context_plan,
         sources: groups.into_iter().map(|group| group.stamp).collect(),
         offered,
     })
+}
+
+/// Two sources with the same parse hash are the same work. The duplicate stays
+/// readable, but a caller must not count it as a second independent result.
+fn duplicate_sources(groups: &[SourceGroup]) -> Vec<Value> {
+    let mut first: HashMap<&str, &str> = HashMap::new();
+    let mut duplicates = Vec::new();
+    for group in groups {
+        if group.stamp.hash.is_empty() {
+            continue;
+        }
+        match first.entry(group.stamp.hash.as_str()) {
+            std::collections::hash_map::Entry::Occupied(entry) => duplicates.push(json!({
+                "source_id": group.stamp.id,
+                "duplicate_of": entry.get(),
+            })),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(&group.stamp.id);
+            }
+        }
+    }
+    duplicates
 }
 
 #[cfg(test)]

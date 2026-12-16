@@ -10,6 +10,16 @@ mod schema_v51;
 mod schema_v52;
 mod schema_v53;
 
+/// The schema version this build writes, and the newest one it will open. A
+/// database that records anything newer is refused rather than downgraded, so
+/// an upgrade that fails leaves the user's data to the newer build.
+pub const SCHEMA_VERSION: i64 = 53;
+
+/// The oldest recorded version `initialize` knows how to migrate from. A copy
+/// below this floor (or with no readable `schema_meta`) cannot be opened; the
+/// restore drill reports it as too old and verifies it read-only.
+pub const OLDEST_MIGRATABLE_SCHEMA: i64 = 1;
+
 pub fn initialize(db: &Connection) -> Result<()> {
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
     let tx = db.unchecked_transaction()?;
@@ -42,7 +52,7 @@ CREATE INDEX IF NOT EXISTS idx_podcast_episodes_notebook ON podcast_episodes(not
             "ALTER TABLE messages ADD COLUMN evidence_scope TEXT;
             CREATE INDEX IF NOT EXISTS idx_notes_notebook ON notes(notebook_id);",
         )?,
-        2..=53 => {}
+        2..=SCHEMA_VERSION => {}
         _ => {
             return Err(ApiError::validation(
                 "此数据库由不兼容的应用版本创建；请先备份，再使用兼容版本打开",
@@ -728,41 +738,116 @@ pub fn source_version(db: &Connection, version_id: &str) -> Result<Option<Value>
 /// Artifact evidence counts as a naming: the excerpt it keeps is a snapshot, but
 /// its `source_version_id` is the pointer a reader would follow back to the parse.
 /// Completed Ask receipts can keep a citation until the result is saved as a note.
+///
+/// A saved comparison names its source versions twice (the result payload and
+/// the revision ledger), and deleting a version a saved comparison points at
+/// would turn a readable jump-back into a 404.
+///
+/// The scan is keyset-paginated. A cited version is skipped but never blocks the
+/// ones behind it: the cursor resumes after the last examined candidate on the
+/// next start instead of re-reading the same first page forever.
 pub fn reclaim_versions(db: &Connection, limit: usize) -> Result<usize> {
-    let mut statement = db.prepare(
-        "SELECT id FROM source_versions
-         WHERE id NOT IN (SELECT version_id FROM sources WHERE version_id IS NOT NULL)
-         ORDER BY created_at, id LIMIT ?1",
-    )?;
-    let candidates = statement
-        .query_map([limit as i64], |r| r.get::<_, String>(0))?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
+    if limit == 0 {
+        return Ok(0);
+    }
+    let mut after = get_setting(db, VERSION_RECLAIM_CURSOR)?
+        .and_then(|raw| raw.split_once('\u{1f}').map(|(at, id)| (at.to_owned(), id.to_owned())));
     let mut removed = 0usize;
-    for version_id in candidates {
-        let pattern = format!("%\"{version_id}\"%");
-        let cited: bool = db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM messages WHERE citations LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM note_origins WHERE snapshots LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM source_chat_turns WHERE citations LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM jobs WHERE kind='ask' AND status='completed' AND result LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM learning_cards WHERE source_version_id=?2)
-                 OR EXISTS(SELECT 1 FROM learning_card_revisions WHERE source_version_id=?2)
-                 OR EXISTS(SELECT 1 FROM artifact_evidence WHERE source_version_id=?2)
-                 OR EXISTS(SELECT 1 FROM mind_maps WHERE tree_json LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM quiz_revisions WHERE questions_json LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM learning_overviews WHERE chapters_json LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM short_videos WHERE scenes_json LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM infographic_revisions WHERE cards_json LIKE ?1)
-                 OR EXISTS(SELECT 1 FROM cinematic_videos WHERE scenes_json LIKE ?1)",
-            [&pattern, &version_id],
-            |r| r.get(0),
-        )?;
-        if cited {
-            continue;
+    let mut examined = 0usize;
+    // Bound the work of one start even when a long run of cited versions sits
+    // in front of the reclaimable ones.
+    let max_examined = limit.saturating_mul(10).max(RECLAIM_BATCH);
+    while removed < limit && examined < max_examined {
+        let candidates = match &after {
+            Some((created_at, id)) => {
+                let mut statement = db.prepare(
+                    "SELECT id,created_at FROM source_versions
+                     WHERE id NOT IN (SELECT version_id FROM sources WHERE version_id IS NOT NULL)
+                     AND (created_at,id) > (?1,?2)
+                     ORDER BY created_at,id LIMIT ?3",
+                )?;
+                statement
+                    .query_map(params![created_at, id, RECLAIM_BATCH as i64], |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })?
+                    .collect::<std::result::Result<Vec<_>, _>>()?
+            }
+            None => {
+                let mut statement = db.prepare(
+                    "SELECT id,created_at FROM source_versions
+                     WHERE id NOT IN (SELECT version_id FROM sources WHERE version_id IS NOT NULL)
+                     ORDER BY created_at,id LIMIT ?1",
+                )?;
+                statement
+                    .query_map([RECLAIM_BATCH as i64], |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })?
+                    .collect::<std::result::Result<Vec<_>, _>>()?
+            }
+        };
+        if candidates.is_empty() {
+            // Exhausted: the next start begins from the oldest candidate again.
+            if after.is_some() {
+                after = None;
+                continue;
+            }
+            break;
         }
-        removed += db.execute("DELETE FROM source_versions WHERE id=?1", [&version_id])?;
+        let full_page = candidates.len() == RECLAIM_BATCH;
+        for (version_id, created_at) in candidates {
+            examined += 1;
+            after = Some((created_at, version_id.clone()));
+            if cited_version(db, &version_id)? {
+                continue;
+            }
+            removed += db.execute("DELETE FROM source_versions WHERE id=?1", [&version_id])?;
+            if removed >= limit {
+                break;
+            }
+        }
+        if !full_page {
+            after = None;
+            break;
+        }
+    }
+    match after {
+        Some((created_at, id)) if removed > 0 || examined > 0 => {
+            set_setting(db, VERSION_RECLAIM_CURSOR, &format!("{created_at}\u{1f}{id}"))?
+        }
+        _ => {
+            db.execute("DELETE FROM app_settings WHERE key=?1", [VERSION_RECLAIM_CURSOR])?;
+        }
     }
     Ok(removed)
+}
+
+/// The keyset position of the last examined candidate, so the next start never
+/// rescans the same cited prefix.
+const VERSION_RECLAIM_CURSOR: &str = "source_version_reclaim_cursor";
+/// One page of candidates per scan step.
+const RECLAIM_BATCH: usize = 200;
+
+/// True when any stored artifact root still names this version.
+fn cited_version(db: &Connection, version_id: &str) -> Result<bool> {
+    let pattern = format!("%\"{version_id}\"%");
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM messages WHERE citations LIKE ?1)
+             OR EXISTS(SELECT 1 FROM note_origins WHERE snapshots LIKE ?1)
+             OR EXISTS(SELECT 1 FROM source_chat_turns WHERE citations LIKE ?1)
+             OR EXISTS(SELECT 1 FROM jobs WHERE kind='ask' AND status='completed' AND result LIKE ?1)
+             OR EXISTS(SELECT 1 FROM learning_cards WHERE source_version_id=?2)
+             OR EXISTS(SELECT 1 FROM learning_card_revisions WHERE source_version_id=?2)
+             OR EXISTS(SELECT 1 FROM artifact_evidence WHERE source_version_id=?2)
+             OR EXISTS(SELECT 1 FROM mind_maps WHERE tree_json LIKE ?1)
+             OR EXISTS(SELECT 1 FROM quiz_revisions WHERE questions_json LIKE ?1)
+             OR EXISTS(SELECT 1 FROM learning_overviews WHERE chapters_json LIKE ?1)
+             OR EXISTS(SELECT 1 FROM short_videos WHERE scenes_json LIKE ?1)
+             OR EXISTS(SELECT 1 FROM infographic_revisions WHERE cards_json LIKE ?1)
+             OR EXISTS(SELECT 1 FROM cinematic_videos WHERE scenes_json LIKE ?1)
+             OR EXISTS(SELECT 1 FROM comparison_result_revisions WHERE result_json LIKE ?1)",
+        params![pattern, version_id],
+        |r| r.get(0),
+    )?)
 }
 
 /// v12 → v13. A web source records where the fetch actually landed, next to the
@@ -2456,5 +2541,27 @@ mod scoped_tests {
             .unwrap();
             assert!(stale.rows.is_empty(), "{name} must not rank another model's vectors");
         }
+    }
+}
+
+#[cfg(test)]
+mod version_window_tests {
+    use super::*;
+
+    #[test]
+    fn the_supported_window_is_exactly_what_the_migrations_accept() {
+        assert_eq!(SCHEMA_VERSION, 53, "bump this together with the next migration");
+        assert_eq!(OLDEST_MIGRATABLE_SCHEMA, 1);
+        let current = Connection::open_in_memory().unwrap();
+        initialize(&current).unwrap();
+        let newer = Connection::open_in_memory().unwrap();
+        initialize(&newer).unwrap();
+        newer
+            .execute("UPDATE schema_meta SET version=?1", [SCHEMA_VERSION + 1])
+            .unwrap();
+        assert!(
+            initialize(&newer).is_err(),
+            "a version newer than this build is refused, not downgraded"
+        );
     }
 }

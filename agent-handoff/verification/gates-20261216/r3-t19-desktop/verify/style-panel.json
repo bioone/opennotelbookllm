@@ -1,0 +1,37 @@
+{
+  "folder": "test-output\\style-panel-1797408978716",
+  "current": {
+    "width": 722.6666870117188,
+    "height": 947.2291870117188,
+    "checkboxWidth": 16,
+    "checkboxHeight": 16,
+    "labelLineWidth": 403,
+    "labelHeight": 21.697917938232422,
+    "textStartsAtX": 57.33331298828125,
+    "textStartsBeyondPanel": false,
+    "consentCopy": "本次允许按以上范围发送请求并调用模型 2 次（只生效一次）",
+    "hintHeaderOverlapPx": 0,
+    "hintSize": "13px",
+    "buttonDisabled": true
+  },
+  "toggledOffCenter": false,
+  "isolatedCssControl": {
+    "width": 722.6666870117188,
+    "height": 991.2291870117188,
+    "checkboxWidth": 16,
+    "checkboxHeight": 16,
+    "labelLineWidth": 403,
+    "labelHeight": 21.697917938232422,
+    "textStartsAtX": 57.33331298828125,
+    "textStartsBeyondPanel": false,
+    "consentCopy": "本次允许按以上范围发送请求并调用模型 2 次（只生效一次）",
+    "hintHeaderOverlapPx": 0,
+    "hintSize": "13px",
+    "buttonDisabled": true
+  },
+  "checks": {
+    "css_control": true,
+    "visible_permission_label": true,
+    "informative_copy_without_overlap": true
+  }
+}

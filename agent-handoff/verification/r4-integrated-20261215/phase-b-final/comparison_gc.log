@@ -1,0 +1,9 @@
+{
+  "node": "v26.13.1",
+  "fixture": "same content, synthetic parse→web pointer transition on stopped temp DB; real restart",
+  "saved_points_to_old": true,
+  "snapshot": "42 ms",
+  "before": 200,
+  "after": 200,
+  "current": 200
+}

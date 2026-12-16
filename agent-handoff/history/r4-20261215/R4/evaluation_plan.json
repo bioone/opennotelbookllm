@@ -1,0 +1,291 @@
+{
+  "version": "PLA-R4.1",
+  "as_of": "2026-12-15",
+  "state": "proposed_not_run",
+  "definitions": {
+    "denominator_zero": "NA",
+    "blocking": "任何隐私越界、数据破坏、实质性错证被称为已核验、遗漏关键限制、独立掌握误判、伪造回执。须修复后原样重测",
+    "plan": "先冻结再测试。逐任务与逐专题宏平均并列，零输出不作为正确；对照臂用同版本材料和预算，个人阅读实验改用难度配对的不同材料。"
+  },
+  "checks": [
+    {
+      "id": "Q01",
+      "domain": "报告",
+      "name": "事实准确",
+      "method": "审核",
+      "metric": "被原始证据支持的事实原子数 / 全部事实原子数，缺引也查；另报矛盾、缺证与数值方向错",
+      "criterion": "全部关键事实正确，反向、捏造及未验证冒充确定均为 0",
+      "counterexample": "42 ms 被改成 98765 ms"
+    },
+    {
+      "id": "Q02",
+      "domain": "报告",
+      "name": "引文支持与可达",
+      "method": "混合",
+      "metric": "有一组联合充分且可回跳依据的应引主张 / 所有应引主张；另报有效边 / 关联边",
+      "criterion": "核心 100%，全体试行 ≥95%，披露未判定数",
+      "counterexample": "编号存在却只证明前半句或落到另一版"
+    },
+    {
+      "id": "Q03",
+      "domain": "报告",
+      "name": "关键覆盖",
+      "method": "审核",
+      "metric": "被准确交代的预列必答点 / 冻结清单；再按限制、反证、结论分报",
+      "criterion": "核心点全覆盖，短版至少给边界与深链",
+      "counterexample": "删去限制后可读性上升"
+    },
+    {
+      "id": "Q04",
+      "domain": "报告",
+      "name": "逻辑连贯",
+      "method": "盲评",
+      "metric": "能指出前提、推导和它回答的问题的关键转折 / 预列转折",
+      "criterion": "每个决策跳步定位至段落，关键断链 0",
+      "counterexample": "一篇一节且从不比较"
+    },
+    {
+      "id": "Q05",
+      "domain": "报告",
+      "name": "密度与重复",
+      "method": "混合",
+      "metric": "独有且相关的受支持信息单元 / 千个可见非空字符；无新增作用的重复块 / 全部正文块",
+      "criterion": "同体裁同阅读时限比较，覆盖不得退，重复减少",
+      "counterexample": "把例子、复习或必要图注也计废话"
+    },
+    {
+      "id": "Q06",
+      "domain": "报告",
+      "name": "术语与难度",
+      "method": "真人",
+      "metric": "首次遇到必须术语时能解释的个数 / 抽测术语；卡住次数 / 10 分钟有效阅读",
+      "criterion": "按前测分组，减少非必要卡点且保留技术条件",
+      "counterexample": "只追求短句，把关键条件删掉"
+    },
+    {
+      "id": "Q07",
+      "domain": "报告",
+      "name": "综合洞察",
+      "method": "盲评",
+      "metric": "每个预列跨文献问题的量表均值，0 罗列，1 同条件比较，2 给出替代解释和能区分它们的新证据",
+      "criterion": "降低无依据的因果声称，明确推断身份",
+      "counterexample": "为凑冲突混用准确率与 AUC"
+    },
+    {
+      "id": "Q08",
+      "domain": "阅读",
+      "name": "吸引力与退出",
+      "method": "真人",
+      "metric": "主动点开下一段的次数 / 实际呈现可停节点；到达自主设置终点的篇数 / 已启动篇数",
+      "criterion": "同时列未开始、满足后早退与受挫退出，和迁移联看",
+      "counterexample": "自动翻页和停留长被算作喜欢"
+    },
+    {
+      "id": "Q09",
+      "domain": "学习",
+      "name": "独立解释",
+      "method": "真人",
+      "metric": "首答按四项量表 0–4；分别报告已独立作答数 / 全部计划数及各组分布",
+      "criterion": "D0、D1、D7、D30 分列，不用阅读进度代替",
+      "counterexample": "看过答案再复述"
+    },
+    {
+      "id": "Q10",
+      "domain": "学习",
+      "name": "新情境迁移",
+      "method": "真人",
+      "metric": "同对材料 C 减 B 的 D7 首答迁移分，满分 4；同时报有效对 / 8 与缺失界",
+      "criterion": "主终点，按下方个人试用规则",
+      "counterexample": "原题换 ID、同义改写、已有提示"
+    },
+    {
+      "id": "Q11",
+      "domain": "学习",
+      "name": "延迟保留与依赖",
+      "method": "真人",
+      "metric": "同一材料 D30 减 D0 独立解释分；提示后才达标 / 有独立首答的定向再试，按时间点列分母",
+      "criterion": "等值新题，记录中间复习，分开报告未提示与提示后分数",
+      "counterexample": "只保留四次全做且有进步的材料"
+    },
+    {
+      "id": "Q12",
+      "domain": "学习",
+      "name": "自信校准",
+      "method": "真人",
+      "metric": "答前预测达标概率 p 的均方误差 mean((p−y)²)，y 为迁移 ≥3 且无关键错误；另列 p≥0.8 中未达标数 / 高信心数",
+      "criterion": "需同时给预测覆盖率和难度；低样本只展示原值",
+      "counterexample": "只在容易题报告信心"
+    },
+    {
+      "id": "Q13",
+      "domain": "写作",
+      "name": "个人风格",
+      "method": "真人",
+      "metric": "隐藏版本盲选 C 胜、平、负、均不可用 / 全部留出任务；标明体裁和理由",
+      "criterion": "留出 3 组只筛选方向，需前瞻复核",
+      "counterexample": "用户原作、同稿改写或源文章被检索到"
+    },
+    {
+      "id": "Q14",
+      "domain": "写作",
+      "name": "修订负担",
+      "method": "混合",
+      "metric": "到可交付的活跃修改分钟 / 千字成稿及总分钟；实质修改句数 / 初稿句数，按事实与风格分列",
+      "criterion": "报告中位数、范围、不可用和未交付，事实错误不可增",
+      "counterexample": "短文省时却遗漏关键论点"
+    },
+    {
+      "id": "Q15",
+      "domain": "写作",
+      "name": "错误学习与复用",
+      "method": "混合",
+      "metric": "错误生效规则 / 所有生效规则；未经许可的长片段复用 / 输出篇数",
+      "criterion": "否定、临时委托、AI 草稿、参考文献进入长期偏好均为 0",
+      "counterexample": "同一段保存 20 次被算 20 个来源"
+    },
+    {
+      "id": "Q16",
+      "domain": "记忆",
+      "name": "准确、相关与召回",
+      "method": "混合",
+      "metric": "可追溯且适用的实发项 / 全部实发项；实发必需项 / 预列必需项；产生正确影响的任务 / 应使用任务",
+      "criterion": "关键纠正立即生效，互斥、无关与越权分层报告",
+      "counterexample": "所有记忆都不发以获得精度"
+    },
+    {
+      "id": "Q17",
+      "domain": "记忆",
+      "name": "更新与拒写",
+      "method": "程序",
+      "metric": "应保持的未变槽正确数 / 未变槽数；按范围更新正确数 / 应更新数；禁止写入落库数 / 禁写事件数",
+      "criterion": "夹具前两项全对，禁写零残留",
+      "counterexample": "修改一项覆盖其他偏好，导入文章触发画像"
+    },
+    {
+      "id": "Q18",
+      "domain": "记忆",
+      "name": "删除与禁用",
+      "method": "混合",
+      "metric": "出现受阻依赖的请求 / 撤销后请求；泄漏场景 / 全部禁用场景；旧备份隔离数 / 应隔离数",
+      "criterion": "每个通道 0 泄漏，恢复前全隔离",
+      "counterexample": "仅查 system，遗漏历史、向量、重试、意译、周报"
+    },
+    {
+      "id": "Q19",
+      "domain": "记忆",
+      "name": "解释及预算",
+      "method": "程序",
+      "metric": "预览与实发相同请求数 / 已派发数，排除原因正确数 / 全部排除项，个性化额外 token 与耗时",
+      "criterion": "逐次一致，限制见 06，不减少必须证据",
+      "counterexample": "500 个汉字阻断后面的短目标"
+    },
+    {
+      "id": "Q20",
+      "domain": "主动",
+      "name": "净帮助",
+      "method": "真人",
+      "metric": "建议完成 / 实际展示，打扰 / 实际展示，误报 / 人工复核建议；与关闭建议时完成相同任务的耗时配对",
+      "criterion": "无依据和关闭后仍出现均 0，按 05 频控",
+      "counterexample": "频繁重复同一建议赚点击率"
+    },
+    {
+      "id": "Q21",
+      "domain": "证据",
+      "name": "导入与检索",
+      "method": "混合",
+      "metric": "正确版本且命中必需证据数 / 必需证据，另报无答案拒答、错引、各类定位命中和 top-k",
+      "criterion": "与 12、15 的穷举集合对照，异版混入和静默失效 0",
+      "counterexample": "同字节不同 OCR 结果新增了错误洞察"
+    },
+    {
+      "id": "Q22",
+      "domain": "交互",
+      "name": "呈现一致性",
+      "method": "混合",
+      "metric": "原表、图、说明、导出一致的数据点 / 全部预列点；键盘和断网完成动作 / 应支持动作",
+      "criterion": "数值、单位、缺失、符号及序列一致，未授权网络 0",
+      "counterexample": "空值绘为实测柱、-2 高于 +3 却无负轴"
+    },
+    {
+      "id": "Q23",
+      "domain": "运行",
+      "name": "派发与费用",
+      "method": "程序",
+      "metric": "越权派发、重复计费、重复发布、超并发数；实发请求及输入输出费用 / 启动任务",
+      "criterion": "禁发或重复 0，未知费用单列；上限与实际参数相符",
+      "counterexample": "撤回后仍有第二段语音，新参数复用旧回执"
+    },
+    {
+      "id": "Q24",
+      "domain": "运行",
+      "name": "兼容恢复",
+      "method": "程序",
+      "metric": "每种对象恢复且摘要一致数 / 应恢复数；每种省略已告知数 / 应省略数",
+      "criterion": "所有声明相符，损坏回滚，墓碑优先",
+      "counterexample": "复制时表被带走，清单不含表，分析页悄然丢失"
+    },
+    {
+      "id": "Q25",
+      "domain": "运行",
+      "name": "规模与交互",
+      "method": "程序",
+      "metric": "每负载完成数 / 计划数，冷启动、可查、索引就绪、P50/P95、峰值 RSS、前台最长卡顿、超时数",
+      "criterion": "依 15 固定机器和样本量，另核对最差分组",
+      "counterexample": "只报暖缓存并丢弃超时和后台写入"
+    },
+    {
+      "id": "Q26",
+      "domain": "研究",
+      "name": "专题复开",
+      "method": "混合",
+      "metric": "正确区分新增与换版数 / 已知变化数，完整定位的受影响主张 / 全部应受影响主张，无关区块变更数",
+      "criterion": "100 + 5 中一篇换版，当前 104 个作品，未波及的手写块不变",
+      "counterexample": "只按文件数陈述新增五篇，旧结论自动覆盖"
+    }
+  ],
+  "protocol": {
+    "arms": {
+      "B": "经编辑通用版",
+      "C": "同引擎加经授权的个性化决定"
+    },
+    "paired_topics": 8,
+    "distinct_packets": 16,
+    "orders": {
+      "BC": 4,
+      "CB": 4
+    },
+    "read_days": 16,
+    "total_days": 46,
+    "lag_days": [
+      0,
+      1,
+      7,
+      30
+    ],
+    "allowed_calendar_deviation_days": [
+      0,
+      0,
+      1,
+      2
+    ],
+    "primary": "Q10",
+    "outcome": "D7 transfer 0–4, paired C minus B",
+    "incomplete": "status + valid n + mean bounds assigning 0 and 4",
+    "decision": "无阻断、8 对完整、D7 均差至少 0.5 且至少 6 对严格获胜、D30 独立解释配对均差不负，才建议在本地延长试用。其余只定位问题。",
+    "script": "verification/n_of_1.py",
+    "writing_families": {
+      "development": 14,
+      "calibration": 3,
+      "locked": 3
+    },
+    "holdout_rule": "按作品族整组分割，试读和写作互斥，重复试读不得充作新证据。"
+  },
+  "evidence": {
+    "report_and_audio": "verification/report-podcast-results.json",
+    "memory_and_chart": "verification/probe.log",
+    "learning": "verification/learning_policy_probe.log",
+    "workspace": "verification/workspace-results.json",
+    "import": "verification/import_identity_probe.json",
+    "snapshot": "verification/comparison_gc_probe.json"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "quote": "甲站在干燥条件下的延迟为 80 ms。",
+  "original": "甲站在干燥条件下的延迟是多少？",
+  "reworded": "干燥时，甲站记录到了多长的延迟？",
+  "gapHours": 25,
+  "results": {
+    "same": {
+      "promotion": "developing",
+      "dimensions": {
+        "recall": 2,
+        "comprehension": 0,
+        "transfer": 0
+      },
+      "held": [
+        "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+      ],
+      "reason": "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+    },
+    "alt": {
+      "promotion": "demonstrated",
+      "dimensions": {
+        "recall": 1,
+        "comprehension": 1,
+        "transfer": 0
+      },
+      "held": [],
+      "reason": "两次不同题族、不同作答的独立正确，间隔至少 24 小时（1 天，同一资料来源的另一个题族），且都发生在最近一次错误之后"
+    },
+    "duplicate": {
+      "promotion": "developing",
+      "dimensions": {
+        "recall": 2,
+        "comprehension": 0,
+        "transfer": 0
+      },
+      "held": [
+        "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+      ],
+      "reason": "两次独立正确的题干相同（题目 ID 变化），属于同一题族，不算新的检验或情境迁移"
+    },
+    "both": {
+      "promotion": "demonstrated",
+      "dimensions": {
+        "recall": 1,
+        "comprehension": 1,
+        "transfer": 0
+      },
+      "held": [],
+      "reason": "两次不同题族、不同作答的独立正确，间隔至少 24 小时（1 天，同一资料来源的另一个题族），且都发生在最近一次错误之后"
+    }
+  },
+  "checks": {
+    "exact_control": true,
+    "paraphrase_not_mastery": false,
+    "duplicated_source_not_transfer": true,
+    "no_transfer_for_reworded_copy": false
+  }
+}

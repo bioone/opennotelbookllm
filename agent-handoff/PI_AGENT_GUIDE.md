@@ -4,13 +4,13 @@
 
 只需发给 Pi 一段话时，用 [启动提示词](PI_AGENT_PROMPT.md)。在项目中保留 [AGENT_START_HERE.md](../AGENT_START_HERE.md) 作为唯一活动入口。下面命令均在产品仓库根目录运行。
 
-**最新复审**　先读[个人桌面版工作树实测与执行顺序](PI_DESKTOP_REVIEW_20261215.md)。[上午复审](PI_REVIEW_20261215.md)、[前一日复审](PI_REVIEW_64AF6E2.md)及[本地 DeepTutor 对标](PI_DEEPTUTOR_LOCAL_GAPS.md)供回归与查漏，按各次的证据日期理解。
+**2026-12-16 下午复审**　先看[完整工程与产品审查](PI_REVIEW_20261216_PM.md)、[设计专项](UI_CRITIQUE_20261216_PM.md)和[R4 映射](r4/README.md)。[上午样本](PI_REVIEW_20261216.md)在当前工作树复验通过，保留原件。
 
 ### 快速导航
 
 | 现在要做的事 | 阅读顺序 |
 |---|---|
-| 恢复暂停的 Pi 任务 | [1 读断点](#pi-1) → [复现最新差异](PI_DESKTOP_REVIEW_20261215.md#run) → [2 分工](#pi-2) → [3 复验 T14 与 T30](#pi-3) |
+| 恢复暂停的 Pi 任务 | [1 读断点](#pi-1) → [复现最新差异](PI_REVIEW_20261216_PM.md#run) → [2 分工](#pi-2) → [3 复验 T14 与 T30](#pi-3) |
 | 修复和防止回归 | [4 已有能力与检索基准](#pi-4) → [7 数据与权限](#pi-7) |
 | 补齐未验收能力 | [5 M3 的六张卡](#pi-5) → [6 M4 与 M5 的桌面范围](#pi-6) |
 | 每票提交验收结果 | [8 全量验证模板](#pi-8) → [9 回执与交接](#pi-9) |
@@ -21,14 +21,14 @@
 
 ## 1. 接手的第一天
 
-**第一项交付是可重复的失败与修复记录。** 当前断点 T16。从[本轮复审](PI_DESKTOP_REVIEW_20261215.md#priority)的普通导出与固定修订导出差异开始。再验证编辑、删除和重新生成。若断点已移动，按最新有效断点继续。
+**当前下一票 R3-T19。** 先测同一条事实的不同引文边界、跳过后日程一致性，结合[下午复审](PI_REVIEW_20261216_PM.md#priority)处理报告可信度、文风盲评、授权和界面。执行 `python scripts/check-r4-integration.py --ticket R3-T19`，断点有更新时跟随最新实际状态。
 
 | 容易走错的地方 | 本次核对结果 | Pi 应当怎样处理 |
 |---|---|---|
 | 工作目录 | 外层 `E:\electron\notebook` 包含多个项目。代码位于 `open-notebook-rust` | 先切换目录，再运行 Git、Cargo 和 npm。`open-notebook` 与 `DeepTutor-main\DeepTutor-main` 只作参考。 |
 | Pi 旧目标 | 旧任务快照可能落后于当前仓库 | 按当前台账和可复现的回执核对进度。不要手工改调度锁、事件流或自动续跑开关。 |
 | 旧压缩包 | R3 ZIP 是 12 月 11 日的输入。`review/15` 和 `review/17` 中的 planned 是历史描述 | 复用设计与反例，不用压缩包覆盖工作树。`first_code_task=T02` 表示历史起点。`checkpoint.next_ticket` 是实际断点。 |
-| 源码身份 | 12 月 15 日复审时 HEAD 仍为 `64af6e2`，工作树已有大量未提交和未跟踪源码。见[文件与构建快照](verification/desktop-audit-20261215/snapshot.json) | 同一提交号可能对应不同程序。先保存当前状态、受影响文件和二进制哈希。 |
+| 源码身份 | 当前复审基于 `23b627f` 及未提交工作树，见[下午快照](verification/desktop-review-20261216-pm/snapshot.json) | 核对新旧源码与二进制，不能将先前 15 步回执直接当作本轮结果。 |
 | 版本 | 应用 `0.1.0`，工作区结构 `v52`，单本交换最高 `v22` | `schema_meta.version` 是项目表结构号。旧工作区按顺序升级。下次迁移从 v53 起由集成者核对并分配，交换格式另行决定。 |
 
 ### 1.1 一次启动检查
@@ -104,14 +104,14 @@ if key:
 if ($LASTEXITCODE -ne 0) { throw '任务、依赖或状态投影不一致' }
 ```
 
-原始台账的 35 张卡保留历史。按 2026-12-15 用户确认的个人桌面范围，排除 T27、T28、T32。其余 32 张在本次核对时为 16 张 verified、16 张 in_progress。按上方脚本读取实时状态。卡片数量不等同于产品成熟度。
+原始台账的 35 张卡保留历史。按 2026-12-15 用户确认的个人桌面范围，排除 T27、T28、T32。其余 32 张在 12 月 16 日下午核对时为 17 张 verified、15 张 in_progress。按上方脚本读取实时状态。卡片数量不等同于产品成熟度。
 
 | 阶段 | 接手时已完成 | 剩余 |
 |---|---|---|
 | M0 | T01 | 保持单一台账 |
 | M1 | T02–T10 | T30，Windows 证据已在，原 Linux 场景待对照 |
 | M2 | T11、T12、T13、T21、T29、T33 | T14，真实复杂文档独立标注与复核 |
-| M3 | 无已验收票 | T15–T20 |
+| M3 | T18 | T15、T16、T17、T19、T20 |
 | M4 | 无已验收票 | T22、T23、T31 |
 | M5 | 无已验收票 | T24–T26、T34、T35 |
 
@@ -120,7 +120,7 @@ if ($LASTEXITCODE -ne 0) { throw '任务、依赖或状态投影不一致' }
 1. 用户最新指令与授权决定可执行范围。沿用 Rust、React、Electron 和 SQLite。DeepTutor 与 Open Notebook 作为设计参考。Python 可用于开发检查，桌面产品保持无需 Python 运行时。
 2. [活动入口](../AGENT_START_HERE.md) 和 [断点](STATE.json) 负责导航。[任务卡](review/development_backlog.json)、[依赖图](review/task_dependency_graph.json)、[问题表](review/issue_register.json) 与 [验收项](review/evaluation_plan.json) 共同决定票的目标与验收。读关联 ID 对应的记录，不按数组下标认票。
 3. 实现与现有路由以工作树和 [当前接口约定](../docs/contract.md) 为准。三个 [设计契约](contracts/README.md) 中的候选对象、字段和路径要先对照现状。发现材料彼此矛盾时，列出精确字段、文件和反例，先修复矛盾再更新受影响的状态。
-4. 优先看 [本次复审](PI_DESKTOP_REVIEW_20261215.md)、[上午复审](PI_REVIEW_20261215.md)、[上轮复审](PI_REVIEW_64AF6E2.md)、[最近全量记录](verification/pi-round-20261215/gates-full/20261215-044445/commands.jsonl)、[之前的全量门禁](verification/gates-20261214/final2-audit-fix/commands.jsonl)、[M2 Studio 回执](verification/gates-20261214/m2-studio/gate-20261214-m2-studio.json)、[M2 首批回执](verification/gates-20261214/m2/gate-20261214-m2.json)、[M1 回执](verification/gates-20261214/gate-20261214-m1.json) 和 [工作记录](WORKLOG.md)。早期日志只证明当时的版本。`review/22_RUNBOOK.md` 的 `project/` 和外层 `checks/` 路径属于评审包。
+4. 先看[本轮观测](verification/desktop-review-20261216-pm/observations.json)、[T18 历史回执](verification/gates-20261216/r3-t18-desktop/RECEIPT.md)、[R4 交接](r4/README.md)与[工作日志](WORKLOG.md)。
 5. [功能主表](review/feature_matrix.json) 沿用 G01–G67；G68 漫画与 GX01 按 [扩展表](review/feature_extensions.json) 单列。若功能含义或实现范围改变，同步 JSON 和 CSV 的声明列，保留原证据日期。功能等级不换算成成熟度百分比。
 
 <a id="pi-2"></a>
@@ -129,8 +129,8 @@ if ($LASTEXITCODE -ne 0) { throw '任务、依赖或状态投影不一致' }
 
 ### 2.1 下一批执行顺序
 
-- **主线 T16** 先处理导出资格、页面版本与用途选材。T14/T15 并行补测量规则与证据定位。T12/T31 性能基准单独运行。保留 T14 独立标注和 T30 原环境边界，避免把仍未执行的外部条件算作已验收。
-- 保持 M0 → M1 → M2 → M3 → M4 → M5 的验收顺序。优先把 M2 的本机可做项做到位。缺真实样本或目标环境时，只暂停依赖该条件的验收。按 R3 允许的并行范围，T16、T17、T18 可分别先做独立模块和失败用例，不提前宣称 M1/M2 收口或开放被阶段条件挡住的新入口。
+- **主线 R3-T19** 验证复习证据与日历一致性，按[复审优先级](PI_REVIEW_20261216_PM.md#priority)处理报告、文风、桌面与性能。保留历史对照和未满足的外部验收。
+- 保持原有验收依赖。T18 已通过原票验收，先验证 T19 的新反例，相关修改保留 T18 旧回归。M2 尚缺的人工资料与性能复测独立记录。缺真实样本或目标环境时，只暂缓依赖该条件的验收。
 - T14 未满足时，T15 可以修复现有比较流程，T23 可以准备合法样本、问题和判分规则，暂不验收依赖 T14 的结果。T18 后接 T19，再接 T20。T30 影响 T22 和 T31，T22 又影响 M5 范围内的票。遇到外部依赖，记录具体未跑项后继续可做的工作。
 - 每轮先交付一个可操作结果。除非出现必须由用户决定的产品范围、外部资源授权或不可复现的环境性阻塞，不重复做全项目评审。任务结束时留下复现命令和接续位置。
 
@@ -538,7 +538,7 @@ node tests/ui-note-history.mjs
 下方为**可复制的 PowerShell 7 模板**。默认只打印计划，不会启动模型或生成测试日志。正式验证时，先在独立终端进入仓库，指定实际票号，再把 `$Execute` 改成 `$true`。脚本只收集过程证据，不写正式台账。所有门禁串行运行，遇到失败立即报出日志位置。修好后换新运行目录重新跑完整流程。还没执行的项要标 Not Run。
 
 ```powershell
-$Ticket = 'R3-T15' # 示例，执行前替换成本次票号
+$Ticket = 'R3-T19' # 示例，执行前替换成本次票号
 $Execute = $false
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false

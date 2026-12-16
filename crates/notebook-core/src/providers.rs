@@ -325,11 +325,11 @@ async fn request_chat(
             let mut conversation = vec![json!({"role":"system","content":system})];
             conversation.extend_from_slice(messages);
             let mut body = json!({"model":model,"messages":conversation,"stream":stream});
-            if let Some(limit) = output_budget {
-                let official = Url::parse(provider["base_url"].as_str().unwrap_or_default())
-                    .is_ok_and(|url| url.host_str() == Some("api.openai.com"));
-                body[if official { "max_completion_tokens" } else { "max_tokens" }] = json!(limit);
-            }
+            // The effective output limit is sent on every adapter call: the
+            // ledger records exactly what the provider was allowed to emit.
+            let official = Url::parse(provider["base_url"].as_str().unwrap_or_default())
+                .is_ok_and(|url| url.host_str() == Some("api.openai.com"));
+            body[if official { "max_completion_tokens" } else { "max_tokens" }] = json!(output_limit);
             let request = state
                 .client
                 .post(endpoint(provider, "chat/completions"))

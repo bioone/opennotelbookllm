@@ -9,6 +9,80 @@ use regex::{Regex, RegexSet, RegexSetBuilder};
 use std::collections::{HashSet, VecDeque};
 use std::sync::LazyLock;
 
+/// R4-T12. The three request tiers a generated artifact or report can ask for.
+/// The card's policy ceilings come from doc 09: a quick judgement spends one
+/// call inside 6k input / 1.2k output, a guided explanation three calls inside
+/// 14k / 4k, and a deep topic eight calls inside 64k / 14k. The *effective*
+/// budget is always the smaller of the tier and the configured model window, so
+/// a tier is a policy ceiling and never a promise the provider will accept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Depth {
+    Quick,
+    Guided,
+    Deep,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TierBudget {
+    pub(crate) calls: usize,
+    pub(crate) input: usize,
+    pub(crate) output: usize,
+}
+
+impl Depth {
+    /// The tier named by a request, defaulting to `guided` so an older client
+    /// that never heard of depth tiers keeps the systematic explanation rather
+    /// than silently falling back to a summary.
+    pub(crate) fn parse(raw: Option<&str>) -> Result<Self> {
+        match raw.map(str::trim).filter(|value| !value.is_empty()) {
+            None | Some("guided") | Some("system") => Ok(Self::Guided),
+            Some("quick") | Some("brief") => Ok(Self::Quick),
+            Some("deep") | Some("research") => Ok(Self::Deep),
+            Some(_) => Err(ApiError::validation(
+                "生成深度必须是 quick、guided 或 deep",
+            )),
+        }
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Quick => "quick",
+            Self::Guided => "guided",
+            Self::Deep => "deep",
+        }
+    }
+
+    pub(crate) fn budget(self) -> TierBudget {
+        match self {
+            Self::Quick => TierBudget {
+                calls: 1,
+                input: 6_000,
+                output: 1_200,
+            },
+            Self::Guided => TierBudget {
+                calls: 3,
+                input: 14_000,
+                output: 4_000,
+            },
+            Self::Deep => TierBudget {
+                calls: 8,
+                input: 64_000,
+                output: 14_000,
+            },
+        }
+    }
+
+    /// The tier a Studio task kind runs at when the caller does not choose one.
+    /// A short quiz or map is a quick judgement; a guided explanation and the
+    /// media kinds explain a mechanism; anything deeper opts in explicitly.
+    pub(crate) fn for_task_kind(task_kind: &str) -> Self {
+        match task_kind {
+            "quiz" | "mind_map" => Self::Quick,
+            _ => Self::Guided,
+        }
+    }
+}
+
 /// First, last, then bisect the remaining gaps breadth first. Works on either
 /// sections or chunks. Each index occurs once, even for a single-section file.
 pub(crate) fn structural_order(count: usize) -> Vec<usize> {

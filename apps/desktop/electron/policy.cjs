@@ -4,6 +4,39 @@ const ID = '[A-Za-z0-9:_-]{1,160}'
 const SOURCE_ID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
 const SOURCE_FILTERS = new Set(['q', 'kind', 'notebook_id', 'tag', 'limit', 'offset'])
 const ANCHOR_FILTERS = new Set(['page', 'phrase', 'occurrence'])
+const SUGGESTION_FILTERS = new Set(['day', 'tz_offset_minutes', 'session_id'])
+const READER_LEVELS = new Set(['brief', 'core', 'deep'])
+const ID_VALUE = /^[A-Za-z0-9:_-]{1,160}$/
+// R4-T13/T16/T17: three renderer paths reach the core with a bounded query.
+// Each entry names the exact keys and the per-key value rule; a route not in
+// this table keeps the strict "no query string" treatment, so the normal
+// rejects stay rejects. Nothing here loosens the method+path allowlist above.
+const QUERY_ROUTES = [
+  {
+    base: new RegExp(`^/api/notebooks/${ID}/reading-depth$`),
+    values: {
+      artifact_id: value => ID_VALUE.test(value),
+      revision_id: value => ID_VALUE.test(value),
+      default_depth: value => READER_LEVELS.has(value),
+    },
+  },
+  {
+    base: new RegExp(`^/api/notebooks/${ID}/style-rules$`),
+    values: {
+      genre: value => value.length > 0 && value.length <= 160 && !/\p{Cc}/u.test(value),
+    },
+  },
+  {
+    base: new RegExp(`^/api/artifacts/${ID}/revisions/${ID}/article-export$`),
+    values: { level: value => READER_LEVELS.has(value) },
+  },
+  {
+    // R3-T19: the calendar export defaults to due items that were not skipped
+    // this round; the full schedule is an explicit, bounded opt-in.
+    base: new RegExp(`^/api/notebooks/${ID}/review-queue/export$`),
+    values: { scope: value => value === 'due' || value === 'all' },
+  },
+]
 const APP_RENDERER_URL = 'notebook://app/index.html'
 const SOURCE_CHAT = `/api/notebooks/${ID}/sources/${ID}/chat/sessions`
 const DATA_TABLES = `/api/notebooks/${ID}/data-tables`
@@ -68,6 +101,30 @@ const rules = [
   ['POST', `^/api/notebooks/${ID}/memory/entries$`],
   ['DELETE', `^/api/notebooks/${ID}/memory/entries$`],
   ['PATCH', `^/api/notebooks/${ID}/memory/entries/${ID}$`],
+  // R4-T16: per-concept reading depth with an explicit preview.
+  ['POST', `^/api/notebooks/${ID}/context-preview$`],
+  ['GET', `^/api/notebooks/${ID}/reading-depth$`],
+  ['POST', `^/api/notebooks/${ID}/reading-depth$`],
+  ['DELETE', `^/api/notebooks/${ID}/reading-depth$`],
+  // R4-T17: trusted author samples and explicit edit intents.
+  ['GET', `^/api/notebooks/${ID}/writing-samples$`],
+  ['POST', `^/api/notebooks/${ID}/writing-samples$`],
+  ['DELETE', `^/api/notebooks/${ID}/writing-samples/${ID}$`],
+  ['POST', `^/api/notebooks/${ID}/edit-signals$`],
+  ['POST', `^/api/notebooks/${ID}/edit-signals/${ID}/exclude$`],
+  // R4-T18: per-genre style rules and blind A/B review.
+  ['GET', `^/api/notebooks/${ID}/style-rules$`],
+  ['POST', `^/api/notebooks/${ID}/style-genre$`],
+  ['POST', `^/api/notebooks/${ID}/style-rules/${ID}/decision$`],
+  ['GET', `^/api/notebooks/${ID}/style-reviews$`],
+  ['POST', `^/api/notebooks/${ID}/style-reviews$`],
+  ['GET', `^/api/notebooks/${ID}/style-reviews/${ID}$`],
+  ['POST', `^/api/notebooks/${ID}/style-reviews/${ID}/decision$`],
+  // R4-T20: low-disturbance suggestions and the local weekly review.
+  ['GET', `^/api/notebooks/${ID}/suggestions$`],
+  ['PATCH', `^/api/notebooks/${ID}/suggestions/preferences$`],
+  ['PATCH', `^/api/notebooks/${ID}/suggestions/${ID}$`],
+  ['GET', `^/api/notebooks/${ID}/weekly-review/[^/]+/[^/]+$`],
   ['DELETE', `^/api/notebooks/${ID}/memory/entries/${ID}$`],
   // phase-3 task-lessons: prerequisite edges between the same notebook's
   // objectives, the deterministic path projection and the continue-learning
@@ -178,6 +235,8 @@ const rules = [
   ['GET', `^/api/connectors/${ID}/audit$`],
   ['GET', `^/api/notebooks/${ID}/artifacts$`],
   ['POST', `^/api/notebooks/${ID}/artifacts$`],
+  // R4-T12: deterministic evidence-plan preview before generating a report.
+  ['POST', `^/api/notebooks/${ID}/report-plans$`],
   ['POST', `^/api/notebooks/${ID}/artifacts/schedule$`],
   ['POST', `^/api/notebooks/${ID}/artifacts/import-markdown$`],
   // phase-3 task-studio-reuse: continue one evidence row into a new artifact.
@@ -188,6 +247,12 @@ const rules = [
   ['GET', `^/api/artifacts/${ID}/export-html$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}/export-markdown$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}/export-html$`],
+  // R4-T13: layered reading projection and static offline export.
+  ['GET', `^/api/artifacts/${ID}/article$`],
+  ['GET', `^/api/artifacts/${ID}/revisions/${ID}/article$`],
+  ['GET', `^/api/artifacts/${ID}/article-export$`],
+  ['GET', `^/api/artifacts/${ID}/revisions/${ID}/article-export$`],
+  ['POST', `^/api/artifacts/${ID}/revisions/${ID}/article/preview$`],
   ['GET', `^/api/artifacts/${ID}/revisions/${ID}/evidence/${ID}/resolve$`],
   // phase-3 task-studio-reuse: per-unit dependency projection and single-unit
   // regeneration opened from the artifact editor.
@@ -265,21 +330,41 @@ function validateRequest(method, path, body) {
   // treatment as the source list rather than an open query string.
   const anchorBase = /^\/api\/sources\/[A-Za-z0-9:_-]{1,160}\/anchors$/
   const anchorQuery = method === 'GET' && !listQuery && path.includes('?') && anchorBase.test(path.split('?')[0])
+  // R4-T20: the suggestion fetch carries day/offset/session as a bounded query.
+  const suggestionBase = new RegExp(`^/api/notebooks/${ID}/suggestions$`)
+  const suggestionQuery = method === 'GET' && !listQuery && !anchorQuery && path.includes('?') && suggestionBase.test(path.split('?')[0])
   const events = method === 'GET' && /^\/api\/jobs\/[A-Za-z0-9:_-]{1,160}\/events\?after_seq=([0-9]{1,16})$/.exec(path)
   if (events && (!Number.isSafeInteger(Number(events[1])) || /[\r\n]/.test(path))) throw new Error('任务事件游标无效。')
-  const route = listQuery ? '/api/sources' : anchorQuery || events ? path.split('?')[0] : path
+  const queryRoute = method === 'GET' && !listQuery && path.includes('?')
+    ? QUERY_ROUTES.find(route => route.base.test(path.split('?')[0]))
+    : undefined
+  const route = listQuery ? '/api/sources' : anchorQuery || events || suggestionQuery || queryRoute ? path.split('?')[0] : path
   if (!rules.some(([m, r]) => m === method && r.test(route))) {
     throw new Error('不允许的应用请求。')
   }
-  if (!anchorQuery && (/[\x00-\x20%?#]/.test(route) || route.includes('..'))) throw new Error('请求路径无效。')
-  if (listQuery || anchorQuery) {
+  if (!anchorQuery && !suggestionQuery && !queryRoute && (/[\x00-\x20%?#]/.test(route) || route.includes('..'))) throw new Error('请求路径无效。')
+  if (listQuery || anchorQuery || suggestionQuery) {
     const query = path.slice(route.length + 1)
     if (query.length > 4096 || /[^A-Za-z0-9%+&=_.~*-]|%(?![a-fA-F0-9]{2})/.test(query)) throw new Error('请求参数无效。')
-    const allowed = listQuery ? SOURCE_FILTERS : ANCHOR_FILTERS
+    const allowed = listQuery ? SOURCE_FILTERS : anchorQuery ? ANCHOR_FILTERS : SUGGESTION_FILTERS
     const seen = new Set()
-    for (const [key] of new URLSearchParams(query)) {
+    for (const [key, value] of new URLSearchParams(query)) {
       if (!allowed.has(key) || seen.has(key)) throw new Error('请求参数无效。')
       seen.add(key)
+      if (suggestionQuery && key === 'day' && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) throw new Error('请求参数无效。')
+      if (suggestionQuery && key === 'tz_offset_minutes' && !/^-?[0-9]{1,5}$/.test(value)) throw new Error('请求参数无效。')
+      if (suggestionQuery && key === 'session_id' && value.length > 160) throw new Error('请求参数无效。')
+    }
+  }
+  if (queryRoute) {
+    const query = path.slice(route.length + 1)
+    if (query.length > 4096 || /[^A-Za-z0-9%+&=_.~*-]|%(?![a-fA-F0-9]{2})/.test(query)) throw new Error('请求参数无效。')
+    const allowed = new Set(Object.keys(queryRoute.values))
+    const seen = new Set()
+    for (const [key, value] of new URLSearchParams(query)) {
+      if (!allowed.has(key) || seen.has(key)) throw new Error('请求参数无效。')
+      seen.add(key)
+      if (!queryRoute.values[key](value)) throw new Error('请求参数无效。')
     }
   }
   if (body !== undefined && (body === null || typeof body !== 'object' || Array.isArray(body))) throw new Error('请求内容必须是对象。')

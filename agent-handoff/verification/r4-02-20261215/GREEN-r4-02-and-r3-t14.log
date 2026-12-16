@@ -1,0 +1,14 @@
+✔ R3-T14: table rows, captions and equations retain physical page positions and units (347.4667ms)
+✔ R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes (353.0928ms)
+✔ R3-T14: borderless rows continue across physical pages without interleaving prose columns (218.1464ms)
+✔ R3-T14: OCR supplements do not inherit the native running header locator (790.5942ms)
+✔ T04-B: a two column page is read band by band, not half by half (357.5457ms)
+✔ R4-T02: a changed re-parse is refused instead of being bound to the stored text (483.0078ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2838.9483

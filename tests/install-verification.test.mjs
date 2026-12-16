@@ -11,14 +11,14 @@
 //   ON_INSTALLER_SHA256  the digest that candidate is expected to have
 
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { promisify } from 'node:util'
-import { root } from './fixtures.mjs'
+import { binary, root, startCore } from './fixtures.mjs'
 
 const exec = promisify(execFile)
 const harness = path.join(root, 'scripts', 'verify-windows-install.mjs')
@@ -175,5 +175,47 @@ test('T23-A an unidentified or unexpected candidate cannot pass the identity pha
     if (process.env.ON_INSTALLER_SHA256) {
       assert.match(named.stdout, new RegExp(process.env.ON_INSTALLER_SHA256, 'i'))
     }
+  } finally { await rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 }) }
+})
+
+// R4-T22: the restore drill is the release proof for the user's data, and a
+// proof that cannot name the bytes it inspected and the platform that produced
+// it cannot stand in for an install/upgrade sign-off. Linux fixtures on Windows
+// (or the reverse) are the counterexample this pins: the platform label is not
+// decoration.
+test('R4-T22 the restore drill binds its release proof to the artifact bytes and the running platform', { timeout: 120_000 }, async () => {
+  const area = await mkdtemp(path.join(tmpdir(), 'on-t22-proof-'))
+  try {
+    const workspace = path.join(area, 'workspace')
+    await mkdir(workspace, { recursive: true })
+    const app = await startCore(workspace)
+    let book
+    try {
+      book = await app.core.request('POST', '/api/notebooks', { name: '发布演练' })
+      await app.core.request('POST', '/api/sources', { notebook_id: book.id, kind: 'text', title: '潮位计', content: '潮位计在正午记录读数。' })
+    } finally { await app.cleanup() }
+
+    const archive = path.join(area, 'release.onworkspace')
+    const exported = spawnSync(binary, ['--workspace-backup', workspace, archive], { encoding: 'utf8', windowsHide: true, timeout: 60_000 })
+    assert.equal(exported.status, 0, exported.stderr)
+    const staging = path.join(area, 'restored')
+    await mkdir(staging, { recursive: true })
+    const drill = spawnSync(binary, ['--workspace-unpack', archive, staging], { encoding: 'utf8', windowsHide: true, timeout: 60_000 })
+    assert.equal(drill.status, 0, drill.stderr)
+    const manifest = drill.stdout.split(/\r?\n/).map(line => { try { return JSON.parse(line) } catch { return null } })
+      .find(value => value?.format === 'open-notebook-rust-restore-drill')
+    assert.ok(manifest, `the drill must print a manifest: ${drill.stdout}`)
+
+    // ReleaseProof{artifact_hash,platform,schema,restore,privacy}
+    for (const key of ['artifact_hash', 'platform', 'schema', 'restore', 'privacy']) {
+      assert.ok(key in manifest, `the release proof must carry ${key}`)
+    }
+    assert.equal(manifest.artifact_hash, createHash('sha256').update(await readFile(archive)).digest('hex'), 'the proof is bound to the artifact bytes, not a label')
+    const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : process.platform
+    assert.equal(manifest.platform, platform, 'the proof names the platform that produced it')
+    assert.notEqual(manifest.platform, platform === 'windows' ? 'linux' : 'windows', 'a proof from one platform cannot speak for another')
+    assert.equal(manifest.schema.app, 53)
+    assert.equal(manifest.restore.status, 'verified')
+    assert.equal(manifest.privacy.sealed, 0, 'a workspace without personalization seals nothing')
   } finally { await rm(area, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 }) }
 })

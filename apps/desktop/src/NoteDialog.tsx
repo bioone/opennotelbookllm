@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Download, History, Save, Trash2 } from 'lucide-react'
 import { errorMessage, request } from './api'
 import { Markdown } from './CitationMarkdown'
@@ -29,10 +29,38 @@ type Revision = {
   id: string; revision: number; title: string; content: string
   origin_kind: string; created_at: string; is_current: boolean
 }
+// R4-T17. The per-segment authorship of the current revision: a hand edit
+// changes only what changed, and a note saved from an answer stays ai_draft.
+type NoteAuthorship = {
+  revision_id: string
+  revision_number: number
+  segments: { origin: string; revision: number; block_id: string; start: number; end: number }[]
+  summary: {
+    chars: Record<string, number>
+    user_written_ratio: number
+    fully_user_written: boolean
+    downgraded_chars: number
+    verification: string
+  }
+}
 type RevisionView = {
   current_revision_id: string | null
   truncated: boolean
   revisions: Revision[]
+  authorship?: NoteAuthorship | null
+}
+
+const noteOriginLabel: Record<string, string> = {
+  user_original: '本人原文', ai_draft: '模型或来源原稿', user_edit: '人工修改',
+  fact_correction: '事实更正', temporary: '一次性要求', unknown: '来源不明',
+}
+
+function noteAuthorshipLine(authorship: NoteAuthorship) {
+  const parts = Object.entries(authorship.summary.chars)
+    .filter(([, count]) => count > 0)
+    .map(([origin, count]) => `${noteOriginLabel[origin] ?? origin} ${count} 字`)
+  const percent = Math.round((authorship.summary.user_written_ratio ?? 0) * 100)
+  return `本版 ${parts.join(' · ')}（自写比例 ${percent}%）`
 }
 
 const originLabel = (kind: string) => kind === 'answer' ? '来自回答'
@@ -49,6 +77,20 @@ export function NoteDialog({ notebookId, draft, onClose, onCommitted, onInvalida
   const [error, setError] = useState('')
   const [requestId] = useState(() => crypto.randomUUID())
   const [history, setHistory] = useState<RevisionView>()
+  const [authorship, setAuthorship] = useState<NoteAuthorship | null>(null)
+
+  // The attribution of the current revision is derived by the core; this editor
+  // only shows it, so the user can see that one changed character did not turn
+  // the whole note into self-written work.
+  useEffect(() => {
+    const noteId = base?.id
+    if (!noteId) { setAuthorship(null); return }
+    let alive = true
+    request<RevisionView>('GET', `/api/notes/${noteId}/revisions`)
+      .then(view => { if (alive) setAuthorship(view.authorship ?? null) })
+      .catch(() => { if (alive) setAuthorship(null) })
+    return () => { alive = false }
+  }, [base?.id, base?.current_revision_id])
 
   async function handleWriteFailure(cause: unknown) {
     // Keep this draft and base intact on conflict. A subsequent open should
@@ -146,6 +188,10 @@ export function NoteDialog({ notebookId, draft, onClose, onCommitted, onInvalida
         ? <div className="note-preview">{content ? <Markdown>{content}</Markdown> : <p className="muted">写下内容后，在这里查看预览。</p>}</div>
         : <textarea className="note-textarea" aria-label="笔记正文" required disabled={busy} value={content}
             onChange={e => setContent(e.target.value)} placeholder="一个观点、一段证据，或一个还没有答案的问题…" rows={13} />}
+      {authorship && <p className="form-hint" role="status" data-testid="note-authorship" data-fully-user-written={String(authorship.summary.fully_user_written)}>
+        本版归因：{noteAuthorshipLine(authorship)}。一次修改只会归到改动的字句上，不会让整篇变成自写。
+        {authorship.summary.downgraded_chars > 0 && ` 其中 ${authorship.summary.downgraded_chars} 字与模型文本重合，已按人工修改处理。`}
+      </p>}
       {history && <div className="note-history" aria-label="版本历史">
         <div className="studio-section-title notes-title">
           <span>版本历史<span>{history.revisions.length}{history.truncated ? '+' : ''}</span></span>

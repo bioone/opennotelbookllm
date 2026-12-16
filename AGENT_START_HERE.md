@@ -6,7 +6,9 @@
 
 交给 Pi Agent 时可复制[启动提示词](agent-handoff/PI_AGENT_PROMPT.md)。[后续开发与验收手册](agent-handoff/PI_AGENT_GUIDE.md)提供按票复现、专项断言、全量门禁、证据归档与交接步骤。实际任务和下一票仍由下方 R3 台账决定。
 
-**2026-12-15 晚交付**　T16 断点已闭环：固定修订导出证据资格、计划/成品页按稳定 ID 合并（删页不复活、手改保留）、目标用途核心起草与未填模板门禁；并行完成 T15 测量/保存回跳与 T20/T23 默认副本位置；schema v53 入链，§8.2 全量 14/14，T12 候选优化实测（高频词 0.56–0.65×，质量不变，慢状态门槛如实失败）。回执见 [r3-t16-desktop](agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md) 与 [perf](agent-handoff/verification/gates-20261215/perf-candidate-r3/RECEIPT.md)。当前断点为 **R3-T17**，按最新 STATE 和原 R3 依赖推进。
+**2026-12-16 下午复审**　[当前全项目审查](agent-handoff/PI_REVIEW_20261216_PM.md)和[风格面板专项](agent-handoff/UI_CRITIQUE_20261216_PM.md)记录新样本。下一票 R3-T19，按[复现指引](agent-handoff/PI_REVIEW_20261216_PM.md#run)检查复习策略、报告、写作授权和视觉体验。以最新 STATE 及原 R3 依赖为准。
+
+**2026-12-15 晚交付**　T16 断点已闭环：固定修订导出证据资格、计划/成品页按稳定 ID 合并（删页不复活、手改保留）、目标用途核心起草与未填模板门禁；并行完成 T15 测量/保存回跳与 T20/T23 默认副本位置；schema v53 入链，§8.2 全量 14/14，T12 候选优化实测（高频词 0.56–0.65×，质量不变，慢状态门槛如实失败）。回执见 [r3-t16-desktop](agent-handoff/verification/gates-20261215/r3-t16-desktop/RECEIPT.md) 与 [perf](agent-handoff/verification/gates-20261215/perf-candidate-r3/RECEIPT.md)。该回执当时的断点为 R3-T17。
 
 ## 当前状态
 
@@ -18,7 +20,7 @@
 
 ## 可直接发给开发 Agent 的指令
 
-> 读取根目录 `AGENT_START_HERE.md` 和 `agent-handoff/STATE.json`，运行 `python scripts/check-handoff-consistency.py`，按 checkpoint.next_ticket 对照 R3 任务卡与已有回执。先用正确契约复现失败，再修改生产代码并验证。原始诊断退出码 0 表示缺陷仍在。
+> 读取根目录 `AGENT_START_HERE.md`、`agent-handoff/STATE.json` 和 `agent-handoff/r4/README.md`，运行两项一致性检查，按 checkpoint.next_ticket 核对原票、关联增量与回执。先用正确契约复现失败，再修改生产代码。各诊断的退出码含义以相应脚本和回执为准。
 
 ## 第一次打开仓库
 
@@ -27,9 +29,12 @@
 ~~~bash
 python scripts/check-handoff-consistency.py             # 台账一致
 python scripts/check-handoff-consistency.py --self-test # 门禁能拒绝注入冲突
+python scripts/check-r4-integration.py --self-test      # 只读校验 R4 摘要、双向关联与范围
 ~~~
 
-2. 复现核心反例（需要已构建的 core）：
+2. 按[本轮复现方法](agent-handoff/PI_REVIEW_20261216_PM.md#run)运行新增四份脚本，保留[上午六份脚本](agent-handoff/PI_REVIEW_20261216.md#run)作为已通过的回归。采集类诊断的退出码 0 仅说明采集完成，仍要核对逐项结果。
+
+3. 若需回查 R3 早期问题，可单独复现以下历史反例（需要已构建的 core）。
 
 ~~~bash
 cargo build --locked -p open-notebook-core
@@ -39,9 +44,9 @@ export ON_REVIEW_OUTPUT="$PWD/test-output/r3-diagnostics"
 node --test --test-concurrency=1 agent-handoff/verification/r3-diagnostics-20261211/core/production_core_probes.mjs
 ~~~
 
-这四个历史反例故意断言缺陷仍存在。修复后要看逐例输出，使用 `tests/claim-outcome.test.mjs`、`tests/research-reports.test.mjs` 和 `tests/research.test.mjs` 验收。
+这四个历史反例故意断言缺陷仍存在，退出码 0 表示观察到原问题。修复后要看逐例输出，使用 `tests/claim-outcome.test.mjs`、`tests/research-reports.test.mjs` 和 `tests/research.test.mjs` 验收。
 
-3. 读 `agent-handoff/STATE.json` 的 `current_ticket` / `next_action` / `checkpoint`，从断点继续。
+4. 读 `agent-handoff/STATE.json` 的 `current_ticket` / `next_action` / `checkpoint`，从断点继续。
 
 ## 判断证据
 

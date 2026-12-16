@@ -1,0 +1,12 @@
+=== integration ===
+✔ local-only policy refuses a configured remote vision connection before dispatch (560.0562ms)
+✔ T29 Studio rejects incompatible vision adapters and exhausted budgets before dispatch (466.0146ms)
+ℹ tests 704
+ℹ suites 0
+ℹ pass 704
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 57381.9993
+EXIT=0

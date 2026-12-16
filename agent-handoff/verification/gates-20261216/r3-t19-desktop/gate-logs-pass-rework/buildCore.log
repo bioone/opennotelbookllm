@@ -1,0 +1,141 @@
+warning: unused imports: `providers` and `usage_ledger`
+  --> crates\notebook-core\src\personalization\style.rs:34:69
+   |
+34 |     ApiError, AppState, Result, artifacts, id, jobs, optional_text, providers, required,
+   |                                                                     ^^^^^^^^^
+35 |     retrieval, store, usage_ledger,
+   |                       ^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `ApiError` and `jobs`
+  --> crates\notebook-core\src\personalization\style_jobs.rs:11:13
+   |
+11 | use crate::{ApiError, Result, id, job_steps, jobs, retrieval, store};
+   |             ^^^^^^^^                         ^^^^
+
+warning: unused import: `action_label`
+ --> crates\notebook-core\src\personalization\style_review.rs:9:46
+  |
+9 |     MAX_DRAFT_CHARS, MAX_GENRE, MAX_REVIEWS, action_label, caveat_markers, compose_block, labels,
+  |                                              ^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated function `for_task_kind` is never used
+  --> crates\notebook-core\src\context_plan\studio.rs:78:19
+   |
+32 | impl Depth {
+   | ---------- associated function in this implementation
+...
+78 |     pub(crate) fn for_task_kind(task_kind: &str) -> Self {
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `duplicate_notes` is never used
+   --> crates\notebook-core\src\reports\coverage.rs:192:15
+    |
+192 | pub(crate) fn duplicate_notes(units: &[(String, String)]) -> Vec<Value> {
+    |               ^^^^^^^^^^^^^^^
+
+warning: function `clear_checkpoint` is never used
+  --> crates\notebook-core\src\reports\merge.rs:81:15
+   |
+81 | pub(crate) fn clear_checkpoint(db: &Connection, artifact_id: &str) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^^
+
+warning: fields `content_hash`, `updated_at`, and `duplicate_of` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+111 |     pub(crate) duplicate_of: Option<String>,
+    |                ^^^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: function `number_prefix` is never used
+  --> crates\notebook-core\src\research_reports\measurements.rs:68:15
+   |
+68 | pub(crate) fn number_prefix(raw: &str) -> Option<f64> {
+   |               ^^^^^^^^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: variants `ReadingDone` and `SelfRated` are never constructed
+  --> crates\notebook-core\src\learning\policy.rs:28:5
+   |
+27 | pub enum EvidenceKind {
+   |          ------------ variants in this enum
+28 |     ReadingDone,
+   |     ^^^^^^^^^^^
+29 |     SelfRated,
+   |     ^^^^^^^^^
+   |
+   = note: `EvidenceKind` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: function `export_calendar` is never used
+   --> crates\notebook-core\src\learning\review_queue.rs:313:15
+    |
+313 | pub(crate) fn export_calendar(tx: &Connection, notebook_id: &str, now_ms: i64) -> Result<Value> {
+    |               ^^^^^^^^^^^^^^^
+
+warning: method `choice_map` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:178:8
+    |
+170 | impl Request {
+    | ------------ method in this implementation
+...
+178 |     fn choice_map(&self) -> BTreeMap<String, &str> {
+    |        ^^^^^^^^^^
+
+warning: field `notebook_id` is never read
+   --> crates\notebook-core\src\personalization\reader.rs:317:5
+    |
+316 | struct Spec {
+    |        ---- field in this struct
+317 |     notebook_id: String,
+    |     ^^^^^^^^^^^
+
+warning: function `verify_report_bindings` is never used
+   --> crates\notebook-core\src\grounded_reply\measurements.rs:728:15
+    |
+728 | pub(crate) fn verify_report_bindings(text: &str, excerpts: &[&str]) -> Result<()> {
+    |               ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `verify_report_direction` is never used
+    --> crates\notebook-core\src\grounded_reply\measurements.rs:1424:15
+     |
+1424 | pub(crate) fn verify_report_direction(text: &str, excerpts: &[&str]) -> Result<()> {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `open-notebook-core` (lib) generated 17 warnings (run `cargo fix --lib -p open-notebook-core` to apply 4 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.79s

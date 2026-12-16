@@ -1,0 +1,274 @@
+{
+  "previous_gate": "test-output\\pi\\R4-phase-d\\20261216-033839",
+  "warning": "Original commands.jsonl lacks SHA-256 of logs. The following digests were computed at review time only.",
+  "files": [
+    {
+      "step": "handoff",
+      "exit_code": 0,
+      "seconds": 0,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "handoff.log",
+      "review_time_sha256": "d9c609b52f8511455268462fe2472a24c70ea5165eb316ebd3bdf122746ac8a3"
+    },
+    {
+      "step": "selftest",
+      "exit_code": 0,
+      "seconds": 4,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "selftest.log",
+      "review_time_sha256": "2106e8d0fef595fb517026871fc2d5152734354a4f110719e8e0a0bea6fc9a12"
+    },
+    {
+      "step": "r4check",
+      "exit_code": 0,
+      "seconds": 1,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "r4check.log",
+      "review_time_sha256": "91be1b4e6c3fb42a82aefc4a81cda27eb13a126cf2980af720ee71eed2c0c21a"
+    },
+    {
+      "step": "buildCore",
+      "exit_code": 0,
+      "seconds": 0,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "buildCore.log",
+      "review_time_sha256": "8d323ff398d16bdbf7dd35e43f558053a8c2e283a3e88ddbd0db5e47b25d6b76"
+    },
+    {
+      "step": "rust",
+      "exit_code": 0,
+      "seconds": 78,
+      "core_after_sha256": "0d1f0a1b4006d23076021324ac611c8bd8256a866ef24166a800cacff7721ad2",
+      "log": "rust.log",
+      "review_time_sha256": "a78b436f8a03503bef81c4d1c48466ae5de46bb71b61f1d6f848b57c32be7902"
+    },
+    {
+      "step": "rebuild",
+      "exit_code": 0,
+      "seconds": 1,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "rebuild.log",
+      "review_time_sha256": "1ba65d6f278c86f0c6db8cda75918ca2f33c10220a8690ed1e7cea012f97f982"
+    },
+    {
+      "step": "fresh",
+      "exit_code": 0,
+      "seconds": 0,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "fresh.log",
+      "review_time_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "step": "typecheck",
+      "exit_code": 0,
+      "seconds": 2,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "typecheck.log",
+      "review_time_sha256": "6ec7ff79986282a0f897f1b1ab5d214d525aa56a0593ba69e5c76f0b05d2c3da"
+    },
+    {
+      "step": "buildWeb",
+      "exit_code": 0,
+      "seconds": 3,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "buildWeb.log",
+      "review_time_sha256": "737936e1891d3d0d0e54914e4e18e496070c67fa3769e8bb00e8fb18ed63377f"
+    },
+    {
+      "step": "guards",
+      "exit_code": 0,
+      "seconds": 1,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "guards.log",
+      "review_time_sha256": "e535ef0a7de15f6ae9d6747033ff358222d6d0ee6fa2f74fd1d91045936f9192"
+    },
+    {
+      "step": "integration",
+      "exit_code": 0,
+      "seconds": 58,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "integration.log",
+      "review_time_sha256": "72d58cd66fdbfa3c3256625aaa8b5dc07b621620ca790f40c9e5c570ebe949a0"
+    },
+    {
+      "step": "desktop",
+      "exit_code": 0,
+      "seconds": 3,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "desktop.log",
+      "review_time_sha256": "88c1c9d3c759a8f801c2961a8d66e9199aa3eb6377ca183b8af35962821db013"
+    },
+    {
+      "step": "baseline",
+      "exit_code": 0,
+      "seconds": 46,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "baseline.log",
+      "review_time_sha256": "c571265175862da59b0fc45f69bc34f02a9bb60f2187673972f888e350ba3183"
+    },
+    {
+      "step": "release",
+      "exit_code": 0,
+      "seconds": 5,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "release.log",
+      "review_time_sha256": "c1d17b06290be65b8dd98cf30b4849febfd64bfa18a7df8d4da9bf612ed37bbb"
+    },
+    {
+      "step": "ui",
+      "exit_code": 0,
+      "seconds": 336,
+      "core_after_sha256": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "log": "ui.log",
+      "review_time_sha256": "026498dfe0908f89b74aa8bdc8ab787a85bba3ba0057241d463a4e0c86af0690"
+    }
+  ],
+  "perf": {
+    "new-100k.json-desktop-audit-20261215": {
+      "core": "b26872413c3ee22dc1c61d372bc6533cf6276fc2434d5d0f47b7f9b3dc15a301",
+      "dataset": {
+        "sources": 100,
+        "pages_per_source": 1000,
+        "passages": 100000,
+        "selected_sources": 5,
+        "kind": "synthetic PDF page text supplied over HTTP; no PDF parser or network provider"
+      },
+      "input": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "cold": {
+        "marker": "zqxplant00000000",
+        "http_ms": 3463.316,
+        "hits": 1,
+        "rows_read": {
+          "chunks": 100000,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 100000
+        },
+        "lexical": {
+          "path": "scan",
+          "fallback": "background_build",
+          "maintenance_rows": 0,
+          "committed_batches": 0
+        },
+        "sql": {
+          "vm_steps": 1301426,
+          "statement_runs": 3
+        },
+        "elapsed_us": {
+          "read": 525348,
+          "sparse": 2888865,
+          "dense": 0,
+          "fuse": 0,
+          "page": 161,
+          "total": 3414591,
+          "bm25": {
+            "query_tokens_us": 69,
+            "doc_tokenize_us": 2883120,
+            "term_frequency_us": 0,
+            "term_stats_us": 0,
+            "scoring_us": 4797,
+            "sort_us": 0,
+            "copy_us": 81,
+            "documents": 100000,
+            "query_terms": 1,
+            "matched_documents": 1,
+            "streamed": true
+          }
+        }
+      },
+      "import": 50601.928,
+      "timing": {
+        "first_usable": {
+          "n": 1,
+          "p50_ms": 3488.501,
+          "p95_ms": 3488.501,
+          "max_ms": 3488.501
+        },
+        "index_ready": {
+          "n": 1,
+          "p50_ms": 36432.084,
+          "p95_ms": 36432.084,
+          "max_ms": 36432.084
+        }
+      },
+      "warm": 146.15,
+      "frequent": 4237.8
+    },
+    "lexical-100k.json-desktop-review-20261216": {
+      "core": "2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496",
+      "dataset": {
+        "sources": 100,
+        "pages_per_source": 1000,
+        "passages": 100000,
+        "selected_sources": 5,
+        "kind": "synthetic PDF page text supplied over HTTP; no PDF parser or network provider"
+      },
+      "input": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "cold": {
+        "marker": "zqxplant00000000",
+        "http_ms": 1887.816,
+        "hits": 1,
+        "rows_read": {
+          "chunks": 100000,
+          "notes": 0,
+          "insights": 0,
+          "vectors": 0,
+          "maintenance": 0,
+          "read_total": 100000
+        },
+        "lexical": {
+          "path": "scan",
+          "fallback": "background_build",
+          "index_state": "building",
+          "maintenance_rows": 0,
+          "committed_batches": 0,
+          "scored_from_index": false
+        },
+        "sql": {
+          "vm_steps": 1301426,
+          "statement_runs": 3
+        },
+        "elapsed_us": {
+          "read": 308337,
+          "sparse": 1542671,
+          "dense": 0,
+          "fuse": 0,
+          "page": 106,
+          "total": 1851274,
+          "bm25": {
+            "query_tokens_us": 31,
+            "doc_tokenize_us": 1539862,
+            "term_frequency_us": 0,
+            "term_stats_us": 0,
+            "scoring_us": 2295,
+            "sort_us": 0,
+            "copy_us": 62,
+            "documents": 100000,
+            "query_terms": 1,
+            "matched_documents": 1,
+            "streamed": true
+          }
+        }
+      },
+      "import": 30344.562,
+      "timing": {
+        "first_usable": {
+          "n": 1,
+          "p50_ms": 1906.351,
+          "p95_ms": 1906.351,
+          "max_ms": 1906.351
+        },
+        "index_ready": {
+          "n": 1,
+          "p50_ms": 38816.768,
+          "p95_ms": 38816.768,
+          "max_ms": 38816.768
+        }
+      },
+      "warm": 168.874,
+      "frequent": 2217.929
+    }
+  }
+}

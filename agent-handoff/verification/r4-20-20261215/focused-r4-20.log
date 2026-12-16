@@ -1,0 +1,40 @@
+✔ an actual report due while the desktop is closed runs once and leaves a durable exact-revision notification (4678.8955ms)
+✔ an expired source scope fails before any model request and cancelled schedules stay cancelled (445.2787ms)
+✔ a scheduled job interrupted after remote dispatch is reported as unknown and never silently replays (888.6046ms)
+✔ scheduled study guides and FAQs publish the existing Studio types and a late cancelled reply publishes nothing (1048.7706ms)
+✔ R2-T21: a schedule signature follows the source scope and never silently widens it (222.4409ms)
+✔ T16-A: three cited cards resume at the second card with mastery, and both versions stay readable (275.2751ms)
+✔ phase3-review: the progress projection counts reading and independent passes separately and is recomputable (357.429ms)
+✔ phase3-review: a newer error moves the weak point and next step; removing or staling evidence updates the projection (358.0424ms)
+✔ phase3-review: the daily plan uses the explicit local day, keeps due instants stable and derives the journal skeleton (363.3986ms)
+✔ phase3-review: the journal is editable, idempotent, duplicate-free and survives a restart (491.7413ms)
+✔ phase3-review: the pending-review ICS export is deterministic and URL-free (335.1048ms)
+✔ R4-T15(a): a passed, not-yet-due first path item is never the next action (395.9087ms)
+✔ R4-T15(b): the last deferral decides the due instant, not the maximum one (199.71ms)
+✔ R4-T15(c): the suggested action returns to its legal source passage (384.6352ms)
+✔ R4-T15(d): the action explains itself and replays identically after a restart (484.8416ms)
+✔ R4-T15(e): skip takes effect without moving the due instant, and reads write no suggestion history (448.9694ms)
+✔ R4-T15(e2): before anything exists the suggestion surface is empty and plan reads stay read-only (177.1512ms)
+PERF R4-T15 1000 nodes: learning-path 949 ms, learning-continue 925 ms
+✔ R4-T15(f): the selector stays deterministic and bounded on 1000 nodes (2971.7745ms)
+✔ R4-T16: preview before apply, per-concept depth and a reversible direction (1857.909ms)
+ℹ 200 concept switches: 1305 ms; first deltas 0, -132, 132, -132, 132, -132
+✔ R4-T19: after a re-parse or unlink the saved revision names the affected sections, sentence claims and anchors (244.5149ms)
+✔ R4-T19: candidate regeneration returns a unified diff and leaves the current revision current (219.0341ms)
+✔ R4-T19: an undecided manual conflict is an explicit 409 and keep preserves the user text (256.5842ms)
+✔ R4-T19: a concurrent edit invalidates a pending candidate instead of overwriting it (214.5583ms)
+✔ R4-T19: accept merges only the reviewed section and a restart resumes the same decision (300.9046ms)
+✔ R4-T20(a): suggestions are off by default and a disabled surface delivers nothing (239.7646ms)
+✔ R4-T20(b): each suggestion names why, what it costs and how to dismiss; caps and counters hold (241.6437ms)
+✔ R4-T20(c): a dismissal survives restart and never silently returns; double rejection is a conflict (268.6398ms)
+✔ R4-T20(d): snooze hides until its deadline and the return is explicit (180.7754ms)
+✔ R4-T20(e): the weekly review is local, summarises the week and its counters match deliveries (224.5365ms)
+✔ R4-T20(f): 30 virtual local days never exceed the caps and the counters stay truthful (484.458ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 19786.3974

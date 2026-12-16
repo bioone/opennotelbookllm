@@ -1,0 +1,7 @@
+=== watch 1 21:00:35 lib=0 default=0 overview=0 ===
+=== watch 1 21:05:38 lib=0 default=0 overview=0 ===
+=== watch 2 21:08:14 lib=0 default=0 overview=0 ===
+lib learning tests OK
+=== watch 3 21:11:07 lib=1 default=0 overview=0 ===
+default build OK
+=== watch 4 21:12:10 lib=1 default=1 overview=0 ===

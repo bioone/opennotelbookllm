@@ -21,7 +21,8 @@
 //!   reported as snapshot-only instead of reading as if the file held today's
 //!   material.
 use crate::{
-    ApiError, AppState, Result, citation_resolve, id, jobs, now, required, retrieval, store,
+    ApiError, AppState, Result, citation_resolve, id, jobs, now, personalization::authorship, required,
+    retrieval, store,
 };
 use axum::{
     Json, Router,
@@ -424,7 +425,7 @@ fn current_provenance(db: &Connection, note_id: &str) -> Result<(Option<i64>, St
 
 fn revisions_view(db: &Connection, note_id: &str) -> Result<Value> {
     // The note must exist; an unknown or deleted note is a 404, not an empty list.
-    store::note(db, note_id)?;
+    let note = store::note(db, note_id)?;
     let (current, current_id): (Option<i64>, Option<String>) = db.query_row(
         "SELECT n.current_revision,
                 (SELECT r.id FROM note_revisions r WHERE r.note_id=n.id AND r.revision=n.current_revision)
@@ -456,13 +457,28 @@ fn revisions_view(db: &Connection, note_id: &str) -> Result<Value> {
             }))
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(json!({
+    // R4-T17: the current revision's per-segment authorship. It is derived from
+    // the stored revision chain (an edit changes only what changed, a note from
+    // an answer stays ai_draft), so it survives a restart without a new table.
+    let authorship = match (current, note["notebook_id"].as_str()) {
+        (Some(revision), Some(notebook_id)) => {
+            Some(authorship::note_authorship_value(db, notebook_id, note_id, revision)?)
+        }
+        _ => None,
+    };
+    let mut view = json!({
         "note_id": note_id,
         "current_revision": current,
         "current_revision_id": current_id,
         "truncated": (total as usize) > MAX_LISTED,
         "revisions": revisions,
-    }))
+    });
+    // A title-only note has nothing to attribute, so the key is absent instead
+    // of null: its response stays byte-compatible with the pre-T17 shape.
+    if let Some(authorship) = authorship {
+        view["authorship"] = authorship;
+    }
+    Ok(view)
 }
 
 async fn list_revisions(

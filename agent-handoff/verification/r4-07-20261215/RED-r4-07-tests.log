@@ -1,0 +1,90 @@
+✖ R4-T07: concurrency 1 queues parallel reports and never runs two remote calls at once (219.0978ms)
+✖ R4-T07: the same idempotency key returns one digest job and a changed selection is a conflict (251.8781ms)
+✖ R4-T07: the effective output limit is sent on the request and recorded in the ledger (523.9599ms)
+✖ R4-T07: cancelling a queued report never dispatches it once a slot frees (6237.1697ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7329.4023
+
+✖ failing tests:
+
+test at tests\r4-07.test.mjs:40:1
+✖ R4-T07: concurrency 1 queues parallel reports and never runs two remote calls at once (219.0978ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+  +   'running',
+  +   'running',
+  +   'running'
+  -   'queued',
+  -   'queued',
+  -   'queued'
+    ]
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-07.test.mjs:56:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'running', 'running', 'running' ],
+    expected: [ 'queued', 'queued', 'queued' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-07.test.mjs:66:1
+✖ R4-T07: the same idempotency key returns one digest job and a changed selection is a conflict (251.8781ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-07.test.mjs:81:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { status: 409 },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests\r4-07.test.mjs:92:1
+✖ R4-T07: the effective output limit is sent on the request and recorded in the ledger (523.9599ms)
+  AssertionError [ERR_ASSERTION]: every adapter call actually sends an output limit
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-07.test.mjs:115:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-07.test.mjs:131:1
+✖ R4-T07: cancelling a queued report never dispatches it once a slot frees (6237.1697ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'running'
+  - 'queued'
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-07.test.mjs:153:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'running',
+    expected: 'queued',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

@@ -50,6 +50,8 @@ pub(crate) fn fail_podcast(db: &mut Connection, id: &str, error: &str) -> Result
         "请先确认已通过审阅的播客台词"
     } else if error.contains("额度") {
         "本笔记本的请求额度已用尽，未继续合成"
+    } else if error.contains("生成期间") || error.contains("关联关系") {
+        "来源资料已撤销或变化，配音已停止，请重新审阅台词"
     } else {
         "播客任务未完成，请检查台词、语音设置和模型服务"
     };

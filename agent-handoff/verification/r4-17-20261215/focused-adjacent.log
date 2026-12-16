@@ -1,0 +1,46 @@
+✔ phase3-studio: a unit dependency projection is deterministic, flags only the moved source, and leaves untouched unit hashes exact (1209.708ms)
+✔ phase3-studio: continuing from an evidence row records the same evidence identity and leaves a job result (227.0756ms)
+✔ phase3-studio: regenerating one unit appends a revision, keeps the other unit byte-identical, and keeps history readable (252.4153ms)
+✔ phase3-studio: a stale unit regenerates against the current parse and only that unit moves (263.1273ms)
+✔ phase3-studio: a failed or cancelled regeneration publishes no revision (443.2853ms)
+✔ phase3-studio: unlinking the only source after dispatch conflicts, keeps revision 1, and a re-linked retry still publishes revision 2 (241.8134ms)
+✔ phase3-studio: a source republished while the rewrite is in flight conflicts and keeps the old revision stale (213.8899ms)
+✔ phase3-studio: deleting the source while the rewrite is in flight conflicts and keeps the old revision readable (209.7942ms)
+✔ phase3-studio: a user edit during the rewrite wins, and the late model answer is not published (226.2346ms)
+✔ phase3-studio: a cancelled rewrite and a core restart keep revision 1, and the retried request publishes revision 2 (2389.5881ms)
+✔ phase3-studio: a source already unlinked before dispatch is refused without any provider call (215.0406ms)
+✔ T09-C: one revision exports as Markdown and HTML with sources and a manifest (278.1173ms)
+✔ R2-T17: an export can pin the displayed revision, and a foreign revision is refused (256.4475ms)
+✔ T08: a turn distinguishes unverified plain text, model omissions and insufficient evidence, and verifies a structured answer (252.8273ms)
+✔ a paraphrased zero-hit question can still cite exact proof from the actual fallback (199.0593ms)
+✔ T08: a streaming turn reports the same outcome as the buffered one (195.0185ms)
+✔ T08: full-text mode never claims the system found no evidence (194.4538ms)
+✔ T08: a label outside the sent evidence is still a hard error, not an outcome (190.5859ms)
+✔ R3-T02: a claim cannot borrow a neighbouring reference quantity (204.8191ms)
+✔ R3-T25: offline interactive artifact is scriptless, exportable and stable across restart (394.7245ms)
+[R4-T12] (a) quick coverage={"mode":"partial","read_percent":37,"read_sources":3,"total_sources":8,"sent_chunks":3,"total_chunks":8,"unread":5}
+✔ R4-T12(a): read/unread accounting equals the set actually sent to the model (352.4726ms)
+✔ R4-T12(b): sources that disagree are explained in the plan before any averaging (254.2619ms)
+✔ R4-T12(c): claim items point at a legal source version and keep their limitations (193.4647ms)
+✔ R4-T12(d): switching purpose changes the outline inside the same budget, and the digest confirms it (267.8899ms)
+[R4-T12] (e) quick calls=1 bytes=5760 max_tokens=1200 sent=3/12 mode=partial read_percent=25
+[R4-T12] (e) guided calls=1 bytes=13869 max_tokens=4000 sent=10/12 mode=partial read_percent=79
+[R4-T12] (e) deep calls=1 bytes=17124 max_tokens=8192 sent=12/12 mode=complete read_percent=100
+✔ R4-T12(e): quick, guided and deep each stay inside their own request budget (364.1516ms)
+[R4-T12] (f) huge unread_ranges=[[9,11],[13,16],[18,22],[24,27],[29,38],[40,43]] read_percent=32 broken_reason=not_ready
+✔ R4-T12(f): a >50k source and an unparseable source are named as not fully read (358.9144ms)
+✔ R4-T12 notes: an annotation travels as evidence, is named, and an edit cannot silently change the plan (260.0121ms)
+✔ R4-T13: one revision carries the same required facts through brief/core/deep (370.7132ms)
+✔ R4-T13: the three rendered exports keep identical facts, stay scriptless and call nobody (326.951ms)
+✔ R4-T13: unknown components, orphan claims and missing caveats are refused or degraded (248.5734ms)
+✔ R4-T13: claim anchors still resolve to the original passage after a restart (322.7484ms)
+[R4-T13] long-revision claims=180 blocks=45 spec_ms=77 export_ms=70
+✔ R4-T13: a long revision hits the contract caps with visible degradation and still renders (472.9421ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12454.6902

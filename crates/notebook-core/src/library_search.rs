@@ -39,6 +39,7 @@ use crate::{ApiError, AppState, Result, providers, record_index, required, retri
 use record_index::{Kind, SOURCE_SCOPE};
 use retrieval::Chunk;
 use rusqlite::{Connection, StatementStatus, params};
+use crate::retrieval::stats::{SearchTrace, StageSpan};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Instant;
@@ -84,6 +85,7 @@ impl Requested {
     }
 }
 
+#[derive(Clone)]
 struct Options {
     notebooks: BTreeSet<String>,
     kinds: HashSet<Kind>,
@@ -289,6 +291,41 @@ struct Candidates {
     source_by_insight: HashMap<String, (String, String)>,
     counts: Counts,
     lexical: lexical::LexicalRead,
+    /// Set by the index path when the ranking was produced before any body
+    /// was fetched: the page reads this instead of scoring `chunks` again.
+    prepared: Option<Prepared>,
+}
+
+/// A ranking already grouped by record: the rows that may be paged, in page
+/// order, plus the number of matching records before the offset. Only the
+/// bodies the requested page returns are materialized, so a broad query does
+/// not load the whole scope to answer one page.
+#[derive(Default)]
+struct Prepared {
+    records: Vec<(Kind, Chunk)>,
+    total: usize,
+    /// Passages scored from the index before grouping.
+    ranked: usize,
+}
+
+/// The stable group tie order after the score: `insight < note < source`,
+/// matching `Kind`'s derived order.
+fn kind_rank(kind: Kind) -> u8 {
+    match kind {
+        Kind::Insight => 0,
+        Kind::Note => 1,
+        Kind::Source => 2,
+    }
+}
+
+fn kind_of(chunk: &Chunk) -> Kind {
+    if chunk.id.starts_with("note:") {
+        Kind::Note
+    } else if chunk.id.starts_with("insight:") {
+        Kind::Insight
+    } else {
+        Kind::Source
+    }
 }
 
 impl Candidates {
@@ -369,17 +406,22 @@ impl Candidates {
     }
 
     fn page(&self, ranked: Vec<Chunk>, options: &Options, mode: &str) -> Page {
+        if let Some(prepared) = &self.prepared {
+            return self.render(&prepared.records, prepared.total, options, mode);
+        }
+        let grouped = Self::grouped(ranked);
+        let total = grouped.len();
+        self.render(&grouped, total, options, mode)
+    }
+
+    /// One record per (kind, record id): the first passage in ranked order is
+    /// its best, then records sort by score, kind and record id.
+    fn grouped(ranked: Vec<Chunk>) -> Vec<(Kind, Chunk)> {
         let mut seen = HashSet::new();
         let mut grouped = Vec::new();
         // Input is already in descending relevance order, so the first passage is best.
         for chunk in ranked {
-            let kind = if chunk.id.starts_with("note:") {
-                Kind::Note
-            } else if chunk.id.starts_with("insight:") {
-                Kind::Insight
-            } else {
-                Kind::Source
-            };
+            let kind = kind_of(&chunk);
             if seen.insert((kind, chunk.source_id.clone())) {
                 grouped.push((kind, chunk));
             }
@@ -391,37 +433,50 @@ impl Candidates {
                 .then(kind_a.cmp(kind_b))
                 .then(a.source_id.cmp(&b.source_id))
         });
-        let total = grouped.len();
-        let results = grouped.into_iter().skip(options.offset).take(options.limit).map(|(kind, chunk)| {
-            let id = &chunk.source_id;
-            let mut hit = json!({"kind":kind.name(),"id":id,"title":chunk.source_title,"content":chunk.content,"score":chunk.score});
-            match kind {
-                Kind::Source => {
-                    hit["chunk_id"] = json!(chunk.id);
-                    hit["page"] = json!(chunk.page);
-                }
-                Kind::Note => hit["notebook_id"] = json!(self.notebook_by_note[id]),
-                Kind::Insight => {
-                    let (source_id, source_title) = &self.source_by_insight[id];
-                    hit["source_id"] = json!(source_id);
-                    hit["source_title"] = json!(source_title);
-                }
-            }
-            if options.ask_positions && kind != Kind::Source {
-                // Pure vector rows carry the ranked passage ordinal but no text offset.
-                hit[ASK_PASSAGE_POSITION] = json!({
-                    "ordinal": chunk.ordinal,
-                    "start_char": (mode != VECTOR).then_some(chunk.start_char),
-                });
-            }
-            hit
-        }).collect::<Vec<_>>();
+        grouped
+    }
+
+    /// Render one page from an already grouped ranking. `total` is the number
+    /// of grouped records before paging, which a bounded top-K ranking cannot
+    /// recover from the kept rows alone.
+    fn render(&self, grouped: &[(Kind, Chunk)], total: usize, options: &Options, mode: &str) -> Page {
+        let results = grouped
+            .iter()
+            .skip(options.offset)
+            .take(options.limit)
+            .map(|(kind, chunk)| self.hit(*kind, chunk, options, mode))
+            .collect::<Vec<_>>();
         let end = options.offset.saturating_add(results.len());
         Page {
             returned: results.len(),
             total,
             value: json!({"results":results,"mode":mode,"total_count":total,"next_offset":(end < total).then_some(end)}),
         }
+    }
+
+    fn hit(&self, kind: Kind, chunk: &Chunk, options: &Options, mode: &str) -> Value {
+        let id = &chunk.source_id;
+        let mut hit = json!({"kind":kind.name(),"id":id,"title":chunk.source_title,"content":chunk.content,"score":chunk.score});
+        match kind {
+            Kind::Source => {
+                hit["chunk_id"] = json!(chunk.id);
+                hit["page"] = json!(chunk.page);
+            }
+            Kind::Note => hit["notebook_id"] = json!(self.notebook_by_note[id]),
+            Kind::Insight => {
+                let (source_id, source_title) = &self.source_by_insight[id];
+                hit["source_id"] = json!(source_id);
+                hit["source_title"] = json!(source_title);
+            }
+        }
+        if options.ask_positions && kind != Kind::Source {
+            // Pure vector rows carry the ranked passage ordinal but no text offset.
+            hit[ASK_PASSAGE_POSITION] = json!({
+                "ordinal": chunk.ordinal,
+                "start_char": (mode != VECTOR).then_some(chunk.start_char),
+            });
+        }
+        hit
     }
 }
 
@@ -816,6 +871,7 @@ impl Read {
 #[derive(Default)]
 struct Timings {
     read_us: u64,
+    wait_us: u64,
     sparse_us: u64,
     dense_us: u64,
     fuse_us: u64,
@@ -830,9 +886,10 @@ fn micros(started: Instant) -> u64 {
 }
 
 /// Ranking, grouping and rendering. No workspace lock is held here.
-fn answer(options: &Options, read: &Read, query: &str, started: Instant, read_us: u64) -> Value {
+fn answer(options: &Options, read: &Read, query: &str, started: Instant, read_us: u64, wait_us: u64) -> Value {
     let mut timings = Timings {
         read_us,
+        wait_us,
         ..Default::default()
     };
     let mut sparse_ranked = 0usize;
@@ -868,37 +925,43 @@ fn answer(options: &Options, read: &Read, query: &str, started: Instant, read_us
             fused
         }
         // Text, and every text fallback: the sparse ranking over the scoped
-        // candidates, over the whole list like `text` mode always did.
+        // candidates, over the whole list like `text` mode always did. The
+        // index path already scored and grouped its records before returning,
+        // so its page is rendered without touching a body again.
         _ => {
-            let corpus = read.candidates.lexical.snapshot.as_ref().map(|s| s.corpus);
-            // A ready index supplies term frequencies and lengths, so the
-            // sparse ranking does not re-tokenize every candidate body. The
-            // snapshot that supplied the frequencies also supplies the corpus.
-            let (sparse, bm25) = match (read.candidates.lexical.precomputed.as_ref(), corpus) {
-                (Some(precomputed), Some(corpus)) => retrieval::bm25_precomputed(
-                    &read.candidates.chunks,
-                    precomputed,
-                    usize::MAX,
-                    corpus,
-                ),
-                _ => retrieval::bm25_with_corpus_stats(
+            if let Some(prepared) = &read.candidates.prepared {
+                sparse_ranked = prepared.ranked;
+                // The ranking ran while the read transaction was open; report
+                // its own BM25 breakdown instead of zeros.
+                timings.bm25 = read.candidates.lexical.bm25;
+                Vec::new()
+            } else {
+                let corpus = read.candidates.lexical.snapshot.as_ref().map(|s| s.corpus);
+                // Without a prepared ranking, the exhaustive scorer tokenizes
+                // the candidate bodies (the scoped fallback list).
+                let (sparse, bm25) = retrieval::bm25_with_corpus_stats(
                     &read.candidates.chunks,
                     query,
                     usize::MAX,
                     corpus,
-                ),
-            };
-            timings.bm25 = bm25;
-            sparse_ranked = sparse.len();
-            scored_us = micros(sparse_started);
-            sparse
+                );
+                timings.bm25 = bm25;
+                sparse_ranked = sparse.len();
+                scored_us = micros(sparse_started);
+                sparse
+            }
         }
     };
     if read.mode != HYBRID {
         // No fusion ran, so this is the whole ranking step.
         timings.sparse_us = scored_us;
     }
-    let ranked_count = ranked.len();
+    let ranked_count = read
+        .candidates
+        .prepared
+        .as_ref()
+        .map(|prepared| prepared.ranked)
+        .unwrap_or(ranked.len());
     let ranking_id = read
         .seed
         .as_ref()
@@ -941,6 +1004,41 @@ fn receipt(
     timings: &Timings,
 ) -> Value {
     let counts = &read.candidates.counts;
+    // R4-T09: a recomputable trace. Stages are sequential spans measured inside
+    // this request; parallel branches stay in `coverage` as rows so two
+    // branches can never cover the same time twice. Time no stage claimed is
+    // reported as `unaccounted_us`.
+    let trace = SearchTrace {
+        scope: json!({
+            "notebooks": options.notebooks.len(),
+            "kinds": options.kinds.iter().map(|kind| kind.name()).collect::<Vec<_>>(),
+        }),
+        mode: read.mode.to_owned(),
+        rows: (counts.read_total() + read.candidates.lexical.maintenance_rows) as u64,
+        bytes: if read.candidates.prepared.is_some() {
+            read.candidates.lexical.body_bytes
+        } else {
+            read.candidates.chunks.iter().map(|chunk| chunk.content.len() as u64).sum()
+        },
+        sql_steps: counts.sql_statement_runs.max(0) as u64,
+        wait_us: timings.wait_us,
+        ready: read.candidates.lexical.scored_from_index,
+        stages: vec![
+            StageSpan { name: "read", micros: timings.read_us },
+            StageSpan { name: "sparse", micros: timings.sparse_us },
+            StageSpan { name: "dense", micros: timings.dense_us },
+            StageSpan { name: "fuse", micros: timings.fuse_us },
+            StageSpan { name: "page", micros: timings.page_us },
+        ],
+        coverage: json!({
+            "sparse_rows": sparse_ranked,
+            "dense_rows": dense_ranked,
+            "fused_rows": ranked,
+            "candidates": read.candidates.prepared.as_ref().map(|prepared| prepared.ranked).unwrap_or(read.candidates.chunks.len()),
+            "grouped": total,
+        }),
+        total_us: timings.total_us,
+    };
     json!({
         "path": read.path,
         "ranking": read.mode,
@@ -955,7 +1053,7 @@ fn receipt(
             "read_total": counts.read_total() + read.candidates.lexical.maintenance_rows,
         },
         "lexical": read.candidates.lexical.receipt(),
-        "candidates": read.candidates.chunks.len(),
+        "candidates": read.candidates.prepared.as_ref().map(|prepared| prepared.ranked).unwrap_or(read.candidates.chunks.len()),
         // Passages the sparse side scored, the dense side kept, and the final
         // ranking that was grouped: in hybrid mode `ranked` is the fused list.
         "sparse_ranked": sparse_ranked,
@@ -964,6 +1062,7 @@ fn receipt(
         "grouped": total,
         "page": {"offset": options.offset, "limit": options.limit, "returned": returned},
         "sql": {"vm_steps": counts.sql_vm_steps, "statement_runs": counts.sql_statement_runs},
+        "trace": trace.to_json(),
         "elapsed_us": {
             "read": timings.read_us,
             "sparse": timings.sparse_us,
@@ -1102,8 +1201,9 @@ pub(crate) async fn search(state: &AppState, body: &Value) -> Result<Value> {
         })
         .await?;
     let read_us = micros(read_started);
+    let wait_us = read_started.duration_since(started).as_micros() as u64;
     let page =
-        tokio::task::spawn_blocking(move || answer(&options, &read, &query_for_rank, started, read_us))
+        tokio::task::spawn_blocking(move || answer(&options, &read, &query_for_rank, started, read_us, wait_us))
             .await
             .map_err(|_| ApiError::internal("搜索任务中断，请重试"))?;
     Ok(page)

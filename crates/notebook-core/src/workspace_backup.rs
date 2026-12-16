@@ -1,11 +1,11 @@
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::{self, Read, Write},
-    path::{Path, PathBuf},
+    path::Path,
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 // The one place these names are written down. A render's directory holds them,
@@ -854,13 +854,21 @@ pub fn export(directory: &Path, archive: &Path) -> Result<()> {
 }
 
 pub fn unpack(archive: &Path, stage: &Path) -> Result<()> {
-    if !archive.is_absolute() || !stage.is_absolute() || stage.read_dir()?.next().is_some() {
+    if !archive.is_absolute() || !stage.is_absolute() {
         return Err("恢复需要空的暂存目录和绝对路径。".into());
     }
     let canonical = stage.canonicalize()?;
     if !fs::symlink_metadata(stage)?.is_dir() {
         return Err("恢复暂存目录无效。".into());
     }
+    // The desktop may leave one file behind: the current workspace's deletion
+    // ledger, copied row for row out of `app_settings`. It is consumed here, so
+    // the staged directory holds exactly the workspace afterwards.
+    let handoff = match read_handoff(&canonical)? {
+        Some(bytes) => parse_handoff(&bytes),
+        None => HandoffState::Absent,
+    };
+    let artifact_hash = file_digest(archive)?;
     let mut zip = ZipArchive::new(File::open(archive)?)?;
     if zip.len() > MAX_ENTRIES + 1 {
         return Err("工作区备份文件数量超过上限。".into());
@@ -932,20 +940,380 @@ pub fn unpack(archive: &Path, stage: &Path) -> Result<()> {
     if restored != manifest.files {
         return Err("工作区备份有文件缺失。".into());
     }
-    validate_staged_database(&canonical, &restored)
+    let (report, verdict) = run_drill(&canonical, &restored, handoff, &manifest, artifact_hash)?;
+    // The drill's manifest is the replayable record: one JSON line on stdout,
+    // the same for the same archive and handoff, whether the restore was applied
+    // or only read.
+    println!("{}", serde_json::to_string(&report)?);
+    match verdict {
+        Verdict::Verified => Ok(()),
+        Verdict::ReadOnly(reason) => Err(read_only_message(reason).into()),
+        Verdict::Failed(reason) => Err(failure_message(reason, &report).into()),
+    }
 }
 
-fn validate_staged_database(stage: &Path, restored: &BTreeSet<String>) -> Result<()> {
-    let path: PathBuf = stage.join(DATABASE);
-    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-    db.execute_batch("PRAGMA trusted_schema=OFF;")?;
-    let status: String = db.query_row("PRAGMA quick_check(1)", [], |row| row.get(0))?;
-    let version: i64 = db.query_row("SELECT version FROM schema_meta", [], |row| row.get(0))?;
-    if status != "ok" || version < 1 {
-        return Err("工作区数据库校验失败。".into());
+/// The one file the desktop may leave in the staging directory before the
+/// worker runs. Anything else means the stage is not a fresh temporary
+/// directory, and the restore is refused.
+const HANDOFF_FILE: &str = "restore-ledger.json";
+const HANDOFF_FORMAT: &str = "open-notebook-rust-revocation-handoff";
+const HANDOFF_VERSION: u32 = 1;
+const HANDOFF_LIMIT: u64 = 16 * MIB;
+/// The merged ledger is bounded exactly like a live one: the oldest tombstones
+/// fall out first. The writer's `personalization::repo::REVOKED_LIMIT` is
+/// private, so the number is repeated here; `a_merged_ledger_stays_within_the_live_bound`
+/// in the module tests pins the observable shape.
+const LEDGER_LIMIT: usize = 4096;
+const DRILL_FORMAT: &str = "open-notebook-rust-restore-drill";
+const DRILL_VERSION: u32 = 1;
+/// Rows a restore may never lose. These tables exist from the first schema and
+/// no migration rewrites them; index and derived tables are rebuilt and only
+/// grow.
+const CONTENT_TABLES: [&str; 9] = [
+    "notebooks",
+    "sources",
+    "notes",
+    "notebook_sources",
+    "sessions",
+    "messages",
+    "jobs",
+    "podcast_episodes",
+    "source_insights",
+];
+
+#[derive(Deserialize)]
+struct RevocationHandoff {
+    format: String,
+    version: u32,
+    #[serde(default)]
+    ledgers: Vec<RevocationLedger>,
+    /// The desktop could not read the current workspace's ledger; that is not
+    /// the same as having none, so the worker refuses the restore.
+    #[serde(default)]
+    error: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RevocationLedger {
+    notebook_id: String,
+    value: String,
+}
+
+/// The handoff after its shape and every embedded ledger have been parsed,
+/// before the staged database is touched.
+struct ParsedHandoff {
+    ledgers: Vec<(String, Vec<crate::personalization::repo::Revoked>)>,
+}
+
+/// What the desktop handed over. `Unreadable` is not the same as `Absent`: an
+/// absent ledger (a new machine) means the restore may proceed with every entry
+/// sealed, while a ledger that cannot be read must stop the restore because the
+/// deletions it holds cannot be merged.
+enum HandoffState {
+    Absent,
+    Parsed(ParsedHandoff),
+    Unreadable,
+}
+
+#[derive(Serialize)]
+struct DrillCheck {
+    name: &'static str,
+    outcome: &'static str,
+    detail: Option<String>,
+}
+
+#[derive(Serialize)]
+struct DrillSchema {
+    found: Option<i64>,
+    app: i64,
+    status: &'static str,
+    reason: Option<&'static str>,
+}
+
+#[derive(Serialize, Default)]
+struct DrillTables {
+    before: BTreeMap<String, i64>,
+    after: BTreeMap<String, i64>,
+}
+
+#[derive(Serialize, Default)]
+struct DrillForeignKeys {
+    checked: bool,
+    violations: usize,
+    tables: Vec<String>,
+}
+
+#[derive(Serialize, Default)]
+struct DrillMedia {
+    checked: bool,
+    originals: usize,
+    podcasts: usize,
+    short_videos: usize,
+    cinematic: usize,
+    render_files: usize,
+    assets: usize,
+}
+
+#[derive(Serialize)]
+struct DrillOmittedItem {
+    name: String,
+    reason: String,
+}
+
+#[derive(Serialize)]
+struct DrillOmitted {
+    count: usize,
+    items: Vec<DrillOmittedItem>,
+}
+
+#[derive(Serialize)]
+struct DrillRestore {
+    status: &'static str,
+    reason: Option<&'static str>,
+    files: usize,
+    tables: DrillTables,
+    foreign_keys: DrillForeignKeys,
+    media: DrillMedia,
+    omitted: DrillOmitted,
+}
+
+#[derive(Serialize)]
+struct DrillPrivacy {
+    source: &'static str,
+    merge: &'static str,
+    merged: usize,
+    skipped: usize,
+    /// Dependents of the newly merged tombstones, isolated in the restored copy
+    /// so a paraphrase cannot come back through the acknowledged generation.
+    isolated: usize,
+    tombstones: usize,
+    sealed: usize,
+}
+
+#[derive(Serialize)]
+struct DrillManifest {
+    format: &'static str,
+    version: u32,
+    artifact_hash: String,
+    platform: &'static str,
+    schema: DrillSchema,
+    restore: DrillRestore,
+    privacy: DrillPrivacy,
+    checks: Vec<DrillCheck>,
+}
+
+/// What the drill decided about the copy.
+enum Verdict {
+    Verified,
+    /// Opened read-only: the copy is not this build's to migrate. The reason is
+    /// one of `schema_too_old` / `schema_too_new`.
+    ReadOnly(&'static str),
+    Failed(&'static str),
+}
+
+fn check(name: &'static str, outcome: &'static str, detail: Option<String>) -> DrillCheck {
+    DrillCheck { name, outcome, detail }
+}
+
+fn blocked(
+    mut manifest: DrillManifest,
+    checks: Vec<DrillCheck>,
+    reason: &'static str,
+) -> (DrillManifest, Verdict) {
+    manifest.restore.status = "failed";
+    manifest.restore.reason = Some(reason);
+    manifest.checks = checks;
+    (manifest, Verdict::Failed(reason))
+}
+
+fn file_digest(path: &Path) -> Result<String> {
+    let (_, digest) = copy_hashed(File::open(path)?, io::sink())?;
+    Ok(digest)
+}
+
+fn table_counts(db: &Connection, tables: &[&str]) -> Result<BTreeMap<String, i64>> {
+    let mut counts = BTreeMap::new();
+    for table in tables {
+        if table_exists(db, table)? {
+            let count: i64 =
+                db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0))?;
+            counts.insert((*table).to_owned(), count);
+        }
     }
-    crate::store::initialize(&db)?;
-    let podcasts = validated_podcast_assets(&db, stage)?;
+    Ok(counts)
+}
+
+/// The tables with a dangling reference, each named once. `foreign_key_check`
+/// reports a row per violation; the manifest names tables, not rows, so the
+/// answer is the same however many orphans a damaged copy holds.
+fn foreign_key_violations(db: &Connection) -> Result<Vec<String>> {
+    let mut statement = db.prepare("PRAGMA foreign_key_check")?;
+    let mut rows = statement.query([])?;
+    let mut tables = BTreeSet::new();
+    while let Some(row) = rows.next()? {
+        tables.insert(row.get::<_, String>(0)?);
+    }
+    Ok(tables.into_iter().collect())
+}
+
+fn read_handoff(stage: &Path) -> Result<Option<Vec<u8>>> {
+    let mut handoff = None;
+    for entry in fs::read_dir(stage)? {
+        let entry = entry?;
+        let leaf = entry.file_name();
+        let leaf = leaf.to_str().ok_or("工作区文件名编码无效。")?;
+        if leaf != HANDOFF_FILE || handoff.is_some() {
+            return Err("恢复需要空的暂存目录和绝对路径。".into());
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path)?;
+        if !metadata.is_file() || path.canonicalize()? != path || metadata.len() > HANDOFF_LIMIT {
+            return Err("恢复暂存目录中的删除账本交接文件无效。".into());
+        }
+        handoff = Some(fs::read(&path)?);
+        // Consumed, never restored: the stage must hold the workspace and
+        // nothing else once this returns.
+        fs::remove_file(&path)?;
+    }
+    Ok(handoff)
+}
+
+/// Parse the handoff without touching the staged database. The desktop copies
+/// raw `app_settings` values; every interpretation (the entry shape, the bound,
+/// the notebook id) happens here, so a broken value is refused before the first
+/// write.
+fn parse_handoff(bytes: &[u8]) -> HandoffState {
+    let Ok(handoff) = serde_json::from_slice::<RevocationHandoff>(bytes) else {
+        return HandoffState::Unreadable;
+    };
+    if handoff.error.is_some()
+        || handoff.format != HANDOFF_FORMAT
+        || handoff.version != HANDOFF_VERSION
+        || handoff.ledgers.len() > MAX_ENTRIES
+    {
+        return HandoffState::Unreadable;
+    }
+    let mut ledgers = Vec::new();
+    for ledger in handoff.ledgers {
+        if ledger.notebook_id.is_empty()
+            || ledger.notebook_id.chars().count() > 160
+            || ledger.notebook_id.chars().any(char::is_control)
+        {
+            return HandoffState::Unreadable;
+        }
+        let Ok(entries) = serde_json::from_str::<Vec<crate::personalization::repo::Revoked>>(
+            &ledger.value,
+        ) else {
+            return HandoffState::Unreadable;
+        };
+        ledgers.push((ledger.notebook_id, entries));
+    }
+    HandoffState::Parsed(ParsedHandoff { ledgers })
+}
+
+/// Merge the current workspace's tombstones into the staged ledger. An entry
+/// already present stays exactly as it is; new entries are appended and the
+/// union is re-sorted by `at_ms`, which is the order the writer's own cap
+/// assumes. A notebook the archive does not hold is skipped, not invented.
+///
+/// A newly merged tombstone also isolates its dependents here, before the
+/// restore seal runs: the archived copy predates the deletion, so nothing in it
+/// could have been confirmed against that deletion, and the seal must not turn
+/// a paraphrase of deleted content back on when the user accepts the restore.
+fn merge_handoff(
+    db: &Connection,
+    handoff: &ParsedHandoff,
+) -> std::result::Result<(usize, usize, usize), &'static str> {
+    let mut merged = 0;
+    let mut skipped = 0;
+    let mut isolated = 0;
+    for (notebook_id, entries) in &handoff.ledgers {
+        let exists: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM notebooks WHERE id=?1)",
+                [notebook_id],
+                |row| row.get(0),
+            )
+            .map_err(|_| "ledger_unreadable")?;
+        if !exists {
+            skipped += 1;
+            continue;
+        }
+        let mut ledger = crate::personalization::repo::load_ledger(db, notebook_id)
+            .map_err(|_| "ledger_unreadable")?;
+        let mut newly = BTreeSet::new();
+        for entry in entries {
+            if ledger
+                .iter()
+                .any(|held| held.object_uuid == entry.object_uuid)
+            {
+                continue;
+            }
+            ledger.push(entry.clone());
+            newly.insert(entry.object_uuid.clone());
+            merged += 1;
+        }
+        ledger.sort_by(|a, b| a.at_ms.cmp(&b.at_ms));
+        if ledger.len() > LEDGER_LIMIT {
+            let excess = ledger.len() - LEDGER_LIMIT;
+            ledger.drain(0..excess);
+        }
+        crate::personalization::repo::save_ledger(db, notebook_id, &ledger)
+            .map_err(|_| "ledger_unreadable")?;
+        if !newly.is_empty() {
+            let mut doc = crate::personalization::repo::load(db, notebook_id)
+                .map_err(|_| "ledger_unreadable")?;
+            let dependents = crate::personalization::repo::dependents(&doc, &newly);
+            if !dependents.is_empty() {
+                isolated += crate::personalization::repo::isolate(&mut doc, &dependents);
+                crate::personalization::repo::save(db, notebook_id, &mut doc)
+                    .map_err(|_| "ledger_unreadable")?;
+            }
+        }
+    }
+    Ok((merged, skipped, isolated))
+}
+
+fn ledger_tombstones(db: &Connection) -> Result<usize> {
+    let mut statement = db.prepare("SELECT id FROM notebooks")?;
+    let notebooks = statement
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(statement);
+    let mut total = 0;
+    for notebook_id in notebooks {
+        total += crate::personalization::repo::load_ledger(db, &notebook_id)
+            .map_err(|error| -> Box<dyn std::error::Error> { error.to_string().into() })?
+            .len();
+    }
+    Ok(total)
+}
+
+/// The read-only half of the drill: counts, foreign keys and the tombstone
+/// count, asked of the copy without writing a byte. The tombstone count is best
+/// effort — a copy so old it predates the settings table has none to report
+/// rather than a reason to refuse.
+fn read_only_diagnostics(
+    database: &Path,
+) -> Result<(BTreeMap<String, i64>, DrillForeignKeys, usize)> {
+    let db = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+    let counts = table_counts(&db, &CONTENT_TABLES)?;
+    let tables = foreign_key_violations(&db)?;
+    let tombstones = ledger_tombstones(&db).unwrap_or_default();
+    Ok((
+        counts,
+        DrillForeignKeys { checked: true, violations: tables.len(), tables },
+        tombstones,
+    ))
+}
+
+/// Every media file the database references has to be present, and the media a
+/// committed row describes has to match its recorded digest: podcast audio
+/// against its timeline, videos against their render record, originals against
+/// their byte identity. Read-only; the caller decides what a failure means.
+fn validate_media(db: &Connection, stage: &Path, restored: &BTreeSet<String>) -> Result<DrillMedia> {
+    let podcasts = validated_podcast_assets(db, stage)?;
     if restored.iter().any(|name| {
         name.starts_with("assets/podcasts/") && name.ends_with(".wav") && !podcasts.contains_key(name)
     }) {
@@ -959,40 +1327,361 @@ fn validate_staged_database(stage: &Path, restored: &BTreeSet<String>) -> Result
             read_verified_podcast_wave(name, measurement, File::open(stage.join(name))?)?;
         }
     }
-    let short_videos = validated_short_video_assets(&db, stage)?;
+    let short_videos = validated_short_video_assets(db, stage)?;
     if restored
         .iter()
         .any(|name| short_video_media_id(name).is_some() && !short_videos.contains_key(name))
     {
         return Err("工作区备份包含未关联渲染记录的短片。".into());
     }
-    let cinematic_media = validated_cinematic_assets(&db, stage)?;
+    let cinematic_media = validated_cinematic_assets(db, stage)?;
     if restored
         .iter()
         .any(|name| cinematic_media_id(name).is_some() && !cinematic_media.contains_key(name))
     {
         return Err("工作区备份包含未关联电影项目的媒体。".into());
     }
-    for (name, media) in short_videos.into_iter().chain(cinematic_media) {
-        if !restored.contains(&name) {
+    for (name, media) in short_videos.iter().chain(cinematic_media.iter()) {
+        if !restored.contains(name) {
             return Err(format!("工作区备份缺少已入库的视频文件：{name}").into());
         }
-        let input = File::open(stage.join(&name))?.take(media.bytes + 1);
+        let input = File::open(stage.join(name))?.take(media.bytes + 1);
         let (bytes, digest) = copy_hashed(input, io::sink())?;
-        media.verify(&name, bytes, &digest)?;
+        media.verify(name, bytes, &digest)?;
     }
-    validated_render_assets(&db, stage)?;
-    for (name, original) in verified_managed_originals(&db, stage)? {
-        if !restored.contains(&name) {
-            return Err(original.unreadable(&name).into());
+    let render_files = validated_render_assets(db, stage)?.len();
+    let originals = verified_managed_originals(db, stage)?;
+    for (name, original) in &originals {
+        if !restored.contains(name) {
+            return Err(original.unreadable(name).into());
         }
-        let path = stage.join(&name);
-        regular_file(&path).map_err(|_| original.unreadable(&name))?;
+        let path = stage.join(name);
+        regular_file(&path).map_err(|_| original.unreadable(name))?;
         let digest =
-            crate::source_imports::raw_digest(&path).map_err(|_| original.unreadable(&name))?;
-        original.verify_digest(&name, &digest)?;
+            crate::source_imports::raw_digest(&path).map_err(|_| original.unreadable(name))?;
+        original.verify_digest(name, &digest)?;
     }
-    Ok(())
+    Ok(DrillMedia {
+        checked: true,
+        originals: originals.len(),
+        podcasts: podcasts.len(),
+        short_videos: short_videos.len(),
+        cinematic: cinematic_media.len(),
+        render_files,
+        assets: restored.iter().filter(|name| name.starts_with("assets/")).count(),
+    })
+}
+
+fn read_only_message(reason: &str) -> String {
+    match reason {
+        "schema_too_old" => {
+            "工作区数据库过旧，无法安全升级；已只读校验，未写入任何内容，当前工作区保持不变。"
+                .to_owned()
+        }
+        "schema_too_new" => {
+            "工作区数据库由更新版本的应用创建；已只读校验，未写入任何内容，当前工作区保持不变，请先升级应用。"
+                .to_owned()
+        }
+        _ => format!(
+            "工作区数据库无法升级（{reason}）；已只读校验，未写入任何内容，当前工作区保持不变。"
+        ),
+    }
+}
+
+fn failure_message(reason: &str, manifest: &DrillManifest) -> String {
+    let detail = manifest
+        .checks
+        .iter()
+        .find(|item| item.outcome == "fail")
+        .map(|item| format!("{}：{}", item.name, item.detail.clone().unwrap_or_default()))
+        .unwrap_or_else(|| reason.to_owned());
+    format!("工作区恢复校验未通过（{detail}）；当前工作区保持不变。")
+}
+
+/// Open the staged copy, check it, and — only when every check holds — migrate,
+/// merge the handed-over deletion ledger and seal the restored personalization.
+/// The manifest it returns is the record the desktop and the release drill act
+/// on, and it is deterministic: no clock, no random id, only what the input
+/// says.
+fn run_drill(
+    stage: &Path,
+    restored: &BTreeSet<String>,
+    handoff: HandoffState,
+    backup: &Manifest,
+    artifact_hash: String,
+) -> Result<(DrillManifest, Verdict)> {
+    let database = stage.join(DATABASE);
+    let mut checks = vec![check("archive_format", "pass", None)];
+    let mut manifest = DrillManifest {
+        format: DRILL_FORMAT,
+        version: DRILL_VERSION,
+        artifact_hash,
+        platform: std::env::consts::OS,
+        schema: DrillSchema {
+            found: None,
+            app: crate::store::SCHEMA_VERSION,
+            status: "unreadable",
+            reason: None,
+        },
+        restore: DrillRestore {
+            status: "failed",
+            reason: None,
+            files: restored.len(),
+            tables: DrillTables::default(),
+            foreign_keys: DrillForeignKeys::default(),
+            media: DrillMedia::default(),
+            omitted: DrillOmitted {
+                count: backup.left_behind.len(),
+                items: backup
+                    .left_behind
+                    .iter()
+                    .map(|(name, reason)| DrillOmittedItem {
+                        name: name.clone(),
+                        reason: reason.clone(),
+                    })
+                    .collect(),
+            },
+        },
+        privacy: DrillPrivacy {
+            source: match &handoff {
+                HandoffState::Absent => "archive",
+                _ => "handoff",
+            },
+            merge: "not_applied",
+            merged: 0,
+            skipped: 0,
+            isolated: 0,
+            tombstones: 0,
+            sealed: 0,
+        },
+        checks: Vec::new(),
+    };
+
+    let quick = {
+        let db = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+        db.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0))
+    };
+    match quick {
+        Ok(status) if status == "ok" => checks.push(check("quick_check", "pass", None)),
+        Ok(status) => {
+            checks.push(check("quick_check", "fail", Some(status)));
+            return Ok(blocked(manifest, checks, "database_corrupt"));
+        }
+        Err(error) => {
+            checks.push(check("quick_check", "fail", Some(error.to_string())));
+            return Ok(blocked(manifest, checks, "database_corrupt"));
+        }
+    }
+
+    let found: Option<i64> = {
+        let db = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+        if table_exists(&db, "schema_meta")? {
+            db.query_row("SELECT version FROM schema_meta", [], |row| row.get::<_, i64>(0))
+                .optional()?
+        } else {
+            None
+        }
+    };
+    let (status, reason) = match found {
+        Some(version)
+            if version >= crate::store::OLDEST_MIGRATABLE_SCHEMA
+                && version <= crate::store::SCHEMA_VERSION =>
+        {
+            ("supported", None)
+        }
+        Some(version) if version > crate::store::SCHEMA_VERSION => {
+            ("too_new", Some("schema_too_new"))
+        }
+        _ => ("too_old", Some("schema_too_old")),
+    };
+    manifest.schema = DrillSchema {
+        found,
+        app: crate::store::SCHEMA_VERSION,
+        status,
+        reason,
+    };
+    if let Some(reason) = reason {
+        let (before, foreign_keys, tombstones) = read_only_diagnostics(&database)?;
+        manifest.restore.tables.before = before;
+        manifest.restore.foreign_keys = foreign_keys;
+        manifest.privacy.tombstones = tombstones;
+        checks.push(check("schema_version", "read_only", None));
+        checks.push(check(
+            "foreign_keys",
+            if manifest.restore.foreign_keys.violations == 0 { "pass" } else { "fail" },
+            None,
+        ));
+        checks.push(check("counts", "skip", Some("read_only".into())));
+        checks.push(check("media", "skip", Some("read_only".into())));
+        checks.push(check("ledger_handoff", "skip", Some("read_only".into())));
+        checks.push(check("revocation_seal", "skip", Some("read_only".into())));
+        manifest.restore.status = "read_only";
+        manifest.restore.reason = Some(reason);
+        manifest.checks = checks;
+        return Ok((manifest, Verdict::ReadOnly(reason)));
+    }
+    checks.push(check("schema_version", "pass", None));
+
+    if matches!(handoff, HandoffState::Unreadable) {
+        let (before, foreign_keys, tombstones) = read_only_diagnostics(&database)?;
+        manifest.restore.tables.before = before;
+        manifest.restore.foreign_keys = foreign_keys;
+        manifest.privacy.tombstones = tombstones;
+        checks.push(check(
+            "foreign_keys",
+            if manifest.restore.foreign_keys.violations == 0 { "pass" } else { "fail" },
+            None,
+        ));
+        checks.push(check("counts", "skip", Some("ledger_unreadable".into())));
+        checks.push(check("media", "skip", Some("ledger_unreadable".into())));
+        checks.push(check(
+            "ledger_handoff",
+            "fail",
+            Some("当前工作区的删除账本无法读取，不能与旧副本合并。".into()),
+        ));
+        checks.push(check("revocation_seal", "skip", Some("ledger_unreadable".into())));
+        manifest.privacy.merge = "refused_unreadable";
+        return Ok(blocked(manifest, checks, "ledger_unreadable"));
+    }
+
+    let (before, _, _) = read_only_diagnostics(&database)?;
+    manifest.restore.tables.before = before;
+    let db = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    db.execute_batch("PRAGMA trusted_schema=OFF;")?;
+    let mut failed: Option<&'static str> = None;
+
+    if let Err(error) = crate::store::initialize(&db) {
+        checks.push(check("migration", "fail", Some(error.to_string())));
+        failed = Some("migration_failed");
+    } else {
+        manifest.restore.tables.after = table_counts(&db, &CONTENT_TABLES)?;
+        let lost: Vec<String> = manifest
+            .restore
+            .tables
+            .after
+            .iter()
+            .filter(|(name, after)| {
+                manifest
+                    .restore
+                    .tables
+                    .before
+                    .get(*name)
+                    .is_some_and(|before| **after < *before)
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        if lost.is_empty() {
+            checks.push(check("counts", "pass", None));
+        } else {
+            checks.push(check(
+                "counts",
+                "fail",
+                Some(format!("恢复后行数减少：{}", lost.join("、"))),
+            ));
+            failed = Some("counts_decreased");
+        }
+    }
+
+    let violations = foreign_key_violations(&db)?;
+    manifest.restore.foreign_keys = DrillForeignKeys {
+        checked: true,
+        violations: violations.len(),
+        tables: violations,
+    };
+    if manifest.restore.foreign_keys.violations == 0 {
+        checks.push(check("foreign_keys", "pass", None));
+    } else {
+        checks.push(check(
+            "foreign_keys",
+            "fail",
+            Some(format!("{} 张表含悬空引用", manifest.restore.foreign_keys.violations)),
+        ));
+        if failed.is_none() {
+            failed = Some("foreign_keys_violation");
+        }
+    }
+
+    match validate_media(&db, stage, restored) {
+        Ok(media) => {
+            manifest.restore.media = media;
+            checks.push(check("media", "pass", None));
+        }
+        Err(error) => {
+            checks.push(check("media", "fail", Some(error.to_string())));
+            if failed.is_none() {
+                failed = Some("media_unreadable");
+            }
+        }
+    }
+
+    if failed.is_none() {
+        match &handoff {
+            HandoffState::Parsed(parsed) => match merge_handoff(&db, parsed) {
+                Ok((merged, skipped, isolated)) => {
+                    manifest.privacy.merge = "merged";
+                    manifest.privacy.merged = merged;
+                    manifest.privacy.skipped = skipped;
+                    manifest.privacy.isolated = isolated;
+                    checks.push(check("ledger_handoff", "pass", None));
+                }
+                Err(reason) => {
+                    manifest.privacy.merge = "refused_unreadable";
+                    checks.push(check(
+                        "ledger_handoff",
+                        "fail",
+                        Some("当前工作区的删除账本无法合并。".into()),
+                    ));
+                    failed = Some(reason);
+                }
+            },
+            HandoffState::Absent => {
+                manifest.privacy.merge = "paused_missing_ledger";
+                checks.push(check(
+                    "ledger_handoff",
+                    "paused",
+                    Some("没有当前工作区的删除账本，恢复项默认隔离。".into()),
+                ));
+            }
+            HandoffState::Unreadable => unreachable!("handled before the write path"),
+        }
+
+        if failed.is_none() {
+            match crate::personalization::seal_after_restore(&db)
+                .map_err(|error| error.to_string())
+            {
+                Ok(sealed) => {
+                    manifest.privacy.sealed = sealed;
+                    checks.push(check("revocation_seal", "pass", None));
+                }
+                Err(detail) => {
+                    checks.push(check("revocation_seal", "fail", Some(detail)));
+                    failed = Some("seal_failed");
+                }
+            }
+            if let Ok(tombstones) = ledger_tombstones(&db) {
+                manifest.privacy.tombstones = tombstones;
+            } else if failed.is_none() {
+                failed = Some("ledger_unreadable");
+            }
+        }
+    }
+
+    if failed.is_none() {
+        manifest.restore.status = "verified";
+        manifest.checks = checks;
+        Ok((manifest, Verdict::Verified))
+    } else {
+        let reason = failed.unwrap_or("restore_failed");
+        if checks.iter().all(|item| item.name != "ledger_handoff") {
+            checks.push(check("ledger_handoff", "skip", Some("checks_failed".into())));
+        }
+        if checks.iter().all(|item| item.name != "revocation_seal") {
+            checks.push(check("revocation_seal", "skip", Some("checks_failed".into())));
+        }
+        Ok(blocked(manifest, checks, reason))
+    }
 }
 
 fn validated_podcast_assets(
@@ -1351,5 +2040,89 @@ mod tests {
         // are selected by database reference.
         assert_eq!(file_limit("assets/videos"), None);
         assert_eq!(file_limit("assets/podcasts"), None);
+    }
+
+    /// The desktop's handoff is a carry-only envelope: the worker owns every
+    /// interpretation, and a broken value is refused before the first write.
+    #[test]
+    fn a_ledger_handoff_is_parsed_but_a_broken_one_is_refused() {
+        let value = serde_json::json!([{
+            "object_uuid": "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a8",
+            "at_ms": 7, "epoch": 1, "reason": "deleted"
+        }])
+        .to_string();
+        let good = serde_json::json!({
+            "format": HANDOFF_FORMAT, "version": 1,
+            "ledgers": [{ "notebook_id": "2f1c9e0a-6f4b-4c1a-9c0d-2ba1e6d3f5a7", "value": value }],
+        });
+        match parse_handoff(good.to_string().as_bytes()) {
+            HandoffState::Parsed(parsed) => {
+                assert_eq!(parsed.ledgers.len(), 1);
+                assert_eq!(parsed.ledgers[0].1.len(), 1);
+            }
+            _ => panic!("the desktop's own envelope must parse"),
+        }
+        for broken in [
+            serde_json::json!({ "format": HANDOFF_FORMAT, "version": 2, "ledgers": [] }),
+            serde_json::json!({ "format": HANDOFF_FORMAT, "version": 1, "error": "busy", "ledgers": [] }),
+            serde_json::json!({ "format": HANDOFF_FORMAT, "version": 1, "ledgers": [{ "notebook_id": "", "value": "[]" }] }),
+            serde_json::json!({ "format": HANDOFF_FORMAT, "version": 1, "ledgers": [{ "notebook_id": "book", "value": "not json" }] }),
+        ] {
+            assert!(
+                matches!(parse_handoff(broken.to_string().as_bytes()), HandoffState::Unreadable),
+                "{broken}"
+            );
+        }
+        assert!(matches!(parse_handoff(b"{"), HandoffState::Unreadable));
+    }
+
+    /// The one file the desktop may stage is consumed, and anything else in the
+    /// staging directory stops the restore.
+    #[test]
+    fn the_handoff_file_is_the_only_name_an_empty_stage_may_hold() {
+        let area = tempfile::tempdir().unwrap();
+        let stage = area.path().canonicalize().unwrap();
+        let stage = stage.as_path();
+        let handoff = serde_json::json!({ "format": HANDOFF_FORMAT, "version": 1, "ledgers": [] });
+        fs::write(stage.join(HANDOFF_FILE), handoff.to_string()).unwrap();
+        assert!(read_handoff(stage).unwrap().is_some());
+        assert!(
+            !stage.join(HANDOFF_FILE).exists(),
+            "the handoff is consumed, never restored"
+        );
+        fs::write(stage.join("notes.txt"), "x").unwrap();
+        assert!(
+            read_handoff(stage).is_err(),
+            "an unknown name means the stage is not fresh"
+        );
+    }
+
+    /// A merge never grows the ledger past the live bound: the oldest tombstones
+    /// fall out exactly like they do on a delete.
+    #[test]
+    fn a_merged_ledger_stays_within_the_live_bound() {
+        let db = Connection::open_in_memory().unwrap();
+        crate::store::initialize(&db).unwrap();
+        let book = crate::store::create_notebook(&db, "handoff", "").unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let entries = (0..LEDGER_LIMIT + 3)
+            .map(|index| crate::personalization::repo::Revoked {
+                object_uuid: format!("uuid-{index}"),
+                at_ms: index as i64,
+                epoch: 1,
+                reason: "deleted".into(),
+            })
+            .collect::<Vec<_>>();
+        let parsed = ParsedHandoff { ledgers: vec![(book.clone(), entries)] };
+        let (merged, skipped, isolated) = merge_handoff(&db, &parsed).unwrap();
+        assert_eq!((merged, skipped, isolated), (LEDGER_LIMIT + 3, 0, 0));
+        let ledger = crate::personalization::repo::load_ledger(&db, &book).unwrap();
+        assert_eq!(ledger.len(), LEDGER_LIMIT);
+        assert_eq!(
+            ledger[0].object_uuid, "uuid-3",
+            "the oldest tombstones are the ones that fall out"
+        );
     }
 }

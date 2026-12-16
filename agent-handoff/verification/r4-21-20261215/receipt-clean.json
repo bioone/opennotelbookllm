@@ -1,0 +1,43 @@
+{
+  "schema": "eval-receipt/v1",
+  "plan": "PLA-R4.1",
+  "condition": "human",
+  "run": "synthetic-n-of-1-clean",
+  "input_hash": "8a41c46ff76132a1d1d4802491bff4e749b07d586ab8f4f3eba229a53e167d05",
+  "attempts": 2,
+  "denominator": 2,
+  "metric_result": "observed",
+  "done": 1,
+  "passed": 1,
+  "failed": 0,
+  "missing": 1,
+  "refused": 0,
+  "not_run": 0,
+  "not_ready": 0,
+  "withdrawn": 0,
+  "rows": [
+    {
+      "id": "a",
+      "condition": "human",
+      "family": "dev-01",
+      "status": "done",
+      "counted_in_denominator": true,
+      "help": false,
+      "transfer": 3,
+      "explanation": 3,
+      "evidence_count": 1,
+      "passed": true,
+      "reason": null,
+      "honest": false
+    },
+    {
+      "id": "b",
+      "condition": "human",
+      "family": "dev-02",
+      "status": "missing",
+      "counted_in_denominator": true
+    }
+  ],
+  "blockers": [],
+  "confounded": false
+}

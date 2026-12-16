@@ -1,0 +1,101 @@
+✖ R4-T22: a healthy copy restores with matching counts, readable media and a sealed ledger (612.5924ms)
+✖ R4-T22: an old or newer copy opens read-only with a named reason and is never migrated (459.9275ms)
+✖ R4-T22: foreign key damage and an unreadable handoff are refused, not restored (460.7393ms)
+✖ R4-T22: a database that fails its own integrity check is refused before anything is installed (325.4013ms)
+✖ R4-T22: the drill manifest is deterministic and the desktop hands over the same raw rows (352.5081ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 0
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2316.0079
+
+✖ failing tests:
+
+test at tests\r4-22.test.mjs:118:1
+✖ R4-T22: a healthy copy restores with matching counts, readable media and a sealed ledger (612.5924ms)
+  AssertionError [ERR_ASSERTION]: a healthy copy must restore: 1 恢复需要空的暂存目录和绝对路径。
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-22.test.mjs:168:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-22.test.mjs:210:1
+✖ R4-T22: an old or newer copy opens read-only with a named reason and is never migrated (459.9275ms)
+  AssertionError [ERR_ASSERTION]: the drill must still print what it saw: 
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-22.test.mjs:233:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-22.test.mjs:267:1
+✖ R4-T22: foreign key damage and an unreadable handoff are refused, not restored (460.7393ms)
+  AssertionError [ERR_ASSERTION]: a copy with foreign key damage must not be restorable
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-22.test.mjs:285:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\r4-22.test.mjs:313:1
+✖ R4-T22: a database that fails its own integrity check is refused before anything is installed (325.4013ms)
+  AssertionError [ERR_ASSERTION]: the drill reports the failure it found
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-22.test.mjs:332:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-22.test.mjs:338:1
+✖ R4-T22: the drill manifest is deterministic and the desktop hands over the same raw rows (352.5081ms)
+  AssertionError [ERR_ASSERTION]: 恢复需要空的暂存目录和绝对路径。
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-22.test.mjs:349:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

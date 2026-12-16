@@ -1,0 +1,43 @@
+✔ the oracle can go both ways, so a green parity result means something (1.6493ms)
+✔ the extraction really sees the router (0.2657ms)
+✖ every mounted route is either allowlisted or a declared exception (7.289ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.1718ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (1.6227ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 4
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 112.8929
+
+✖ failing tests:
+
+test at tests\route-parity.test.mjs:187:1
+✖ every mounted route is either allowlisted or a declared exception (7.289ms)
+  AssertionError [ERR_ASSERTION]: the core mounts routes the desktop bridge refuses and nothing here declares why
+  + actual - expected
+  
+  + [
+  +   'GET /api/notebooks/{}/suggestions  (crates\\notebook-core\\src\\learning\\projection.rs)',
+  +   'PATCH /api/notebooks/{}/suggestions/preferences  (crates\\notebook-core\\src\\learning\\projection.rs)',
+  +   'PATCH /api/notebooks/{}/suggestions/{}  (crates\\notebook-core\\src\\learning\\projection.rs)',
+  +   'GET /api/notebooks/{}/weekly-review/{}/{}  (crates\\notebook-core\\src\\learning\\projection.rs)'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/route-parity.test.mjs:191:10)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'GET /api/notebooks/{}/suggestions  (crates\\notebook-core\\src\\learning\\projection.rs)', 'PATCH /api/notebooks/{}/suggestions/preferences  (crates\\notebook-core\\src\\learning\\projection.rs)', 'PATCH /api/notebooks/{}/suggestions/{}  (crates\\notebook-core\\src\\learning\\projection.rs)', 'GET /api/notebooks/{}/weekly-review/{}/{}  (crates\\notebook-core\\src\\learning\\projection.rs)' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

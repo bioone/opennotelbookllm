@@ -11,6 +11,7 @@
 // lock, so there is no second window to exercise.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -94,6 +95,43 @@ test('R3-T31: 100 notebooks and 1000 sources stay findable, scoped and restorabl
   assert.equal(afterRestore[0].id, books[50].id)
 
   console.log('T31 metrics', JSON.stringify({ import_ms: importMs, list_ms: listMs, workspace_ms: workspaceMs, search_ms: searchMs, notebooks: notebooks.length, sources: sources.length }))
+
+  // -------------------------------------------------------------------------
+  // R4-T22: the same large workspace through a real backup/restore drill. The
+  // manifest must account for every content row, and the restore time plus the
+  // first scoped query after it are the performance record (Q25).
+  // -------------------------------------------------------------------------
+  await stopCore()
+  const drillStarted = Date.now()
+  const archive = path.join(area, 'large-workspace.onworkspace')
+  const staging = path.join(area, 'large-restored')
+  await mkdir(staging, { recursive: true })
+  const exported = spawnSync(binary, ['--workspace-backup', dataDir, archive], { encoding: 'utf8', timeout: 300_000, windowsHide: true })
+  assert.equal(exported.status, 0, `the export must succeed: ${exported.stdout}${exported.stderr}`)
+  const unpacked = spawnSync(binary, ['--workspace-unpack', archive, staging], { encoding: 'utf8', timeout: 300_000, windowsHide: true })
+  assert.equal(unpacked.status, 0, `the restore drill must succeed: ${unpacked.stdout}${unpacked.stderr}`)
+  const manifest = unpacked.stdout.split(/\r?\n/).map(line => { try { return JSON.parse(line) } catch { return null } })
+    .find(value => value?.format === 'open-notebook-rust-restore-drill')
+  assert.ok(manifest, `the drill must print a manifest: ${unpacked.stdout}`)
+  const restoreMs = Date.now() - drillStarted
+  assert.equal(manifest.schema.found, 53)
+  assert.equal(manifest.restore.status, 'verified')
+  assert.equal(manifest.restore.foreign_keys.violations, 0)
+  assert.deepEqual(manifest.restore.tables.after, manifest.restore.tables.before, 'a large workspace restores without losing a row')
+  assert.equal(manifest.restore.tables.after.notebooks, 100)
+  assert.equal(manifest.restore.tables.after.sources, 1000)
+  assert.equal(manifest.restore.tables.after.notebook_sources, 1001, 'the shared membership survives')
+  const restoredCore = await startCore(staging)
+  let firstOpenMs
+  try {
+    const firstStarted = Date.now()
+    const restoredWorkspace = await restoredCore.core.request('GET', `/api/notebooks/${books[0].id}/workspace`)
+    firstOpenMs = Date.now() - firstStarted
+    assert.equal(restoredWorkspace.sources.length, 10)
+    const restoredSearch = await restoredCore.core.request('POST', '/api/search', { notebook_id: books[0].id, query: sources[3].marker, limit: 5 })
+    assert.ok(JSON.stringify(restoredSearch).includes(sources[3].id), 'search works after the restored copy opens')
+  } finally { await restoredCore.cleanup() }
+  console.log('T31 restore metrics', JSON.stringify({ restore_ms: restoreMs, first_open_ms: firstOpenMs, files: manifest.restore.files, tables: manifest.restore.tables.after }))
 
   // -------------------------------------------------------------------------
   // R3-T31 UI: the same workspace through the real desktop app.

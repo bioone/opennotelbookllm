@@ -1,0 +1,1 @@
+PASS render stability: citation node stayed connected across 3 notification polls, hidden=false, rAF p95=6ms, center hit at 1000/1190/1191/1280; report in test-output/ui-render-stability.json

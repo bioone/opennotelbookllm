@@ -166,7 +166,10 @@ try {
   dialog = await openMemory()
   row = dialog.locator('[data-entry-id]').first()
   await row.waitFor()
+  // R4-T04: deletion truncates history replay and now asks for an explicit
+  // confirmation before it executes.
   await row.getByRole('button', { name: '删除', exact: true }).click()
+  await row.getByRole('button', { name: '确认删除', exact: true }).click()
   await row.waitFor({ state: 'detached' })
   answer = await ask(question)
   assert.ok(answer.includes('MEMORY_ABSENT'), answer)

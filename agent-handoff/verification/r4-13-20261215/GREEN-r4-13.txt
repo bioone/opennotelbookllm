@@ -1,0 +1,14 @@
+✔ R4-T13: one revision carries the same required facts through brief/core/deep (1459.9585ms)
+✔ R4-T13: the three rendered exports keep identical facts, stay scriptless and call nobody (294.8535ms)
+✔ R4-T13: unknown components, orphan claims and missing caveats are refused or degraded (212.8538ms)
+✔ R4-T13: claim anchors still resolve to the original passage after a restart (273.1265ms)
+[R4-T13] long-revision claims=180 blocks=45 spec_ms=39 export_ms=47
+✔ R4-T13: a long revision hits the contract caps with visible degradation and still renders (352.0073ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2685.0514

@@ -1,0 +1,69 @@
+{
+  "head": "23b627f218cfa12c9ba1558a7d4b48c57f301f16",
+  "definition": "SHA-256 of UTF-8 sorted relative POSIX path, space, lowercase SHA-256, LF per file. git ls-files -co --exclude-standard -- apps/desktop crates tests scripts package*.json Cargo.toml Cargo.lock rust-toolchain.toml. Files only. Desktop output separate.",
+  "worktree_sha256": "e33143537f5b138e78fa6e9befe33405ebf28ab4fe43c19957e87ed97027c228",
+  "worktree_count": 772,
+  "executable_sha256": "7b8e0210b67017d9746ab32680a03c9c5be209295f696d98371a0274602326d0",
+  "renderer_files": 8,
+  "renderer_sha256": "8dd73ec121e3961dc7ae376874c851fb1e661a64a8180dd065e831b1b2df0f8e",
+  "comparison": {
+    "prior_receipt": "agent-handoff/verification/gates-20261216/r3-t18-desktop/gate-20261216-r3-t18.json",
+    "previous_core": "5eebcbeae4f552b69752ecd0988ad8736649ddaaea8086982c5032e5456593f0",
+    "files": 30,
+    "evidence": 72,
+    "mismatched_evidence": [],
+    "changed_files": {
+      "crates/notebook-core/src/artifacts/claim_gate.rs": {
+        "previous": "f673f927638e048c852ca5b5dd664f45f1a2dfffa71f0bde29b6549fbe0cadf8",
+        "current": "c2ce833ef951b20ffd305ced778aa8c9f00180b95a61c4016819781bd7327c97",
+        "modified_local": "2026-12-16T12:43:55"
+      },
+      "crates/notebook-core/src/articles/spec.rs": {
+        "previous": "9a02994c5b3b3b3f93d9b4f83fc3b37f7081a3102120f5cd8a63bd6d570682fb",
+        "current": "736d40235c4d31c9f3c0cdb7226254daccb166a1c502affd11b0bdc3b08067ff",
+        "modified_local": "2026-12-16T12:44:36"
+      },
+      "crates/notebook-core/src/articles/export.rs": {
+        "previous": "3366504bfbacca189bf004d98a056b7657fd6ff60128b166acfa8db5764b7da3",
+        "current": "424072babded74cbf7495bc44940c2b27283e40deb2ad81d9fc646a405b12455",
+        "modified_local": "2026-12-16T12:45:29"
+      },
+      "crates/notebook-core/src/personalization/style.rs": {
+        "previous": "6467da159dd52dbc16203d7188881219f1bf56f51962be6f4d69a3adfd4c3bad",
+        "current": "f32f7a489e358b27fd7bf9d78f1c2fd59df074da93fe5bd84e3bb4d6f518fcaa",
+        "modified_local": "2026-12-16T12:47:16"
+      },
+      "crates/notebook-core/src/personalization.rs": {
+        "previous": "4833d87235514d417d6efe12e69cdbe2bd0fc89a133a229fcfafa06a9f611829",
+        "current": "6e029ce98c9397fd78f98207c67c86709ea87d4ed5ffbbf660b0d916b4bfcc01",
+        "modified_local": "2026-12-16T12:46:58"
+      },
+      "crates/notebook-core/src/artifacts.rs": {
+        "previous": "159cd2219541fa1f086b40d4187d9bbde42c7a814566398bec2e4657ad97ed8a",
+        "current": "fb417a5e39f59649325a5c527c8d98ca6de4f3a62a7136fb0619521bbae188f5",
+        "modified_local": "2026-12-16T12:52:23"
+      },
+      "apps/desktop/src/articles/Reader.tsx": {
+        "previous": "16e19305c562124e0032cf9b6cf4a1a54b67c44bb920f2e30e07e522870c8cb9",
+        "current": "a0d2cf4fab60264deb58b244c48d89632af7941eef25eca442eedb79600cd7f2",
+        "modified_local": "2026-12-16T12:45:17"
+      },
+      "apps/desktop/src/ArtifactEditor.tsx": {
+        "previous": "2a2fad8ef40cf1b9f5e79c806cb4aa0102f11c2c23f907a52ad5a1b743d00d07",
+        "current": "f88422c9ce362e6f2c939bb89a73009f1e59e076a34c46f01f6dc4f25dea65d2",
+        "modified_local": "2026-12-16T12:45:24"
+      },
+      "apps/desktop/src/styles.css": {
+        "previous": "43a29748fbfeff2bf26bc842af3f685cc7440b50490cda91c02bd99d8cc73094",
+        "current": "1d573f35759e8eab3700db1854260d2b27082fb80bb4af16bfde5e97276eb212",
+        "modified_local": "2026-12-16T12:45:29"
+      },
+      "tests/r3-t18-report-verification.test.mjs": {
+        "previous": "64d0f85a24513c99071066d71ee4b9bf795235a0423a548616781d49a9d52dff",
+        "current": "398c7df8a880af118e0c6291d56c88601ab063517ed3a92c1db2e166665a6a3a",
+        "modified_local": "2026-12-16T12:46:03"
+      }
+    },
+    "ui_harness_changes": []
+  }
+}

@@ -1,0 +1,13 @@
+✔ the oracle can go both ways, so a green parity result means something (1.6973ms)
+✔ the extraction really sees the router (0.2555ms)
+✔ every mounted route is either allowlisted or a declared exception (6.1887ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.1615ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (1.4259ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 101.1046

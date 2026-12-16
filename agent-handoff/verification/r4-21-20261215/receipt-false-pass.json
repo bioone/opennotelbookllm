@@ -1,0 +1,73 @@
+{
+  "schema": "eval-receipt/v1",
+  "plan": "PLA-R4.1",
+  "condition": "human",
+  "run": "synthetic-false-pass-attempt",
+  "input_hash": "a5f6c883821bd24abd32af72f33cf5e68f8581bf7e632b0925cd4146f0b97fea",
+  "attempts": 3,
+  "denominator": 3,
+  "metric_result": "observed",
+  "done": 2,
+  "passed": 0,
+  "failed": 2,
+  "missing": 0,
+  "refused": 0,
+  "not_run": 0,
+  "not_ready": 1,
+  "withdrawn": 0,
+  "rows": [
+    {
+      "id": "model-fill",
+      "condition": "human",
+      "family": "dev-03",
+      "status": "done",
+      "counted_in_denominator": true,
+      "help": false,
+      "transfer": 4,
+      "explanation": 4,
+      "evidence_count": 1,
+      "passed": false,
+      "reason": "source_not_human",
+      "honest": true
+    },
+    {
+      "id": "early-ui",
+      "condition": "human",
+      "family": "dev-04",
+      "status": "not_ready",
+      "counted_in_denominator": true
+    },
+    {
+      "id": "leak",
+      "condition": "human",
+      "family": "locked-01",
+      "status": "done",
+      "counted_in_denominator": true,
+      "help": false,
+      "transfer": 4,
+      "explanation": 4,
+      "evidence_count": 1,
+      "passed": false,
+      "reason": "cross_family_leak",
+      "honest": true
+    }
+  ],
+  "blockers": [
+    {
+      "sample": "model-fill",
+      "kind": "model_substitution",
+      "detail": "model outcome cannot fill a human result"
+    },
+    {
+      "sample": "early-ui",
+      "kind": "not_ready",
+      "detail": "observation arrived before the loaded signal"
+    },
+    {
+      "sample": "leak",
+      "kind": "cross_family_leak",
+      "detail": "locked family locked-01 appeared in a non-locked run"
+    }
+  ],
+  "confounded": true
+}

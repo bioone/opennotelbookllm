@@ -1,0 +1,71 @@
+{
+  "label": "after",
+  "collapsed": {
+    "viewport": [
+      1466,
+      898
+    ],
+    "gridTemplateColumns": "666.667px 48px",
+    "bodyWidth": 667,
+    "historyWidth": 48,
+    "layoutOverflow": false,
+    "documentOverflow": false,
+    "toggle": {
+      "text": "版本历史（1）",
+      "expanded": "false"
+    },
+    "versionButtonsVisible": 0,
+    "historyRoot": "ASIDE"
+  },
+  "expanded": {
+    "viewport": [
+      1466,
+      898
+    ],
+    "gridTemplateColumns": "474.667px 240px",
+    "bodyWidth": 475,
+    "historyWidth": 240,
+    "layoutOverflow": false,
+    "documentOverflow": false,
+    "toggle": {
+      "text": "版本历史（1）",
+      "expanded": "true"
+    },
+    "versionButtonsVisible": 1,
+    "historyRoot": "ASIDE"
+  },
+  "zoom200Collapsed": {
+    "viewport": [
+      733,
+      449
+    ],
+    "gridTemplateColumns": "551px 48px",
+    "bodyWidth": 551,
+    "historyWidth": 48,
+    "layoutOverflow": false,
+    "documentOverflow": false,
+    "toggle": {
+      "text": "版本历史（1）",
+      "expanded": "false"
+    },
+    "versionButtonsVisible": 0,
+    "historyRoot": "ASIDE"
+  },
+  "afterZoomCollapsed": {
+    "viewport": [
+      1466,
+      898
+    ],
+    "gridTemplateColumns": "666.667px 48px",
+    "bodyWidth": 667,
+    "historyWidth": 48,
+    "layoutOverflow": false,
+    "documentOverflow": false,
+    "toggle": {
+      "text": "版本历史（1）",
+      "expanded": "false"
+    },
+    "versionButtonsVisible": 0,
+    "historyRoot": "ASIDE"
+  }
+}

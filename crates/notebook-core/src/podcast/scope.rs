@@ -41,6 +41,11 @@ pub(super) struct Entry {
     pub title: String,
     #[serde(default)]
     pub version_id: Option<String>,
+    /// The notebook-link generation this entry was captured at. Unlinking and
+    /// relinking the same source gets a fresh revision, so an old episode or a
+    /// running job can never resume against a later membership.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sent: Vec<SentSlice>,
 }
@@ -133,28 +138,49 @@ pub(super) fn freeze(db: &Connection, notebook_id: &str, body: &Value) -> Result
 }
 
 fn lookup(db: &Connection, notebook_id: &str, source_id: &str) -> Result<Entry> {
-    let Some((title, version)) = linked_source(db, notebook_id, source_id)? else {
+    let Some(link) = linked_source(db, notebook_id, source_id)? else {
         return Err(ApiError::validation("所选资料不在当前笔记本里"));
     };
-    Ok(Entry { source_id: source_id.to_owned(), title, version_id: version, sent: Vec::new() })
+    Ok(Entry {
+        source_id: source_id.to_owned(),
+        title: link.title,
+        version_id: link.version_id,
+        link_revision: Some(link.link_revision),
+        sent: Vec::new(),
+    })
+}
+
+/// A source still linked to the notebook: its title, parse version and the
+/// membership generation of this link.
+struct SourceLink {
+    title: String,
+    version_id: Option<String>,
+    link_revision: String,
 }
 
 /// The title and current parse version of a source that is still linked to the
-/// notebook. `None` means unlinked or deleted.
-fn linked_source(db: &Connection, notebook_id: &str, source_id: &str) -> Result<Option<(String, Option<String>)>> {
-    let linked: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM notebook_sources WHERE notebook_id=?1 AND source_id=?2)",
-        params![notebook_id, source_id],
-        |row| row.get(0),
-    )?;
-    if !linked {
+/// notebook. `None` means unlinked or deleted. The link generation changes when
+/// the source is unlinked and linked again, even if id and contents match.
+fn linked_source(db: &Connection, notebook_id: &str, source_id: &str) -> Result<Option<SourceLink>> {
+    let link_revision: Option<String> = db
+        .query_row(
+            "SELECT chat_revision FROM notebook_sources WHERE notebook_id=?1 AND source_id=?2",
+            params![notebook_id, source_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(link_revision) = link_revision else {
         return Ok(None);
-    }
-    Ok(db
+    };
+    let Some((title, version_id)) = db
         .query_row("SELECT title,version_id FROM sources WHERE id=?1", [source_id], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })
-        .optional()?)
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(SourceLink { title, version_id, link_revision }))
 }
 
 /// Whether the episode can still be dispatched. A removed link or deleted
@@ -164,8 +190,11 @@ pub(super) fn check_links(db: &Connection, notebook_id: &str, stored: &Frozen) -
         return Err(jobs::conflict("节目范围属于另一个笔记本，请重新选择资料后再生成台词"));
     }
     for entry in &stored.entries {
-        if linked_source(db, notebook_id, &entry.source_id)?.is_none() {
+        let Some(link) = linked_source(db, notebook_id, &entry.source_id)? else {
             return Err(jobs::conflict("来源资料已删除或解除关联，请重新选择资料后再生成台词"));
+        };
+        if entry.link_revision.as_deref().is_some_and(|revision| revision != link.link_revision) {
+            return Err(jobs::conflict("来源资料的关联关系已变化，请重新选择资料后再生成台词"));
         }
     }
     Ok(())
@@ -181,11 +210,12 @@ pub(super) fn dispatch(db: &Connection, notebook_id: &str, stored: &Frozen) -> R
     let mut fragments = Vec::new();
     let mut used = 0usize;
     for entry in &mut frozen.entries {
-        let Some((title, version)) = linked_source(db, notebook_id, &entry.source_id)? else {
+        let Some(link) = linked_source(db, notebook_id, &entry.source_id)? else {
             return Err(jobs::conflict("来源资料已删除或解除关联，请重新选择资料后再生成台词"));
         };
-        entry.title = title;
-        entry.version_id = version;
+        entry.title = link.title;
+        entry.version_id = link.version_id;
+        entry.link_revision = Some(link.link_revision);
         entry.sent.clear();
         for chunk in store::source_chunks(db, &entry.source_id)? {
             let remaining = MAX_EXCERPT_CHARS.saturating_sub(used);
@@ -214,8 +244,11 @@ pub(super) fn stale(db: &Connection, notebook_id: &str, stored: &Frozen) -> Resu
     for entry in &stored.entries {
         match linked_source(db, notebook_id, &entry.source_id)? {
             None => return Ok(true),
-            Some((_, version)) => {
-                if entry.version_id.is_some() && entry.version_id != version {
+            Some(link) => {
+                if entry.version_id.is_some() && entry.version_id != link.version_id {
+                    return Ok(true);
+                }
+                if entry.link_revision.as_deref().is_some_and(|revision| revision != link.link_revision) {
                     return Ok(true);
                 }
             }
@@ -230,9 +263,12 @@ pub(super) fn verify_unchanged(db: &Connection, notebook_id: &str, frozen: &Froz
     for entry in &frozen.entries {
         match linked_source(db, notebook_id, &entry.source_id)? {
             None => return Err(jobs::conflict("来源资料在生成期间发生变化，请重新生成台词")),
-            Some((_, version)) => {
-                if version != entry.version_id {
+            Some(link) => {
+                if link.version_id != entry.version_id {
                     return Err(jobs::conflict("来源资料版本在生成期间已变化，请重新生成台词"));
+                }
+                if entry.link_revision.as_deref().is_some_and(|revision| revision != link.link_revision) {
+                    return Err(jobs::conflict("来源资料的关联关系在生成期间已变化，请重新合成语音"));
                 }
             }
         }

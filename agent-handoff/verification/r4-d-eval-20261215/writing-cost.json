@@ -1,0 +1,15 @@
+{
+  "fixture": "synthetic",
+  "draft_chars": 34,
+  "edited_chars": 67,
+  "edit_rounds": 1,
+  "elapsed_ms": 12,
+  "attribution_segments": 3,
+  "attribution_origins": [
+    "ai_draft",
+    "user_edit"
+  ],
+  "samples_recorded": 0,
+  "blind_review": "not_run: 需要先有用户样本确认的体裁规则（T18 套件已独立验证盲评流程）",
+  "provider_calls": 1
+}

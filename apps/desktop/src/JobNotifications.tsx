@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, CircleX } from 'lucide-react'
-import { errorMessage } from './api'
+import { errorMessage, request } from './api'
 import { jobName } from './job-status'
 import { notificationArtifact, type JobNotificationFeed } from './useJobNotifications'
 import type { JobNotification, Notebook } from './types'
@@ -52,6 +52,28 @@ function DesktopNotificationPreference() {
   </div>
 }
 
+function SuggestionInterruptionCounters({ notebookId }: { notebookId?: string }) {
+  const [state, setState] = useState<{ enabled: boolean; counters: { totals: { dismissed: number; snoozed: number; interruptions: number }; week: { interruptions: number } } } | null>(null)
+  useEffect(() => {
+    if (!notebookId) { setState(null); return }
+    const now = Date.now()
+    const offset = -new Date().getTimezoneOffset()
+    const day = new Date(now + offset * 60_000).toISOString().slice(0, 10)
+    let alive = true
+    // A read-only view: no session id, so observing the counter never claims a
+    // suggestion and never counts as an interruption itself.
+    void request<{ enabled: boolean; counters: { totals: { dismissed: number; snoozed: number; interruptions: number }; week: { interruptions: number } } }>(
+      'GET', `/api/notebooks/${notebookId}/suggestions?day=${day}&tz_offset_minutes=${offset}`)
+      .then(value => { if (alive) setState(value) })
+      .catch(() => { if (alive) setState(null) })
+    return () => { alive = false }
+  }, [notebookId])
+  if (!state) return null
+  return <p className="notification-meta" data-suggestion-interruptions={state.counters.week.interruptions}>
+    学习建议{state.enabled ? '已开启' : '默认关闭'} · 本周打扰 {state.counters.week.interruptions} 次 · 累计忽略 {state.counters.totals.dismissed} 条
+  </p>
+}
+
 export function JobNotifications({ feed, notebooks, onOpen }: {
   feed: JobNotificationFeed
   notebooks: Notebook[]
@@ -60,8 +82,10 @@ export function JobNotifications({ feed, notebooks, onOpen }: {
   const { data, loaded, error, pending, refresh, markRead } = feed
   useEffect(() => { void refresh() }, [refresh])
   const notebookNames = new Map(notebooks.map(item => [item.id, item.name]))
+  const counterNotebook = data.notifications.find(item => item.notebook_id)?.notebook_id ?? notebooks[0]?.id
   return <section className="notification-inbox" aria-label="任务通知列表">
     <DesktopNotificationPreference />
+    <SuggestionInterruptionCounters notebookId={counterNotebook} />
     {error && <p role="alert" className="notification-error">{error} <button type="button" className="text-button" onClick={() => void refresh()}>重新读取</button></p>}
     {!loaded && !error && <p role="status">正在读取任务通知…</p>}
     {loaded && !data.notifications.length && <p className="muted">暂无通知。任务结束后会在这里留下记录。</p>}

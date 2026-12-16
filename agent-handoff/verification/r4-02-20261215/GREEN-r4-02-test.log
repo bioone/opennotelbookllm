@@ -1,0 +1,10 @@
+R4-T02 perf {"identical_imports":10,"sources":1,"stored_text":"Figure 1. Same extracted caption.","derivation_calls":10,"embedding_calls":0}
+✔ R4-T02: a changed re-parse is refused instead of being bound to the stored text (923.5937ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1037.3636

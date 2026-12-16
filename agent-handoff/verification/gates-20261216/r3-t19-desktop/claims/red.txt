@@ -1,0 +1,345 @@
+$ cargo test --locked -p open-notebook-core --lib grounded_reply
+warning: unused import: `crate::learning::rubric`
+   --> crates\notebook-core\src\learning\state_v2.rs:567:13
+    |
+567 |         use crate::learning::rubric;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `providers` and `usage_ledger`
+  --> crates\notebook-core\src\personalization\style.rs:34:69
+   |
+34 |     ApiError, AppState, Result, artifacts, id, jobs, optional_text, providers, required,
+   |                                                                     ^^^^^^^^^
+35 |     retrieval, store, usage_ledger,
+   |                       ^^^^^^^^^^^^
+
+warning: unused imports: `ApiError` and `jobs`
+  --> crates\notebook-core\src\personalization\style_jobs.rs:11:13
+   |
+11 | use crate::{ApiError, Result, id, job_steps, jobs, retrieval, store};
+   |             ^^^^^^^^                         ^^^^
+
+warning: unused import: `action_label`
+ --> crates\notebook-core\src\personalization\style_review.rs:9:46
+  |
+9 |     MAX_DRAFT_CHARS, MAX_GENRE, MAX_REVIEWS, action_label, caveat_markers, compose_block, labels,
+  |                                              ^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: associated function `for_task_kind` is never used
+  --> crates\notebook-core\src\context_plan\studio.rs:78:19
+   |
+32 | impl Depth {
+   | ---------- associated function in this implementation
+...
+78 |     pub(crate) fn for_task_kind(task_kind: &str) -> Self {
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `clear_checkpoint` is never used
+  --> crates\notebook-core\src\reports\merge.rs:81:15
+   |
+81 | pub(crate) fn clear_checkpoint(db: &Connection, artifact_id: &str) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^^
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: method `choice_map` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:178:8
+    |
+170 | impl Request {
+    | ------------ method in this implementation
+...
+178 |     fn choice_map(&self) -> BTreeMap<String, &str> {
+    |        ^^^^^^^^^^
+
+warning: field `notebook_id` is never read
+   --> crates\notebook-core\src\personalization\reader.rs:317:5
+    |
+316 | struct Spec {
+    |        ---- field in this struct
+317 |     notebook_id: String,
+    |     ^^^^^^^^^^^
+
+warning: `open-notebook-core` (lib test) generated 14 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 7 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.76s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 18 tests
+test grounded_reply::measurements::tests::a_reversed_finding_is_rejected_and_the_correct_negative_is_kept ... ok
+test grounded_reply::measurements::tests::a_direction_pair_in_unrelated_prose_is_not_a_contradiction ... ok
+test grounded_reply::measurements::tests::direction_predicates_belong_to_their_own_metric ... FAILED
+test grounded_reply::measurements::tests::statistical_significance_polarity_must_match_the_same_subject ... FAILED
+test grounded_reply::tests::raw_json_and_refusal_bytes_never_reach_visible_deltas_in_any_fragmentation ... ok
+test grounded_reply::measurements::tests::latin_labels_load_conditions_and_rounds_bind_to_their_own_value ... FAILED
+test grounded_reply::measurements::tests::a_cross_object_binding_is_rejected_and_the_correct_one_passes ... ok
+test grounded_reply::measurements::tests::english_value_for_object_bindings_match_chinese_claims ... FAILED
+test grounded_reply::measurements::tests::an_unanchored_quantity_with_multiple_candidates_is_not_supported ... FAILED
+test grounded_reply::tests::refusal_discards_the_model_text_and_partial_marks_the_remaining_gap ... ok
+test grounded_reply::tests::a_claim_cannot_borrow_a_neighbouring_references_quantity ... ok
+test grounded_reply::tests::conflicting_accounts_need_separate_passages_and_separate_quotes ... ok
+test grounded_reply::tests::legacy_text_streams_without_evidence_validation_claims ... ok
+test grounded_reply::tests::report_points_check_each_measurement_against_their_own_excerpts ... ok
+test grounded_reply::tests::punctuation_inside_a_measurement_cannot_change_its_value ... ok
+test grounded_reply::tests::rejects_wrong_passages_missing_text_ambiguous_offsets_and_mismatched_labels ... ok
+test grounded_reply::tests::explicit_measurements_must_be_supported_by_the_citation_at_that_claim ... ok
+test grounded_reply::tests::citation_ownership_does_not_depend_on_the_length_of_the_qualifier ... ok
+
+failures:
+
+---- grounded_reply::measurements::tests::direction_predicates_belong_to_their_own_metric stdout ----
+
+thread 'grounded_reply::measurements::tests::direction_predicates_belong_to_their_own_metric' (30068) panicked at crates\notebook-core\src\grounded_reply\measurements.rs:516:9:
+assertion failed: verify_report_direction("准确率提高。", &[source]).is_ok()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- grounded_reply::measurements::tests::statistical_significance_polarity_must_match_the_same_subject stdout ----
+
+thread 'grounded_reply::measurements::tests::statistical_significance_polarity_must_match_the_same_subject' (42808) panicked at crates\notebook-core\src\grounded_reply\measurements.rs:529:9:
+assertion failed: verify_report_direction("两组的响应时间差异显著。",
+        &[source]).is_err()
+
+---- grounded_reply::measurements::tests::latin_labels_load_conditions_and_rounds_bind_to_their_own_value stdout ----
+
+thread 'grounded_reply::measurements::tests::latin_labels_load_conditions_and_rounds_bind_to_their_own_value' (23316) panicked at crates\notebook-core\src\grounded_reply\measurements.rs:478:9:
+assertion failed: verify_report_bindings("设备 B 延迟 42 ms。", &[labels]).is_err()
+
+---- grounded_reply::measurements::tests::english_value_for_object_bindings_match_chinese_claims stdout ----
+
+thread 'grounded_reply::measurements::tests::english_value_for_object_bindings_match_chinese_claims' (34972) panicked at crates\notebook-core\src\grounded_reply\measurements.rs:497:9:
+assertion failed: verify_report_bindings("Model B 的延迟为 42 ms。", &[source]).is_err()
+
+---- grounded_reply::measurements::tests::an_unanchored_quantity_with_multiple_candidates_is_not_supported stdout ----
+
+thread 'grounded_reply::measurements::tests::an_unanchored_quantity_with_multiple_candidates_is_not_supported' (17804) panicked at crates\notebook-core\src\grounded_reply\measurements.rs:510:9:
+assertion failed: verify_report_bindings("延迟为 42 ms。", &[duplicated]).is_err()
+
+
+failures:
+    grounded_reply::measurements::tests::an_unanchored_quantity_with_multiple_candidates_is_not_supported
+    grounded_reply::measurements::tests::direction_predicates_belong_to_their_own_metric
+    grounded_reply::measurements::tests::english_value_for_object_bindings_match_chinese_claims
+    grounded_reply::measurements::tests::latin_labels_load_conditions_and_rounds_bind_to_their_own_value
+    grounded_reply::measurements::tests::statistical_significance_polarity_must_match_the_same_subject
+
+test result: FAILED. 13 passed; 5 failed; 0 ignored; 0 measured; 415 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p open-notebook-core --lib`
+EXIT=101
+
+$ cargo test --locked -p open-notebook-core --lib artifacts::claim_gate
+warning: unused import: `crate::learning::rubric`
+   --> crates\notebook-core\src\learning\state_v2.rs:567:13
+    |
+567 |         use crate::learning::rubric;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `providers` and `usage_ledger`
+  --> crates\notebook-core\src\personalization\style.rs:34:69
+   |
+34 |     ApiError, AppState, Result, artifacts, id, jobs, optional_text, providers, required,
+   |                                                                     ^^^^^^^^^
+35 |     retrieval, store, usage_ledger,
+   |                       ^^^^^^^^^^^^
+
+warning: unused imports: `ApiError` and `jobs`
+  --> crates\notebook-core\src\personalization\style_jobs.rs:11:13
+   |
+11 | use crate::{ApiError, Result, id, job_steps, jobs, retrieval, store};
+   |             ^^^^^^^^                         ^^^^
+
+warning: unused import: `action_label`
+ --> crates\notebook-core\src\personalization\style_review.rs:9:46
+  |
+9 |     MAX_DRAFT_CHARS, MAX_GENRE, MAX_REVIEWS, action_label, caveat_markers, compose_block, labels,
+  |                                              ^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: associated function `for_task_kind` is never used
+  --> crates\notebook-core\src\context_plan\studio.rs:78:19
+   |
+32 | impl Depth {
+   | ---------- associated function in this implementation
+...
+78 |     pub(crate) fn for_task_kind(task_kind: &str) -> Self {
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `clear_checkpoint` is never used
+  --> crates\notebook-core\src\reports\merge.rs:81:15
+   |
+81 | pub(crate) fn clear_checkpoint(db: &Connection, artifact_id: &str) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^^
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: method `choice_map` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:178:8
+    |
+170 | impl Request {
+    | ------------ method in this implementation
+...
+178 |     fn choice_map(&self) -> BTreeMap<String, &str> {
+    |        ^^^^^^^^^^
+
+warning: field `notebook_id` is never read
+   --> crates\notebook-core\src\personalization\reader.rs:317:5
+    |
+316 | struct Spec {
+    |        ---- field in this struct
+317 |     notebook_id: String,
+    |     ^^^^^^^^^^^
+
+warning: `open-notebook-core` (lib test) generated 14 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 7 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.78s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 9 tests
+test artifacts::claim_gate::tests::a_missing_limitation_is_reported_once_the_report_omits_it ... ok
+test artifacts::claim_gate::tests::a_measurement_without_its_own_citation_is_uncheckable ... ok
+test artifacts::claim_gate::tests::a_reversed_finding_is_not_trusted_even_without_a_number ... ok
+test artifacts::claim_gate::tests::metric_bound_direction_and_significance_keep_their_own_reasons ... FAILED
+test artifacts::claim_gate::tests::an_unanchored_claim_over_multiple_candidates_asks_for_confirmation ... FAILED
+test artifacts::claim_gate::tests::latin_condition_round_and_english_mismatches_are_named_in_the_reason ... FAILED
+test artifacts::claim_gate::tests::a_contradicted_measurement_is_not_trusted_but_keeps_its_span ... ok
+test artifacts::claim_gate::tests::a_value_bound_to_the_wrong_object_is_not_trusted ... ok
+test artifacts::claim_gate::tests::a_supported_measurement_stays_trusted_and_separates_span_from_fact ... ok
+
+failures:
+
+---- artifacts::claim_gate::tests::metric_bound_direction_and_significance_keep_their_own_reasons stdout ----
+
+thread 'artifacts::claim_gate::tests::metric_bound_direction_and_significance_keep_their_own_reasons' (32224) panicked at crates\notebook-core\src\artifacts\claim_gate.rs:770:9:
+assertion failed: supported.iter().all(|check| check.trusted())
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- artifacts::claim_gate::tests::an_unanchored_claim_over_multiple_candidates_asks_for_confirmation stdout ----
+
+thread 'artifacts::claim_gate::tests::an_unanchored_claim_over_multiple_candidates_asks_for_confirmation' (6116) panicked at crates\notebook-core\src\artifacts\claim_gate.rs:752:9:
+assertion failed: !checks[0].trusted()
+
+---- artifacts::claim_gate::tests::latin_condition_round_and_english_mismatches_are_named_in_the_reason stdout ----
+
+thread 'artifacts::claim_gate::tests::latin_condition_round_and_english_mismatches_are_named_in_the_reason' (20192) panicked at crates\notebook-core\src\artifacts\claim_gate.rs:725:13:
+设备 B: 数值与引用原文一致
+
+
+failures:
+    artifacts::claim_gate::tests::an_unanchored_claim_over_multiple_candidates_asks_for_confirmation
+    artifacts::claim_gate::tests::latin_condition_round_and_english_mismatches_are_named_in_the_reason
+    artifacts::claim_gate::tests::metric_bound_direction_and_significance_keep_their_own_reasons
+
+test result: FAILED. 6 passed; 3 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p open-notebook-core --lib`
+EXIT=101

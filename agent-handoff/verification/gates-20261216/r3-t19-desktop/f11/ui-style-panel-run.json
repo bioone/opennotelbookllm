@@ -1,0 +1,65 @@
+{
+  "checks": [
+    "Renders rule, plan limits, readable hints and a 16px checkbox with an adjacent label inside the panel",
+    "Checkbox cannot be toggled from far away and no model call happens before explicit confirmation",
+    "Consent resets on genre/section changes; empty genre gives first-use guidance with real counts",
+    "Loading and failure states have visible feedback and retry recovers the rules view",
+    "Consent is consumed after exactly two model calls and pair comparison uses 更喜欢 wording with equal drafts",
+    "Narrow width switches drafts per tab, dark mode keeps contrast and 200% zoom does not overflow",
+    "Closing returns focus, reopening resumes the undecided review without model calls, and skip ends the round cleanly",
+    "First-use guidance opens the section editor with the preference intent and focus",
+    "Evidence shows real before/after sentences with provenance, excluding a basis updates support/state, and revoking a preference renders rejected/blocked copy"
+  ],
+  "evidence": {
+    "geometry": {
+      "panelLeft": 368.66668701171875,
+      "panelRight": 1091.3333740234375,
+      "checkboxWidth": 16,
+      "checkboxHeight": 16,
+      "labelHeight": 21.697917938232422,
+      "textLeft": 426,
+      "textRight": 805.4791870117188,
+      "hintTop": 398.8333435058594,
+      "hintHeaderOverlap": 0,
+      "hintSize": 13,
+      "labelWidth": 403.47918701171875
+    },
+    "pairLayout": [
+      {
+        "label": "a",
+        "width": 336.66668701171875,
+        "top": 641.2708740234375,
+        "background": "rgb(246, 248, 244)",
+        "border": "rgb(226, 232, 224)",
+        "fontSize": "15px",
+        "fontWeight": "400",
+        "lineHeight": "27.75px"
+      },
+      {
+        "label": "b",
+        "width": 336.66668701171875,
+        "top": 641.2708740234375,
+        "background": "rgb(246, 248, 244)",
+        "border": "rgb(226, 232, 224)",
+        "fontSize": "15px",
+        "fontWeight": "400",
+        "lineHeight": "27.75px"
+      }
+    ],
+    "contrast": {
+      "light": {
+        "measured": 58,
+        "failures": []
+      },
+      "dark": {
+        "measured": 58,
+        "failures": []
+      }
+    },
+    "zoomed": {
+      "panelOverflow": 0,
+      "overflowing": 0,
+      "width": 613
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "notices": [
+    "保持本篇体裁的一般编辑偏好\n\n证据收集 · 位置：全文\n\n证据收集\n1 / 3 篇不同作品支持（同一篇反复修改只算 1 篇）\n\n依据：支持作品 1 篇 · 1 条明确偏好；无反例 · 最近依据 12/16 14:37\n\n还需 2 篇不同作品支持；达到 3 篇后进入待确认。\n\n启用\n拒绝\n查看依据与技术记录",
+    "保持本篇体裁的一般编辑偏好\n\n证据收集 · 位置：全文\n\n证据收集\n2 / 3 篇不同作品支持（同一篇反复修改只算 1 篇）\n\n依据：支持作品 2 篇 · 2 条明确偏好；无反例 · 最近依据 12/16 14:37\n\n还需 1 篇不同作品支持；达到 3 篇后进入待确认。\n\n启用\n拒绝\n查看依据与技术记录",
+    "保持本篇体裁的一般编辑偏好\n\n待确认 · 位置：全文\n\n待确认\n3 / 3 篇不同作品支持\n\n依据：支持作品 3 篇 · 3 条明确偏好；无反例 · 最近依据 12/16 14:37\n\n已有 3 篇不同作品支持。点「启用」后，这条规则才会进入下次生成计划。\n\n启用\n拒绝\n查看依据与技术记录"
+  ],
+  "signals": 3,
+  "fromEditor": {
+    "rules": [
+      {
+        "slot": "general",
+        "action": "prefer",
+        "state": "needs_confirmation",
+        "works": 3
+      }
+    ],
+    "genreWorks": [
+      [
+        "brief",
+        3
+      ]
+    ]
+  },
+  "apiAssigned": {
+    "rules": [
+      {
+        "slot": "general",
+        "action": "prefer",
+        "state": "needs_confirmation",
+        "works": 3
+      }
+    ],
+    "genreWorks": [
+      [
+        "brief",
+        3
+      ]
+    ]
+  },
+  "checks": {
+    "edits_saved": true,
+    "explicit_genre_control": true,
+    "desktop_rule_reachable": true
+  }
+}

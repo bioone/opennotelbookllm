@@ -1,0 +1,2 @@
+--- integrator merge (exact one line added to crates/notebook-core/src/api.rs, after .merge(crate::memory::routes())) ---
+        .merge(crate::personalization::routes())

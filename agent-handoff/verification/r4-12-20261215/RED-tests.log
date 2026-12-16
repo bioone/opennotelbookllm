@@ -1,0 +1,107 @@
+✖ R4-T12(a): read/unread accounting equals the set actually sent to the model (1125.8904ms)
+✖ R4-T12(b): sources that disagree are explained in the plan before any averaging (165.5333ms)
+✖ R4-T12(c): claim items point at a legal source version and keep their limitations (169.2842ms)
+✖ R4-T12(d): switching purpose changes the outline inside the same budget, and the digest confirms it (189.4119ms)
+✖ R4-T12(e): quick, guided and deep each stay inside their own request budget (249.8695ms)
+✖ R4-T12(f): a >50k source and an unparseable source are named as not fully read (236.6879ms)
+✖ R4-T12 notes: an annotation travels as evidence, is named, and an edit cannot silently change the plan (169.2382ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 0
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2407.0891
+
+✖ failing tests:
+
+test at tests\r4-12.test.mjs:75:1
+✖ R4-T12(a): read/unread accounting equals the set actually sent to the model (1125.8904ms)
+  AssertionError [ERR_ASSERTION]: the report carries an explicit coverage receipt
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-12.test.mjs:86:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-12.test.mjs:127:1
+✖ R4-T12(b): sources that disagree are explained in the plan before any averaging (165.5333ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-12.test.mjs:135:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-12.test.mjs:154:1
+✖ R4-T12(c): claim items point at a legal source version and keep their limitations (169.2842ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-12.test.mjs:160:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-12.test.mjs:184:1
+✖ R4-T12(d): switching purpose changes the outline inside the same budget, and the digest confirms it (189.4119ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-12.test.mjs:189:20)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }
+
+test at tests\r4-12.test.mjs:227:1
+✖ R4-T12(e): quick, guided and deep each stay inside their own request budget (249.8695ms)
+  AssertionError [ERR_ASSERTION]: quick: request 16111 bytes exceeds the 6000-byte input ceiling
+      at TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-12.test.mjs:245:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\r4-12.test.mjs:264:1
+✖ R4-T12(f): a >50k source and an unparseable source are named as not fully read (236.6879ms)
+  Error: 所选上下文约 89007 个字符，超过当前窗口 50000 字符预算。请缩小资料范围、调大模型上下文窗口或使用检索模式
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-12.test.mjs:271:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 400,
+    code: 'validation'
+  }
+
+test at tests\r4-12.test.mjs:304:1
+✖ R4-T12 notes: an annotation travels as evidence, is named, and an edit cannot silently change the plan (169.2382ms)
+  Error: 接口不存在或已删除
+      at CoreProcess.request (E:\electron\notebook\open-notebook-rust\apps\desktop\electron\core-process.cjs:94:21)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///E:/electron/notebook/open-notebook-rust/tests/r4-12.test.mjs:319:16)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    status: 404,
+    code: 'not_found'
+  }

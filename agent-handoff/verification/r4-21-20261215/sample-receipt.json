@@ -1,0 +1,9 @@
+file:///E:/electron/notebook/open-notebook-rust/tests/eval/learning-outcomes.mjs:70
+    throw new Error(`unknown evaluation condition: ${condition}`)
+          ^
+
+Error: unknown evaluation condition: undefined
+    at evaluateRun (file:///E:/electron/notebook/open-notebook-rust/tests/eval/learning-outcomes.mjs:70:11)
+    at file:///E:/electron/notebook/open-notebook-rust/tests/eval/learning-outcomes.mjs:257:19
+
+Node.js v26.13.1

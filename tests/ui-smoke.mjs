@@ -1024,6 +1024,7 @@ try {
     await dialog.getByRole('button', { name: '编辑此节' }).nth(1).click()
     await dialog.getByRole('textbox', { name: '章节正文' }).fill('这一节改为人工说明，不再引用原文。')
     await dialog.getByRole('button', { name: '保存此节', exact: true }).click()
+    await dialog.locator('.artifact-history-toggle').click()
     await dialog.getByRole('button', { name: '第 2 版 人工修订', exact: true }).waitFor()
     await dialog.getByRole('heading', { name: '核心结论', exact: true }).waitFor()
     await dialog.getByText('这一节改为人工说明，不再引用原文。', { exact: true }).waitFor()

@@ -1,0 +1,74 @@
+{
+  "intake_date": "2026-12-15",
+  "commit": "23b627f218cfa12c9ba1558a7d4b48c57f301f16",
+  "archive": "Personal_Learning_Agent_R4_20261215.zip",
+  "zip_sha256": "54e9c2e065365a624f75fc032bb18c50259a8a8bb17aa955c16888dfbf053efe",
+  "manifest_sha256": "7c886b999e7c111f3ee88b85fee5af3018fae7b7180c1da60f9d09c0ecba1e15",
+  "archive_dir": "agent-handoff/history/r4-20261215/R4",
+  "before_integration": {
+    "inventory_files": 2505,
+    "identical": 2505,
+    "core_paths": 668,
+    "core_identical": 668
+  },
+  "platform": "Windows x64",
+  "node": "26.13.1",
+  "core_sha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+  "source": "Current working tree with freshness-checked debug core and disposable fixtures. Linux receipt is separate.",
+  "fixture_runs": [
+    {
+      "id": "report-podcast",
+      "command": "node agent-handoff/history/r4-20261215/R4/verification/report-podcast-probes.mjs --enforce",
+      "exit_code": 1
+    },
+    {
+      "id": "workspace",
+      "command": "node agent-handoff/history/r4-20261215/R4/verification/workspace-probes.mjs --enforce",
+      "exit_code": 1
+    },
+    {
+      "id": "source-identity",
+      "command": "node agent-handoff/history/r4-20261215/R4/verification/import_identity_probe.mjs --strict",
+      "exit_code": 1
+    },
+    {
+      "id": "comparison-retention",
+      "command": "node agent-handoff/history/r4-20261215/R4/verification/comparison_gc_probe.mjs --strict",
+      "exit_code": 1
+    },
+    {
+      "id": "memory-quiz-chart",
+      "command": "python -B agent-handoff/history/r4-20261215/R4/verification/probe.py",
+      "exit_code": 0
+    },
+    {
+      "id": "learning-policy",
+      "command": "python -B agent-handoff/history/r4-20261215/R4/verification/learning_policy_probe.py",
+      "exit_code": 0
+    },
+    {
+      "id": "mixed-search",
+      "command": "node agent-handoff/history/r4-20261215/R4/verification/mixed_search_probe.mjs",
+      "exit_code": 0
+    }
+  ],
+  "project_regression": {
+    "command": "node --test --test-concurrency=2 tests/podcast-segments.test.mjs tests/podcast.test.mjs tests/podcast-voice.test.mjs tests/artifacts.test.mjs tests/artifact-dependencies.test.mjs tests/memory.test.mjs tests/learning-objectives.test.mjs tests/quizzes.test.mjs tests/review-queue.test.mjs tests/data-analysis.test.mjs tests/interactive-artifacts.test.mjs tests/portable-copy.test.mjs tests/comparison.test.mjs tests/library-search.test.mjs tests/source-imports.test.mjs",
+    "exit_code": 0,
+    "pass": 118,
+    "fail": 0,
+    "skipped": 0
+  },
+  "contracts": {
+    "jsonschema": "4.25.1",
+    "exit_code": 0
+  },
+  "not_run": [
+    "real model",
+    "user data",
+    "installer",
+    "longitudinal study",
+    "R4 implementation",
+    "cross-platform verification"
+  ]
+}

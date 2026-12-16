@@ -1,0 +1,42 @@
+✔ G29: a chat citation opens its committed source phrase within its own notebook (406.2691ms)
+✔ T08-B: a saved citation resolves to the phrase and occurrence of the cited text (240.362ms)
+✔ T08-B: a page that cannot pin the cited text reports an inexact locator and why (285.2274ms)
+✔ T08-B: an exact box is a claim about the current page, not about the saved answer (239.5712ms)
+✔ Studio table appends verified ranges, edits atomically, and keeps previous cell evidence (479.3319ms)
+✔ portable notebook restores its workbook cells, edited table, and remapped citations (633.2527ms)
+✔ R3-T14: table rows, captions and equations retain physical page positions and units (331.9255ms)
+✔ R3-T14: a duplicate PDF import cannot move a saved parse to new extraction boxes (351.1002ms)
+✔ R3-T14: borderless rows continue across physical pages without interleaving prose columns (219.6214ms)
+✔ R3-T14: OCR supplements do not inherit the native running header locator (707.8317ms)
+✔ T04-B: a two column page is read band by band, not half by half (387.5648ms)
+✔ T02-B: local-only policy sends no chat request to a remote destination, and an explicit allow sends exactly one (228.9506ms)
+✔ T02-B: local-only policy sends no embedding request to a remote destination, and an explicit allow sends exactly one (241.3668ms)
+✔ T02-B: local-only policy sends no speech request to a remote destination, and an explicit allow sends exactly one (294.188ms)
+✔ T02-B: a loopback destination carries chat, embedding and speech without an explicit allow (312.0461ms)
+✔ the existing EPUB fixture retains its flattened text and gains contiguous chapter ranges (49.4105ms)
+✔ R3-T14: Chinese EPUB nested contents use spine order and scalar offsets in saved chunks (372.1346ms)
+✔ EPUB navigation follows the spine and splits two headings in the same XHTML without text or Unicode drift (108.2501ms)
+✔ EPUB ingestion uses the same chapter chunks for embedding, portable restore and physical file identity (902.3083ms)
+✔ a changed EPUB snapshot or invalid chapter offsets never publish a source or call a model (295.6924ms)
+✔ R2-T05: a detached EPUB with historical citations round-trips without re-attaching the source (482.8317ms)
+✔ R3-T21: an EPUB selection saves a chapter-pinned note that survives an edit and a re-parse (477.4887ms)
+✔ R3-FIG-1: two files both named 图 2 resolve to their own caption and version, and never to each other (331.3737ms)
+✔ R3-FIG-2: a figure group resolves to its own region, not to one arbitrary panel (223.0155ms)
+✔ R3-FIG-3: an unresolvable sub-panel is reported as the whole page with a label; a real panel keeps its own box (318.5222ms)
+✔ R3-FIG-4: a table citation carries its header unit and footnote, and a disagreeing value is a conflict (376.11ms)
+✔ R3-FIG-5: a missing figure says "not in this version", and a re-parsed source keeps its snapshot (351.5152ms)
+✔ R3-FIG-6: a caption cue citation carries its [start_ms,end_ms) range and degrades with a label (235.848ms)
+✔ the oracle can go both ways, so a green parity result means something (3.053ms)
+✔ the extraction really sees the router (0.3078ms)
+✔ every mounted route is either allowlisted or a declared exception (6.0256ms)
+✔ the declared stream exceptions are the ones validateStream accepts (0.2597ms)
+✔ the main-process-only exceptions are genuinely not renderer reachable (1.5406ms)
+✔ T12-A: an imported sheet keeps the measurement unit and the empty cell address (222.3522ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10899.7133

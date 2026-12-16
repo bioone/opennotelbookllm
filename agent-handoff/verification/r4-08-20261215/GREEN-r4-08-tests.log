@@ -1,0 +1,11 @@
+✔ R4-T08: a saved comparison keeps the source version it points at across restart and reclaim (1084.758ms)
+✔ R4-T08: a cited prefix never starves later reclaimable versions (477.0208ms)
+✔ R4-T08: a single-notebook copy names the derived categories it does not carry (279.7671ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1928.2644

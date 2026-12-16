@@ -1,0 +1,28 @@
+{
+  "node": "v26.13.1",
+  "fixture": "same content, synthetic parse→web pointer transition on stopped temp DB; real restart",
+  "saved_points_to_old": true,
+  "snapshot": "42 ms",
+  "before": 200,
+  "after": 404,
+  "current": 200
+}
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Saved comparison lost version
+
+404 !== 200
+
+    at file:///E:/electron/notebook/open-notebook-rust/agent-handoff/history/r4-20261215/R4/verification/comparison_gc_probe.mjs:39:47
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 404,
+  expected: 200,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.1

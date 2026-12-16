@@ -1,0 +1,33 @@
+✔ R3 M2: allow a single job event cursor and scoped review and usage actions (3.5651ms)
+✔ backup refuses active desktop or core work before pausing the workspace (0.3324ms)
+✔ native job notices are opt-in, generic, click-scoped and survive restarting the preference reader (7.6477ms)
+✔ the renderer can schedule Studio work and read notices through exact routes (0.5611ms)
+✔ workspace restore rolls back failed activation and repairs an interrupted swap (40.4672ms)
+✔ renderer bridge accepts only scoped API methods and rejects arbitrary URLs / traversal / oversize (41.0334ms)
+✔ IPC verifies both webContents identity and the trusted top-level frame (3.5869ms)
+✔ podcast recording allows one short-lived audio-only grant for the trusted top frame (0.305ms)
+✔ stream IPC uses a separate exact allowlist and does not expose ordinary RPC (1.1894ms)
+✔ template IPC exposes only CRUD and explicit preview/run actions (0.6916ms)
+✔ renderer bridge permits only the scoped source chat methods (0.4509ms)
+✔ library IPC allows only encoded list filters and UUID-scoped mutations (0.2853ms)
+✔ job IPC permits status, cancel and retry only at their exact native methods (0.1573ms)
+✔ Ask IPC allows exact research and save methods only (0.1649ms)
+✔ renderer can read and start a full index rebuild only on the exact native route (0.1114ms)
+✔ renderer can submit web/text batches and settings, but cannot hand off files or see staging keys (0.1162ms)
+✔ key vault persists only encrypted bytes, rehydrates, and removes deleted credentials (27.3069ms)
+✔ unavailable OS encryption never writes plaintext API keys (3.4019ms)
+✔ document importer preserves UTF-8 text and actual one-based PDF pages (118.0926ms)
+✔ workspace backup round-trip keeps learning progress and passes integrity checks (386.2594ms)
+✔ R4-T11 a revoked basis and its summary dependents leave every request, while history stays (350.2369ms)
+✔ R4-T11 cyclic dependencies terminate and the whole closure is isolated (194.1309ms)
+✔ R4-T11 one key keeps one active value and opposite genres coexist (214.8466ms)
+✔ R4-T11 default is off, every item explains its basis, and legacy documents stay readable (307.563ms)
+✔ R4-T11 an old backup restore is sealed until the user explicitly accepts it (538.8898ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2477.9811

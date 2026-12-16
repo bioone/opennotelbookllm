@@ -1,0 +1,15 @@
+{"step":"handoff","exit_code":0,"seconds":1,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"selftest","exit_code":0,"seconds":4,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"r4check","exit_code":0,"seconds":0,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"buildCore","exit_code":0,"seconds":1,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"rust","exit_code":0,"seconds":191,"core_after_sha256":"c15f15cf7c3f640f7bf8034183b1de759684547b5634390b74fd667508c25740"}
+{"step":"rebuild","exit_code":0,"seconds":1,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"fresh","exit_code":0,"seconds":0,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"typecheck","exit_code":0,"seconds":3,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"buildWeb","exit_code":0,"seconds":3,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"guards","exit_code":0,"seconds":1,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"integration","exit_code":0,"seconds":55,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"desktop","exit_code":0,"seconds":3,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"baseline","exit_code":0,"seconds":46,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"release","exit_code":0,"seconds":5,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}
+{"step":"ui","exit_code":0,"seconds":329,"core_after_sha256":"3f2901567c0e17026141a5efed05a8617a4b1426c91f082a38f5ce7590af7d1b"}

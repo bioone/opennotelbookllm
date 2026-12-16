@@ -37,6 +37,10 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
   const [busy, setBusy] = useState(false)
   const [practice, setPractice] = useState(false)
   const [revealed, setRevealed] = useState(false)
+  // R4-T14: an optional, local-only self-explanation written before the reveal.
+  // It is never uploaded and never becomes evidence; it only makes the learner
+  // produce an explanation before checking the card.
+  const [selfExplanation, setSelfExplanation] = useState('')
   const [grading, setGrading] = useState(false)
   const [history, setHistory] = useState<ReviewEvent[]>([])
   const [historyVersion, setHistoryVersion] = useState(0)
@@ -215,6 +219,7 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
       const shown = updated.cards.find(card => card.position === updated.position)
       setDraft(shown?.answer ?? '')
       setRevealed(false)
+      setSelfExplanation('')
       setHistoryVersion(value => value + 1)
       onChanged?.()
     } catch (cause) { setError(errorMessage(cause)) } finally { setGrading(false) }
@@ -266,18 +271,23 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
     <p>{deck.title} · 第 {deck.position} 张 / {deck.cards.length}{practice ? ' · 翻面练习' : ''}</p>
     {current && (practice ? <>
       <h3>{current.prompt}</h3>
+      {!revealed && <label>先写下你的解释（可选，仅本地草稿，不上传、不保存）
+        <textarea aria-label="翻面前的解释草稿" rows={2} disabled={grading} value={selfExplanation}
+          placeholder="先用自己的话说明为什么，再翻面核对。" onChange={event => setSelfExplanation(event.target.value)} />
+      </label>}
       <button className="button primary" type="button" aria-expanded={revealed} aria-controls="flashcard-answer"
         disabled={grading} onClick={() => setRevealed(value => !value)}>{revealed ? '收起答案' : '翻面'}</button>
       {revealed && <div id="flashcard-answer" role="region" aria-label="卡片答案">
         <p>{current.answer}</p>
         <p><small>引文</small> {current.citation}</p>
+        <p className="form-hint" role="status">已翻面：这次“记住了”只作为复习自评，不构成独立通过证据，也不会提升学习目标状态。</p>
         <div className="artifact-actions">
           <button className="button secondary" type="button" disabled={grading} onClick={() => void gradeCard('again')}>还没记住</button>
-          <button className="button primary" type="button" disabled={grading} onClick={() => void gradeCard('known')}>记住了</button>
+          <button className="button secondary" type="button" disabled={grading} onClick={() => void gradeCard('known')}>记住了（翻面后自评）</button>
         </div>
       </div>}
       <div className="artifact-actions">
-        <button className="text-button" type="button" disabled={grading} onClick={() => { setPractice(false); setRevealed(false) }}>退出练习</button>
+        <button className="text-button" type="button" disabled={grading} onClick={() => { setPractice(false); setRevealed(false); setSelfExplanation('') }}>退出练习</button>
       </div>
     </> : <>
       <h3>{current.prompt}</h3>
@@ -304,7 +314,7 @@ export function StudySession({ notebookId, sources, deckId, preset, onChanged, o
         <button className="button secondary" type="button" disabled={busy || answerDirty || deck.position >= deck.cards.length} onClick={() => void apply(`/api/learning-decks/${deck.id}`, { position: deck.position + 1 })}>下一张</button>
         <button className="button secondary" type="button" disabled={busy} onClick={() => void apply(`/api/learning-decks/${deck.id}/cards/${current.id}`, { mastery: 'review' }, draft)}>标记需复习</button>
         <button className="button secondary" type="button" disabled={busy} onClick={() => void apply(`/api/learning-decks/${deck.id}/cards/${current.id}`, { mastery: 'known' }, draft)}>标为已掌握</button>
-        <button className="button secondary" type="button" disabled={busy} onClick={() => { setPractice(true); setRevealed(false) }}>开始翻面练习</button>
+        <button className="button secondary" type="button" disabled={busy} onClick={() => { setPractice(true); setRevealed(false); setSelfExplanation('') }}>开始翻面练习</button>
         {answerDirty && <button className="text-button" type="button" disabled={busy} onClick={() => {
           setDraft(current.answer); setError('')
         }}>撤销未保存的修改</button>}

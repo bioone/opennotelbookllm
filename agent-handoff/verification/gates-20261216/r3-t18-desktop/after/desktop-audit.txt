@@ -1,0 +1,111 @@
+{
+  "dir": "test-output\\ui-audit-1797395701389",
+  "keyboard": {
+    "ctrlKAndEscape": true,
+    "readerAfterEnter": {
+      "focusInReader": true,
+      "focused": "读完了，为什么换个场景还是不会用？\n第 1 版 · 摘",
+      "top": 164,
+      "viewportHeight": 960,
+      "claimTop": 426
+    },
+    "returnToReport": true
+  },
+  "checks": {
+    "keyboard_control": true,
+    "opens_reader_in_view": true,
+    "depth_ready": true,
+    "export_allowed": true,
+    "style_rules_load": true,
+    "readable_dark_claims": true
+  },
+  "integration": {
+    "depthVisible": true,
+    "depthError": [],
+    "exportErrors": [],
+    "styleErrors": []
+  },
+  "detector": {},
+  "summary": {
+    "empty": [
+      [
+        1480,
+        960
+      ],
+      52,
+      15,
+      7,
+      0
+    ],
+    "workspace": [
+      [
+        1480,
+        960
+      ],
+      86,
+      31,
+      16,
+      0
+    ],
+    "workspace-1000": [
+      [
+        1000,
+        680
+      ],
+      57,
+      19,
+      14,
+      0
+    ],
+    "editor-full": [
+      [
+        1480,
+        960
+      ],
+      50,
+      15,
+      14,
+      0
+    ],
+    "reader-full": [
+      [
+        1480,
+        960
+      ],
+      35,
+      0,
+      8,
+      0
+    ],
+    "reader-dark": [
+      [
+        1480,
+        960
+      ],
+      35,
+      0,
+      8,
+      0
+    ],
+    "reader-1000": [
+      [
+        1000,
+        680
+      ],
+      22,
+      0,
+      3,
+      0
+    ],
+    "zoom200": [
+      [
+        740,
+        480
+      ],
+      35,
+      2,
+      10,
+      0
+    ]
+  }
+}

@@ -1,0 +1,589 @@
+{
+  "node": "v24.24.0",
+  "guard": "4850d37432cef31620782a788b859921946fb450f446d724b1464f242edd27aa",
+  "note": "Existing Windows JSON receipts replayed, not new Rust timings. read/sparse/page in microseconds. Exit 1 is a failed historical receipt. Other clocks in ms.",
+  "results": [
+    {
+      "receipt": "10000-original-final.json",
+      "sha256": "5b9ebcb1ef5f58c0fdbc0be6315673864be0dbf62e589e30ccd6b682ecbd9f60",
+      "binary_sha256": "cccccd14bbe35997d66dbc71751618fbb92d7ad8e53c9a30f84176a701d701d8",
+      "summary": {
+        "pass": 90,
+        "warn": 0,
+        "fail": 0,
+        "info": 2,
+        "strict": false,
+        "exit_code": 0
+      },
+      "fail": [],
+      "input": "daeab4a8b5b57eb98db4a95a6049ac1bd7debc1d5e7337535fe56cadf3694667",
+      "import_ms": 1671.615,
+      "first_ms": 191.887,
+      "ready_ms": 1244.215,
+      "sqlite_bytes": 17276928,
+      "warm_ms": 4.229,
+      "warm_first_sql": {
+        "vm_steps": 82521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 195.256,
+      "selected_freq_ms": 53.966,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 217.534,
+          "read": 35820,
+          "sparse": 169273,
+          "page": 8742,
+          "from_index": null,
+          "chunks": 10000
+        },
+        {
+          "q": "sampling",
+          "t": 192.851,
+          "read": 30714,
+          "sparse": 153724,
+          "page": 4954,
+          "from_index": null,
+          "chunks": 10000
+        },
+        {
+          "q": "定期",
+          "t": 195.256,
+          "read": 30167,
+          "sparse": 155289,
+          "page": 6368,
+          "from_index": null,
+          "chunks": 10000
+        }
+      ]
+    },
+    {
+      "receipt": "10000-candidate-final.json",
+      "sha256": "f69c2ae7d98f426de6a46f8eba2cd6e783e0aaa3032ad35eefdfaadad00bca8c",
+      "binary_sha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+      "summary": {
+        "pass": 90,
+        "warn": 0,
+        "fail": 0,
+        "info": 2,
+        "strict": false,
+        "exit_code": 0
+      },
+      "fail": [],
+      "input": "daeab4a8b5b57eb98db4a95a6049ac1bd7debc1d5e7337535fe56cadf3694667",
+      "import_ms": 1573.348,
+      "first_ms": 183.277,
+      "ready_ms": 1487.894,
+      "sqlite_bytes": 17920000,
+      "warm_ms": 4.104,
+      "warm_first_sql": {
+        "vm_steps": 82521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 108.822,
+      "selected_freq_ms": 61.383,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 145.787,
+          "read": 124736,
+          "sparse": 11468,
+          "page": 6354,
+          "from_index": true,
+          "chunks": 10000
+        },
+        {
+          "q": "sampling",
+          "t": 96.058,
+          "read": 74639,
+          "sparse": 9786,
+          "page": 7971,
+          "from_index": true,
+          "chunks": 10000
+        },
+        {
+          "q": "定期",
+          "t": 108.822,
+          "read": 91014,
+          "sparse": 9534,
+          "page": 4874,
+          "from_index": true,
+          "chunks": 10000
+        }
+      ]
+    },
+    {
+      "receipt": "50000-original-final.json",
+      "sha256": "10930041974a61e97cb05232b2f1bc296b8e222d083b6c3d8335b45ea956395c",
+      "binary_sha256": "cccccd14bbe35997d66dbc71751618fbb92d7ad8e53c9a30f84176a701d701d8",
+      "summary": {
+        "pass": 88,
+        "warn": 2,
+        "fail": 0,
+        "info": 2,
+        "strict": false,
+        "exit_code": 0
+      },
+      "fail": [],
+      "input": "af7634dbdb34dbb4442fec6a045a0664290f55834f46bd663ff8fe5f1d02eff7",
+      "import_ms": 11234.018,
+      "first_ms": 901.539,
+      "ready_ms": 9798.698,
+      "sqlite_bytes": 82849792,
+      "warm_ms": 30.147,
+      "warm_first_sql": {
+        "vm_steps": 402521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 1064.176,
+      "selected_freq_ms": 91.766,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 1069.173,
+          "read": 205801,
+          "sparse": 822062,
+          "page": 31486,
+          "from_index": null,
+          "chunks": 50000
+        },
+        {
+          "q": "sampling",
+          "t": 1053.325,
+          "read": 188711,
+          "sparse": 819670,
+          "page": 32912,
+          "from_index": null,
+          "chunks": 50000
+        },
+        {
+          "q": "定期",
+          "t": 1064.176,
+          "read": 187881,
+          "sparse": 813373,
+          "page": 38071,
+          "from_index": null,
+          "chunks": 50000
+        }
+      ]
+    },
+    {
+      "receipt": "50000-candidate-final.json",
+      "sha256": "ff81c96976a594f34d4f8bee4f5a7bb2742fd6a9b7c0836a51914c5806ad8fcb",
+      "binary_sha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+      "summary": {
+        "pass": 77,
+        "warn": 9,
+        "fail": 4,
+        "info": 2,
+        "strict": false,
+        "exit_code": 1
+      },
+      "fail": [
+        "envelope.cold_http_p50",
+        "envelope.first_usable_p50",
+        "envelope.index_ready_p50",
+        "envelope.postings_confirmed_p50"
+      ],
+      "input": "af7634dbdb34dbb4442fec6a045a0664290f55834f46bd663ff8fe5f1d02eff7",
+      "import_ms": 21630.116,
+      "first_ms": 1767.254,
+      "ready_ms": 20224.924,
+      "sqlite_bytes": 106999808,
+      "warm_ms": 67.971,
+      "warm_first_sql": {
+        "vm_steps": 402521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 1400.135,
+      "selected_freq_ms": 164.783,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 1561.858,
+          "read": 1275412,
+          "sparse": 148925,
+          "page": 104665,
+          "from_index": true,
+          "chunks": 50000
+        },
+        {
+          "q": "sampling",
+          "t": 1135.745,
+          "read": 840406,
+          "sparse": 156295,
+          "page": 109545,
+          "from_index": true,
+          "chunks": 50000
+        },
+        {
+          "q": "定期",
+          "t": 1400.135,
+          "read": 1151261,
+          "sparse": 150054,
+          "page": 76377,
+          "from_index": true,
+          "chunks": 50000
+        }
+      ]
+    },
+    {
+      "receipt": "100000-original-1.json",
+      "sha256": "b1e05bbf6b0b9aa2c2be25557a77e8ba2b08f4d22c03f87a1bd12f39de98e30f",
+      "binary_sha256": "cccccd14bbe35997d66dbc71751618fbb92d7ad8e53c9a30f84176a701d701d8",
+      "summary": {
+        "pass": 80,
+        "warn": 9,
+        "fail": 9,
+        "info": 1,
+        "strict": false,
+        "exit_code": 1
+      },
+      "fail": [
+        "envelope.import_ms",
+        "envelope.first_usable_p50",
+        "envelope.warm_global_p50",
+        "envelope.warm_global_p95",
+        "envelope.frequent_selected_p50",
+        "baseline.doc.import_ms",
+        "baseline.doc.first_usable_p50",
+        "baseline.doc.warm_global_p50",
+        "baseline.doc.frequent_selected_p50"
+      ],
+      "input": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "import_ms": 51263.211,
+      "first_ms": 3562.332,
+      "ready_ms": 36465.999,
+      "sqlite_bytes": 164528128,
+      "warm_ms": 138.333,
+      "warm_first_sql": {
+        "vm_steps": 802521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 1981.252,
+      "selected_freq_ms": 330.479,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 3202.616,
+          "read": 866087,
+          "sparse": 2245732,
+          "page": 70277,
+          "from_index": null,
+          "chunks": 100000
+        },
+        {
+          "q": "sampling",
+          "t": 1961.965,
+          "read": 338885,
+          "sparse": 1533455,
+          "page": 69245,
+          "from_index": null,
+          "chunks": 100000
+        },
+        {
+          "q": "定期",
+          "t": 1981.252,
+          "read": 341087,
+          "sparse": 1547429,
+          "page": 71647,
+          "from_index": null,
+          "chunks": 100000
+        }
+      ]
+    },
+    {
+      "receipt": "100000-candidate-1.json",
+      "sha256": "db89a266e226fc345fad7eab4efdbf3cc3066cc6b23806cdcd45cd7684a30be5",
+      "binary_sha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+      "summary": {
+        "pass": 83,
+        "warn": 10,
+        "fail": 5,
+        "info": 1,
+        "strict": false,
+        "exit_code": 1
+      },
+      "fail": [
+        "envelope.warm_global_p50",
+        "envelope.warm_global_p95",
+        "envelope.frequent_selected_p50",
+        "baseline.doc.warm_global_p50",
+        "baseline.doc.frequent_selected_p50"
+      ],
+      "input": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "import_ms": 24719.517,
+      "first_ms": 1730.93,
+      "ready_ms": 34718.026,
+      "sqlite_bytes": 218464256,
+      "warm_ms": 137.538,
+      "warm_first_sql": {
+        "vm_steps": 802521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 2901.675,
+      "selected_freq_ms": 357.883,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 3348.779,
+          "read": 2721954,
+          "sparse": 340164,
+          "page": 221603,
+          "from_index": true,
+          "chunks": 100000
+        },
+        {
+          "q": "sampling",
+          "t": 2438.654,
+          "read": 1843876,
+          "sparse": 314129,
+          "page": 220727,
+          "from_index": true,
+          "chunks": 100000
+        },
+        {
+          "q": "定期",
+          "t": 2901.675,
+          "read": 2334032,
+          "sparse": 314482,
+          "page": 185186,
+          "from_index": true,
+          "chunks": 100000
+        }
+      ]
+    },
+    {
+      "receipt": "100000-original-2.json",
+      "sha256": "6eb73b19cdd4fe542db57d8339e2f93d1102a745b05cd0e71e316116a66d493e",
+      "binary_sha256": "cccccd14bbe35997d66dbc71751618fbb92d7ad8e53c9a30f84176a701d701d8",
+      "summary": {
+        "pass": 75,
+        "warn": 13,
+        "fail": 10,
+        "info": 1,
+        "strict": false,
+        "exit_code": 1
+      },
+      "fail": [
+        "envelope.import_ms",
+        "envelope.warm_global_p50",
+        "envelope.warm_global_p95",
+        "envelope.frequent_global_p50",
+        "envelope.frequent_global_p95",
+        "envelope.frequent_selected_p50",
+        "baseline.doc.import_ms",
+        "baseline.doc.warm_global_p50",
+        "baseline.doc.frequent_global_p50",
+        "baseline.doc.frequent_selected_p50"
+      ],
+      "input": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "import_ms": 50780.809,
+      "first_ms": 3475.292,
+      "ready_ms": 36745.742,
+      "sqlite_bytes": 164507648,
+      "warm_ms": 135.197,
+      "warm_first_sql": {
+        "vm_steps": 802521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 4531.673,
+      "selected_freq_ms": 358.185,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 4531.673,
+          "read": 866811,
+          "sparse": 3422760,
+          "page": 170713,
+          "from_index": null,
+          "chunks": 100000
+        },
+        {
+          "q": "sampling",
+          "t": 4520.842,
+          "read": 868828,
+          "sparse": 3410847,
+          "page": 194499,
+          "from_index": null,
+          "chunks": 100000
+        },
+        {
+          "q": "定期",
+          "t": 4535.298,
+          "read": 880037,
+          "sparse": 3438214,
+          "page": 167861,
+          "from_index": null,
+          "chunks": 100000
+        }
+      ]
+    },
+    {
+      "receipt": "100000-candidate-2.json",
+      "sha256": "b06482f8a825ed26638ffeae1fcae7d8c3198cde90becf5d208d4e2d1bd271e3",
+      "binary_sha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+      "summary": {
+        "pass": 91,
+        "warn": 7,
+        "fail": 0,
+        "info": 1,
+        "strict": false,
+        "exit_code": 0
+      },
+      "fail": [],
+      "input": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "import_ms": 37840.119,
+      "first_ms": 3359.188,
+      "ready_ms": 24673.917,
+      "sqlite_bytes": 218509312,
+      "warm_ms": 55.293,
+      "warm_first_sql": {
+        "vm_steps": 802521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 1214.859,
+      "selected_freq_ms": 158.038,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 1306.658,
+          "read": 1086523,
+          "sparse": 126602,
+          "page": 72321,
+          "from_index": true,
+          "chunks": 100000
+        },
+        {
+          "q": "sampling",
+          "t": 975.018,
+          "read": 754862,
+          "sparse": 125694,
+          "page": 70963,
+          "from_index": true,
+          "chunks": 100000
+        },
+        {
+          "q": "定期",
+          "t": 1214.859,
+          "read": 1000018,
+          "sparse": 122573,
+          "page": 71439,
+          "from_index": true,
+          "chunks": 100000
+        }
+      ]
+    },
+    {
+      "receipt": "100000-original-3.json",
+      "sha256": "a81e51ecaa9555610cd7197ca10def3acd3eff1fada36ac60edc0a7d4645df2b",
+      "binary_sha256": "cccccd14bbe35997d66dbc71751618fbb92d7ad8e53c9a30f84176a701d701d8",
+      "summary": {
+        "pass": 97,
+        "warn": 1,
+        "fail": 0,
+        "info": 1,
+        "strict": false,
+        "exit_code": 0
+      },
+      "fail": [],
+      "input": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "import_ms": 24787.734,
+      "first_ms": 1800.816,
+      "ready_ms": 19585.12,
+      "sqlite_bytes": 164552704,
+      "warm_ms": 54.591,
+      "warm_first_sql": {
+        "vm_steps": 802521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 1989.983,
+      "selected_freq_ms": 157.369,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 1986.7,
+          "read": 346916,
+          "sparse": 1549189,
+          "page": 71528,
+          "from_index": null,
+          "chunks": 100000
+        },
+        {
+          "q": "sampling",
+          "t": 1989.983,
+          "read": 354967,
+          "sparse": 1542959,
+          "page": 73570,
+          "from_index": null,
+          "chunks": 100000
+        },
+        {
+          "q": "定期",
+          "t": 1999.11,
+          "read": 354441,
+          "sparse": 1551745,
+          "page": 72013,
+          "from_index": null,
+          "chunks": 100000
+        }
+      ]
+    },
+    {
+      "receipt": "100000-candidate-3.json",
+      "sha256": "8246c7e048c06aaba455c26f86e9be05c80fba18232f955f6fb7d48e2e8b31d0",
+      "binary_sha256": "625c3123d0787b946d858287c5bb1b669761cd62a758696f4d42396669b02e57",
+      "summary": {
+        "pass": 97,
+        "warn": 1,
+        "fail": 0,
+        "info": 1,
+        "strict": false,
+        "exit_code": 0
+      },
+      "fail": [],
+      "input": "844203d2af8ed0e2b24e5dfb15a3cfeea7ae364494afd3026ef64a369a68294f",
+      "import_ms": 24998.156,
+      "first_ms": 1746.332,
+      "ready_ms": 22327.59,
+      "sqlite_bytes": 218525696,
+      "warm_ms": 62.585,
+      "warm_first_sql": {
+        "vm_steps": 802521,
+        "statement_runs": 9
+      },
+      "global_freq_ms": 1255.61,
+      "selected_freq_ms": 173.512,
+      "global_samples": [
+        {
+          "q": "校准 calibration",
+          "t": 1586.854,
+          "read": 1305236,
+          "sparse": 167007,
+          "page": 89616,
+          "from_index": true,
+          "chunks": 100000
+        },
+        {
+          "q": "sampling",
+          "t": 1030.66,
+          "read": 810240,
+          "sparse": 120643,
+          "page": 75044,
+          "from_index": true,
+          "chunks": 100000
+        },
+        {
+          "q": "定期",
+          "t": 1255.61,
+          "read": 1024129,
+          "sparse": 132461,
+          "page": 77235,
+          "from_index": true,
+          "chunks": 100000
+        }
+      ]
+    }
+  ]
+}

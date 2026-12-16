@@ -1,0 +1,35 @@
+# R4-T18 evidence hashes (2026-12-15, Windows)
+
+## source files (exclusive ownership)
+b69eb7980635900263841e9736d90faedc6123c0b01f2327b9548e529002e6fb *crates/notebook-core/src/transformations.rs
+8ecb5d5c93ca0c9f8daf6254802abbf96905f11771852fe12502f4b7d8d93052 *crates/notebook-core/src/artifacts.rs
+c3266e46e8bd44da7d29652ae3cdfa768ca088ebe304ccd565072b2e98565777 *crates/notebook-core/src/personalization.rs
+d7be32b4c8fdac6c45b43d1f8d7af64ff9e0d45fd601c67a5ec7e7ead6e92fb7 *crates/notebook-core/src/personalization/style.rs
+c942dfccfb2ce2afcd36e4c390a397841697b4c95cac6945dcd63a814c00c879 *apps/desktop/src/ArtifactEditor.tsx
+1d28440696e1f025de857c3d857c4ea77eb1219ffef3354edf40ef69c8e3feaf *apps/desktop/src/writing/RuleReview.tsx
+fbb3750c43a70ea88a0a6ed80edf133fae0982348a116170e0b85bf7424d6a32 *tests/r4-18.test.mjs
+
+## core binaries
+8033e7650f4c58800d5c8a5952ee6c7556f833a3dce1865d2a36cc3ec4a6c4e5 *target/debug/open-notebook-core.exe
+626c9d43aea8831c4cafd0e4f4bf20a2fde45d308c960ffd31d9b61b72d09f5c *test-output/r4-18/pre-fix-core.exe
+
+## logs
+0f3258ebc201c1e499d357eb55e914303638da10b70ecd4f5fc6864f404489ff *agent-handoff/verification/r4-18-20261215/branch-matrix.log
+92e9ed5bd20f1016ec00a7c9007bbb6d50358abe72310f2ca19e0e7a6fffa6fb *agent-handoff/verification/r4-18-20261215/focused.log
+7448698d0ab800b3c03ee684a5b9978261bba448034e358451773101857c51dd *agent-handoff/verification/r4-18-20261215/green.log
+7c37f2a6f16c13aab05e99163462ab0834ada7bcd51010d9054c70b791ad054e *agent-handoff/verification/r4-18-20261215/red.log
+b5520f53d71812147b6838168dae1da47d817c7ee062aa29546b49dead2c4eaa *agent-handoff/verification/r4-18-20261215/route-parity.log
+0208199d92f50381ab4fe7eed1db522c4374105c74fbdc558f03adf7df6cb065 *agent-handoff/verification/r4-18-20261215/rust-unit.log
+6ec7ff79986282a0f897f1b1ab5d214d525aa56a0593ba69e5c76f0b05d2c3da *agent-handoff/verification/r4-18-20261215/typecheck.log
+
+## git change shape (my untracked files and modified owned files)
+ M apps/desktop/src/ArtifactEditor.tsx
+ M crates/notebook-core/src/artifacts.rs
+ M crates/notebook-core/src/transformations.rs
+?? apps/desktop/src/writing/RuleReview.tsx
+?? crates/notebook-core/src/personalization.rs
+?? crates/notebook-core/src/personalization/style.rs
+?? tests/r4-18.test.mjs
+
+## notes
+- personalization.rs and personalization/style.rs are new/untracked in this worktree; the tracked diff for artifacts.rs also carries other agents' T12/T13/T17 work.

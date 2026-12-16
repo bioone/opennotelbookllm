@@ -1,17 +1,24 @@
 //! Versioned structured artifacts and grounded reports (T09): Report, Study Guide, FAQ.
+pub(crate) mod claim_gate;
 mod reuse;
 mod schedule;
+mod section_parser;
+mod editing;
+mod exporting;
 
 pub(crate) use schedule::run_scheduled_generation;
+use claim_gate::ClaimEvidence;
+use section_parser::parse_document;
 
 use crate::{
-    ApiError, AppState, Result, id, job_steps, jobs, now, optional_text, providers, required,
-    retrieval, source_selection, store, transformations,
+    ApiError, AppState, Result, context_plan, evidence, id, job_steps, jobs, now, optional_text,
+    personalization::{authorship, style}, providers, reports::plan, required, retrieval, source_selection, store,
+    transformations,
 };
 use axum::{
     Json, Router,
-    extract::{Path, State},
-    routing::{get, patch, post},
+    extract::{Path, Query, State},
+    routing::{delete, get, patch, post},
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -20,6 +27,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(crate) const ARTIFACT_JOB: &str = "artifact_generate";
 const GENERATION_CLOSED: &str = "作品生成任务已取消或结束，未发布新版本";
+/// R4-T12. The evidence header between the plan block and the rendered
+/// excerpts. Its bytes are part of the plan budget, so the plan accounts for
+/// exactly what leaves the core.
+const EVIDENCE_HEADER: &str = "\n本次证据：\n";
+const REPORT_INSTRUCTIONS: &str = "请用二级标题（## 小节标题）组织内容，每个关键事实后使用 [n] 标明对应证据编号，不要编造未提供的编号。严格按下方写作计划分节；资料之间若有不同结论，先解释差异；证据以外的资料按未读处理。除正文外，在全部小节之后追加一个 ```json 代码块，格式为 {\"sections\":[{\"heading\":\"小节标题\",\"layers\":{\"brief\":{\"text\":\"先给结论，并写明适用条件与出处\",\"condition\":\"适用条件\",\"provenance\":\"出处\"},\"core\":{\"text\":\"要比较的条件概述\",\"link\":\"证据到结论的因果联系\",\"rows\":[{\"label\":\"条件或证据\",\"value\":\"记录值\",\"quote\":\"逐字摘录本节正文中的原句\"}]},\"deep\":{\"text\":\"机制概述\",\"mechanism\":\"机制\",\"counterexample\":\"反例\",\"changedAssumption\":\"改动一个假设并提出需要补充的对照\",\"prompt\":\"请读者自主解释或迁移的问题\"}}}]}。每层只写解释与理解任务，不新增未引用的事实；rows 最多 4 行，quote 必须逐字来自本节正文；每个字段不超过 300 字。";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct ArtifactSection {
@@ -32,6 +44,12 @@ pub(crate) struct ArtifactSection {
     pub status: String,
     #[serde(default)]
     pub evidence_ids: Vec<String>,
+    /// R3-T19: optional per-layer explanation produced in the same model call
+    /// that writes the section (brief/core/deep). Stored in the existing
+    /// `sections_json`, so older revisions stay readable without it and never
+    /// pretend to have a layer description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -65,6 +83,10 @@ pub(crate) fn routes() -> Router<AppState> {
             post(schedule::submit),
         )
         .route(
+            "/api/notebooks/{notebook_id}/report-plans",
+            post(preview_report_plan),
+        )
+        .route(
             "/api/notebooks/{notebook_id}/artifacts/import-markdown",
             post(import_markdown_artifact),
         )
@@ -87,22 +109,56 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/artifacts/{id}/sections/{section_id}",
-            patch(edit_section),
+            patch(editing::edit_section),
         )
-        .route("/api/artifacts/{id}/restore", post(restore_revision))
+        .route("/api/artifacts/{id}/restore", post(editing::restore_revision))
         .route(
             "/api/artifacts/{id}/revisions/{revision}/evidence/{evidence_id}/resolve",
             get(resolve_evidence),
         )
-        .route("/api/artifacts/{id}/export-markdown", get(export_markdown))
-        .route("/api/artifacts/{id}/export-html", get(export_html))
+        .route("/api/artifacts/{id}/export-markdown", get(exporting::export_markdown))
+        .route("/api/artifacts/{id}/export-html", get(exporting::export_html))
         .route(
             "/api/artifacts/{id}/revisions/{revision_id}/export-markdown",
-            get(export_markdown_revision),
+            get(exporting::export_markdown_revision),
         )
         .route(
             "/api/artifacts/{id}/revisions/{revision_id}/export-html",
-            get(export_html_revision),
+            get(exporting::export_html_revision),
+        )
+        // R4-T13: one revision projected as a layered reading page (ArticleSpec/v1).
+        .route("/api/artifacts/{id}/article", get(article_head))
+        .route(
+            "/api/artifacts/{id}/revisions/{revision_id}/article",
+            get(article_revision),
+        )
+        .route("/api/artifacts/{id}/article-export", get(article_export_head))
+        .route(
+            "/api/artifacts/{id}/revisions/{revision_id}/article-export",
+            get(article_export_revision),
+        )
+        .route(
+            "/api/artifacts/{id}/revisions/{revision_id}/article/preview",
+            post(article_preview),
+        )
+        // R4-T17: the trusted author corpus and the explicit edit intents. The
+        // routes live here because this module already owns the artifact paths;
+        // the logic is in `personalization::authorship`.
+        .route(
+            "/api/notebooks/{notebook_id}/writing-samples",
+            get(authorship::list_samples).post(authorship::submit_sample),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/writing-samples/{sample_id}",
+            delete(authorship::remove_sample),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/edit-signals",
+            post(authorship::submit_signal),
+        )
+        .route(
+            "/api/notebooks/{notebook_id}/edit-signals/{signal_id}/exclude",
+            post(authorship::exclude_signal),
         )
 }
 
@@ -187,86 +243,6 @@ fn default_prompt_for(kind: &str) -> &'static str {
     }
 }
 
-/// Split generated or imported Markdown into structured sections (`## Heading`).
-pub(crate) fn parse_sections_from_markdown(markdown: &str, default_heading: &str) -> Vec<(Option<String>, String, String)> {
-    let normalized = markdown.replace("\r\n", "\n");
-    let mut sections: Vec<(Option<String>, String, Vec<String>)> = Vec::new();
-    let mut pending_id: Option<String> = None;
-    let mut in_reference_footer = false;
-
-    for line in normalized.lines() {
-        let trimmed = line.trim();
-        if trimmed == "---" {
-            // Check if followed by a reference footer later; handle explicit footer heading too.
-            if let Some(last) = sections.last_mut() {
-                last.2.push(line.to_owned());
-            }
-            continue;
-        }
-        if trimmed == "## 引用来源" || trimmed == "## 引用与出处" || trimmed == "来源：" {
-            in_reference_footer = true;
-            // Remove trailing separator if any.
-            if let Some(last) = sections.last_mut() {
-                while last.2.last().is_some_and(|l| l.trim().is_empty() || l.trim() == "---") {
-                    last.2.pop();
-                }
-            }
-            continue;
-        }
-        if in_reference_footer {
-            continue;
-        }
-        if let Some(sec_id) = parse_section_marker(trimmed) {
-            pending_id = Some(sec_id);
-            continue;
-        }
-        if trimmed.starts_with("# ") && !trimmed.starts_with("## ") && sections.is_empty() {
-            // Top-level title line; skip as section body.
-            continue;
-        }
-        if let Some(heading) = trimmed.strip_prefix("## ") {
-            let clean = heading.trim();
-            if !clean.is_empty() {
-                sections.push((pending_id.take(), clean.to_owned(), Vec::new()));
-                continue;
-            }
-        }
-        if sections.is_empty() {
-            if trimmed.is_empty() {
-                continue;
-            }
-            sections.push((pending_id.take(), default_heading.to_owned(), vec![line.to_owned()]));
-        } else if let Some(last) = sections.last_mut() {
-            last.2.push(line.to_owned());
-        }
-    }
-
-    let mut out = Vec::new();
-    for (sid, heading, lines) in sections {
-        let body = lines.join("\n").trim().to_owned();
-        if !heading.is_empty() || !body.is_empty() {
-            out.push((sid, heading, body));
-        }
-    }
-    if out.is_empty() {
-        let trimmed = normalized.trim();
-        if !trimmed.is_empty() {
-            out.push((None, default_heading.to_owned(), trimmed.to_owned()));
-        }
-    }
-    out
-}
-
-fn parse_section_marker(line: &str) -> Option<String> {
-    let rest = line.strip_prefix("<!-- artifact:section id=\"")?;
-    let end = rest.find('"')?;
-    let id = rest[..end].trim();
-    if id.is_empty() || id.len() > 120 {
-        return None;
-    }
-    Some(id.to_owned())
-}
-
 fn parse_evidence_markers(markdown: &str) -> Vec<HashMap<String, String>> {
     let mut results = Vec::new();
     for line in markdown.replace("\r\n", "\n").lines() {
@@ -295,19 +271,12 @@ fn parse_evidence_markers(markdown: &str) -> Vec<HashMap<String, String>> {
     results
 }
 
-fn parse_legacy_references(markdown: &str) -> HashMap<usize, (String, Option<i64>)> {
+/// Legacy `[n] title，第 N 页` entries, read only from the bibliography region
+/// that `section_parser` separated from the body.
+fn parse_legacy_references(lines: &[String]) -> HashMap<usize, (String, Option<i64>)> {
     let mut refs = HashMap::new();
-    let normalized = markdown.replace("\r\n", "\n");
-    let mut in_refs = false;
-    for line in normalized.lines() {
+    for line in lines {
         let trimmed = line.trim();
-        if trimmed == "来源：" || trimmed == "## 引用来源" || trimmed == "## 引用与出处" {
-            in_refs = true;
-            continue;
-        }
-        if !in_refs {
-            continue;
-        }
         let cleaned = trimmed.trim_start_matches("- ").trim();
         if let Some(rest) = cleaned.strip_prefix('[')
             && let Some(close) = rest.find(']')
@@ -334,7 +303,7 @@ fn parse_legacy_references(markdown: &str) -> HashMap<usize, (String, Option<i64
     refs
 }
 
-fn extract_bracket_labels(text: &str) -> Vec<usize> {
+pub(super) fn extract_bracket_labels(text: &str) -> Vec<usize> {
     let bytes = text.as_bytes();
     let mut i = 0;
     let mut seen = HashSet::new();
@@ -362,7 +331,7 @@ fn extract_bracket_labels(text: &str) -> Vec<usize> {
     labels
 }
 
-fn load_revision_evidence(db: &Connection, revision_id: &str) -> Result<Vec<EvidenceRow>> {
+pub(super) fn load_revision_evidence(db: &Connection, revision_id: &str) -> Result<Vec<EvidenceRow>> {
     let mut stmt = db.prepare(
         "SELECT evidence_id, section_id, label, kind, source_id, source_version_id, chunk_id, source_title, page, content, content_hash
          FROM artifact_evidence WHERE revision_id=?1 ORDER BY section_id, label, evidence_id",
@@ -388,7 +357,7 @@ fn load_revision_evidence(db: &Connection, revision_id: &str) -> Result<Vec<Evid
     Ok(rows)
 }
 
-fn insert_evidence_rows(
+pub(super) fn insert_evidence_rows(
     db: &Connection,
     artifact_id: &str,
     revision_id: &str,
@@ -520,6 +489,11 @@ pub(crate) fn load_artifact_detail(
         .map(|row| (row.evidence_id.as_str(), row))
         .collect();
 
+    // R4-T17: the per-segment authorship projection, computed from the stored
+    // revisions and edit signals. It never stores text and never rewrites a
+    // revision; the section projection below is filtered from the same value.
+    let authorship_view = authorship::artifact_authorship(db, artifact_id, &target_rev_id)?;
+
     let sections_with_evidence = rev
         .1
         .iter()
@@ -529,14 +503,37 @@ pub(crate) fn load_artifact_detail(
                 .iter()
                 .filter_map(|eid| evidence_by_id.get(eid.as_str()).copied())
                 .collect::<Vec<_>>();
+            let claim_evidence = evs
+                .iter()
+                .map(|row| ClaimEvidence {
+                    label: row.label,
+                    source_title: &row.source_title,
+                    content: &row.content,
+                })
+                .collect::<Vec<_>>();
+            // Claim checks are recomputed on read. Nothing is written back to
+            // the revision: an older revision that never stored this view stays
+            // readable, but a contradicted number can no longer show a trusted
+            // badge just because its `[n]` resolves.
+            let claim_checks = claim_gate::gate_section(&sec.id, &sec.body, &claim_evidence);
+            let status = if sec.status == "supported"
+                && claim_checks.iter().any(|check| !check.trusted())
+            {
+                "needs_review"
+            } else {
+                sec.status.as_str()
+            };
             json!({
                 "id": sec.id,
                 "heading": sec.heading,
                 "body": sec.body,
                 "edited_by_user": sec.edited_by_user,
-                "status": sec.status,
+                "status": status,
                 "evidence_ids": sec.evidence_ids,
                 "evidence": evs,
+                "claim_checks": claim_checks,
+                "authorship": authorship::section_authorship(&authorship_view, &sec.id, &sec.body),
+                "layers": sec.layers,
             })
         })
         .collect::<Vec<_>>();
@@ -559,11 +556,42 @@ pub(crate) fn load_artifact_detail(
         })?
         .collect::<std::result::Result<Vec<_>, _>>()?;
 
+    let section_bodies = rev.1.iter().map(|sec| sec.body.as_str()).collect::<Vec<_>>();
+    let all_claim_evidence = evidence_rows
+        .iter()
+        .map(|row| ClaimEvidence {
+            label: row.label,
+            source_title: &row.source_title,
+            content: &row.content,
+        })
+        .collect::<Vec<_>>();
+    let missing_limits = claim_gate::missing_limits(&section_bodies, &all_claim_evidence);
+
+    // R4-T12. The stored plan is a snapshot, not a recomputation: the outline,
+    // the coverage and the note quotes stay exactly what was generated from.
+    // The note states are the one thing read live, so an edited or deleted
+    // annotation is visible instead of silently passing as current.
+    let mut plan_value = rev.0["scope_snapshot"].get("plan").cloned();
+    if let Some(plan) = plan_value.as_mut()
+        && let Some(notebook_id) = artifact["notebook_id"].as_str()
+    {
+        plan::annotate_note_state(db, notebook_id, plan);
+    }
+    let coverage = plan_value
+        .as_ref()
+        .map(|plan| plan["coverage"].clone())
+        .unwrap_or(Value::Null);
+
     Ok(json!({
         "artifact": artifact,
         "revision": rev.0,
+        "authorship": authorship_view,
         "sections": sections_with_evidence,
         "evidence": evidence_rows,
+        "missing_limits": missing_limits,
+        "plan": plan_value,
+        "style_plan": rev.0["scope_snapshot"].get("style").cloned(),
+        "coverage": coverage,
         "revisions": revisions,
     }))
 }
@@ -611,6 +639,24 @@ struct GenerateOptions {
     provider_id: Option<String>,
     artifact_id: Option<String>,
     source_ids: Option<Vec<String>>,
+    /// R4-T12. The report plan inputs. Older scheduled recipes deserialize with
+    /// these absent and keep their previous defaults.
+    #[serde(default)]
+    purpose: Option<String>,
+    #[serde(default)]
+    depth: Option<String>,
+    #[serde(default)]
+    reader: Option<String>,
+    #[serde(default)]
+    question: Option<String>,
+    #[serde(default)]
+    note_ids: Option<Vec<String>>,
+    #[serde(default)]
+    plan_digest: Option<String>,
+    /// R4-T18. An explicit genre overrides the purpose-derived default so a
+    /// generation applies the style rules the author confirmed for that genre.
+    #[serde(default)]
+    style_genre: Option<String>,
 }
 
 impl GenerateOptions {
@@ -629,6 +675,13 @@ impl GenerateOptions {
             provider_id: text("provider_id", 100)?,
             artifact_id: text("artifact_id", 100)?,
             source_ids: source_selection(body)?,
+            purpose: text("purpose", 20)?,
+            depth: text("depth", 20)?,
+            reader: text("reader", 40)?,
+            question: text("question", 500)?,
+            note_ids: evidence::note_selection(body)?,
+            plan_digest: text("plan_digest", 64)?,
+            style_genre: text("style_genre", 40)?,
         })
     }
 }
@@ -639,9 +692,18 @@ struct PreparedGeneration {
     template: Option<transformations::Transformation>,
     effective_title: String,
     base_revision_id: Option<String>,
+    /// The static prompt head (transformations prompt plus instructions). The
+    /// plan block and the evidence are appended at generation time, once the
+    /// provider window is known.
     prompt: String,
     template_prompt_hash: String,
+    /// Every source chunk in scope: the staleness check and the scheduled pin
+    /// digest cover the whole scope, not only what one tier sent.
     chunks: Vec<retrieval::Chunk>,
+    /// The deterministic plan skeleton. Evidence selection and the byte budget
+    /// are filled in by `plan.select` before any provider call.
+    plan: plan::Plan,
+    scope_chunk_ids: Vec<String>,
     versions: HashMap<String, String>,
     scope_snapshot: Value,
 }
@@ -669,15 +731,37 @@ fn read_generation(
     } else {
         None
     };
-    let chunks = store::scoped_chunks(db, &notebook_id, options.source_ids.as_deref())?;
+    let purpose = plan::Purpose::parse(options.purpose.as_deref())?;
+    let depth = plan::Depth::parse(options.depth.as_deref())?;
+    let question = options
+        .question
+        .clone()
+        .or_else(|| options.title.clone())
+        .unwrap_or_else(|| default_title_for(&options.kind).to_owned());
+    // The plan reads the scope itself so an unparseable source is still named
+    // in coverage, and so a report can carry the reader's own notes.
+    let plan = plan::build(
+        db,
+        &notebook_id,
+        &options.kind,
+        &question,
+        options.source_ids.as_deref(),
+        options.note_ids.as_deref(),
+        purpose,
+        depth,
+        options.reader.as_deref(),
+    )?;
+    let chunks = plan.scope.all_source_chunks();
     if chunks.is_empty() {
         return Err(ApiError::validation(
             "当前范围没有可用资料片段，请先添加或勾选资料",
         ));
     }
+    // R4-T12: a report no longer defaults to the `摘要` template. The default
+    // summary was one of the gaps this ticket closes; only an explicit
+    // transformation may replace the systematic report prompt.
     let default_template = match options.kind.as_str() {
         "study_guide" => Some("学习指南"),
-        "report" => Some("摘要"),
         _ => None,
     };
     let template = match (
@@ -710,19 +794,37 @@ fn read_generation(
         .unwrap_or_else(|| default_prompt_for(&options.kind));
     let effective_prompt = transformations::compose_prompt(&default_prompt, template_prompt);
     let template_prompt_hash = retrieval::hash(&effective_prompt);
-    let context = retrieval::context(&chunks)?;
-    let prompt = format!(
-        "{effective_prompt}\n\n请用二级标题（## 小节标题）组织内容，每个关键事实后使用 [n] 标明对应证据编号，不要编造未提供的编号。\n\n本次证据：\n{context}"
-    );
+    let mut prompt = instructions_for(&effective_prompt);
+    // R4-T18: the genre style plan is applied through this same template
+    // composition path. It is rules-only (never raw sample text), bounded to
+    // three rules, and stored with the revision so the user can see what was
+    // applied and why. No active rule means the prompt is byte-identical to
+    // the pre-style one.
+    let style_genre = options
+        .style_genre
+        .clone()
+        .unwrap_or_else(|| style::genre_for_purpose(options.purpose.as_deref()));
+    let mut style_plan = None;
+    if let Some((block, plan)) = style::generation_plan(db, &notebook_id, &style_genre)? {
+        prompt.push('\n');
+        prompt.push_str(&block);
+        prompt.push('\n');
+        style_plan = Some(plan);
+    }
     let versions = store::current_versions(db)?;
-    let scope_snapshot = json!({
+    let mut scope_snapshot = json!({
         "notebook_id": notebook_id,
         "source_ids": chunks.iter().map(|c| c.source_id.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>(),
         "chunk_ids": chunks.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
+        "note_ids": plan.scope.notes.iter().map(|note| note.id.clone()).collect::<Vec<_>>(),
         "source_versions": chunks.iter()
             .filter_map(|c| versions.get(&c.source_id).map(|v| (c.source_id.clone(), v.clone())))
             .collect::<BTreeMap<_, _>>(),
     });
+    let scope_chunk_ids = chunks.iter().map(|chunk| chunk.id.clone()).collect::<Vec<_>>();
+    if let Some(plan) = style_plan {
+        scope_snapshot["style"] = plan;
+    }
     Ok(PreparedGeneration {
         notebook_id,
         options,
@@ -732,6 +834,8 @@ fn read_generation(
         prompt,
         template_prompt_hash,
         chunks,
+        plan,
+        scope_chunk_ids,
         versions,
         scope_snapshot,
     })
@@ -782,17 +886,62 @@ use submission::generate_artifact;
 
 async fn generate_and_publish(
     state: &AppState,
-    prepared: PreparedGeneration,
+    mut prepared: PreparedGeneration,
     provider: providers::ProviderSnapshot,
     job_id: String,
     remote_step_id: String,
     scheduled_pin: Option<schedule::Pin>,
 ) -> Result<Value> {
     let scheduled = scheduled_pin.is_some();
-    let messages = [json!({"role": "user", "content": prepared.prompt})];
+    // R4-T12: the plan is materialized before any provider call. The tier caps
+    // the request, the confirmed digest guards the previewed outline, and the
+    // evidence section is rendered exactly as `select` charged it.
+    let window = context_plan::window(
+        provider["source_chat_context_tokens"].as_u64(),
+        provider["kind"].as_str().unwrap_or_default(),
+    );
+    let plan_block = prepared.plan.prompt_block();
+    let fixed =
+        crate::notebook_chat::SYSTEM.len() + prepared.prompt.len() + EVIDENCE_HEADER.len();
+    if let Err(error) = prepared.plan.select(window, fixed) {
+        return Err(fail_artifact_job(
+            state,
+            &job_id,
+            &remote_step_id,
+            error,
+            GenerationFailure::Provider,
+        )
+        .await);
+    }
+    if let Err(error) = prepared.plan.check_digest(prepared.options.plan_digest.as_deref()) {
+        return Err(fail_artifact_job(
+            state,
+            &job_id,
+            &remote_step_id,
+            error,
+            GenerationFailure::Provider,
+        )
+        .await);
+    }
+    let context = prepared.plan.context();
+    let prompt = format!(
+        "{}{}{}{}",
+        prepared.prompt, plan_block, EVIDENCE_HEADER, context
+    );
+    let sent_chunks = prepared.plan.sent_chunks();
+    let output_budget = prepared.plan.budget["output_effective"]
+        .as_u64()
+        .unwrap_or(8192) as usize;
+    let messages = [json!({"role": "user", "content": prompt})];
     let request = crate::usage_ledger::track(
         &job_id,
-        providers::chat(state, &provider, crate::notebook_chat::SYSTEM, &messages),
+        providers::source_chat(
+            state,
+            &provider,
+            crate::notebook_chat::SYSTEM,
+            &messages,
+            output_budget,
+        ),
     );
     let response = if scheduled {
         tokio::select! {
@@ -821,7 +970,12 @@ async fn generate_and_publish(
             return Err(fail_artifact_job(state, &job_id, &remote_step_id, error, stage).await);
         }
     };
-    let (sections, evidence_rows) = match parse_generated(&answer, &prepared) {
+    let (sections, evidence_rows) = match parse_generated(
+        &answer,
+        &sent_chunks,
+        &prepared.versions,
+        &prepared.effective_title,
+    ) {
         Ok(content) => content,
         Err(error) => {
             return Err(fail_artifact_job(
@@ -834,6 +988,20 @@ async fn generate_and_publish(
             .await);
         }
     };
+    let section_tuples: Vec<(String, String, String)> = sections
+        .iter()
+        .map(|section| {
+            (
+                section.id.clone(),
+                section.heading.clone(),
+                section.body.clone(),
+            )
+        })
+        .collect();
+    // The user-facing check: which confirmed outline items the written
+    // sections actually addressed, and which stayed open.
+    let follow = prepared.plan.follow_sections(&section_tuples);
+    prepared.plan.follow = Some(follow);
 
     // Serialize cancellation against publishing the revision and completing the job.
     let PreparedGeneration {
@@ -843,10 +1011,14 @@ async fn generate_and_publish(
         effective_title,
         base_revision_id,
         template_prompt_hash,
-        chunks,
+        chunks: _,
+        plan: prepared_plan,
+        scope_chunk_ids,
         scope_snapshot,
         ..
     } = prepared;
+    let mut scope_snapshot = scope_snapshot;
+    scope_snapshot["plan"] = prepared_plan.to_json();
     let GenerateOptions {
         kind,
         artifact_id: existing_artifact_id,
@@ -875,12 +1047,16 @@ async fn generate_and_publish(
             } else {
                 let current = store::scoped_chunks(&tx, &notebook_id, selection.as_deref())?;
                 let current_ids = current.iter().map(|chunk| chunk.id.as_str()).collect::<HashSet<_>>();
-                if chunks.iter().any(|chunk| !current_ids.contains(chunk.id.as_str())) {
+                if scope_chunk_ids.iter().any(|id| !current_ids.contains(id.as_str())) {
                     return Err(ApiError::validation(
                         "生成期间资料范围改变，未发布新版本，已有作品保持不变",
                     ));
                 }
             }
+            // An edited or deleted note must not silently change the plan the
+            // person confirmed: the stamp is re-checked in the publishing
+            // transaction, exactly like a source edit.
+            plan::verify_notes(&tx, &notebook_id, &scope_snapshot["plan"])?;
             let ts = now();
             let (artifact_id, next_rev_number, parent_rev) = if let Some(aid) = existing_artifact_id
             {
@@ -957,15 +1133,134 @@ async fn generate_and_publish(
     }
 }
 
+/// The static head of the generation prompt, before the writing plan and the
+/// evidence. Kept in one place so the preview endpoint and the generation path
+/// estimate the same bytes for the same options.
+fn instructions_for(effective_prompt: &str) -> String {
+    format!("{effective_prompt}\n\n{REPORT_INSTRUCTIONS}\n")
+}
+
+/// R4-T12: `POST /api/notebooks/{id}/report-plans` previews the deterministic
+/// plan only. It spends no model call; confirming the returned `digest` on the
+/// artifact request proves the generation uses this exact outline. An edited
+/// source or note changes the digest and the confirmation is refused.
+async fn preview_report_plan(
+    State(state): State<AppState>,
+    Path(notebook_id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let kind = validate_kind(optional_text(&body, "kind", 40)?)?;
+    if kind != "report" {
+        return Err(ApiError::validation("证据计划目前仅用于研究报告"));
+    }
+    let transformation_id = optional_text(&body, "transformation_id", 100)?
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    let title = optional_text(&body, "title", 200)?
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    let question = optional_text(&body, "question", 500)?
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .or_else(|| title.clone())
+        .unwrap_or_else(|| default_title_for(&kind).to_owned());
+    let source_ids = source_selection(&body)?;
+    let note_ids = evidence::note_selection(&body)?;
+    let purpose = plan::Purpose::parse(optional_text(&body, "purpose", 20)?.as_deref())?;
+    let depth = plan::Depth::parse(optional_text(&body, "depth", 20)?.as_deref())?;
+    let reader = optional_text(&body, "reader", 40)?
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    let provider_id = optional_text(&body, "provider_id", 100)?
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+    let provider = providers::snapshot(&state, provider_id).await?;
+    let window = context_plan::window(
+        provider["source_chat_context_tokens"].as_u64(),
+        provider["kind"].as_str().unwrap_or_default(),
+    );
+    let nb = notebook_id.clone();
+    let head = state
+        .db_read(move |db| {
+            store::notebook(db, &nb)?;
+            let default_prompt =
+                store::get_setting(db, transformations::DEFAULT_PROMPT_KEY)?.unwrap_or_default();
+            let template_prompt = match transformation_id.as_deref() {
+                Some(id) => transformations::load(db, id)?.prompt,
+                None => default_prompt_for("report").to_owned(),
+            };
+            let effective_prompt = transformations::compose_prompt(&default_prompt, &template_prompt);
+            Ok(instructions_for(&effective_prompt))
+        })
+        .await?;
+    let mut plan = state
+        .db_read(move |db| {
+            plan::build(
+                db,
+                &notebook_id,
+                "report",
+                &question,
+                source_ids.as_deref(),
+                note_ids.as_deref(),
+                purpose,
+                depth,
+                reader.as_deref(),
+            )
+        })
+        .await?;
+    let fixed = crate::notebook_chat::SYSTEM.len() + head.len() + EVIDENCE_HEADER.len();
+    plan.select(window, fixed)?;
+    Ok(Json(plan.to_json()))
+}
+
+/// The model may append one fenced ```json block after the markdown carrying
+/// the per-section layered explanations. It is stripped before the markdown is
+/// parsed so the block can never leak into a section body or a claim check.
+fn split_layers_json(answer: &str) -> (String, Value) {
+    let Some(start) = answer.rfind("```json") else {
+        return (answer.to_owned(), Value::Null);
+    };
+    let after = &answer[start + 7..];
+    let Some(end) = after.find("```") else {
+        return (answer.to_owned(), Value::Null);
+    };
+    let Ok(parsed) = serde_json::from_str::<Value>(after[..end].trim()) else {
+        return (answer.to_owned(), Value::Null);
+    };
+    let mut markdown = String::new();
+    markdown.push_str(&answer[..start]);
+    markdown.push_str(&after[end + 3..]);
+    (markdown.trim().to_owned(), parsed)
+}
+
+/// Layers are matched to the section by its heading; a missing or extra block
+/// simply leaves that section without layers rather than inventing text.
+fn layers_for_heading(parsed: &Value, heading: &str) -> Option<Value> {
+    parsed["sections"]
+        .as_array()?
+        .iter()
+        .find(|section| {
+            section["heading"]
+                .as_str()
+                .is_some_and(|value| value.trim() == heading.trim())
+        })
+        .and_then(|section| section.get("layers"))
+        .filter(|value| value.is_object())
+        .cloned()
+}
+
 fn parse_generated(
     answer: &str,
-    prepared: &PreparedGeneration,
+    chunks: &[retrieval::Chunk],
+    versions: &HashMap<String, String>,
+    effective_title: &str,
 ) -> Result<(Vec<ArtifactSection>, Vec<EvidenceRow>)> {
-    retrieval::parse_citation_labels(answer, prepared.chunks.len())?;
-    if answer.trim().is_empty() {
+    let (markdown, layer_document) = split_layers_json(answer);
+    retrieval::parse_citation_labels(&markdown, chunks.len())?;
+    if markdown.trim().is_empty() {
         return Err(ApiError::provider("模型未返回有效作品内容"));
     }
-    let raw_sections = parse_sections_from_markdown(answer, &prepared.effective_title);
+    let raw_sections = section_parser::parse_sections_from_markdown(&markdown, effective_title);
     if raw_sections.is_empty() {
         return Err(ApiError::provider("模型输出无法解析为有效章节"));
     }
@@ -973,32 +1268,52 @@ fn parse_generated(
     let mut evidence_rows = Vec::new();
     for (_maybe_id, heading, body_text) in raw_sections {
         let section_id = format!("sec-{}", id());
-        let labels = retrieval::parse_citation_labels(&body_text, prepared.chunks.len())?;
+        let labels = retrieval::parse_citation_labels(&body_text, chunks.len())?;
         let mut evidence_ids = Vec::with_capacity(labels.len());
         for label in labels {
-            let chunk = &prepared.chunks[label - 1];
+            let chunk = &chunks[label - 1];
+            let note = evidence::is_note(chunk);
             let evidence_id = format!("ev-{}", id());
             evidence_ids.push(evidence_id.clone());
             evidence_rows.push(EvidenceRow {
                 evidence_id,
                 section_id: section_id.clone(),
                 label,
-                kind: "source".into(),
-                source_id: Some(chunk.source_id.clone()),
-                source_version_id: prepared.versions.get(&chunk.source_id).cloned(),
+                kind: if note { "note" } else { "source" }.into(),
+                // A note has no source version and no source row; it stays a
+                // named, read-only annotation snapshot instead of pretending
+                // to be an external citation with a source id.
+                source_id: (!note).then(|| chunk.source_id.clone()),
+                source_version_id: (!note)
+                    .then(|| versions.get(&chunk.source_id).cloned())
+                    .flatten(),
                 source_version_hash: None,
-                chunk_id: Some(chunk.id.clone()),
+                chunk_id: (!note).then(|| chunk.id.clone()),
                 source_title: chunk.source_title.clone(),
                 page: chunk.page,
                 content: chunk.content.clone(),
                 content_hash: chunk.content_hash.clone(),
             });
         }
-        let status = if evidence_ids.is_empty() {
+        let section_evidence = evidence_rows
+            .iter()
+            .filter(|row| row.section_id == section_id)
+            .map(|row| ClaimEvidence {
+                label: row.label,
+                source_title: &row.source_title,
+                content: &row.content,
+            })
+            .collect::<Vec<_>>();
+        let claim_checks = claim_gate::gate_section(&section_id, &body_text, &section_evidence);
+        // A resolvable [n] is necessary but not sufficient: every claim the
+        // section makes with a measurement or an unconditional wording has to
+        // be supported by the citation it belongs to.
+        let status = if evidence_ids.is_empty() || claim_checks.iter().any(|check| !check.trusted()) {
             "needs_review"
         } else {
             "supported"
         };
+        let layers = layers_for_heading(&layer_document, &heading);
         sections.push(ArtifactSection {
             id: section_id,
             heading,
@@ -1006,6 +1321,7 @@ fn parse_generated(
             edited_by_user: false,
             status: status.into(),
             evidence_ids,
+            layers,
         });
     }
     Ok((sections, evidence_rows))
@@ -1075,473 +1391,173 @@ async fn fail_artifact_job(
     }
 }
 
-async fn edit_section(
-    State(state): State<AppState>,
-    Path((artifact_id, section_id)): Path<(String, String)>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>> {
-    let base_revision_id = required(&body, "base_revision_id", 100)?;
-    let new_heading = optional_text(&body, "heading", 400)?;
-    let new_body = optional_text(&body, "body", 200_000)?;
-    if new_heading.is_none() && new_body.is_none() {
-        return Err(ApiError::validation("请提供要修改的章节标题或正文"));
-    }
-
-    let detail = state
-        .db(move |db| {
-            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let (cur_rev_id, title): (Option<String>, String) = tx
-                .query_row(
-                    "SELECT current_revision_id, title FROM artifacts WHERE id=?1",
-                    [&artifact_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?
-                .ok_or_else(|| ApiError::missing("作品"))?;
-            let Some(cur_rev_id) = cur_rev_id else {
-                return Err(ApiError::missing("作品版本"));
-            };
-            // Optimistic concurrency: reject stale edits with HTTP 409 Conflict.
-            if cur_rev_id != base_revision_id {
-                return Err(jobs::conflict(&format!(
-                    "作品已被更新（当前版本 {cur_rev_id}），请刷新后再编辑，避免覆盖他人或之前的修改"
-                )));
-            }
-
-            let (rev_num, scope_snapshot, template_id, template_prompt_hash, provider_id, model_name, sections_raw): (
-                i64,
-                String,
-                Option<String>,
-                Option<String>,
-                Option<String>,
-                Option<String>,
-                String,
-            ) = tx.query_row(
-                "SELECT revision_number, scope_snapshot, template_id, template_prompt_hash, provider_id, model_name, sections_json
-                 FROM artifact_revisions WHERE id=?1",
-                [&base_revision_id],
-                |r| {
-                    Ok((
-                        r.get(0)?,
-                        r.get(1)?,
-                        r.get(2)?,
-                        r.get(3)?,
-                        r.get(4)?,
-                        r.get(5)?,
-                        r.get(6)?,
-                    ))
-                },
-            )?;
-
-            let mut sections: Vec<ArtifactSection> = serde_json::from_str(&sections_raw)?;
-            let base_evidence = load_revision_evidence(&tx, &base_revision_id)?;
-
-            let target_idx = sections
-                .iter()
-                .position(|s| s.id == section_id)
-                .ok_or_else(|| ApiError::missing("作品章节"))?;
-
-            if let Some(h) = new_heading {
-                if h.trim().is_empty() {
-                    return Err(ApiError::validation("章节标题不能为空"));
-                }
-                sections[target_idx].heading = h.trim().to_owned();
-            }
-            if let Some(b) = new_body {
-                sections[target_idx].body = b;
-            }
-            sections[target_idx].edited_by_user = true;
-
-            // Preserve ALL untouched sections and their exact evidence_id rows verbatim!
-            let mut next_evidence: Vec<EvidenceRow> = base_evidence
-                .iter()
-                .filter(|row| row.section_id != section_id)
-                .cloned()
-                .collect();
-
-            // Re-validate citations referenced in the edited section against known evidence in base revision.
-            let known_by_label: HashMap<usize, &EvidenceRow> = base_evidence
-                .iter()
-                .map(|row| (row.label, row))
-                .collect();
-            let existing_target_by_label: HashMap<usize, &EvidenceRow> = base_evidence
-                .iter()
-                .filter(|row| row.section_id == section_id)
-                .map(|row| (row.label, row))
-                .collect();
-
-            let edited_labels = extract_bracket_labels(&sections[target_idx].body);
-            let mut edited_evidence_ids = Vec::new();
-            let mut has_unverified_ref = false;
-            for label in edited_labels {
-                if let Some(prev) = existing_target_by_label.get(&label) {
-                    edited_evidence_ids.push(prev.evidence_id.clone());
-                    next_evidence.push((*prev).clone());
-                } else if let Some(other) = known_by_label.get(&label) {
-                    let ev_id = format!("ev-{}", id());
-                    edited_evidence_ids.push(ev_id.clone());
-                    let mut cloned = (*other).clone();
-                    cloned.evidence_id = ev_id;
-                    cloned.section_id = section_id.clone();
-                    next_evidence.push(cloned);
-                } else {
-                    has_unverified_ref = true;
-                }
-            }
-            sections[target_idx].evidence_ids = edited_evidence_ids;
-            sections[target_idx].status = if has_unverified_ref {
-                "needs_review".into()
-            } else {
-                "manual_edited".into()
-            };
-
-            let new_rev_id = id();
-            let ts = now();
-            tx.execute(
-                "INSERT INTO artifact_revisions(id, artifact_id, revision_number, parent_revision_id, origin, template_id, template_prompt_hash, provider_id, model_name, job_id, scope_snapshot, title, sections_json, created_at)
-                 VALUES(?1, ?2, ?3, ?4, 'manual_edit', ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12)",
-                params![
-                    new_rev_id,
-                    artifact_id,
-                    rev_num + 1,
-                    base_revision_id,
-                    template_id,
-                    template_prompt_hash,
-                    provider_id,
-                    model_name,
-                    scope_snapshot,
-                    title,
-                    serde_json::to_string(&sections)?,
-                    ts
-                ],
-            )?;
-            insert_evidence_rows(&tx, &artifact_id, &new_rev_id, &next_evidence)?;
-            tx.execute(
-                "UPDATE artifacts SET current_revision_id=?1, updated_at=?2 WHERE id=?3",
-                params![new_rev_id, ts, artifact_id],
-            )?;
-            let detail = load_artifact_detail(&tx, &artifact_id, Some(&new_rev_id))?;
-            tx.commit()?;
-            Ok(detail)
-        })
-        .await?;
-
-    Ok(Json(detail))
+/// R4-T13. Query for the article projection and its pinned export. `revision_id`
+/// only exists on the head routes; the pinned routes carry it in the path.
+#[derive(Deserialize, Default)]
+struct ArticleQuery {
+    #[serde(default)]
+    level: Option<String>,
+    #[serde(default)]
+    chart_artifact_id: Option<String>,
+    #[serde(default)]
+    revision_id: Option<String>,
 }
 
-async fn restore_revision(
+fn trimmed(value: Option<String>) -> Option<String> {
+    value.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty())
+}
+
+fn article_filename(title: &str, revision_number: i64, level: Option<&str>) -> String {
+    let safe: String = title
+        .chars()
+        .map(|character| if character.is_alphanumeric() || matches!(character, '-' | '_' | ' ') { character } else { '_' })
+        .collect();
+    let safe = safe.split_whitespace().collect::<Vec<_>>().join("_");
+    let safe: String = safe.chars().take(60).collect();
+    let safe = if safe.is_empty() { "article".to_owned() } else { safe };
+    format!("{safe}-r{revision_number}-{}.html", level.unwrap_or("all"))
+}
+
+async fn article_head(
     State(state): State<AppState>,
     Path(artifact_id): Path<String>,
-    Json(body): Json<Value>,
+    Query(query): Query<ArticleQuery>,
 ) -> Result<Json<Value>> {
-    let target_revision_id = required(&body, "revision_id", 100)?;
-    let expected_base = optional_text(&body, "base_revision_id", 100)?;
-
-    let detail = state
-        .db(move |db| {
-            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let (cur_rev_id, max_num): (Option<String>, i64) = tx
-                .query_row(
-                    "SELECT a.current_revision_id, COALESCE((SELECT MAX(revision_number) FROM artifact_revisions WHERE artifact_id=a.id), 0)
-                     FROM artifacts a WHERE a.id=?1",
-                    [&artifact_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?
-                .ok_or_else(|| ApiError::missing("作品"))?;
-            if let Some(base) = expected_base
-                && cur_rev_id.as_deref() != Some(base.as_str())
-            {
-                return Err(jobs::conflict("作品当前版本已变化，请刷新后再执行恢复"));
-            }
-
-            let (title, scope_snapshot, template_id, template_prompt_hash, provider_id, model_name, sections_raw): (
-                String,
-                String,
-                Option<String>,
-                Option<String>,
-                Option<String>,
-                Option<String>,
-                String,
-            ) = tx
-                .query_row(
-                    "SELECT title, scope_snapshot, template_id, template_prompt_hash, provider_id, model_name, sections_json
-                     FROM artifact_revisions WHERE id=?1 AND artifact_id=?2",
-                    params![target_revision_id, artifact_id],
-                    |r| {
-                        Ok((
-                            r.get(0)?,
-                            r.get(1)?,
-                            r.get(2)?,
-                            r.get(3)?,
-                            r.get(4)?,
-                            r.get(5)?,
-                            r.get(6)?,
-                        ))
-                    },
-                )
-                .optional()?
-                .ok_or_else(|| ApiError::missing("目标作品版本"))?;
-
-            let target_evidence = load_revision_evidence(&tx, &target_revision_id)?;
-            let new_rev_id = id();
-            let ts = now();
-            tx.execute(
-                "INSERT INTO artifact_revisions(id, artifact_id, revision_number, parent_revision_id, origin, template_id, template_prompt_hash, provider_id, model_name, job_id, scope_snapshot, title, sections_json, created_at)
-                 VALUES(?1, ?2, ?3, ?4, 'restored', ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, ?12)",
-                params![
-                    new_rev_id,
-                    artifact_id,
-                    max_num + 1,
-                    cur_rev_id,
-                    template_id,
-                    template_prompt_hash,
-                    provider_id,
-                    model_name,
-                    scope_snapshot,
-                    title,
-                    sections_raw,
-                    ts
-                ],
-            )?;
-            insert_evidence_rows(&tx, &artifact_id, &new_rev_id, &target_evidence)?;
-            tx.execute(
-                "UPDATE artifacts SET title=?1, current_revision_id=?2, updated_at=?3 WHERE id=?4",
-                params![title, new_rev_id, ts, artifact_id],
-            )?;
-            let detail = load_artifact_detail(&tx, &artifact_id, Some(&new_rev_id))?;
-            tx.commit()?;
-            Ok(detail)
-        })
-        .await?;
-    Ok(Json(detail))
+    article_view_for(
+        state,
+        artifact_id,
+        trimmed(query.revision_id),
+        trimmed(query.level),
+        trimmed(query.chart_artifact_id),
+    )
+    .await
 }
 
-async fn export_markdown(
-    State(state): State<AppState>,
-    Path(artifact_id): Path<String>,
-) -> Result<Json<Value>> {
-    export_markdown_for(state, artifact_id, None).await
-}
-
-/// The same export pinned to one revision: what the user was reading when the
-/// download started, not the head that may move while they read.
-async fn export_markdown_revision(
+async fn article_revision(
     State(state): State<AppState>,
     Path((artifact_id, revision_id)): Path<(String, String)>,
+    Query(query): Query<ArticleQuery>,
 ) -> Result<Json<Value>> {
-    export_markdown_for(state, artifact_id, Some(revision_id)).await
+    article_view_for(
+        state,
+        artifact_id,
+        Some(revision_id),
+        trimmed(query.level),
+        trimmed(query.chart_artifact_id),
+    )
+    .await
 }
 
-async fn export_markdown_for(
+async fn article_view_for(
     state: AppState,
     artifact_id: String,
     revision_id: Option<String>,
+    level: Option<String>,
+    chart_artifact_id: Option<String>,
+) -> Result<Json<Value>> {
+    let view = state
+        .db_read(move |db| {
+            let detail = load_artifact_detail(db, &artifact_id, revision_id.as_deref())?;
+            crate::articles::spec::build_view(db, &detail, level.as_deref(), chart_artifact_id.as_deref())
+        })
+        .await?;
+    Ok(Json(view))
+}
+
+async fn article_export_head(
+    State(state): State<AppState>,
+    Path(artifact_id): Path<String>,
+    Query(query): Query<ArticleQuery>,
+) -> Result<Json<Value>> {
+    article_export_for(
+        state,
+        artifact_id,
+        trimmed(query.revision_id),
+        trimmed(query.level),
+        trimmed(query.chart_artifact_id),
+    )
+    .await
+}
+
+async fn article_export_revision(
+    State(state): State<AppState>,
+    Path((artifact_id, revision_id)): Path<(String, String)>,
+    Query(query): Query<ArticleQuery>,
+) -> Result<Json<Value>> {
+    article_export_for(
+        state,
+        artifact_id,
+        Some(revision_id),
+        trimmed(query.level),
+        trimmed(query.chart_artifact_id),
+    )
+    .await
+}
+
+async fn article_export_for(
+    state: AppState,
+    artifact_id: String,
+    revision_id: Option<String>,
+    level: Option<String>,
+    chart_artifact_id: Option<String>,
 ) -> Result<Json<Value>> {
     let result = state
         .db_read(move |db| {
             let detail = load_artifact_detail(db, &artifact_id, revision_id.as_deref())?;
-            let title = detail["revision"]["title"].as_str().unwrap_or("未命名作品");
-            let rev_num = detail["revision"]["revision_number"].as_i64().unwrap_or(1);
-            let kind = detail["artifact"]["kind"].as_str().unwrap_or("report");
-            let mut md = format!("# {title}\n\n");
-            let mut all_evidence: Vec<&Value> = Vec::new();
-            if let Some(sections) = detail["sections"].as_array() {
-                for sec in sections {
-                    let sid = sec["id"].as_str().unwrap_or_default();
-                    let heading = sec["heading"].as_str().unwrap_or("小节");
-                    let body = sec["body"].as_str().unwrap_or_default();
-                    md.push_str(&format!("<!-- artifact:section id=\"{sid}\" -->\n"));
-                    md.push_str(&format!("## {heading}\n\n{body}\n\n"));
-                    if let Some(evs) = sec["evidence"].as_array() {
-                        for ev in evs {
-                            all_evidence.push(ev);
-                        }
+            let view = crate::articles::spec::build_view(db, &detail, level.as_deref(), chart_artifact_id.as_deref())?;
+            let html = crate::articles::export::render_document(&view, level.as_deref());
+            let title = view["article"]["title"].as_str().unwrap_or("未命名作品");
+            let revision_number = view["article"]["revision"]["number"].as_i64().unwrap_or(1);
+            let claim_ids: Vec<Value> = view["article"]["claims"]
+                .as_array()
+                .map(|claims| claims.iter().filter_map(|claim| claim["id"].as_str().map(|id| json!(id))).collect())
+                .unwrap_or_default();
+            let mut evidence_ids: Vec<Value> = Vec::new();
+            if let Some(anchors) = view["anchors"].as_array() {
+                for anchor in anchors {
+                    if let Some(id) = anchor["evidenceId"].as_str()
+                        && !evidence_ids.iter().any(|value| value.as_str() == Some(id))
+                    {
+                        evidence_ids.push(json!(id));
                     }
                 }
-            }
-            if !all_evidence.is_empty() {
-                md.push_str("---\n## 引用来源\n\n");
-                let mut seen_labels = HashSet::new();
-                for ev in &all_evidence {
-                    let label = ev["label"].as_u64().unwrap_or(0);
-                    let src_title = ev["source_title"].as_str().unwrap_or("未知资料");
-                    let page_str = ev["page"]
-                        .as_i64()
-                        .map(|p| format!("，第 {p} 页"))
-                        .unwrap_or_default();
-                    if seen_labels.insert(label) {
-                        md.push_str(&format!("- [{label}] {src_title}{page_str}\n"));
-                    }
-                    let eid = ev["evidence_id"].as_str().unwrap_or_default();
-                    let sid = ev["section_id"].as_str().unwrap_or_default();
-                    let hash = ev["content_hash"].as_str().unwrap_or_default();
-                    let source_id = ev["source_id"].as_str().unwrap_or_default();
-                    let chunk_id = ev["chunk_id"].as_str().unwrap_or_default();
-                    md.push_str(&format!(
-                        "<!-- artifact:evidence id=\"{eid}\" section=\"{sid}\" label=\"{label}\" hash=\"{hash}\" source_id=\"{source_id}\" chunk_id=\"{chunk_id}\" -->\n"
-                    ));
-                }
-            }
-            md.push_str("\n---\n## 生成清单\n\n");
-            for (key, value) in manifest_rows(&detail, "Markdown") {
-                md.push_str(&format!("- {key}：{value}\n"));
             }
             Ok(json!({
-                "artifact_id": artifact_id,
-                "kind": kind,
-                "revision_id": detail["revision"]["id"],
-                "revision_number": rev_num,
+                "artifact_id": view["artifact_id"],
+                "revision_id": view["revision_id"],
+                "revision_number": revision_number,
                 "title": title,
-                "markdown": md,
-            }))
-        })
-        .await?;
-    Ok(Json(result))
-}
-
-/// The generation record both export formats carry, so the same revision can be
-/// handed to another tool with where it came from and how many sources it rests on.
-fn manifest_rows(detail: &Value, format: &str) -> Vec<(String, String)> {
-    let revision = &detail["revision"];
-    let origin = match revision["origin"].as_str() {
-        Some("generated") => "模型生成",
-        Some("manual_edit") => "人工修订",
-        Some("restored") => "恢复旧版",
-        Some("imported_markdown") => "Markdown 导入",
-        Some(other) => other,
-        None => "未记录",
-    };
-    let mut labels = std::collections::HashSet::new();
-    if let Some(sections) = detail["sections"].as_array() {
-        for section in sections {
-            if let Some(evidence) = section["evidence"].as_array() {
-                for item in evidence {
-                    labels.insert(item["label"].as_u64().unwrap_or(0));
-                }
-            }
-        }
-    }
-    vec![
-        ("作品版本".to_owned(), format!("第 {} 版", revision["revision_number"].as_i64().unwrap_or(1))),
-        ("修订标识".to_owned(), revision["id"].as_str().unwrap_or("未记录").to_owned()),
-        ("作品类型".to_owned(), detail["artifact"]["kind"].as_str().unwrap_or("report").to_owned()),
-        ("修订来源".to_owned(), origin.to_owned()),
-        ("生成模型".to_owned(), revision["model_name"].as_str().unwrap_or("未记录").to_owned()),
-        ("模板提示哈希".to_owned(), revision["template_prompt_hash"].as_str().unwrap_or("未记录").to_owned()),
-        ("生成时间".to_owned(), revision["created_at"].as_str().unwrap_or("").to_owned()),
-        ("引用来源数".to_owned(), labels.len().to_string()),
-        ("导出格式".to_owned(), format.to_owned()),
-    ]
-}
-
-fn html_escape(text: &str) -> String {
-    text.chars()
-        .map(|character| match character {
-            '&' => "&amp;".to_owned(),
-            '<' => "&lt;".to_owned(),
-            '>' => "&gt;".to_owned(),
-            '"' => "&quot;".to_owned(),
-            '\'' => "&#39;".to_owned(),
-            other => other.to_string(),
-        })
-        .collect()
-}
-
-/// The same revision as the Markdown export, in a standalone HTML document:
-/// sections, the sources they rest on and the generation manifest. Every value
-/// is escaped; section bodies keep their line breaks without being rendered as
-/// HTML, so a body that contains markup stays text.
-async fn export_html(
-    State(state): State<AppState>,
-    Path(artifact_id): Path<String>,
-) -> Result<Json<Value>> {
-    export_html_for(state, artifact_id, None).await
-}
-
-async fn export_html_revision(
-    State(state): State<AppState>,
-    Path((artifact_id, revision_id)): Path<(String, String)>,
-) -> Result<Json<Value>> {
-    export_html_for(state, artifact_id, Some(revision_id)).await
-}
-
-async fn export_html_for(
-    state: AppState,
-    artifact_id: String,
-    revision_id: Option<String>,
-) -> Result<Json<Value>> {
-    let result = state
-        .db_read(move |db| {
-            let detail = load_artifact_detail(db, &artifact_id, revision_id.as_deref())?;
-            let title = detail["revision"]["title"].as_str().unwrap_or("未命名作品");
-            let rev_num = detail["revision"]["revision_number"].as_i64().unwrap_or(1);
-            let kind = detail["artifact"]["kind"].as_str().unwrap_or("report");
-            let generated = detail["revision"]["created_at"].as_str().unwrap_or("");
-            let mut html = String::new();
-            html.push_str("<!DOCTYPE html>\n<html lang=\"zh\">\n<head>\n<meta charset=\"utf-8\">\n");
-            html.push_str(&format!("<title>{}</title>\n", html_escape(title)));
-            html.push_str("<style>body{font-family:system-ui,'Microsoft YaHei',sans-serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.8;color:#263a32}h2{margin-top:28px}.meta,.manifest{color:#7c8a79;font-size:13px}.body{white-space:pre-wrap}</style>\n</head>\n<body>\n");
-            html.push_str(&format!("<h1>{}</h1>\n", html_escape(title)));
-            html.push_str(&format!(
-                "<p class=\"meta\">{} · 第 {} 版 · 生成于 {}</p>\n",
-                html_escape(kind),
-                rev_num,
-                html_escape(generated)
-            ));
-            if let Some(sections) = detail["sections"].as_array() {
-                for section in sections {
-                    let id = section["id"].as_str().unwrap_or_default();
-                    let heading = section["heading"].as_str().unwrap_or("小节");
-                    let body = section["body"].as_str().unwrap_or_default();
-                    html.push_str(&format!(
-                        "<section id=\"section-{}\">\n<h2>{}</h2>\n<p class=\"body\">{}</p>\n</section>\n",
-                        html_escape(id),
-                        html_escape(heading),
-                        html_escape(body)
-                    ));
-                }
-            }
-            let mut labels = std::collections::HashSet::new();
-            let mut sources = Vec::new();
-            if let Some(sections) = detail["sections"].as_array() {
-                for section in sections {
-                    if let Some(evidence) = section["evidence"].as_array() {
-                        for item in evidence {
-                            if labels.insert(item["label"].as_u64().unwrap_or(0)) {
-                                sources.push(item);
-                            }
-                        }
-                    }
-                }
-            }
-            if !sources.is_empty() {
-                html.push_str("<h2>引用来源</h2>\n<ul>\n");
-                for item in &sources {
-                    let label = item["label"].as_u64().unwrap_or(0);
-                    let source_title = item["source_title"].as_str().unwrap_or("未知资料");
-                    let page = item["page"].as_i64().map(|page| format!("，第 {page} 页")).unwrap_or_default();
-                    html.push_str(&format!("<li>[{label}] {}{}</li>\n", html_escape(source_title), html_escape(&page)));
-                }
-                html.push_str("</ul>\n");
-            }
-            html.push_str("<h2>生成清单</h2>\n<ul class=\"manifest\">\n");
-            for (key, value) in manifest_rows(&detail, "HTML") {
-                html.push_str(&format!("<li>{}</li>\n", html_escape(&format!("{key}：{value}"))));
-            }
-            html.push_str("</ul>\n</body>\n</html>\n");
-            Ok(json!({
-                "artifact_id": artifact_id,
-                "kind": kind,
-                "revision_id": detail["revision"]["id"],
-                "revision_number": rev_num,
-                "title": title,
+                "level": level,
+                "filename": article_filename(title, revision_number, level.as_deref()),
                 "media_type": "text/html;charset=utf-8",
                 "html": html,
+                "spec_digest": view["validation"]["spec_digest"],
+                "claim_ids": claim_ids,
+                "evidence_ids": evidence_ids,
             }))
         })
         .await?;
     Ok(Json(result))
+}
+
+/// R4-T13: the restricted preview. A caller submits draft claims/components;
+/// they are validated against this revision, unknown components degrade to
+/// their static fallback text, orphan claims and missing caveats are refused,
+/// and the returned HTML comes from the same static renderer as the export.
+/// Nothing is written to the database and no provider is called.
+async fn article_preview(
+    State(state): State<AppState>,
+    Path((artifact_id, revision_id)): Path<(String, String)>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>> {
+    let chart_artifact_id = trimmed(optional_text(&body, "chart_artifact_id", 100)?);
+    let view = state
+        .db_read(move |db| {
+            let detail = load_artifact_detail(db, &artifact_id, Some(&revision_id))?;
+            crate::articles::spec::build_view(db, &detail, None, chart_artifact_id.as_deref())
+        })
+        .await?;
+    Ok(Json(crate::articles::spec::validate_preview(&view, &body)?))
 }
 
 async fn import_markdown_artifact(
@@ -1565,12 +1581,19 @@ async fn import_markdown_artifact(
         .or(parsed_title)
         .unwrap_or_else(|| default_title_for(&kind).to_owned());
 
-    let raw_sections = parse_sections_from_markdown(&markdown, &title);
+    let section_parser::ParsedDocument {
+        sections: raw_sections,
+        bibliography,
+    } = parse_document(&markdown, &title);
     if raw_sections.is_empty() {
         return Err(ApiError::validation("Markdown 内容为空，无法导入作品"));
     }
+    let raw_sections = raw_sections
+        .into_iter()
+        .map(|section| (section.id, section.heading, section.body))
+        .collect::<Vec<_>>();
     let markers = parse_evidence_markers(&markdown);
-    let legacy_refs = parse_legacy_references(&markdown);
+    let legacy_refs = parse_legacy_references(&bibliography);
 
     let detail = state
         .db(move |db| {
@@ -1683,6 +1706,7 @@ async fn import_markdown_artifact(
                     edited_by_user: false,
                     status,
                     evidence_ids: sec_ev_ids,
+                    layers: None,
                 });
             }
 
@@ -2092,7 +2116,7 @@ mod tests {
     #[test]
     fn parses_markdown_sections_and_markers() {
         let md = "# 学习指南\n\n<!-- artifact:section id=\"sec-1\" -->\n## 核心概念\n\n第一段 [1]。\n\n<!-- artifact:section id=\"sec-2\" -->\n## 自测题\n\n第二段 [2]。\n\n---\n## 引用来源\n\n- [1] 论文甲，第 1 页\n";
-        let secs = parse_sections_from_markdown(md, "默认");
+        let secs = section_parser::parse_sections_from_markdown(md, "默认");
         assert_eq!(secs.len(), 2);
         assert_eq!(secs[0].0.as_deref(), Some("sec-1"));
         assert_eq!(secs[0].1, "核心概念");
@@ -2101,7 +2125,7 @@ mod tests {
         assert_eq!(secs[1].1, "自测题");
         assert_eq!(secs[1].2, "第二段 [2]。");
 
-        let legacy = parse_legacy_references(md);
+        let legacy = parse_legacy_references(&parse_document(md, "默认").bibliography);
         assert_eq!(legacy.get(&1), Some(&("论文甲".to_owned(), Some(1))));
     }
 }

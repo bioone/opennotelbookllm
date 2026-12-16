@@ -259,8 +259,8 @@ try {
   // Export the pending items through the real bridge; the notice proves the
   // route ran, and the download (when the host emits one) contains the calendar.
   const downloadPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null)
-  await button(journal(), '导出日历 (.ics)').click()
-  await panel().getByText(/已导出 1 项到期复习/).waitFor()
+  await button(journal(), '导出待复习 (.ics)').click()
+  await panel().getByText(/已导出 1 项到期复习（不含本轮已跳过项/).waitFor()
   const download = await downloadPromise
   if (download) {
     const file = await download.path()

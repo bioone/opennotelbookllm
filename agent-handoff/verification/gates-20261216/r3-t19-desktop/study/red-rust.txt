@@ -1,0 +1,223 @@
+   Compiling open-notebook-core v0.1.0 (E:\electron\notebook\open-notebook-rust\crates\notebook-core)
+warning: unused import: `crate::learning::rubric`
+   --> crates\notebook-core\src\learning\state_v2.rs:567:13
+    |
+567 |         use crate::learning::rubric;
+    |             ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `providers` and `usage_ledger`
+  --> crates\notebook-core\src\personalization\style.rs:34:69
+   |
+34 |     ApiError, AppState, Result, artifacts, id, jobs, optional_text, providers, required,
+   |                                                                     ^^^^^^^^^
+35 |     retrieval, store, usage_ledger,
+   |                       ^^^^^^^^^^^^
+
+warning: unused imports: `ApiError` and `jobs`
+  --> crates\notebook-core\src\personalization\style_jobs.rs:11:13
+   |
+11 | use crate::{ApiError, Result, id, job_steps, jobs, retrieval, store};
+   |             ^^^^^^^^                         ^^^^
+
+warning: unused import: `action_label`
+ --> crates\notebook-core\src\personalization\style_review.rs:9:46
+  |
+9 |     MAX_DRAFT_CHARS, MAX_GENRE, MAX_REVIEWS, action_label, caveat_markers, compose_block, labels,
+  |                                              ^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> crates\notebook-core\src\slides.rs:1573:17
+     |
+1573 |             let mut carry = |page: &mut Value| {
+     |                 ----^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates\notebook-core\src\comparison_policy.rs:46:9
+   |
+46 |     let mut rows: Vec<Cell> = cells.iter().filter(|cell| cell.metric == metric).cloned().collect();
+   |         ----^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates\notebook-core\src\personalization\repo.rs:797:13
+    |
+797 |         let mut doc = Doc::default();
+    |             ----^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: associated function `for_task_kind` is never used
+  --> crates\notebook-core\src\context_plan\studio.rs:78:19
+   |
+32 | impl Depth {
+   | ---------- associated function in this implementation
+...
+78 |     pub(crate) fn for_task_kind(task_kind: &str) -> Self {
+   |                   ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `clear_checkpoint` is never used
+  --> crates\notebook-core\src\reports\merge.rs:81:15
+   |
+81 | pub(crate) fn clear_checkpoint(db: &Connection, artifact_id: &str) -> Result<()> {
+   |               ^^^^^^^^^^^^^^^^
+
+warning: fields `content_hash` and `updated_at` are never read
+   --> crates\notebook-core\src\reports\plan.rs:108:16
+    |
+104 | pub(crate) struct SourceScope {
+    |                   ----------- fields in this struct
+...
+108 |     pub(crate) content_hash: String,
+    |                ^^^^^^^^^^^^
+109 |     pub(crate) version: Option<String>,
+110 |     pub(crate) updated_at: String,
+    |                ^^^^^^^^^^
+    |
+    = note: `SourceScope` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: function `ranges` is never used
+    --> crates\notebook-core\src\reports\plan.rs:1531:4
+     |
+1531 | fn ranges(total: &BTreeSet<i64>, sent: &BTreeSet<i64>) -> Vec<[i64; 2]> {
+     |    ^^^^^^
+
+warning: method `to_json` is never used
+   --> crates\notebook-core\src\learning\observation.rs:129:19
+    |
+ 89 | impl Observation {
+    | ---------------- method in this implementation
+...
+129 |     pub(crate) fn to_json(&self) -> Value {
+    |                   ^^^^^^^
+
+warning: method `choice_map` is never used
+   --> crates\notebook-core\src\personalization\reader.rs:178:8
+    |
+170 | impl Request {
+    | ------------ method in this implementation
+...
+178 |     fn choice_map(&self) -> BTreeMap<String, &str> {
+    |        ^^^^^^^^^^
+
+warning: field `notebook_id` is never read
+   --> crates\notebook-core\src\personalization\reader.rs:317:5
+    |
+316 | struct Spec {
+    |        ---- field in this struct
+317 |     notebook_id: String,
+    |     ^^^^^^^^^^^
+
+warning: `open-notebook-core` (lib test) generated 14 warnings (run `cargo fix --lib -p open-notebook-core --tests` to apply 7 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 04s
+     Running unittests src\lib.rs (target\debug\build\open-notebook-core/a788eda9ef15f3ac\out\open_notebook_core-a788eda9ef15f3ac.exe)
+
+running 44 tests
+test learning::observation::tests::blanks_are_omissions_never_errors ... ok
+test learning::policy::tests::a_latest_error_needs_practice ... ok
+test learning::observation::tests::help_levels_keep_the_highest_step_and_legacy_stays_unknown ... ok
+test learning::policy::tests::aided_correct_answers_never_count_as_independent ... ok
+test learning::policy::tests::a_success_before_the_last_error_never_pairs_with_a_later_one ... ok
+test learning::policy::tests::a_new_id_on_the_same_prompt_is_not_a_second_family ... ok
+test learning::policy::tests::a_rewritten_question_about_the_same_record_never_promotes ... ok
+test learning::observation::tests::observations_map_to_the_intended_evidence_kinds ... ok
+test learning::policy::tests::an_empty_evidence_set_uses_the_supplied_anchor_not_the_clock ... ok
+test learning::policy::tests::an_untimed_error_blocks_a_promotion_and_is_never_sorted_away ... ok
+test learning::policy::tests::an_untimed_record_can_never_prove_a_day_boundary ... ok
+test learning::policy::tests::one_independent_correct_is_developing ... ok
+test learning::policy::tests::one_submission_with_a_correct_and_a_wrong_question_never_lets_the_id_decide ... ok
+test learning::policy::tests::reading_or_self_rating_alone_is_not_assessed ... ok
+test learning::policy::tests::repeated_evaluation_is_identical ... ok
+test learning::policy::tests::the_promotion_pair_names_the_exact_two_events ... ok
+test learning::policy::tests::two_independent_corrects_need_different_questions_attempts_contexts_and_24_hours ... ok
+test learning::review_queue::tests::stored_timestamps_parse_to_millis ... ok
+test learning::rubric::tests::checkable_points_come_from_the_blueprint_and_are_countable ... ok
+test learning::rubric::tests::a_regenerated_question_keeps_one_family_but_a_different_question_does_not ... ok
+test learning::rubric::tests::stable_keys_repeat_and_differ ... ok
+test learning::rubric::tests::a_paraphrase_with_the_same_conditions_keeps_one_situation ... ok
+test learning::rubric::tests::the_cited_record_content_is_the_context_not_the_carrier ... ok
+test learning::state_v2::tests::a_high_confidence_wrong_answer_is_still_incorrect ... ok
+test learning::state_v2::tests::a_held_state_never_shows_a_promotion_pair ... ok
+test learning::state_v2::tests::a_new_error_marks_related_independent_evidence_for_review ... ok
+test learning::state_v2::tests::an_invalidated_basis_explains_itself_without_a_pair ... ok
+test learning::state_v2::tests::confidence_parsing_never_invents_a_high_value ... ok
+test learning::state_v2::tests::an_untimed_success_is_visible_but_never_trusted ... ok
+test learning::rubric::tests::citation_boundary_changes_do_not_create_a_new_situation ... FAILED
+test learning::rubric::tests::a_new_condition_is_a_new_situation_even_with_the_same_citation ... FAILED
+test learning::rubric::tests::the_assessed_ability_is_part_of_the_family ... FAILED
+test learning::state_v2::tests::concepts_dimensions_and_pair_read_the_same_situation_basis ... FAILED
+test learning::rubric::tests::a_measurement_without_extractable_conditions_stays_unknown ... FAILED
+test learning::state_v2::tests::dimensions_separate_recall_comprehension_and_transfer ... ok
+test learning::state_v2::tests::the_vector_is_deterministic_for_the_same_rows ... ok
+test learning::observation::tests::a_hundred_questions_load_help_in_one_batch ... ok
+test learning::backup::tests::invalid_ids_versions_and_mastery_fail_the_notebook_restore ... ok
+test learning::backup::tests::restores_positions_history_and_mastery_and_reconnects_only_exact_scoped_quotes ... ok
+test learning::objectives::tests::evidence_keeps_current_credit_only_while_its_cited_source_is_linked_and_current ... ok
+test learning::next_action::tests::newer_evidence_lifts_a_skip_but_never_shortens_a_deferral ... ok
+test learning::objectives::tests::ordering_uses_the_submission_time_not_the_binding_time ... ok
+test learning::next_action::tests::a_new_objective_revision_opens_a_new_round_for_defer_and_skip ... FAILED
+test learning::objectives::tests::a_missing_submission_time_is_unknown_never_the_binding_time ... ok
+
+failures:
+
+---- learning::rubric::tests::citation_boundary_changes_do_not_create_a_new_situation stdout ----
+
+thread 'learning::rubric::tests::citation_boundary_changes_do_not_create_a_new_situation' (42024) panicked at crates\notebook-core\src\learning\rubric.rs:360:9:
+assertion `left == right` failed: dropping the final period must not create a new situation
+  left: "304fc5441b5441f9"
+ right: "4a85c90c64a73cf8"
+
+---- learning::rubric::tests::a_new_condition_is_a_new_situation_even_with_the_same_citation stdout ----
+
+thread 'learning::rubric::tests::a_new_condition_is_a_new_situation_even_with_the_same_citation' (25848) panicked at crates\notebook-core\src\learning\rubric.rs:390:9:
+assertion `left != right` failed: a changed condition or value is a genuinely new situation
+  left: "da6f6f78771d5992"
+ right: "da6f6f78771d5992"
+
+---- learning::rubric::tests::the_assessed_ability_is_part_of_the_family stdout ----
+
+thread 'learning::rubric::tests::the_assessed_ability_is_part_of_the_family' (44764) panicked at crates\notebook-core\src\learning\rubric.rs:426:9:
+assertion `left != right` failed: the assessed ability decides the question family
+  left: "48e7a9d6fa4f2628"
+ right: "48e7a9d6fa4f2628"
+
+---- learning::state_v2::tests::concepts_dimensions_and_pair_read_the_same_situation_basis stdout ----
+
+thread 'learning::state_v2::tests::concepts_dimensions_and_pair_read_the_same_situation_basis' (42228) panicked at crates\notebook-core\src\learning\state_v2.rs:613:9:
+assertion `left == right` failed
+  left: "demonstrated"
+ right: "developing"
+
+---- learning::rubric::tests::a_measurement_without_extractable_conditions_stays_unknown stdout ----
+
+thread 'learning::rubric::tests::a_measurement_without_extractable_conditions_stays_unknown' (5032) panicked at crates\notebook-core\src\learning\rubric.rs:404:9:
+nothing extractable must stay unknown and never promote
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- learning::next_action::tests::a_new_objective_revision_opens_a_new_round_for_defer_and_skip stdout ----
+
+thread 'learning::next_action::tests::a_new_objective_revision_opens_a_new_round_for_defer_and_skip' (42168) panicked at crates\notebook-core\src\learning\next_action.rs:362:9:
+assertion `left == right` failed: an older deferral must not suppress the new round
+  left: Some("defer")
+ right: None
+
+
+failures:
+    learning::next_action::tests::a_new_objective_revision_opens_a_new_round_for_defer_and_skip
+    learning::rubric::tests::a_measurement_without_extractable_conditions_stays_unknown
+    learning::rubric::tests::a_new_condition_is_a_new_situation_even_with_the_same_citation
+    learning::rubric::tests::citation_boundary_changes_do_not_create_a_new_situation
+    learning::rubric::tests::the_assessed_ability_is_part_of_the_family
+    learning::state_v2::tests::concepts_dimensions_and_pair_read_the_same_situation_basis
+
+test result: FAILED. 38 passed; 6 failed; 0 ignored; 0 measured; 389 filtered out; finished in 0.94s
+
+error: test failed, to rerun pass `-p open-notebook-core --lib`

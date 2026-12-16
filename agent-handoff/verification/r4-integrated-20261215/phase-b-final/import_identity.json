@@ -1,0 +1,52 @@
+{
+  "node": "v26.13.1",
+  "platform": "win32",
+  "binary_sha256": "65fcbc8d86fdf70c56ec0cd672ecf21e34e2ebcaf91794be432735fc31083be9",
+  "fixture_sha256": "22fe455b5fd41db1c3705ec49e3da2c493308efc02f5ad137a20ce1ecb24e048",
+  "a": "Figure 1. Same extracted caption.",
+  "b": "Figure 1. Same extracted caption. OCR_B_ONLY",
+  "rows": [
+    {
+      "name": "identical",
+      "status": "completed",
+      "error": null,
+      "created": false,
+      "same_id": true,
+      "provider_calls": [
+        "/v1/chat/completions"
+      ],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    },
+    {
+      "name": "drift, embed=true",
+      "status": "failed",
+      "error": "这份原件已保存了另一版解析：本次提取的正文与已保存的解析版本不同，未生成或绑定任何派生内容，原资料保持原样",
+      "same_id": false,
+      "provider_calls": [],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    },
+    {
+      "name": "drift, embed=false",
+      "status": "failed",
+      "error": "这份原件已保存了另一版解析：本次提取的正文与已保存的解析版本不同，未生成或绑定任何派生内容，原资料保持原样",
+      "same_id": false,
+      "provider_calls": [],
+      "stored_text": "Figure 1. Same extracted caption.",
+      "visible_insights": [
+        "DerivedFromA"
+      ],
+      "derived_B_search_result_types": [],
+      "mismatch": false
+    }
+  ]
+}

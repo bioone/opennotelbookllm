@@ -1,0 +1,74 @@
+{
+  "commit": "1961fbe95a16f03c9e0b79834c4b9344454e42a0",
+  "python": "3.12.16",
+  "scope": "two isolated modules and two extracted functions; synthetic inputs; no application or provider",
+  "compute_mastery": [
+    {
+      "history": [
+        1
+      ],
+      "score": 0.5
+    },
+    {
+      "history": [
+        1,
+        1
+      ],
+      "score": 0.8
+    },
+    {
+      "history": [
+        1,
+        1,
+        1
+      ],
+      "score": 1.0
+    },
+    {
+      "history": [
+        1,
+        1,
+        1,
+        0
+      ],
+      "score": 0.7142857142857143
+    },
+    {
+      "history": [
+        0,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "score": 1.0
+    }
+  ],
+  "delay_seconds": {
+    "again": 604.8000000000001,
+    "hard": 103680.0,
+    "good": 259200.0,
+    "easy": 336960.0
+  },
+  "score_answer": [
+    {
+      "answer": "the effect is not significant",
+      "gold": "the effect is significant",
+      "exact": false,
+      "token_f1": 0.8888888888888888
+    },
+    {
+      "answer": "−2",
+      "gold": "2",
+      "exact": false,
+      "token_f1": 0.6666666666666666
+    },
+    {
+      "answer": "算法的成本降低",
+      "gold": "算法成本降低",
+      "exact": false,
+      "token_f1": 0.0
+    }
+  ]
+}

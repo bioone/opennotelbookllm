@@ -1,3 +1,5 @@
+import type { SeriesV2 } from './data-tables/series'
+
 export type ChatSettings = { style: 'default' | 'study' | 'custom'; length: 'short' | 'default' | 'long'; custom_role?: string }
 export type Notebook = { id: string; name: string; description: string; archived: boolean; created_at: string; updated_at: string; source_count: number; note_count: number; chat_settings?: ChatSettings | null }
 export type Source = { id: string; title: string; kind: 'text' | 'pdf' | 'markdown' | 'web' | 'document' | 'audio'; url: string | null; status: 'ready' | 'failed'; chunk_count: number; insight_count: number; content_hash: string; created_at: string; updated_at: string; notebook_ids: string[]; topics: string[]; table_sheets?: string[]
@@ -118,7 +120,7 @@ export type SourceChatTurn = {
 export type JobResultRef = { kind: string; id: string; revision_id?: string | null }
 export type Job = {
   id: string; kind: string; status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled'
-  phase: 'legacy' | 'queued' | 'extract' | 'prepare' | 'planning' | 'retrieval' | 'fetch' | 'provider' | 'answering' | 'synthesis' | 'publish' | 'done' | 'scheduled'
+  phase: 'legacy' | 'queued' | 'extract' | 'prepare' | 'planning' | 'retrieval' | 'fetch' | 'provider' | 'answering' | 'synthesis' | 'publish' | 'done' | 'scheduled' | 'blind_review'
   progress: { done: number; total: number }; error: string | null
   source_id: string | null; notebook_id: string | null; created_at: string; updated_at: string
   retryable: boolean; retry_of: string | null; result: { report_id?: string; episode_id?: string; timeline_id?: string; result_ref?: JobResultRef; changed?: boolean; digest_id?: string; artifact_id?: string; revision_id?: string; reused_steps?: string[] } | null
@@ -271,6 +273,9 @@ export type AnalysisResult = {
   grouped: boolean
   group_column_index: number | null
   chart?: AnalysisChart
+  // R4-T06: the single materialized nullable series the table, chart and
+  // export all read. Older results have none and fall back to the table.
+  series_v2?: SeriesV2
   skipped_non_numeric: number
 }
 export type DataTableAnalysis = {

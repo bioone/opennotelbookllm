@@ -14,8 +14,9 @@ use crate::{Result, record_index::Kind};
 use rusqlite::{Connection, TransactionBehavior, params};
 use std::collections::HashSet;
 
-/// The owner of a source chunk or insight is a source. Membership is always
-/// resolved from the live link table, including after detach and reattach.
+/// The live search scope for one kind, as a predicate on `owner_id`. A source
+/// linked to several notebooks matches once: `IN (SELECT ...)` is a semi-join,
+/// so counting owners cannot double count a cross-notebook source.
 pub(crate) fn scope(kind: Kind, selection: Option<&str>) -> &'static str {
     match (kind, selection) {
         (Kind::Note, None) => "1",
@@ -220,20 +221,6 @@ pub(crate) fn refresh_batch(
         progress.committed_batches += 1;
     }
     Ok(())
-}
-
-pub(crate) fn stats_sql(kind: Kind, selection: Option<&str>) -> String {
-    // Unlike a limited queue slice, this aggregation visits every document
-    // in scope. Resolve global source readiness once per owner, not per chunk.
-    let owners = if kind != Kind::Note && selection.is_none() {
-        "owner_id IN (SELECT id FROM sources WHERE status='ready')"
-    } else {
-        scope(kind, selection)
-    };
-    format!(
-        "SELECT count(*),coalesce(sum(passages),0),coalesce(sum(tokens),0)
-         FROM lexical_documents WHERE kind=?2 AND {owners}"
-    )
 }
 
 #[derive(Default)]

@@ -1,0 +1,39 @@
+{
+  "mode": "queue_only_measurement",
+  "notes": "excludes provider variance; no other heavy work running",
+  "results": [
+    {
+      "slots": 1,
+      "jobs": 6,
+      "mock_calls": 6,
+      "wall_ms": 1096,
+      "ideal_serial_ms": 900,
+      "first_completion_ms": 251,
+      "median_completion_ms": 721,
+      "p95_completion_ms": 1096,
+      "spread_ms": 845
+    },
+    {
+      "slots": 2,
+      "jobs": 6,
+      "mock_calls": 6,
+      "wall_ms": 564,
+      "ideal_serial_ms": 900,
+      "first_completion_ms": 203,
+      "median_completion_ms": 380,
+      "p95_completion_ms": 564,
+      "spread_ms": 361
+    },
+    {
+      "slots": 4,
+      "jobs": 6,
+      "mock_calls": 6,
+      "wall_ms": 394,
+      "ideal_serial_ms": 900,
+      "first_completion_ms": 204,
+      "median_completion_ms": 206,
+      "p95_completion_ms": 394,
+      "spread_ms": 189
+    }
+  ]
+}

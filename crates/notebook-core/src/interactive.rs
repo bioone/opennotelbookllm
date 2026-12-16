@@ -13,6 +13,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 const TEMPLATES: [&str; 1] = ["chart_table_v1"];
@@ -73,31 +74,200 @@ fn table_html(columns: &[Value], rows: &[Value]) -> String {
     format!("<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")
 }
 
-fn chart_html(chart: &Value) -> String {
-    let labels = chart["labels"].as_array().cloned().unwrap_or_default();
-    let values = chart["values"].as_array().cloned().unwrap_or_default();
-    let numbers = values.iter().filter_map(Value::as_f64).collect::<Vec<_>>();
-    let max = numbers.iter().map(|value| value.abs()).fold(1.0, f64::max);
-    let width = 520.0;
-    let height = 200.0;
-    let slot = if labels.is_empty() { width } else { width / labels.len() as f64 };
-    let mut bars = String::new();
-    for (index, label) in labels.iter().enumerate() {
-        let value = numbers.get(index).copied().unwrap_or(0.0);
-        let bar_height = (value.abs() / max) * (height - 40.0);
-        let x = index as f64 * slot + slot * 0.2;
-        let y = height - 30.0 - bar_height;
-        bars.push_str(&format!(
-            "<rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{:.1}\" height=\"{bar_height:.1}\" fill=\"#3b6ea5\"></rect><text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"11\">{}</text>",
-            slot * 0.6,
-            x + slot * 0.3,
-            height - 12.0,
-            escape(label.as_str().unwrap_or_default()),
+// R4-T06: the chart is a rendering of the stored `series_v2` point list that
+// the analysis returned. When the stored result has no series (legacy
+// `result_json`) or its compatibility `chart` field disagrees with the series,
+// the page keeps the original table and withholds the graph instead of
+// guessing. The geometry constants below are the shared test vector with the
+// desktop renderer (`apps/desktop/src/data-tables/series.ts`).
+const CHART_WIDTH: f64 = 520.0;
+const CHART_HEIGHT: f64 = 200.0;
+const CHART_LEFT: f64 = 40.0;
+const CHART_RIGHT: f64 = 20.0;
+const CHART_TOP: f64 = 12.0;
+const CHART_BOTTOM: f64 = 28.0;
+
+/// Shared with the article projection (`articles/spec.rs`): the same parsed
+/// series decides whether a chart is legal there as well.
+#[derive(Serialize)]
+pub(crate) struct RenderPoint {
+    pub(crate) key: String,
+    pub(crate) value: Option<f64>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct RenderSeries {
+    pub(crate) kind: String,
+    pub(crate) x: String,
+    pub(crate) aggregate: Option<String>,
+    pub(crate) points: Vec<RenderPoint>,
+}
+
+fn finite(value: &Value) -> Option<f64> {
+    value.as_f64().filter(|value| value.is_finite())
+}
+
+/// Read the one materialized series. Anything ambiguous (wrong version, a
+/// point whose `missing` flag contradicts its value, a non-finite number)
+/// returns `None` so the caller falls back to the original table.
+pub(crate) fn read_series(data: &Value) -> Option<RenderSeries> {
+    let series = data.get("series_v2")?;
+    if series["version"].as_u64() != Some(2) {
+        return None;
+    }
+    let kind = series["kind"].as_str()?.to_owned();
+    if !matches!(kind.as_str(), "bar" | "line" | "table") {
+        return None;
+    }
+    let x = series["x"].as_str()?.to_owned();
+    let aggregate = series["aggregate"].as_str().map(str::to_owned);
+    let mut points = Vec::new();
+    for point in series["points"].as_array()? {
+        let key = point["key"].as_str()?.to_owned();
+        let missing = point["missing"].as_bool()?;
+        let value = match point.get("value") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(finite(value)?),
+        };
+        if missing != value.is_none() {
+            return None;
+        }
+        points.push(RenderPoint { key, value });
+    }
+    Some(RenderSeries { kind, x, aggregate, points })
+}
+
+/// The compatibility `chart` field must be the series point by point; a stale
+/// or half-updated chart is never drawn next to a different table.
+pub(crate) fn chart_matches_series(data: &Value, series: &RenderSeries) -> bool {
+    let Some(chart) = data.get("chart").filter(|chart| !chart.is_null()) else {
+        return false;
+    };
+    if chart["kind"].as_str() != Some(series.kind.as_str()) || chart["x"].as_str() != Some(series.x.as_str()) {
+        return false;
+    }
+    let (Some(labels), Some(values)) = (chart["labels"].as_array(), chart["values"].as_array()) else {
+        return false;
+    };
+    labels.len() == series.points.len()
+        && values.len() == series.points.len()
+        && labels.iter().zip(&series.points).all(|(label, point)| label.as_str() == Some(point.key.as_str()))
+        && values.iter().zip(&series.points).all(|(value, point)| match (finite(value), point.value) {
+            (None, None) => true,
+            (Some(one), Some(two)) => (one - two).abs() < 1e-9,
+            _ => false,
+        })
+}
+
+pub(crate) fn chart_svg(series: &RenderSeries) -> String {
+    let total = series.points.len();
+    let defined = series.points.iter().filter(|point| point.value.is_some()).count();
+    if defined == 0 {
+        return "<p class=\"chart-empty\" data-series-empty=\"true\">所有分组的数值都缺失，图表无法绘制；数据表仍保留全部键。</p>".to_owned();
+    }
+    let plot_width = CHART_WIDTH - CHART_LEFT - CHART_RIGHT;
+    let plot_height = CHART_HEIGHT - CHART_TOP - CHART_BOTTOM;
+    let mut min = 0.0_f64;
+    let mut max = 0.0_f64;
+    for value in series.points.iter().filter_map(|point| point.value) {
+        min = min.min(value);
+        max = max.max(value);
+    }
+    if min == max {
+        max = min + 1.0;
+    }
+    let y = |value: f64| CHART_TOP + (max - value) / (max - min) * plot_height;
+    let zero_y = y(0.0);
+    let slot = plot_width / total as f64;
+    let x = |index: usize| {
+        if series.kind == "line" {
+            if total <= 1 { CHART_LEFT + plot_width / 2.0 } else { CHART_LEFT + index as f64 * plot_width / (total - 1) as f64 }
+        } else {
+            CHART_LEFT + (index as f64 + 0.5) * slot
+        }
+    };
+    let mut svg = format!(
+        "<svg role=\"img\" aria-label=\"分组数值图\" viewBox=\"0 0 {CHART_WIDTH} {CHART_HEIGHT}\" width=\"{CHART_WIDTH}\" height=\"{CHART_HEIGHT}\">"
+    );
+    svg.push_str(&format!(
+        "<line class=\"zero-axis\" data-zero-axis=\"true\" x1=\"{CHART_LEFT:.1}\" y1=\"{zero_y:.1}\" x2=\"{:.1}\" y2=\"{zero_y:.1}\"></line>",
+        CHART_WIDTH - CHART_RIGHT
+    ));
+    if series.kind == "line" {
+        for index in 0..total.saturating_sub(1) {
+            let (Some(first), Some(second)) = (series.points[index].value, series.points[index + 1].value) else {
+                continue;
+            };
+            svg.push_str(&format!(
+                "<line class=\"series-segment\" data-from=\"{index}\" data-to=\"{}\" x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\"></line>",
+                index + 1,
+                x(index),
+                y(first),
+                x(index + 1),
+                y(second)
+            ));
+        }
+    }
+    for (index, point) in series.points.iter().enumerate() {
+        match (series.kind.as_str(), point.value) {
+            ("bar", Some(value)) => svg.push_str(&format!(
+                "<rect class=\"series-bar\" data-point=\"{index}\" data-point-key=\"{}\" data-value=\"{value}\" data-missing=\"false\" x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\"></rect>",
+                escape(&point.key),
+                x(index) - slot * 0.3,
+                y(value).min(zero_y),
+                slot * 0.6,
+                (y(value) - zero_y).abs()
+            )),
+            ("bar", None) => svg.push_str(&format!(
+                "<rect class=\"series-bar series-bar-missing\" data-point=\"{index}\" data-point-key=\"{}\" data-missing=\"true\" x=\"{:.1}\" y=\"{zero_y:.1}\" width=\"{:.1}\" height=\"0.0\"></rect>",
+                escape(&point.key),
+                x(index) - slot * 0.3,
+                slot * 0.6
+            )),
+            (_, Some(value)) => svg.push_str(&format!(
+                "<circle class=\"series-point\" data-point=\"{index}\" data-point-key=\"{}\" data-value=\"{value}\" data-missing=\"false\" cx=\"{:.1}\" cy=\"{:.1}\" r=\"3\"></circle>",
+                escape(&point.key),
+                x(index),
+                y(value)
+            )),
+            (_, None) => svg.push_str(&format!(
+                "<circle class=\"series-missing\" data-point=\"{index}\" data-point-key=\"{}\" data-missing=\"true\" cx=\"{:.1}\" cy=\"{zero_y:.1}\" r=\"3\"></circle>",
+                escape(&point.key),
+                x(index)
+            )),
+        }
+    }
+    for (index, point) in series.points.iter().enumerate() {
+        svg.push_str(&format!(
+            "<text class=\"series-label\" data-point=\"{index}\" data-point-key=\"{}\" x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"11\">{}</text>",
+            escape(&point.key),
+            x(index),
+            CHART_HEIGHT - 10.0,
+            escape(&point.key)
         ));
     }
+    svg.push_str("</svg>");
+    let kind_name = if series.kind == "line" { "折线图" } else { "柱状图" };
+    let aggregate = series.aggregate.as_deref().unwrap_or("未声明");
     format!(
-        "<svg role=\"img\" aria-label=\"分组数值图\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\">{bars}</svg>"
+        "<p class=\"chart-caption\" data-chart-kind=\"{}\" data-aggregate=\"{}\" data-valid-count=\"{defined}\" data-missing-count=\"{}\">{} · 按「{}」分组 · {} · 有效 {defined} / {total}</p>{svg}",
+        escape(&series.kind),
+        escape(aggregate),
+        total - defined,
+        kind_name,
+        escape(&series.x),
+        escape(aggregate)
     )
+}
+
+fn chart_html(data: &Value) -> String {
+    match read_series(data) {
+        Some(series) if series.kind != "table" && chart_matches_series(data, &series) => chart_svg(&series),
+        _ if data.get("chart").is_some_and(|chart| !chart.is_null()) => {
+            "<p class=\"chart-fallback\" data-chart-fallback=\"true\">此成果基于旧版或语义不明的分析结果，已按保守策略只显示原始数据表。</p>".to_owned()
+        }
+        _ => String::new(),
+    }
 }
 
 /// One fixed template. Data is escaped and the page has no script, no fetch and
@@ -108,7 +278,7 @@ fn render(template: &str, title: &str, data: &Value) -> Result<String> {
     }
     let columns = data["columns"].as_array().cloned().unwrap_or_default();
     let rows = data["rows"].as_array().cloned().unwrap_or_default();
-    let chart = chart_html(data.get("chart").unwrap_or(&Value::Null));
+    let chart = chart_html(data);
     let safe_title = escape(title);
     Ok(format!(
         "<!DOCTYPE html><html lang=\"zh\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>{safe_title}</title><style>body{{font-family:system-ui,sans-serif;margin:24px;color:#1c2733}}table{{border-collapse:collapse;margin-top:12px}}th,td{{border:1px solid #c8d2dc;padding:4px 8px;font-size:13px}}th{{background:#eef3f8}}details{{margin-top:16px}}</style></head><body><h1>{safe_title}</h1><p>离线成果 · 模板 {template}</p>{chart}<details><summary>数据表</summary>{table}</details></body></html>",

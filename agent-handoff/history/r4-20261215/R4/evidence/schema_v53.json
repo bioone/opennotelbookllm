@@ -1,0 +1,407 @@
+{
+  "schema": 53,
+  "counts": [
+    {
+      "type": "index",
+      "n": 181
+    },
+    {
+      "type": "table",
+      "n": 98
+    },
+    {
+      "type": "trigger",
+      "n": 21
+    }
+  ],
+  "tables": [
+    {
+      "name": "app_settings",
+      "sql": "CREATE TABLE app_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)"
+    },
+    {
+      "name": "artifact_evidence",
+      "sql": "CREATE TABLE artifact_evidence(\n            revision_id TEXT NOT NULL REFERENCES artifact_revisions(id) ON DELETE CASCADE,\n            evidence_id TEXT NOT NULL,\n            artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,\n            section_id TEXT NOT NULL,\n            label INTEGER NOT NULL,\n            kind TEXT NOT NULL DEFAULT 'source',\n            source_id TEXT,\n            source_version_id TEXT,\n            chunk_id TEXT,\n            source_title TEXT NOT NULL,\n            page INTEGER,\n            content TEXT NOT NULL,\n            content_hash TEXT NOT NULL,\n            PRIMARY KEY(revision_id, evidence_id)\n         )"
+    },
+    {
+      "name": "artifact_revisions",
+      "sql": "CREATE TABLE artifact_revisions(\n            id TEXT PRIMARY KEY,\n            artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,\n            revision_number INTEGER NOT NULL,\n            parent_revision_id TEXT REFERENCES artifact_revisions(id) ON DELETE SET NULL,\n            origin TEXT NOT NULL CHECK(origin IN ('generated','manual_edit','restored','imported_markdown')),\n            template_id TEXT,\n            template_prompt_hash TEXT,\n            provider_id TEXT,\n            model_name TEXT,\n            job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,\n            scope_snapshot TEXT NOT NULL,\n            title TEXT NOT NULL,\n            sections_json TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            UNIQUE(artifact_id, revision_number)\n         )"
+    },
+    {
+      "name": "artifacts",
+      "sql": "CREATE TABLE artifacts(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            kind TEXT NOT NULL CHECK(kind IN ('report','study_guide','faq')),\n            title TEXT NOT NULL,\n            current_revision_id TEXT,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "chunks",
+      "sql": "CREATE TABLE chunks(id TEXT PRIMARY KEY,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,content TEXT NOT NULL,page INTEGER,ordinal INTEGER NOT NULL,start_char INTEGER NOT NULL,end_char INTEGER NOT NULL,content_hash TEXT NOT NULL)"
+    },
+    {
+      "name": "cinematic_operations",
+      "sql": "CREATE TABLE cinematic_operations(\n            id TEXT PRIMARY KEY,\n            video_id TEXT NOT NULL REFERENCES cinematic_videos(id) ON DELETE CASCADE,\n            kind TEXT NOT NULL CHECK(kind IN ('generate','upload','render')),\n            base_revision INTEGER NOT NULL CHECK(base_revision>0),\n            scene_id TEXT,\n            status TEXT NOT NULL CHECK(status IN ('running','completed','failed','cancelled','uncertain')),\n            model TEXT,\n            requested_seconds INTEGER,\n            calls INTEGER NOT NULL CHECK(calls>=0),\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "cinematic_videos",
+      "sql": "CREATE TABLE cinematic_videos(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            revision INTEGER NOT NULL CHECK(revision>0),\n            scenes_json TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL,\n            render_media_id TEXT UNIQUE,\n            render_json TEXT,\n            CHECK((render_media_id IS NULL)=(render_json IS NULL))\n         )"
+    },
+    {
+      "name": "comparison_result_revisions",
+      "sql": "CREATE TABLE comparison_result_revisions(\n            id TEXT PRIMARY KEY,\n            comparison_id TEXT NOT NULL REFERENCES comparison_results(id) ON DELETE CASCADE,\n            revision_number INTEGER NOT NULL CHECK(revision_number>0),\n            origin TEXT NOT NULL,\n            result_json TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            UNIQUE(comparison_id, revision_number)\n         )"
+    },
+    {
+      "name": "comparison_results",
+      "sql": "CREATE TABLE comparison_results(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            current_revision_id TEXT,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "connected_apps",
+      "sql": "CREATE TABLE connected_apps(\n            id TEXT PRIMARY KEY,\n            name TEXT NOT NULL,\n            token_hash TEXT NOT NULL,\n            scope_json TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            last_used_at TEXT,\n            revoked_at TEXT\n         )"
+    },
+    {
+      "name": "connector_audit",
+      "sql": "CREATE TABLE connector_audit(\n            id TEXT PRIMARY KEY,\n            connector_id TEXT NOT NULL REFERENCES connected_apps(id) ON DELETE CASCADE,\n            tool TEXT NOT NULL,\n            arguments_digest TEXT NOT NULL,\n            summary_json TEXT NOT NULL,\n            outcome TEXT NOT NULL CHECK(outcome IN ('ok','refused','error')),\n            reason TEXT,\n            result_bytes INTEGER NOT NULL DEFAULT 0,\n            created_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "data_table_analyses",
+      "sql": "CREATE TABLE data_table_analyses(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            table_id TEXT NOT NULL REFERENCES data_tables(id) ON DELETE CASCADE,\n            revision_id TEXT NOT NULL,\n            steps_json TEXT NOT NULL,\n            result_json TEXT NOT NULL,\n            input_digest TEXT NOT NULL,\n            created_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "data_table_revisions",
+      "sql": "CREATE TABLE data_table_revisions(\n            id TEXT PRIMARY KEY,\n            table_id TEXT NOT NULL REFERENCES data_tables(id) ON DELETE CASCADE,\n            revision_number INTEGER NOT NULL CHECK(revision_number>0),\n            origin TEXT NOT NULL CHECK(origin IN ('generated','manual_edit','restored')),\n            rows_json TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            UNIQUE(table_id,revision_number)\n         )"
+    },
+    {
+      "name": "data_tables",
+      "sql": "CREATE TABLE data_tables(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            current_revision_id TEXT NOT NULL,\n            row_count INTEGER NOT NULL CHECK(row_count>0),\n            column_count INTEGER NOT NULL CHECK(column_count>0),\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "doc_blocks",
+      "sql": "CREATE TABLE doc_blocks(\n            id TEXT PRIMARY KEY,\n            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,\n            version_id TEXT,\n            page INTEGER NOT NULL,\n            ordinal INTEGER NOT NULL,\n            kind TEXT NOT NULL,\n            text TEXT NOT NULL,\n            locator TEXT NOT NULL,\n            quality TEXT NOT NULL,\n            line_count INTEGER NOT NULL,\n            column_depth INTEGER NOT NULL,\n            column_index INTEGER NOT NULL,\n            created_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "embeddings",
+      "sql": "CREATE TABLE embeddings(chunk_id TEXT NOT NULL REFERENCES chunks(id) ON DELETE CASCADE,fingerprint TEXT NOT NULL,dimensions INTEGER NOT NULL,vector TEXT NOT NULL,PRIMARY KEY(chunk_id,fingerprint))"
+    },
+    {
+      "name": "epub_chapters",
+      "sql": "CREATE TABLE epub_chapters(\n            version_id TEXT NOT NULL REFERENCES source_versions(id) ON DELETE CASCADE,\n            ordinal INTEGER NOT NULL CHECK(ordinal>=0 AND ordinal<4096),\n            title TEXT NOT NULL,\n            start_char INTEGER NOT NULL CHECK(start_char>=0),\n            end_char INTEGER NOT NULL CHECK(end_char>start_char),\n            PRIMARY KEY(version_id,ordinal)\n         )"
+    },
+    {
+      "name": "explainer_scenes",
+      "sql": "CREATE TABLE explainer_scenes(\n            render_id TEXT NOT NULL REFERENCES video_renders(id) ON DELETE CASCADE,\n            position INTEGER NOT NULL,\n            page_id TEXT NOT NULL,\n            page_hash TEXT,\n            review_state TEXT NOT NULL,\n            evidence_json TEXT NOT NULL,\n            updated_at TEXT NOT NULL,\n            PRIMARY KEY(render_id, position)\n         )"
+    },
+    {
+      "name": "explainer_videos",
+      "sql": "CREATE TABLE explainer_videos(\n            render_id TEXT PRIMARY KEY REFERENCES video_renders(id) ON DELETE CASCADE,\n            deck_id TEXT NOT NULL REFERENCES slide_decks(id) ON DELETE CASCADE,\n            duration_check_json TEXT,\n            vtt_sha256 TEXT,\n            srt_sha256 TEXT,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "index_work",
+      "sql": "CREATE TABLE index_work(\n            job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,\n            kind TEXT NOT NULL CHECK(kind IN ('source','note','insight')), record_id TEXT NOT NULL,\n            revision TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT 'pending'\n                CHECK(outcome IN ('pending','failed')),\n            PRIMARY KEY(job_id,kind,record_id)\n         )"
+    },
+    {
+      "name": "infographic_revisions",
+      "sql": "CREATE TABLE infographic_revisions(\n            graphic_id TEXT NOT NULL REFERENCES infographics(id) ON DELETE CASCADE,\n            revision INTEGER NOT NULL CHECK(revision>0),\n            title TEXT NOT NULL,\n            orientation TEXT NOT NULL CHECK(orientation IN ('portrait','landscape','square')),\n            style TEXT NOT NULL CHECK(style IN ('editorial','technical','warm')),\n            cards_json TEXT NOT NULL,\n            card_count INTEGER NOT NULL CHECK(card_count>0),\n            created_at TEXT NOT NULL,\n            PRIMARY KEY(graphic_id,revision)\n         )"
+    },
+    {
+      "name": "infographics",
+      "sql": "CREATE TABLE infographics(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            current_revision INTEGER NOT NULL CHECK(current_revision>0),\n            detail TEXT NOT NULL CHECK(detail IN ('concise','standard','detailed')),\n            language TEXT,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "interactive_artifacts",
+      "sql": "CREATE TABLE interactive_artifacts(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            template TEXT NOT NULL,\n            analysis_id TEXT NOT NULL,\n            data_json TEXT NOT NULL,\n            html TEXT NOT NULL,\n            input_digest TEXT NOT NULL,\n            created_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "job_events",
+      "sql": "CREATE TABLE job_events(\n            seq INTEGER PRIMARY KEY AUTOINCREMENT,\n            job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,\n            step_key TEXT,\n            kind TEXT NOT NULL,\n            payload TEXT NOT NULL DEFAULT '{}',\n            created_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "job_notification_state",
+      "sql": "CREATE TABLE job_notification_state(\n            job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,\n            read_at TEXT,\n            desktop_claimed_at TEXT\n         )"
+    },
+    {
+      "name": "jobs",
+      "sql": "CREATE TABLE jobs(id TEXT PRIMARY KEY,kind TEXT NOT NULL,status TEXT NOT NULL,error TEXT,source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,notebook_id TEXT REFERENCES notebooks(id) ON DELETE SET NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL, phase TEXT NOT NULL DEFAULT 'legacy', progress_done INTEGER NOT NULL DEFAULT 0, progress_total INTEGER NOT NULL DEFAULT 0, recipe TEXT, scope TEXT, result TEXT, retry_of TEXT REFERENCES jobs(id), idempotency_key TEXT, not_before TEXT, resumable INTEGER NOT NULL DEFAULT 0, remote_state TEXT NOT NULL DEFAULT 'none')"
+    },
+    {
+      "name": "learner_state",
+      "sql": "CREATE TABLE learner_state(\n            card_id TEXT PRIMARY KEY REFERENCES learning_cards(id) ON DELETE CASCADE,\n            mastery TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "learning_card_revisions",
+      "sql": "CREATE TABLE learning_card_revisions(\n            card_id TEXT NOT NULL REFERENCES learning_cards(id) ON DELETE CASCADE,\n            revision INTEGER NOT NULL,\n            prompt TEXT NOT NULL,\n            answer TEXT NOT NULL,\n            citation TEXT NOT NULL,\n            source_id TEXT,\n            source_version_id TEXT,\n            created_at TEXT NOT NULL,\n            PRIMARY KEY(card_id, revision)\n         )"
+    },
+    {
+      "name": "learning_cards",
+      "sql": "CREATE TABLE learning_cards(\n            id TEXT PRIMARY KEY,\n            deck_id TEXT NOT NULL REFERENCES learning_decks(id) ON DELETE CASCADE,\n            position INTEGER NOT NULL,\n            prompt TEXT NOT NULL,\n            answer TEXT NOT NULL,\n            citation TEXT NOT NULL,\n            source_id TEXT,\n            source_version_id TEXT,\n            revision INTEGER NOT NULL,\n            UNIQUE(deck_id, position)\n         )"
+    },
+    {
+      "name": "learning_decks",
+      "sql": "CREATE TABLE learning_decks(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            position INTEGER NOT NULL,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "learning_objective_revisions",
+      "sql": "CREATE TABLE learning_objective_revisions(\n            objective_id TEXT NOT NULL REFERENCES learning_objectives(id) ON DELETE CASCADE,\n            revision INTEGER NOT NULL,\n            title TEXT NOT NULL,\n            description TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            PRIMARY KEY(objective_id, revision)\n         )"
+    },
+    {
+      "name": "learning_objectives",
+      "sql": "CREATE TABLE learning_objectives(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            description TEXT NOT NULL DEFAULT '',\n            revision INTEGER NOT NULL DEFAULT 1,\n            status TEXT NOT NULL DEFAULT 'active',\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "learning_overview_progress",
+      "sql": "CREATE TABLE learning_overview_progress(\n            overview_id TEXT PRIMARY KEY REFERENCES learning_overviews(id) ON DELETE CASCADE,\n            version INTEGER NOT NULL CHECK(version>0),\n            current_chapter_id TEXT NOT NULL,\n            completed_json TEXT NOT NULL,\n            activities_json TEXT NOT NULL,\n            completed_count INTEGER NOT NULL CHECK(completed_count>=0),\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "learning_overviews",
+      "sql": "CREATE TABLE learning_overviews(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            chapter_count INTEGER NOT NULL CHECK(chapter_count>0),\n            chapters_json TEXT NOT NULL,\n            created_at TEXT NOT NULL\n         , context_plan_json TEXT)"
+    },
+    {
+      "name": "learning_review_events",
+      "sql": "CREATE TABLE learning_review_events(\n            id TEXT PRIMARY KEY,\n            card_id TEXT NOT NULL REFERENCES learning_cards(id) ON DELETE CASCADE,\n            card_revision INTEGER NOT NULL,\n            grade TEXT NOT NULL CHECK(grade IN ('again','review','known')),\n            request_id TEXT NOT NULL,\n            at_ms INTEGER NOT NULL,\n            created_at TEXT NOT NULL,\n            UNIQUE(card_id, request_id)\n         )"
+    },
+    {
+      "name": "lexical_dirty",
+      "sql": "CREATE TABLE lexical_dirty(\n             kind TEXT NOT NULL, record_id TEXT NOT NULL, owner_id TEXT NOT NULL,\n             PRIMARY KEY(kind,record_id)) WITHOUT ROWID"
+    },
+    {
+      "name": "lexical_documents",
+      "sql": "CREATE TABLE lexical_documents(\n             doc INTEGER PRIMARY KEY AUTOINCREMENT, batch INTEGER NOT NULL,\n             kind TEXT NOT NULL, record_id TEXT NOT NULL, owner_id TEXT NOT NULL,\n             passages INTEGER NOT NULL, tokens INTEGER NOT NULL,\n             UNIQUE(kind,record_id))"
+    },
+    {
+      "name": "lexical_meta",
+      "sql": "CREATE TABLE lexical_meta(\n             id INTEGER PRIMARY KEY CHECK(id=1), format INTEGER NOT NULL, generation INTEGER NOT NULL,\n             phase TEXT NOT NULL DEFAULT 'idle', reason TEXT)"
+    },
+    {
+      "name": "lexical_terms",
+      "sql": "CREATE TABLE lexical_terms(\n             kind TEXT NOT NULL, term TEXT NOT NULL, batch INTEGER NOT NULL,\n             docs TEXT NOT NULL, freqs TEXT NOT NULL,\n             PRIMARY KEY(kind,term,batch)) WITHOUT ROWID"
+    },
+    {
+      "name": "messages",
+      "sql": "CREATE TABLE messages(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,role TEXT NOT NULL,content TEXT NOT NULL,citations TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL, evidence_scope TEXT, answer_outcome TEXT, chat_settings TEXT\n                 CHECK(chat_settings IS NULL OR role='assistant'))"
+    },
+    {
+      "name": "mind_maps",
+      "sql": "CREATE TABLE mind_maps(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            revision INTEGER NOT NULL CHECK(revision>0),\n            node_count INTEGER NOT NULL CHECK(node_count>0),\n            tree_json TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         , context_plan_json TEXT)"
+    },
+    {
+      "name": "note_origins",
+      "sql": "CREATE TABLE note_origins(\n            note_id TEXT PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,\n            origin_message_id TEXT,\n            original_answer TEXT NOT NULL,\n            original_answer_hash TEXT NOT NULL,\n            snapshots TEXT NOT NULL DEFAULT '[]',\n            save_request_id TEXT NOT NULL UNIQUE,\n            created_at TEXT NOT NULL\n         , saved_body_hash TEXT)"
+    },
+    {
+      "name": "note_revisions",
+      "sql": "CREATE TABLE note_revisions(\n            id TEXT PRIMARY KEY,\n            note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n            revision INTEGER NOT NULL,\n            title TEXT NOT NULL,\n            content TEXT NOT NULL,\n            origin_json TEXT,\n            origin_kind TEXT NOT NULL CHECK(origin_kind IN ('user','answer','insight','artifact')),\n            created_at TEXT NOT NULL,\n            content_hash TEXT NOT NULL,\n            UNIQUE(note_id, revision)\n         )"
+    },
+    {
+      "name": "notebook_digests",
+      "sql": "CREATE TABLE notebook_digests(\n            id TEXT PRIMARY KEY,\n            root_job_id TEXT NOT NULL UNIQUE,\n            job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            digest_hash TEXT NOT NULL,\n            summary_json TEXT NOT NULL,\n            published_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "notebook_sources",
+      "sql": "CREATE TABLE notebook_sources(notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE, chat_revision TEXT NOT NULL DEFAULT '',PRIMARY KEY(notebook_id,source_id))"
+    },
+    {
+      "name": "notebooks",
+      "sql": "CREATE TABLE notebooks(id TEXT PRIMARY KEY,name TEXT NOT NULL,description TEXT NOT NULL,archived INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL, chat_settings TEXT)"
+    },
+    {
+      "name": "notes",
+      "sql": "CREATE TABLE notes(id TEXT PRIMARY KEY,notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,title TEXT NOT NULL,content TEXT NOT NULL,kind TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL, index_revision TEXT NOT NULL DEFAULT '', current_revision INTEGER)"
+    },
+    {
+      "name": "objective_evidence",
+      "sql": "CREATE TABLE objective_evidence(\n            id TEXT PRIMARY KEY,\n            objective_id TEXT NOT NULL REFERENCES learning_objectives(id) ON DELETE CASCADE,\n            objective_revision INTEGER NOT NULL,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            attempt_id TEXT NOT NULL,\n            quiz_id TEXT NOT NULL,\n            quiz_revision INTEGER NOT NULL,\n            question_id TEXT NOT NULL,\n            evidence_kind TEXT NOT NULL CHECK(evidence_kind IN ('independent','assisted','unknown','incorrect')),\n            help_seen INTEGER NOT NULL DEFAULT 0,\n            created_at TEXT NOT NULL,\n            UNIQUE(objective_id, attempt_id, question_id)\n         )"
+    },
+    {
+      "name": "outbound_tool_calls",
+      "sql": "CREATE TABLE outbound_tool_calls(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            tool TEXT NOT NULL,\n            action TEXT NOT NULL,\n            status TEXT NOT NULL,\n            detail TEXT NOT NULL,\n            at_ms INTEGER NOT NULL,\n            created_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "outbound_tool_grants",
+      "sql": "CREATE TABLE outbound_tool_grants(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            tool TEXT NOT NULL,\n            action TEXT NOT NULL CHECK(action IN ('read','write')),\n            created_at TEXT NOT NULL,\n            revoked_at TEXT\n         )"
+    },
+    {
+      "name": "pending_source_file_cleanup",
+      "sql": "CREATE TABLE pending_source_file_cleanup(source_id TEXT PRIMARY KEY)"
+    },
+    {
+      "name": "podcast_audio_timeline",
+      "sql": "CREATE TABLE podcast_audio_timeline(\n            episode_id TEXT PRIMARY KEY REFERENCES podcast_episodes(id) ON DELETE CASCADE,\n            timeline_id TEXT NOT NULL UNIQUE,\n            audio_hash TEXT NOT NULL,\n            duration_ms INTEGER NOT NULL CHECK(duration_ms > 0),\n            segments TEXT NOT NULL,\n            script_hash TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "podcast_episodes",
+      "sql": "CREATE TABLE podcast_episodes(id TEXT PRIMARY KEY,notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,title TEXT NOT NULL,briefing TEXT NOT NULL,speaker_ids TEXT NOT NULL,outline TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'draft',audio_name TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL,updated_at TEXT NOT NULL, source_scope TEXT NOT NULL DEFAULT '[]')"
+    },
+    {
+      "name": "podcast_lines",
+      "sql": "CREATE TABLE podcast_lines(\n            episode_id TEXT NOT NULL REFERENCES podcast_episodes(id) ON DELETE CASCADE,\n            position INTEGER NOT NULL,\n            speaker_id TEXT NOT NULL,\n            text TEXT NOT NULL,\n            evidence_id TEXT NOT NULL,\n            evidence TEXT NOT NULL,\n            PRIMARY KEY(episode_id, position)\n         )"
+    },
+    {
+      "name": "podcast_playback",
+      "sql": "CREATE TABLE podcast_playback(\n            episode_id TEXT PRIMARY KEY REFERENCES podcast_episodes(id) ON DELETE CASCADE,\n            position_ms INTEGER NOT NULL,\n            status TEXT NOT NULL CHECK(status IN ('playing','paused')),\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "podcast_playback_events",
+      "sql": "CREATE TABLE podcast_playback_events(\n            id TEXT PRIMARY KEY,\n            episode_id TEXT NOT NULL REFERENCES podcast_episodes(id) ON DELETE CASCADE,\n            seq INTEGER NOT NULL,\n            kind TEXT NOT NULL CHECK(kind IN ('interrupt','answer','resume')),\n            position_ms INTEGER NOT NULL,\n            question TEXT,\n            answer TEXT,\n            evidence_excerpt TEXT,\n            evidence_id TEXT,\n            created_at TEXT NOT NULL,\n            UNIQUE(episode_id, seq)\n         )"
+    },
+    {
+      "name": "podcast_voice_operations",
+      "sql": "CREATE TABLE podcast_voice_operations(\n            episode_id TEXT NOT NULL REFERENCES podcast_episodes(id) ON DELETE CASCADE,\n            request_id TEXT NOT NULL,\n            pause_id TEXT NOT NULL,\n            status TEXT NOT NULL CHECK(status IN ('running','completed','failed','cancelled','interrupted')),\n            stage TEXT NOT NULL CHECK(stage IN ('transcribing','answering','speaking')),\n            updated_at TEXT NOT NULL,\n            PRIMARY KEY(episode_id,request_id)\n         )"
+    },
+    {
+      "name": "podcast_voice_pauses",
+      "sql": "CREATE TABLE podcast_voice_pauses(\n            episode_id TEXT PRIMARY KEY REFERENCES podcast_episodes(id) ON DELETE CASCADE,\n            timeline_id TEXT NOT NULL,\n            position_ms INTEGER NOT NULL CHECK(position_ms>=0),\n            pause_id TEXT\n         )"
+    },
+    {
+      "name": "providers",
+      "sql": "CREATE TABLE providers(id TEXT PRIMARY KEY,name TEXT NOT NULL,kind TEXT NOT NULL,base_url TEXT NOT NULL,chat_model TEXT NOT NULL,embedding_model TEXT NOT NULL DEFAULT '',is_default INTEGER NOT NULL DEFAULT 0, source_chat_context_tokens INTEGER)"
+    },
+    {
+      "name": "quiz_attempt_help",
+      "sql": "CREATE TABLE quiz_attempt_help(\n            attempt_id TEXT NOT NULL,\n            question_id TEXT NOT NULL,\n            kind TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            PRIMARY KEY(attempt_id, question_id, kind)\n         )"
+    },
+    {
+      "name": "quiz_attempts",
+      "sql": "CREATE TABLE quiz_attempts(\n            id TEXT PRIMARY KEY,\n            quiz_id TEXT NOT NULL,\n            revision INTEGER NOT NULL,\n            version INTEGER NOT NULL CHECK(version>0),\n            status TEXT NOT NULL CHECK(status IN ('answering','submitted')),\n            answers_json TEXT NOT NULL,\n            result_json TEXT,\n            answered INTEGER NOT NULL CHECK(answered>=0),\n            correct INTEGER CHECK(correct>=0),\n            updated_at TEXT NOT NULL, help_tracked INTEGER NOT NULL DEFAULT 0,\n            FOREIGN KEY(quiz_id,revision) REFERENCES quiz_revisions(quiz_id,revision) ON DELETE CASCADE,\n            CHECK((status='answering' AND result_json IS NULL AND correct IS NULL)\n               OR (status='submitted' AND result_json IS NOT NULL AND correct IS NOT NULL))\n         )"
+    },
+    {
+      "name": "quiz_revisions",
+      "sql": "CREATE TABLE quiz_revisions(\n            quiz_id TEXT NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,\n            revision INTEGER NOT NULL CHECK(revision>0),\n            questions_json TEXT NOT NULL,\n            question_count INTEGER NOT NULL CHECK(question_count>0),\n            created_at TEXT NOT NULL, context_plan_json TEXT,\n            PRIMARY KEY(quiz_id,revision)\n         )"
+    },
+    {
+      "name": "quizzes",
+      "sql": "CREATE TABLE quizzes(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            current_revision INTEGER NOT NULL CHECK(current_revision>0),\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "record_embeddings",
+      "sql": "CREATE TABLE record_embeddings(\n            kind TEXT NOT NULL CHECK(kind IN ('note','insight')), record_id TEXT NOT NULL,\n            note_id TEXT GENERATED ALWAYS AS (CASE WHEN kind='note' THEN record_id END)\n                REFERENCES notes(id) ON DELETE CASCADE,\n            insight_id TEXT GENERATED ALWAYS AS (CASE WHEN kind='insight' THEN record_id END)\n                REFERENCES source_insights(id) ON DELETE CASCADE,\n            revision TEXT NOT NULL, fingerprint TEXT NOT NULL, ordinal INTEGER NOT NULL,\n            content TEXT NOT NULL, dimensions INTEGER NOT NULL, vector TEXT NOT NULL,\n            PRIMARY KEY(kind,record_id,fingerprint,ordinal)\n         )"
+    },
+    {
+      "name": "research_candidates",
+      "sql": "CREATE TABLE research_candidates(\n                id TEXT PRIMARY KEY,\n                run_id TEXT REFERENCES research_runs(id) ON DELETE CASCADE,\n                report_id TEXT REFERENCES research_reports(id) ON DELETE CASCADE,\n                round INTEGER,\n                position INTEGER NOT NULL,\n                canonical_url TEXT NOT NULL,\n                title TEXT NOT NULL,\n                excerpt TEXT NOT NULL,\n                page_text TEXT,\n                state TEXT NOT NULL CHECK(state IN ('discovered','read','rejected','imported','unreadable')),\n                source_id TEXT REFERENCES sources(id) ON DELETE SET NULL,\n                UNIQUE(run_id, canonical_url),\n                UNIQUE(report_id, canonical_url)\n             )"
+    },
+    {
+      "name": "research_reports",
+      "sql": "CREATE TABLE research_reports(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            question TEXT NOT NULL,\n            budget INTEGER NOT NULL,\n            searches_used INTEGER NOT NULL,\n            rounds INTEGER NOT NULL,\n            stop_reason TEXT NOT NULL,\n            report_json TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         , status TEXT NOT NULL DEFAULT 'completed', error TEXT)"
+    },
+    {
+      "name": "research_runs",
+      "sql": "CREATE TABLE research_runs(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            query TEXT NOT NULL,\n            mode TEXT NOT NULL CHECK(mode IN ('fast','deep')),\n            budget INTEGER NOT NULL,\n            queries_used INTEGER NOT NULL,\n            queries_available INTEGER NOT NULL,\n            status TEXT NOT NULL,\n            recording_digest TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "research_usage",
+      "sql": "CREATE TABLE \"research_usage\"(\n          seq INTEGER PRIMARY KEY AUTOINCREMENT,\n          notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n          job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,\n          step_key TEXT NOT NULL,\n          capability TEXT NOT NULL CHECK(capability IN ('chat','search','speech','image','vision','video')),\n          provider_kind TEXT NOT NULL,\n          model TEXT, window_tokens INTEGER, window_source TEXT, output_limit INTEGER,\n          status TEXT NOT NULL DEFAULT 'unknown_remote',\n          input_tokens INTEGER, output_tokens INTEGER,\n          input_estimated INTEGER NOT NULL DEFAULT 0, output_estimated INTEGER NOT NULL DEFAULT 0,\n          started_at TEXT NOT NULL, finished_at TEXT, input_characters INTEGER,\n          UNIQUE(job_id,step_key)\n        )"
+    },
+    {
+      "name": "research_usage_holds",
+      "sql": "CREATE TABLE research_usage_holds(\n            job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            remaining INTEGER NOT NULL CHECK(remaining >= 0)\n         )"
+    },
+    {
+      "name": "research_usage_limits",
+      "sql": "CREATE TABLE research_usage_limits(\n            notebook_id TEXT PRIMARY KEY REFERENCES notebooks(id) ON DELETE CASCADE,\n            request_limit INTEGER NOT NULL CHECK(request_limit >= 0)\n         )"
+    },
+    {
+      "name": "review_actions",
+      "sql": "CREATE TABLE review_actions(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            objective_id TEXT NOT NULL REFERENCES learning_objectives(id) ON DELETE CASCADE,\n            action TEXT NOT NULL,\n            at_ms INTEGER NOT NULL,\n            until_ms INTEGER,\n            created_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "review_decisions",
+      "sql": "CREATE TABLE review_decisions(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            objective_id TEXT NOT NULL REFERENCES learning_objectives(id) ON DELETE CASCADE,\n            policy_version INTEGER NOT NULL,\n            state TEXT NOT NULL,\n            next_action TEXT NOT NULL,\n            due_at INTEGER NOT NULL,\n            reason TEXT NOT NULL,\n            decided_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "schema_meta",
+      "sql": "CREATE TABLE schema_meta(version INTEGER NOT NULL)"
+    },
+    {
+      "name": "sessions",
+      "sql": "CREATE TABLE sessions(id TEXT PRIMARY KEY,notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,title TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)"
+    },
+    {
+      "name": "short_videos",
+      "sql": "CREATE TABLE short_videos(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            revision INTEGER NOT NULL CHECK(revision>0),\n            orientation TEXT NOT NULL CHECK(orientation IN ('portrait','landscape')),\n            scenes_json TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL,\n            render_media_id TEXT UNIQUE,\n            render_json TEXT,\n            active_render_id TEXT,\n            CHECK((render_media_id IS NULL)=(render_json IS NULL))\n         )"
+    },
+    {
+      "name": "slide_decks",
+      "sql": "CREATE TABLE slide_decks(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,\n            title TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         , outline_json TEXT)"
+    },
+    {
+      "name": "slide_objects",
+      "sql": "CREATE TABLE slide_objects(\n            id TEXT PRIMARY KEY,\n            page_id TEXT NOT NULL REFERENCES slide_pages(id) ON DELETE CASCADE,\n            kind TEXT NOT NULL,\n            text TEXT NOT NULL,\n            value TEXT,\n            citation TEXT,\n            box_width INTEGER NOT NULL\n         , evidence_json TEXT)"
+    },
+    {
+      "name": "slide_pages",
+      "sql": "CREATE TABLE slide_pages(\n            id TEXT PRIMARY KEY,\n            deck_id TEXT NOT NULL REFERENCES slide_decks(id) ON DELETE CASCADE,\n            position INTEGER NOT NULL, content_hash TEXT, review_state TEXT NOT NULL DEFAULT 'ready',\n            UNIQUE(deck_id, position)\n         )"
+    },
+    {
+      "name": "source_cells",
+      "sql": "CREATE TABLE source_cells(\n            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,\n            sheet TEXT NOT NULL,\n            coordinate TEXT NOT NULL,\n            raw_value TEXT NOT NULL,\n            unit TEXT,\n            missing INTEGER NOT NULL,\n            ordinal INTEGER NOT NULL,\n            PRIMARY KEY(source_id, sheet, coordinate)\n         )"
+    },
+    {
+      "name": "source_chat_sessions",
+      "sql": "CREATE TABLE source_chat_sessions(\n            id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,\n            title TEXT NOT NULL, provider_id TEXT REFERENCES providers(id) ON DELETE SET NULL,\n            created_at TEXT NOT NULL, updated_at TEXT NOT NULL, instance TEXT NOT NULL\n        )"
+    },
+    {
+      "name": "source_chat_turns",
+      "sql": "CREATE TABLE source_chat_turns(\n            seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,\n            session_id TEXT NOT NULL REFERENCES source_chat_sessions(id) ON DELETE CASCADE,\n            question TEXT NOT NULL, answer TEXT NOT NULL, citations TEXT NOT NULL,\n            context_truncated INTEGER NOT NULL, created_at TEXT NOT NULL, evidence_scope TEXT\n        , answer_outcome TEXT, epub_chapter TEXT)"
+    },
+    {
+      "name": "source_guides",
+      "sql": "CREATE TABLE source_guides(\n            source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,\n            overview TEXT NOT NULL,\n            questions_json TEXT NOT NULL,\n            model TEXT,\n            connection_id TEXT,\n            source_version_id TEXT,\n            created_at TEXT NOT NULL\n         , receipt_json TEXT)"
+    },
+    {
+      "name": "source_identity_backfill",
+      "sql": "CREATE TABLE source_identity_backfill(\n            source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,\n            state TEXT NOT NULL CHECK(state IN ('pending','verified','missing','alias')),\n            canonical_id TEXT\n         )"
+    },
+    {
+      "name": "source_import_settings",
+      "sql": "CREATE TABLE source_import_settings (\n            id INTEGER PRIMARY KEY CHECK(id=1),\n            embedding TEXT NOT NULL CHECK(embedding IN ('ask','always','never'))\n         )"
+    },
+    {
+      "name": "source_imports",
+      "sql": "CREATE TABLE source_imports (\n            job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,\n            batch_id TEXT NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL,\n            input TEXT, asset_name TEXT\n         )"
+    },
+    {
+      "name": "source_insights",
+      "sql": "CREATE TABLE source_insights(id TEXT PRIMARY KEY,source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,title TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL, index_revision TEXT NOT NULL DEFAULT '')"
+    },
+    {
+      "name": "source_page_geometry",
+      "sql": "CREATE TABLE source_page_geometry(\n            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,\n            page INTEGER NOT NULL,\n            geometry TEXT NOT NULL,\n            PRIMARY KEY(source_id,page)\n         )"
+    },
+    {
+      "name": "source_tags",
+      "sql": "CREATE TABLE source_tags(\n            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,\n            tag TEXT NOT NULL,\n            provenance TEXT NOT NULL,\n            state TEXT NOT NULL,\n            confidence REAL,\n            created_at TEXT NOT NULL,\n            PRIMARY KEY(source_id,tag)\n         )"
+    },
+    {
+      "name": "source_versions",
+      "sql": "CREATE TABLE source_versions(\n            id TEXT PRIMARY KEY,\n            source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,\n            kind TEXT NOT NULL,\n            content_hash TEXT NOT NULL,\n            pages TEXT NOT NULL,\n            chunks TEXT NOT NULL,\n            created_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "sources",
+      "sql": "CREATE TABLE sources(id TEXT PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL,url TEXT,content TEXT NOT NULL,pages TEXT NOT NULL,identity_key TEXT NOT NULL UNIQUE,status TEXT NOT NULL DEFAULT 'ready',created_at TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT '', topics TEXT NOT NULL DEFAULT '[]', evidence_revision TEXT NOT NULL DEFAULT '', content_hash TEXT NOT NULL DEFAULT '', final_url TEXT, version_id TEXT, media_kind TEXT, media_cues TEXT, media_note TEXT)"
+    },
+    {
+      "name": "speaker_profiles",
+      "sql": "CREATE TABLE speaker_profiles(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,role TEXT NOT NULL,voice TEXT NOT NULL,style TEXT NOT NULL)"
+    },
+    {
+      "name": "transformations",
+      "sql": "CREATE TABLE transformations(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,prompt TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', apply_default INTEGER NOT NULL DEFAULT 0, provider_id TEXT)"
+    },
+    {
+      "name": "video_renders",
+      "sql": "CREATE TABLE video_renders(\n            id TEXT PRIMARY KEY,\n            deck_id TEXT NOT NULL REFERENCES slide_decks(id) ON DELETE CASCADE,\n            notebook_id TEXT NOT NULL,\n            final_sha256 TEXT NOT NULL,\n            created_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL\n         )"
+    },
+    {
+      "name": "video_scenes",
+      "sql": "CREATE TABLE video_scenes(\n            render_id TEXT NOT NULL REFERENCES video_renders(id) ON DELETE CASCADE,\n            position INTEGER NOT NULL,\n            narration TEXT NOT NULL,\n            subtitle TEXT NOT NULL,\n            slide_text TEXT NOT NULL,\n            segment_sha256 TEXT NOT NULL,\n            built_at TEXT NOT NULL,\n            PRIMARY KEY(render_id, position)\n         )"
+    },
+    {
+      "name": "visual_answer_images",
+      "sql": "CREATE TABLE visual_answer_images(\n            sha256 TEXT PRIMARY KEY,\n            mime_type TEXT NOT NULL CHECK(mime_type IN ('image/png','image/jpeg')),\n            width INTEGER NOT NULL CHECK(width>0),\n            height INTEGER NOT NULL CHECK(height>0),\n            image BLOB NOT NULL CHECK(length(image) BETWEEN 1 AND 8388608)\n         )"
+    },
+    {
+      "name": "visual_answers",
+      "sql": "CREATE TABLE visual_answers(\n            id TEXT PRIMARY KEY,\n            notebook_id TEXT NOT NULL REFERENCES notebooks(id) ON DELETE CASCADE,\n            source_id TEXT NOT NULL,\n            source_title TEXT NOT NULL,\n            question TEXT NOT NULL,\n            answer TEXT NOT NULL,\n            outcome TEXT NOT NULL CHECK(outcome IN ('answered','insufficient')),\n            kind TEXT NOT NULL CHECK(kind IN ('image','pdf')),\n            page INTEGER,\n            region_json TEXT,\n            original_sha256 TEXT NOT NULL,\n            image_sha256 TEXT NOT NULL REFERENCES visual_answer_images(sha256),\n            link_revision TEXT NOT NULL,\n            source_revision TEXT NOT NULL,\n            version_id TEXT,\n            created_at TEXT NOT NULL,\n            CHECK((kind='image' AND page IS NULL AND region_json IS NULL) OR\n                  (kind='pdf' AND page IS NOT NULL AND page>0))\n         )"
+    },
+    {
+      "name": "workflow_steps",
+      "sql": "CREATE TABLE workflow_steps(\n            id TEXT PRIMARY KEY,\n            job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,\n            step_key TEXT NOT NULL,\n            attempt INTEGER NOT NULL DEFAULT 1,\n            kind TEXT NOT NULL CHECK(kind IN ('local_deterministic','remote_idempotent','remote_unknown')),\n            state TEXT NOT NULL CHECK(state IN ('pending','running','completed','failed','cancelled','unknown_remote')),\n            input_digest TEXT NOT NULL,\n            output_json TEXT,\n            external_request_key TEXT,\n            error TEXT,\n            started_at TEXT NOT NULL,\n            updated_at TEXT NOT NULL,\n            UNIQUE(job_id, step_key, attempt)\n         )"
+    }
+  ]
+}

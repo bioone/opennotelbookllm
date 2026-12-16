@@ -1,0 +1,10 @@
+✔ R4-T22: a deletion made after the backup stays deleted once the restore is acknowledged (1797.6743ms)
+✔ R4-T22: a deletion made before the backup stays deleted on a new machine without a current ledger (461.564ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2354.4438

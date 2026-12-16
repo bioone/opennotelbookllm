@@ -1,0 +1,25 @@
+# R4-T22 evidence hashes · 2026-12-15T18:48:35Z
+# core binary (final):
+2134bafdcb3ba42ebf46999187403f36ed16035699a4fdc0dbd9fe8118393496 *target/debug/open-notebook-core.exe
+# changed sources and tests:
+69f328f3d44653da1bbf6e6be296062fe454b599e39477738c2f58e8afe32f34 *crates/notebook-core/src/workspace_backup.rs
+260c2aee3cd056ab8214a23b95e970e80eb8a238b5d4d2286389038b581c903b *crates/notebook-core/src/store.rs
+27db8de85576c1504d8ca4023c0cc2e28d3d3935cbccc06be6f587429eeaecf7 *apps/desktop/electron/main.cjs
+d7f77702e624c5d3b6e1f1b528747114ac22e78171e3cb97142d7ee97826496a *tests/install-verification.test.mjs
+ad949852721a0703b19bbb95d1e62d3cb02dfab1316d1ab30cf1aa8adeb2b2ce *tests/large-workspace.test.mjs
+4bdc98e3d942ad9b49f39de5bc664cde73d5758c712315b82d23e07dc36c6018 *tests/restore-privacy.test.mjs
+edcd4ec1a93122503d096385e251777ab551153e6b66ab491ed97efdd65a2943 *tests/ui-recovery.mjs
+d9267f760f1332b109f5f0e83e79c1184c09c77575d562b200927263560e4bc4 *tests/r4-22.test.mjs
+# samples:
+93686cb41938df3e2154d67861b4a8157004de224fd7e3542575a4e39b491b2e *agent-handoff/verification/r4-22-20261215/sample-manifest-verified.json
+6ac2132a6411c5e8a13dc4aee8d212865be37c49bc25e2fcb009b6aaadba555a *agent-handoff/verification/r4-22-20261215/sample-manifest-merged.json
+56966ce1c55c9b95527d52ec5ff12c04f6c573c10d7723343123b56c08cee3b8 *agent-handoff/verification/r4-22-20261215/sample-manifest-read-only.json
+# logs:
+3d35c1ebea7a5dfcb10bd210cc63d143cd19c46b642c070d9760a7eabfca3274 *agent-handoff/verification/r4-22-20261215/GREEN-focused.log
+8f27c635ff1b4935afc5076fe978b22f40cf3369c7d2a801b40c505d4dad431e *agent-handoff/verification/r4-22-20261215/GREEN-r4-22+privacy-final.log
+c0d881e28eafe4456bbef1a47e8e03c4ca4f683ed0fe2ec90060d3c07885c357 *agent-handoff/verification/r4-22-20261215/GREEN-ui-recovery.log
+3dd8322d93fb15370836fe801a1815b28d173ce7dab95333eb872f624e538902 *agent-handoff/verification/r4-22-20261215/RED-r4-22-1.log
+d3130e7a8826923ad77b4eca2ad44f60deca3a8731d5739ee88d0e78afbe227b *agent-handoff/verification/r4-22-20261215/RED-restore-privacy-1.log
+1a2b17fa96235ad576aa91be1d5a4fc372f86ded9a71a4a62f4c9f86679e3469 *agent-handoff/verification/r4-22-20261215/GREEN-affected.log
+e2ec4ca5d15d9f44c1ce670e7e416f2514f1b3981348f3c83eed570e124f24b7 *agent-handoff/verification/r4-22-20261215/GREEN-ui-workspace.log
+6ec7ff79986282a0f897f1b1ab5d214d525aa56a0593ba69e5c76f0b05d2c3da *agent-handoff/verification/r4-22-20261215/GREEN-typecheck.log
